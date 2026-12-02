@@ -1,0 +1,209 @@
+package com.libdbm.bigdata.sql.internal.physical;
+
+import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.sql.internal.*;
+
+import java.util.*;
+
+/**
+ * The first {@code count} rows of the input in key order. They are the rows a full sort cut to {@code count} gives,
+ * ties included, but it holds about {@code count} rows rather than the whole input. The planner puts it in place of a
+ * sort under a small LIMIT.
+ *
+ * @param input the rows
+ * @param keys  the sort keys, in order
+ * @param count the rows to keep, at least 1
+ */
+public record PhysicalTopN(PhysicalPlan input, List<PhysicalSort.Key> keys, int count) implements PhysicalPlan {
+
+    /**
+     * Checks the components. Throws {@link IllegalArgumentException} for a count below 1.
+     *
+     * @param input the rows
+     * @param keys  the sort keys
+     * @param count the rows to keep
+     */
+    public PhysicalTopN {
+        Objects.requireNonNull(input, "input");
+        keys = List.copyOf(keys);
+        if (count < 1) {
+            throw new IllegalArgumentException("A top-n keeps at least one row, not " + count);
+        }
+    }
+
+    @Override
+    public Schema schema() {
+        return input.schema();
+    }
+
+    @Override
+    public OptionalLong estimate() {
+        final var rows = input.estimate();
+        return OptionalLong.of(rows.isPresent() ? Math.min(rows.getAsLong(), count) : count);
+    }
+
+    @Override
+    public Operator execute() {
+        return new Ranker(input.execute(), keys, count);
+    }
+
+    /**
+     * The top-N's iterator: keeps the best {@code count} rows seen so far. A row of a new batch is a candidate
+     * only if it sorts strictly before the last kept row, so a later equal row loses, as in a stable full sort.
+     * Candidates are buffered with their keys, and once the buffer holds {@code max(count, 1024)} rows the kept rows
+     * and the buffer are sorted together, kept rows first so ties stay in input order, and cut back to
+     * {@code count}. Each row is sorted a bounded number of times. The kept rows and the buffer are reserved from the
+     * shared memory budget, and a refused reservation sorts the buffer in early, which shrinks it to {@code count}.
+     */
+    private static final class Ranker implements Operator {
+
+        private final Operator input;
+        private final List<PhysicalSort.Key> keys;
+        private final int count;
+        private final int limit;
+        private final List<Batch> buffer = new ArrayList<>();
+        private final List<List<Column>> buffered = new ArrayList<>();
+        // The kept rows' and the buffer's share of the shared memory budget.
+        private final MemoryManager.Reservation reservation = MemoryManager.reservation();
+        private int rows;
+        private Batch kept;
+        private List<Column> held = List.of();
+        private boolean done;
+
+        Ranker(final Operator input, final List<PhysicalSort.Key> keys, final int count) {
+            this.input = input;
+            this.keys = keys;
+            this.count = count;
+            this.limit = Math.max(count, 1024);
+        }
+
+        @Override
+        public Schema schema() {
+            return input.schema();
+        }
+
+        @Override
+        public Result<Optional<Batch>, ErrorDetails> next() {
+            final var checked = Deadline.check();
+            if (!(checked instanceof Ok<Void, ErrorDetails>)) {
+                return checked.cast();
+            }
+            if (done) {
+                return Result.ok(Optional.empty());
+            }
+            done = true;
+            while (true) {
+                final var pulled = input.next();
+                if (!(pulled instanceof Ok<Optional<Batch>, ErrorDetails>(var next))) {
+                    return pulled;
+                }
+                if (next.isEmpty()) {
+                    break;
+                }
+                final var added = add(next.get());
+                if (!added.ok()) {
+                    return added.cast();
+                }
+            }
+            final var flushed = flush();
+            // The result is the caller's now.
+            reservation.release();
+            if (!flushed.ok()) {
+                return flushed.cast();
+            }
+            return Result.ok(Optional.ofNullable(kept));
+        }
+
+        /**
+         * Buffer the rows of {@code batch} that may enter the top {@code count}, and sort them in when full.
+         */
+        private Result<Void, ErrorDetails> add(final Batch batch) {
+            if (batch.rows() == 0) {
+                return Result.ok(null);
+            }
+            final var evaluated = PhysicalSort.evaluate(keys, batch);
+            if (!(evaluated instanceof Ok<List<Column>, ErrorDetails>(var columns))) {
+                return evaluated.cast();
+            }
+            var candidates = batch;
+            var candidateKeys = columns;
+            if (kept != null && kept.rows() == count) {
+                final var last = count - 1;
+                final var before = Ordering.rows(keys, Ordering.parts(columns), Ordering.parts(held));
+                final var picked = new int[batch.rows()];
+                var size = 0;
+                for (var i = 0; i < batch.rows(); i++) {
+                    if (before.applyAsInt(i, last) < 0) {
+                        picked[size++] = i;
+                    }
+                }
+                if (size == 0) {
+                    return Result.ok(null);
+                }
+                if (size < batch.rows()) {
+                    final var indices = Arrays.copyOf(picked, size);
+                    candidates = batch.gather(indices);
+                    candidateKeys = columns.stream().map(column -> Kernels.gather(column, indices)).toList();
+                }
+            }
+            buffer.add(candidates);
+            buffered.add(candidateKeys);
+            rows += candidates.rows();
+            final var reserved = reservation.reserve(candidates.memory());
+            return rows >= limit || !reserved ? flush() : Result.ok(null);
+        }
+
+        /**
+         * Sort the kept rows and the buffer together, kept rows first, and keep the first {@code count}.
+         */
+        private Result<Void, ErrorDetails> flush() {
+            if (buffer.isEmpty()) {
+                return Result.ok(null);
+            }
+            final var parts = new ArrayList<Batch>();
+            if (kept != null) {
+                parts.add(kept);
+            }
+            parts.addAll(buffer);
+            final var pooled = Batch.concat(parts, parts.getFirst().schema());
+            if (!(pooled instanceof Ok<Batch, ErrorDetails>(var pool))) {
+                return pooled.cast();
+            }
+            final var poolKeys = new ArrayList<Column>(keys.size());
+            for (var k = 0; k < keys.size(); k++) {
+                final var pieces = new ArrayList<Column>();
+                if (kept != null) {
+                    pieces.add(held.get(k));
+                }
+                for (final var columns : buffered) {
+                    pieces.add(columns.get(k));
+                }
+                final var joined = Kernels.concat(pieces);
+                if (!(joined instanceof Ok<Column, ErrorDetails>(var column))) {
+                    return joined.cast();
+                }
+                poolKeys.add(column);
+            }
+            // Stable, so the kept rows, first in the pool, win ties, and the buffer's rows keep their input order.
+            final var sorted = Ordering.sorted(keys, poolKeys, pool.rows(), "top-n");
+            if (!(sorted instanceof Ok<int[], ErrorDetails>(var order))) {
+                return sorted.cast();
+            }
+            final var top = Arrays.copyOf(order, Math.min(count, order.length));
+            kept = pool.gather(top);
+            held = poolKeys.stream().map(column -> Kernels.gather(column, top)).toList();
+            buffer.clear();
+            buffered.clear();
+            rows = 0;
+            reservation.release();
+            reservation.reserve(kept.memory());
+            return Result.ok(null);
+        }
+
+        @Override
+        public void close() {
+            reservation.release();
+            input.close();
+        }
+    }
+}

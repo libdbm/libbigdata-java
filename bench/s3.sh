@@ -5,7 +5,7 @@
 #
 # Run after bench/run.sh, whose inputs (target/bench/data/big.parquet) and class path it uses; bench/Datasets.java
 # writes the Hive layouts when they are absent. The store is the test resource
-# src/test/resources/org/libdbm/bigdata/storage/s3/stores.json's first (its image, port, throwaway keys and identity
+# src/test/resources/com/libdbm/bigdata/storage/s3/stores.json's first (its image, port, throwaway keys and identity
 # file), started as the container libbigdata-java-bench, labelled libbigdata-java-bench, on a port of 127.0.0.1 docker
 # chooses, and removed when the script ends, on failure too. It never reaches any other store.
 #
@@ -38,7 +38,7 @@ trap cleanup EXIT INT TERM
 # The first store of the resource: image, port, keys and arguments, its files written to $TEMP.
 python3 - "$TEMP" > "$TEMP/store" <<'EOF'
 import json, os, sys
-config = json.load(open('src/test/resources/org/libdbm/bigdata/storage/s3/stores.json'))
+config = json.load(open('src/test/resources/com/libdbm/bigdata/storage/s3/stores.json'))
 store = config['stores'][0]
 mounts = []
 for path, content in store['files'].items():

@@ -1,6 +1,6 @@
 # Capabilities
 
-libbigdata is a single JPMS module, `org.libdbm.bigdata`, on JDK 25. Its runtime dependencies are `slf4j-api` and
+libbigdata is a single JPMS module, `com.libdbm.bigdata`, on JDK 25. Its runtime dependencies are `slf4j-api` and
 `com.libdbm:libcompress`; the command-line tool adds picocli. Every call that can fail returns a
 `Result<T, ErrorDetails>` whose `Kind` names the failure (INVALID, MISSING, CORRUPT, LIMIT, DENIED, TIMEOUT, IO,
 CONFLICT, INDETERMINATE, UNSUPPORTED); no public method declares a checked exception. What remains to be done is in

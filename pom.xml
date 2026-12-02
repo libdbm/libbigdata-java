@@ -4,7 +4,7 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
 
-  <groupId>org.libdbm</groupId>
+  <groupId>com.libdbm</groupId>
   <artifactId>libbigdata</artifactId>
   <version>1.0.0</version>
   <packaging>jar</packaging>
@@ -62,7 +62,7 @@
       <artifactId>libcompress</artifactId>
       <version>${libcompress.version}</version>
     </dependency>
-    <!-- The CLI's argument parser (org.libdbm.bigdata.cli): optional, so library users never get it. -->
+    <!-- The CLI's argument parser (com.libdbm.bigdata.cli): optional, so library users never get it. -->
     <dependency>
       <groupId>info.picocli</groupId>
       <artifactId>picocli</artifactId>
@@ -135,7 +135,7 @@
               <transformers>
                 <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
                 <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
-                  <mainClass>org.libdbm.bigdata.cli.Main</mainClass>
+                  <mainClass>com.libdbm.bigdata.cli.Main</mainClass>
                 </transformer>
               </transformers>
             </configuration>

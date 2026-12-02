@@ -1,6 +1,6 @@
 # libbigdata 1.0.0 (Java)
 
-`org.libdbm:libbigdata:1.0.0`, JDK 25, the JPMS module `org.libdbm.bigdata`; depends on `slf4j-api` 2.0.17 and
+`com.libdbm:libbigdata:1.0.0`, JDK 25, the JPMS module `com.libdbm.bigdata`; depends on `slf4j-api` 2.0.17 and
 `com.libdbm:libcompress` 1.1.0. The command-line tool is the shaded `libbigdata-1.0.0-cli.jar`.
 
 The first release: a pure-Java library for analytical data work, with no native code. CAPABILITIES.md describes it in

@@ -1,7 +1,0 @@
-org.libdbm.bigdata.format.arrow.ArrowFormat
-org.libdbm.bigdata.format.avro.AvroFormat
-org.libdbm.bigdata.format.csv.CSVFormat
-org.libdbm.bigdata.format.delta.DeltaFormat
-org.libdbm.bigdata.format.iceberg.IcebergFormat
-org.libdbm.bigdata.format.json.JSONFormat
-org.libdbm.bigdata.format.parquet.ParquetFormat

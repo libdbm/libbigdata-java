@@ -1,38 +1,38 @@
 /**
  * libbigdata: a DataFrame API and an in-memory SQL engine with readers and writers for the common columnar and table
  * formats. Packages named {@code internal} are shared between the library's packages and are not exported, nor are
- * the command-line tool's ({@code org.libdbm.bigdata.cli}).
+ * the command-line tool's ({@code com.libdbm.bigdata.cli}).
  */
-module org.libdbm.bigdata {
+module com.libdbm.bigdata {
     requires org.slf4j;
     requires com.libdbm.compress;
     requires java.net.http;
     requires java.xml;
-    // The CLI's argument parser, needed only to run org.libdbm.bigdata.cli.Main.
+    // The CLI's argument parser, needed only to run com.libdbm.bigdata.cli.Main.
     requires static info.picocli;
 
-    exports org.libdbm.bigdata.core;
-    exports org.libdbm.bigdata.dataframe;
-    exports org.libdbm.bigdata.format.arrow;
-    exports org.libdbm.bigdata.format.avro;
-    exports org.libdbm.bigdata.format.csv;
-    exports org.libdbm.bigdata.format.dataset;
-    exports org.libdbm.bigdata.format.delta;
-    exports org.libdbm.bigdata.format.iceberg;
-    exports org.libdbm.bigdata.format.json;
-    exports org.libdbm.bigdata.format.parquet;
-    exports org.libdbm.bigdata.scan;
-    exports org.libdbm.bigdata.sql;
-    exports org.libdbm.bigdata.sql.parser;
-    exports org.libdbm.bigdata.storage;
-    exports org.libdbm.bigdata.storage.s3;
+    exports com.libdbm.bigdata.core;
+    exports com.libdbm.bigdata.dataframe;
+    exports com.libdbm.bigdata.format.arrow;
+    exports com.libdbm.bigdata.format.avro;
+    exports com.libdbm.bigdata.format.csv;
+    exports com.libdbm.bigdata.format.dataset;
+    exports com.libdbm.bigdata.format.delta;
+    exports com.libdbm.bigdata.format.iceberg;
+    exports com.libdbm.bigdata.format.json;
+    exports com.libdbm.bigdata.format.parquet;
+    exports com.libdbm.bigdata.scan;
+    exports com.libdbm.bigdata.sql;
+    exports com.libdbm.bigdata.sql.parser;
+    exports com.libdbm.bigdata.storage;
+    exports com.libdbm.bigdata.storage.s3;
 
-    uses org.libdbm.bigdata.scan.Format;
+    uses com.libdbm.bigdata.scan.Format;
 
-    provides org.libdbm.bigdata.scan.Format with org.libdbm.bigdata.format.arrow.ArrowFormat,
-            org.libdbm.bigdata.format.avro.AvroFormat,
-            org.libdbm.bigdata.format.csv.CSVFormat, org.libdbm.bigdata.format.delta.DeltaFormat,
-            org.libdbm.bigdata.format.iceberg.IcebergFormat,
-            org.libdbm.bigdata.format.json.JSONFormat,
-            org.libdbm.bigdata.format.parquet.ParquetFormat;
+    provides com.libdbm.bigdata.scan.Format with com.libdbm.bigdata.format.arrow.ArrowFormat,
+            com.libdbm.bigdata.format.avro.AvroFormat,
+            com.libdbm.bigdata.format.csv.CSVFormat, com.libdbm.bigdata.format.delta.DeltaFormat,
+            com.libdbm.bigdata.format.iceberg.IcebergFormat,
+            com.libdbm.bigdata.format.json.JSONFormat,
+            com.libdbm.bigdata.format.parquet.ParquetFormat;
 }
