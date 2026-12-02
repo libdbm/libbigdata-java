@@ -26,7 +26,7 @@ class FailureMessagesTests {
     }
 
     private static Result<Object, ErrorDetails> cast(final Object value) {
-        return Result.ok(value);
+        return Result.ok((Integer) value);
     }
 
     @Test

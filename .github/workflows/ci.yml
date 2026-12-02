@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+# Actions are pinned to full commit SHAs; the comment names the release.
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The library and its tests target Java 25.
+      - name: Set up JDK 25
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          java-version: '25'
+          distribution: 'temurin'
+          cache: maven
+
+      # The release profile builds the sources and javadoc jars, so a javadoc warning fails here, not at release.
+      - name: Build and test
+        run: ./mvnw -B clean verify -Prelease -Dgpg.skip
+
+  # Checks the declared dependencies against the OSV advisory database and reports findings to
+  # Security > Code scanning; fails on a known vulnerability.
+  advisories:
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@a345acffa64b0eaede81a3d9aae6141214d9c8fc # v2.6.0
+    with:
+      scan-args: |-
+        --recursive
+        ./

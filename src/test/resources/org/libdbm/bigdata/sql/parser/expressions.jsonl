@@ -1,1328 +1,332 @@
-{
-  "sql": "a OR b OR c",
-  "tree": "(binary \"OR\" (binary \"OR\" (column _ \"a\") (column _ \"b\")) (column _ \"c\"))"
-}
-{
-  "sql": "a AND b OR c AND d",
-  "tree": "(binary \"OR\" (binary \"AND\" (column _ \"a\") (column _ \"b\")) (binary \"AND\" (column _ \"c\") (column _ \"d\")))"
-}
-{
-  "sql": "a OR b AND c",
-  "tree": "(binary \"OR\" (column _ \"a\") (binary \"AND\" (column _ \"b\") (column _ \"c\")))"
-}
-{
-  "sql": "NOT a",
-  "tree": "(unary \"NOT\" (column _ \"a\"))"
-}
-{
-  "sql": "NOT NOT a",
-  "tree": "(unary \"NOT\" (unary \"NOT\" (column _ \"a\")))"
-}
-{
-  "sql": "NOT a AND b",
-  "tree": "(binary \"AND\" (unary \"NOT\" (column _ \"a\")) (column _ \"b\"))"
-}
-{
-  "sql": "a = 1 AND NOT b = 2",
-  "tree": "(binary \"AND\" (binary \"=\" (column _ \"a\") (literal int:1)) (unary \"NOT\" (binary \"=\" (column _ \"b\") (literal int:2))))"
-}
-{
-  "sql": "a - b - c",
-  "tree": "(binary \"-\" (binary \"-\" (column _ \"a\") (column _ \"b\")) (column _ \"c\"))"
-}
-{
-  "sql": "a + b - c",
-  "tree": "(binary \"-\" (binary \"+\" (column _ \"a\") (column _ \"b\")) (column _ \"c\"))"
-}
-{
-  "sql": "a + b * c",
-  "tree": "(binary \"+\" (column _ \"a\") (binary \"*\" (column _ \"b\") (column _ \"c\")))"
-}
-{
-  "sql": "a * b / c % d",
-  "tree": "(binary \"%\" (binary \"/\" (binary \"*\" (column _ \"a\") (column _ \"b\")) (column _ \"c\")) (column _ \"d\"))"
-}
-{
-  "sql": "-a",
-  "tree": "(unary \"-\" (column _ \"a\"))"
-}
-{
-  "sql": "+a",
-  "tree": "(unary \"+\" (column _ \"a\"))"
-}
-{
-  "sql": "- a",
-  "tree": "(unary \"-\" (column _ \"a\"))"
-}
-{
-  "sql": "-(a)",
-  "tree": "(unary \"-\" (column _ \"a\"))"
-}
-{
-  "sql": "1 - -2",
-  "tree": "(binary \"-\" (literal int:1) (unary \"-\" (literal int:2)))"
-}
-{
-  "sql": "a--b",
-  "tree": "(column _ \"a\")"
-}
-{
-  "sql": "-a * -b",
-  "tree": "(binary \"*\" (unary \"-\" (column _ \"a\")) (unary \"-\" (column _ \"b\")))"
-}
-{
-  "sql": "a = b",
-  "tree": "(binary \"=\" (column _ \"a\") (column _ \"b\"))"
-}
-{
-  "sql": "a == b",
-  "tree": "(binary \"=\" (column _ \"a\") (column _ \"b\"))"
-}
-{
-  "sql": "a <> b",
-  "tree": "(binary \"<>\" (column _ \"a\") (column _ \"b\"))"
-}
-{
-  "sql": "a != b",
-  "tree": "(binary \"<>\" (column _ \"a\") (column _ \"b\"))"
-}
-{
-  "sql": "a < b",
-  "tree": "(binary \"<\" (column _ \"a\") (column _ \"b\"))"
-}
-{
-  "sql": "a <= b",
-  "tree": "(binary \"<=\" (column _ \"a\") (column _ \"b\"))"
-}
-{
-  "sql": "a > b",
-  "tree": "(binary \">\" (column _ \"a\") (column _ \"b\"))"
-}
-{
-  "sql": "a >= b",
-  "tree": "(binary \">=\" (column _ \"a\") (column _ \"b\"))"
-}
-{
-  "sql": "a LIKE 'x%'",
-  "tree": "(binary \"LIKE\" (column _ \"a\") (literal \"x%\"))"
-}
-{
-  "sql": "a NOT LIKE 'x'",
-  "tree": "(binary \"NOT LIKE\" (column _ \"a\") (literal \"x\"))"
-}
-{
-  "sql": "a IS NULL",
-  "tree": "(binary \"IS\" (column _ \"a\") (literal _))"
-}
-{
-  "sql": "a IS NOT NULL",
-  "tree": "(binary \"IS NOT\" (column _ \"a\") (literal _))"
-}
-{
-  "sql": "a IS TRUE",
-  "tree": "(binary \"IS\" (column _ \"a\") (literal true))"
-}
-{
-  "sql": "a is not false",
-  "tree": "(binary \"IS NOT\" (column _ \"a\") (literal false))"
-}
-{
-  "sql": "a = b = c",
-  "error": "SQL Parse Error: comparisons do not chain: parenthesize one side of ="
-}
-{
-  "sql": "a < b + 1",
-  "tree": "(binary \"<\" (column _ \"a\") (binary \"+\" (column _ \"b\") (literal int:1)))"
-}
-{
-  "sql": "a + 1 < b * 2",
-  "tree": "(binary \"<\" (binary \"+\" (column _ \"a\") (literal int:1)) (binary \"*\" (column _ \"b\") (literal int:2)))"
-}
-{
-  "sql": "a BETWEEN 1 AND 10",
-  "tree": "(binary \"AND\" (binary \">=\" (column _ \"a\") (literal int:1)) (binary \"<=\" (column _ \"a\") (literal int:10)))"
-}
-{
-  "sql": "a NOT BETWEEN 1 AND 10",
-  "tree": "(binary \"OR\" (binary \"<\" (column _ \"a\") (literal int:1)) (binary \">\" (column _ \"a\") (literal int:10)))"
-}
-{
-  "sql": "a BETWEEN 1 AND 2 AND b",
-  "tree": "(binary \"AND\" (binary \"AND\" (binary \">=\" (column _ \"a\") (literal int:1)) (binary \"<=\" (column _ \"a\") (literal int:2))) (column _ \"b\"))"
-}
-{
-  "sql": "a BETWEEN b + 1 AND c * 2",
-  "tree": "(binary \"AND\" (binary \">=\" (column _ \"a\") (binary \"+\" (column _ \"b\") (literal int:1))) (binary \"<=\" (column _ \"a\") (binary \"*\" (column _ \"c\") (literal int:2))))"
-}
-{
-  "sql": "a IN (1)",
-  "tree": "(in (column _ \"a\") [(literal int:1)] _ false)"
-}
-{
-  "sql": "a IN (1, 2, 3)",
-  "tree": "(in (column _ \"a\") [(literal int:1) (literal int:2) (literal int:3)] _ false)"
-}
-{
-  "sql": "a NOT IN ('x', 'y')",
-  "tree": "(in (column _ \"a\") [(literal \"x\") (literal \"y\")] _ true)"
-}
-{
-  "sql": "a IN (SELECT b FROM t)",
-  "tree": "(in (column _ \"a\") [] (select false [(item (column _ \"b\") _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ []) false)"
-}
-{
-  "sql": "a NOT IN (SELECT 1)",
-  "tree": "(in (column _ \"a\") [] (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) true)"
-}
-{
-  "sql": "a IN ()",
-  "error": "SQL Parse Error at line 1, column 3: end of input expected"
-}
-{
-  "sql": "a in (1,2)",
-  "tree": "(in (column _ \"a\") [(literal int:1) (literal int:2)] _ false)"
-}
-{
-  "sql": "(a, b)",
-  "tree": "(row [(column _ \"a\") (column _ \"b\")])"
-}
-{
-  "sql": "a IN 1",
-  "error": "SQL Parse Error at line 1, column 3: end of input expected"
-}
-{
-  "sql": "x",
-  "tree": "(column _ \"x\")"
-}
-{
-  "sql": "t.x",
-  "tree": "(column \"t\" \"x\")"
-}
-{
-  "sql": "\"two words\"",
-  "tree": "(column _ \"two words\")"
-}
-{
-  "sql": "`b`",
-  "tree": "(column _ \"b\")"
-}
-{
-  "sql": "\"a\"\"b\"",
-  "tree": "(column _ \"a\\\"b\")"
-}
-{
-  "sql": "t.\"x\"",
-  "tree": "(column \"t\" \"x\")"
-}
-{
-  "sql": "*",
-  "error": "SQL Parse Error at line 1, column 1: \"(\" expected"
-}
-{
-  "sql": "t.*",
-  "error": "SQL Parse Error at line 1, column 2: end of input expected"
-}
-{
-  "sql": "(a)",
-  "tree": "(column _ \"a\")"
-}
-{
-  "sql": "((a))",
-  "tree": "(column _ \"a\")"
-}
-{
-  "sql": "(a + b) * c",
-  "tree": "(binary \"*\" (binary \"+\" (column _ \"a\") (column _ \"b\")) (column _ \"c\"))"
-}
-{
-  "sql": "(SELECT 1)",
-  "tree": "(subquery (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []))"
-}
-{
-  "sql": "(SELECT a FROM t WHERE b = 1)",
-  "tree": "(subquery (select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] (binary \"=\" (column _ \"b\") (literal int:1)) [] _ [] _ _ []))"
-}
-{
-  "sql": "EXISTS (SELECT 1)",
-  "tree": "(exists (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) false)"
-}
-{
-  "sql": "NOT EXISTS (SELECT 1)",
-  "tree": "(exists (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) true)"
-}
-{
-  "sql": "exists(select 1)",
-  "tree": "(exists (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) false)"
-}
-{
-  "sql": "f()",
-  "tree": "(call \"f\" [] false _)"
-}
-{
-  "sql": "f(a)",
-  "tree": "(call \"f\" [(column _ \"a\")] false _)"
-}
-{
-  "sql": "f(a, b, c)",
-  "tree": "(call \"f\" [(column _ \"a\") (column _ \"b\") (column _ \"c\")] false _)"
-}
-{
-  "sql": "COUNT(*)",
-  "tree": "(call \"COUNT\" [] false _)"
-}
-{
-  "sql": "count(DISTINCT a)",
-  "tree": "(call \"count\" [(column _ \"a\")] true _)"
-}
-{
-  "sql": "COUNT(DISTINCT *)",
-  "tree": "(call \"COUNT\" [] true _)"
-}
-{
-  "sql": "SUM(a) + 1",
-  "tree": "(binary \"+\" (call \"SUM\" [(column _ \"a\")] false _) (literal int:1))"
-}
-{
-  "sql": "f(g(h(1)))",
-  "tree": "(call \"f\" [(call \"g\" [(call \"h\" [(literal int:1)] false _)] false _)] false _)"
-}
-{
-  "sql": "DATE_PART(year, d)",
-  "tree": "(call \"DATE_PART\" [(literal \"year\") (column _ \"d\")] false _)"
-}
-{
-  "sql": "date_part(Year, d)",
-  "tree": "(call \"date_part\" [(literal \"Year\") (column _ \"d\")] false _)"
-}
-{
-  "sql": "DATE_TRUNC('month', d)",
-  "tree": "(call \"DATE_TRUNC\" [(literal \"month\") (column _ \"d\")] false _)"
-}
-{
-  "sql": "DATE_DIFF(day, a, b)",
-  "tree": "(call \"DATE_DIFF\" [(literal \"day\") (column _ \"a\") (column _ \"b\")] false _)"
-}
-{
-  "sql": "DATEDIFF(t.day, a, b)",
-  "tree": "(call \"DATEDIFF\" [(column \"t\" \"day\") (column _ \"a\") (column _ \"b\")] false _)"
-}
-{
-  "sql": "f(year, d)",
-  "tree": "(call \"f\" [(column _ \"year\") (column _ \"d\")] false _)"
-}
-{
-  "sql": "EXTRACT(year FROM d)",
-  "tree": "(call \"DATE_PART\" [(literal \"year\") (column _ \"d\")] false _)"
-}
-{
-  "sql": "EXTRACT(DOW FROM t.d)",
-  "tree": "(call \"DATE_PART\" [(literal \"DOW\") (column \"t\" \"d\")] false _)"
-}
-{
-  "sql": "extract('epoch' from d)",
-  "tree": "(call \"DATE_PART\" [(literal \"epoch\") (column _ \"d\")] false _)"
-}
-{
-  "sql": "EXTRACT(select FROM d)",
-  "tree": "(call \"DATE_PART\" [(literal \"select\") (column _ \"d\")] false _)"
-}
-{
-  "sql": "CURRENT_DATE",
-  "tree": "(call \"CURRENT_DATE\" [] false _)"
-}
-{
-  "sql": "current_timestamp",
-  "tree": "(call \"CURRENT_TIMESTAMP\" [] false _)"
-}
-{
-  "sql": "Current_Time",
-  "tree": "(call \"CURRENT_TIME\" [] false _)"
-}
-{
-  "sql": "CURRENT_DATE()",
-  "error": "SQL Parse Error at line 1, column 13: end of input expected"
-}
-{
-  "sql": "CURRENT_DATEX",
-  "tree": "(column _ \"CURRENT_DATEX\")"
-}
-{
-  "sql": "CASE WHEN a THEN 1 END",
-  "tree": "(case _ [(when (column _ \"a\") (literal int:1))] _)"
-}
-{
-  "sql": "CASE a WHEN 1 THEN 'x' WHEN 2 THEN 'y' ELSE 'z' END",
-  "tree": "(case (column _ \"a\") [(when (literal int:1) (literal \"x\")) (when (literal int:2) (literal \"y\"))] (literal \"z\"))"
-}
-{
-  "sql": "case when a then b else c end",
-  "tree": "(case _ [(when (column _ \"a\") (column _ \"b\"))] (column _ \"c\"))"
-}
-{
-  "sql": "CASE WHEN a = 1 THEN CASE WHEN b THEN 1 END END",
-  "tree": "(case _ [(when (binary \"=\" (column _ \"a\") (literal int:1)) (case _ [(when (column _ \"b\") (literal int:1))] _))] _)"
-}
-{
-  "sql": "CASE END",
-  "error": "SQL Parse Error at line 1, column 1: \"(\" expected"
-}
-{
-  "sql": "CASE a END",
-  "error": "SQL Parse Error at line 1, column 1: \"(\" expected"
-}
-{
-  "sql": "CAST(a AS INTEGER)",
-  "tree": "(cast (column _ \"a\") \"INTEGER\")"
-}
-{
-  "sql": "CAST(a AS int)",
-  "tree": "(cast (column _ \"a\") \"int\")"
-}
-{
-  "sql": "CAST(a AS BIGINT)",
-  "tree": "(cast (column _ \"a\") \"BIGINT\")"
-}
-{
-  "sql": "CAST(a AS SMALLINT)",
-  "tree": "(cast (column _ \"a\") \"SMALLINT\")"
-}
-{
-  "sql": "CAST(a AS TINYINT)",
-  "tree": "(cast (column _ \"a\") \"TINYINT\")"
-}
-{
-  "sql": "CAST(a AS FLOAT)",
-  "tree": "(cast (column _ \"a\") \"FLOAT\")"
-}
-{
-  "sql": "CAST(a AS DOUBLE)",
-  "tree": "(cast (column _ \"a\") \"DOUBLE\")"
-}
-{
-  "sql": "CAST(a AS REAL)",
-  "tree": "(cast (column _ \"a\") \"REAL\")"
-}
-{
-  "sql": "CAST(a AS DECIMAL)",
-  "tree": "(cast (column _ \"a\") \"DECIMAL\")"
-}
-{
-  "sql": "CAST(a AS DECIMAL(10))",
-  "tree": "(cast (column _ \"a\") \"DECIMAL(10)\")"
-}
-{
-  "sql": "CAST(a AS DECIMAL(10,2))",
-  "tree": "(cast (column _ \"a\") \"DECIMAL(10,2)\")"
-}
-{
-  "sql": "CAST(a AS NUMERIC( 5 , 1 ))",
-  "tree": "(cast (column _ \"a\") \"NUMERIC(5,1)\")"
-}
-{
-  "sql": "CAST(a AS VARCHAR(30))",
-  "tree": "(cast (column _ \"a\") \"VARCHAR(30)\")"
-}
-{
-  "sql": "CAST(a AS TEXT)",
-  "tree": "(cast (column _ \"a\") \"TEXT\")"
-}
-{
-  "sql": "CAST(a AS BOOLEAN)",
-  "tree": "(cast (column _ \"a\") \"BOOLEAN\")"
-}
-{
-  "sql": "CAST(a AS BOOL)",
-  "tree": "(cast (column _ \"a\") \"BOOL\")"
-}
-{
-  "sql": "CAST(a AS DATETIME)",
-  "tree": "(cast (column _ \"a\") \"DATETIME\")"
-}
-{
-  "sql": "CAST(a AS DATE)",
-  "tree": "(cast (column _ \"a\") \"DATE\")"
-}
-{
-  "sql": "CAST(a AS TIMESTAMP)",
-  "tree": "(cast (column _ \"a\") \"TIMESTAMP\")"
-}
-{
-  "sql": "CAST(a AS TIME)",
-  "tree": "(cast (column _ \"a\") \"TIME\")"
-}
-{
-  "sql": "CAST(a AS integer )",
-  "tree": "(cast (column _ \"a\") \"integer\")"
-}
-{
-  "sql": "CAST(a AS STRING)",
-  "tree": "(cast (column _ \"a\") \"STRING\")"
-}
-{
-  "sql": "CAST(a AS DECIMAL(10,))",
-  "error": "SQL Parse Error at line 1, column 5: end of input expected"
-}
-{
-  "sql": "CAST(a AS INTEGERS)",
-  "error": "SQL Parse Error at line 1, column 5: end of input expected"
-}
-{
-  "sql": "NULL",
-  "tree": "(literal _)"
-}
-{
-  "sql": "null",
-  "tree": "(literal _)"
-}
-{
-  "sql": "TRUE",
-  "tree": "(literal true)"
-}
-{
-  "sql": "false",
-  "tree": "(literal false)"
-}
-{
-  "sql": "1",
-  "tree": "(literal int:1)"
-}
-{
-  "sql": "0",
-  "tree": "(literal int:0)"
-}
-{
-  "sql": "007",
-  "tree": "(literal int:7)"
-}
-{
-  "sql": "9223372036854775807",
-  "tree": "(literal int:9223372036854775807)"
-}
-{
-  "sql": "9223372036854775808",
-  "tree": "(cast (literal \"9223372036854775808\") \"DECIMAL(19,0)\")"
-}
-{
-  "sql": "1.5",
-  "tree": "(cast (literal \"1.5\") \"DECIMAL(2,1)\")"
-}
-{
-  "sql": "1.50",
-  "tree": "(cast (literal \"1.50\") \"DECIMAL(3,2)\")"
-}
-{
-  "sql": "007.50",
-  "tree": "(cast (literal \"007.50\") \"DECIMAL(3,2)\")"
-}
-{
-  "sql": ".5",
-  "tree": "(cast (literal \".5\") \"DECIMAL(1,1)\")"
-}
-{
-  "sql": "1.",
-  "tree": "(cast (literal \"1.\") \"DECIMAL(1,0)\")"
-}
-{
-  "sql": "0.0",
-  "tree": "(cast (literal \"0.0\") \"DECIMAL(1,1)\")"
-}
-{
-  "sql": "00.00",
-  "tree": "(cast (literal \"00.00\") \"DECIMAL(2,2)\")"
-}
-{
-  "sql": "1e3",
-  "tree": "(literal double:1000.0)"
-}
-{
-  "sql": "1E3",
-  "tree": "(literal double:1000.0)"
-}
-{
-  "sql": "1.5e3",
-  "tree": "(literal double:1500.0)"
-}
-{
-  "sql": "1.5E-1",
-  "tree": "(literal double:0.15)"
-}
-{
-  "sql": "1e+2",
-  "tree": "(literal double:100.0)"
-}
-{
-  "sql": ".5e1",
-  "tree": "(literal double:5.0)"
-}
-{
-  "sql": "1.e5",
-  "tree": "(literal double:100000.0)"
-}
-{
-  "sql": "1e",
-  "error": "SQL Parse Error at line 1, column 2: end of input expected"
-}
-{
-  "sql": "1.5e",
-  "error": "SQL Parse Error at line 1, column 2: end of input expected"
-}
-{
-  "sql": "12345678901234567890123456789012345678.9",
-  "tree": "(literal double:1.2345678901234568e+37)"
-}
-{
-  "sql": "123456789012345678901234567890123456789.5",
-  "tree": "(literal double:1.2345678901234568e+38)"
-}
-{
-  "sql": "1e400",
-  "tree": "(literal double:Infinity)"
-}
-{
-  "sql": "'x'",
-  "tree": "(literal \"x\")"
-}
-{
-  "sql": "''",
-  "tree": "(literal \"\")"
-}
-{
-  "sql": "'it''s'",
-  "tree": "(literal \"it's\")"
-}
-{
-  "sql": "'a\nb'",
-  "tree": "(literal \"a\\nb\")"
-}
-{
-  "sql": "'unterminated",
-  "error": "SQL Parse Error at line 1, column 1: \"(\" expected"
-}
-{
-  "sql": "INTERVAL '3 days'",
-  "tree": "(literal (interval 0 3 0))"
-}
-{
-  "sql": "INTERVAL '1 day 02:30:00'",
-  "tree": "(literal (interval 0 1 9000000000))"
-}
-{
-  "sql": "INTERVAL 3 DAY",
-  "tree": "(literal (interval 0 3 0))"
-}
-{
-  "sql": "INTERVAL 3 days",
-  "tree": "(literal (interval 0 3 0))"
-}
-{
-  "sql": "INTERVAL '3' DAY",
-  "tree": "(literal (interval 0 3 0))"
-}
-{
-  "sql": "INTERVAL -5 DAY",
-  "tree": "(literal (interval 0 -5 0))"
-}
-{
-  "sql": "INTERVAL '0x10' DAY",
-  "tree": "(literal (interval 0 16 0))"
-}
-{
-  "sql": "INTERVAL ' 3 ' HOUR",
-  "tree": "(literal (interval 0 0 10800000000))"
-}
-{
-  "sql": "INTERVAL 2 YEARS",
-  "tree": "(literal (interval 24 0 0))"
-}
-{
-  "sql": "INTERVAL 1 QUARTER",
-  "tree": "(literal (interval 3 0 0))"
-}
-{
-  "sql": "INTERVAL 1 WEEK",
-  "tree": "(literal (interval 0 7 0))"
-}
-{
-  "sql": "INTERVAL 5 MINUTES",
-  "tree": "(literal (interval 0 0 300000000))"
-}
-{
-  "sql": "INTERVAL 5 SECOND",
-  "tree": "(literal (interval 0 0 5000000))"
-}
-{
-  "sql": "INTERVAL 5 MILLISECONDS",
-  "tree": "(literal (interval 0 0 5000))"
-}
-{
-  "sql": "INTERVAL 5 MICROSECOND",
-  "tree": "(literal (interval 0 0 5))"
-}
-{
-  "sql": "INTERVAL 1 month",
-  "tree": "(literal (interval 1 0 0))"
-}
-{
-  "sql": "INTERVAL 'x'",
-  "error": "SQL Parse Error: Invalid INTERVAL literal 'x'"
-}
-{
-  "sql": "INTERVAL 3",
-  "error": "SQL Parse Error: Invalid INTERVAL literal '3'"
-}
-{
-  "sql": "INTERVAL 99999999999999999999 DAY",
-  "error": "SQL Parse Error: Invalid INTERVAL literal '99999999999999999999 DAY'"
-}
-{
-  "sql": "INTERVAL - 5 DAY",
-  "error": "SQL Parse Error at line 1, column 14: end of input expected"
-}
-{
-  "sql": "INTERVAL '3' FORTNIGHT",
-  "error": "SQL Parse Error: Invalid INTERVAL literal '3'"
-}
-{
-  "sql": "interval '1 year 2 months'",
-  "tree": "(literal (interval 14 0 0))"
-}
-{
-  "sql": "DATE '2024-01-02'",
-  "tree": "(cast (literal \"2024-01-02\") \"DATE\")"
-}
-{
-  "sql": "date '2024-01-02'",
-  "tree": "(cast (literal \"2024-01-02\") \"DATE\")"
-}
-{
-  "sql": "TIMESTAMP '2024-01-02 10:30:00'",
-  "tree": "(cast (literal \"2024-01-02 10:30:00\") \"TIMESTAMP\")"
-}
-{
-  "sql": "TIME '10:30'",
-  "tree": "(cast (literal \"10:30\") \"TIME\")"
-}
-{
-  "sql": "TIME '10:30:15.5'",
-  "tree": "(cast (literal \"10:30:15.5\") \"TIME\")"
-}
-{
-  "sql": "DATE 'nope'",
-  "error": "SQL Parse Error: Invalid DATE literal 'nope'"
-}
-{
-  "sql": "TIMESTAMP '2024-13-01'",
-  "error": "SQL Parse Error: Invalid TIMESTAMP literal '2024-13-01'"
-}
-{
-  "sql": "TIME '25:00'",
-  "error": "SQL Parse Error: Invalid TIME literal '25:00'"
-}
-{
-  "sql": "DATE ('2024-01-02')",
-  "tree": "(call \"DATE\" [(literal \"2024-01-02\")] false _)"
-}
-{
-  "sql": "DATE(x)",
-  "tree": "(call \"DATE\" [(column _ \"x\")] false _)"
-}
-{
-  "sql": "select",
-  "error": "SQL Parse Error at line 1, column 1: \"(\" expected"
-}
-{
-  "sql": "\"select\"",
-  "tree": "(column _ \"select\")"
-}
-{
-  "sql": "SELECTED",
-  "tree": "(column _ \"SELECTED\")"
-}
-{
-  "sql": "a.b.c",
-  "error": "SQL Parse Error at line 1, column 4: end of input expected"
-}
-{
-  "sql": "_a",
-  "tree": "(column _ \"_a\")"
-}
-{
-  "sql": "a_1",
-  "tree": "(column _ \"a_1\")"
-}
-{
-  "sql": "1a",
-  "error": "SQL Parse Error at line 1, column 2: end of input expected"
-}
-{
-  "sql": "é",
-  "tree": "(column _ \"é\")"
-}
-{
-  "sql": "a ",
-  "tree": "(column _ \"a\")"
-}
-{
-  "sql": " a",
-  "tree": "(column _ \"a\")"
-}
-{
-  "sql": "a ",
-  "tree": "(column _ \"a\")"
-}
-{
-  "sql": "　a",
-  "tree": "(column _ \"a\")"
-}
-{
-  "sql": "a = 'x' ",
-  "tree": "(binary \"=\" (column _ \"a\") (literal \"x\"))"
-}
-{
-  "sql": "f(a) ",
-  "tree": "(call \"f\" [(column _ \"a\")] false _)"
-}
-{
-  "sql": "(a) ",
-  "tree": "(column _ \"a\")"
-}
-{
-  "sql": "'x' ",
-  "tree": "(literal \"x\")"
-}
-{
-  "sql": "a = ",
-  "error": "SQL Parse Error at line 1, column 3: end of input expected"
-}
-{
-  "sql": "a +",
-  "error": "SQL Parse Error at line 1, column 3: end of input expected"
-}
-{
-  "sql": "a AND",
-  "error": "SQL Parse Error at line 1, column 3: end of input expected"
-}
-{
-  "sql": "a OR ",
-  "error": "SQL Parse Error at line 1, column 3: end of input expected"
-}
-{
-  "sql": "f(",
-  "error": "SQL Parse Error at line 1, column 2: end of input expected"
-}
-{
-  "sql": "f(a",
-  "error": "SQL Parse Error at line 1, column 2: end of input expected"
-}
-{
-  "sql": "f(a,)",
-  "error": "SQL Parse Error at line 1, column 2: end of input expected"
-}
-{
-  "sql": "(a",
-  "error": "SQL Parse Error at line 1, column 3: \")\" expected"
-}
-{
-  "sql": "a)",
-  "error": "SQL Parse Error at line 1, column 2: end of input expected"
-}
-{
-  "sql": "CAST(a)",
-  "tree": "(call \"CAST\" [(column _ \"a\")] false _)"
-}
-{
-  "sql": "CAST(a AS)",
-  "error": "SQL Parse Error at line 1, column 5: end of input expected"
-}
-{
-  "sql": "a BETWEEN 1",
-  "error": "SQL Parse Error at line 1, column 3: end of input expected"
-}
-{
-  "sql": "a IS",
-  "error": "SQL Parse Error at line 1, column 3: end of input expected"
-}
-{
-  "sql": "a NOT",
-  "error": "SQL Parse Error at line 1, column 3: end of input expected"
-}
-{
-  "sql": "",
-  "error": "SQL Parse Error at line 1, column 1: \"(\" expected"
-}
-{
-  "sql": "   ",
-  "error": "SQL Parse Error at line 1, column 4: \"(\" expected"
-}
-{
-  "sql": "0.",
-  "tree": "(cast (literal \"0.\") \"DECIMAL(1,0)\")"
-}
-{
-  "sql": "000.",
-  "tree": "(cast (literal \"000.\") \"DECIMAL(1,0)\")"
-}
-{
-  "sql": "NOT NOT EXISTS (SELECT 1)",
-  "tree": "(exists (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) false)"
-}
-{
-  "sql": "a = NOT EXISTS (SELECT 1)",
-  "tree": "(binary \"=\" (column _ \"a\") (exists (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) true))"
-}
-{
-  "sql": "* + 1",
-  "error": "SQL Parse Error at line 1, column 1: \"(\" expected"
-}
-{
-  "sql": "1 + *",
-  "error": "SQL Parse Error at line 1, column 3: end of input expected"
-}
-{
-  "sql": "1.5e+",
-  "error": "SQL Parse Error at line 1, column 2: end of input expected"
-}
-{
-  "sql": "1.e",
-  "error": "SQL Parse Error at line 1, column 2: end of input expected"
-}
-{
-  "sql": "- -1",
-  "tree": "(unary \"-\" (unary \"-\" (literal int:1)))"
-}
-{
-  "sql": "-+-2",
-  "tree": "(unary \"-\" (unary \"+\" (unary \"-\" (literal int:2))))"
-}
-{
-  "sql": "NOT NOT TRUE",
-  "tree": "(unary \"NOT\" (unary \"NOT\" (literal true)))"
-}
-{
-  "sql": "a IS NULL = false",
-  "tree": "(binary \"=\" (binary \"IS\" (column _ \"a\") (literal _)) (literal false))"
-}
-{
-  "sql": "1 = 1 IS NOT NULL",
-  "tree": "(binary \"IS NOT\" (binary \"=\" (literal int:1) (literal int:1)) (literal _))"
-}
-{
-  "sql": "t . *",
-  "error": "SQL Parse Error at line 1, column 3: end of input expected"
-}
-{
-  "sql": "\"my t\".*",
-  "error": "SQL Parse Error at line 1, column 7: end of input expected"
-}
-{
-  "sql": "COUNT(*) FILTER (WHERE a > 1)",
-  "tree": "(call \"COUNT\" [] false (binary \">\" (column _ \"a\") (literal int:1)))"
-}
-{
-  "sql": "SUM(DISTINCT x) filter (where x IS NOT NULL)",
-  "tree": "(call \"SUM\" [(column _ \"x\")] true (binary \"IS NOT\" (column _ \"x\") (literal _)))"
-}
-{
-  "sql": "f() FILTER (WHERE TRUE)",
-  "tree": "(call \"f\" [] false (literal true))"
-}
-{
-  "sql": "SUM(a) FILTER (WHERE b) + 1",
-  "tree": "(binary \"+\" (call \"SUM\" [(column _ \"a\")] false (column _ \"b\")) (literal int:1))"
-}
-{
-  "sql": "a IN ((SELECT 1), 2)",
-  "tree": "(in (column _ \"a\") [(subquery (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [])) (literal int:2)] _ false)"
-}
-{
-  "sql": "left",
-  "tree": "(column _ \"left\")"
-}
-{
-  "sql": "a IN ((SELECT 1) UNION SELECT 2)",
-  "tree": "(in (column _ \"a\") [] (select false [(item (star) _)] [(derived (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) \"unnamed_subquery\" [])] _ [] _ [] _ _ [(operation UNION (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ []))]) false)"
-}
-{
-  "sql": "a & b | c",
-  "tree": "(call \"|\" [(call \"&\" [(column _ \"a\") (column _ \"b\")] false _) (column _ \"c\")] false _)"
-}
-{
-  "sql": "~a",
-  "tree": "(unary \"~\" (column _ \"a\"))"
-}
-{
-  "sql": "~-a",
-  "tree": "(unary \"~\" (unary \"-\" (column _ \"a\")))"
-}
-{
-  "sql": "- ~a",
-  "tree": "(unary \"-\" (unary \"~\" (column _ \"a\")))"
-}
-{
-  "sql": "a // b * c",
-  "tree": "(binary \"*\" (call \"//\" [(column _ \"a\") (column _ \"b\")] false _) (column _ \"c\"))"
-}
-{
-  "sql": "a ^ b ** c",
-  "tree": "(call \"POWER\" [(call \"POWER\" [(column _ \"a\") (column _ \"b\")] false _) (column _ \"c\")] false _)"
-}
-{
-  "sql": "-a ^ b",
-  "tree": "(call \"POWER\" [(unary \"-\" (column _ \"a\")) (column _ \"b\")] false _)"
-}
-{
-  "sql": "a << 1 + 2",
-  "tree": "(call \"<<\" [(column _ \"a\") (binary \"+\" (literal int:1) (literal int:2))] false _)"
-}
-{
-  "sql": "a || b | c",
-  "tree": "(call \"|\" [(call \"||\" [(column _ \"a\") (column _ \"b\")] false _) (column _ \"c\")] false _)"
-}
-{
-  "sql": "a >> b >> c",
-  "tree": "(call \">>\" [(call \">>\" [(column _ \"a\") (column _ \"b\")] false _) (column _ \"c\")] false _)"
-}
-{
-  "sql": "a < b << c",
-  "tree": "(binary \"<\" (column _ \"a\") (call \"<<\" [(column _ \"b\") (column _ \"c\")] false _))"
-}
-{
-  "sql": "a ** -b",
-  "tree": "(call \"POWER\" [(column _ \"a\") (unary \"-\" (column _ \"b\"))] false _)"
-}
-{
-  "sql": "a::INT",
-  "tree": "(cast (column _ \"a\") \"INT\")"
-}
-{
-  "sql": "'5'::INT::BIGINT",
-  "tree": "(cast (cast (literal \"5\") \"INT\") \"BIGINT\")"
-}
-{
-  "sql": "-1::VARCHAR",
-  "tree": "(unary \"-\" (cast (literal int:1) \"VARCHAR\"))"
-}
-{
-  "sql": "a::DECIMAL(5,2)",
-  "tree": "(cast (column _ \"a\") \"DECIMAL(5,2)\")"
-}
-{
-  "sql": "a :: int8",
-  "tree": "(cast (column _ \"a\") \"int8\")"
-}
-{
-  "sql": "TRY_CAST(a AS INT)",
-  "tree": "(try_cast (column _ \"a\") \"INT\")"
-}
-{
-  "sql": "try_cast(a AS STRING)",
-  "tree": "(try_cast (column _ \"a\") \"STRING\")"
-}
-{
-  "sql": "CAST(a AS BLOB)",
-  "tree": "(cast (column _ \"a\") \"BLOB\")"
-}
-{
-  "sql": "CAST(a AS BYTEA)",
-  "tree": "(cast (column _ \"a\") \"BYTEA\")"
-}
-{
-  "sql": "CAST(a AS VARBINARY)",
-  "tree": "(cast (column _ \"a\") \"VARBINARY\")"
-}
-{
-  "sql": "CAST(a AS INT1)",
-  "tree": "(cast (column _ \"a\") \"INT1\")"
-}
-{
-  "sql": "CAST(a AS INT2)",
-  "tree": "(cast (column _ \"a\") \"INT2\")"
-}
-{
-  "sql": "CAST(a AS INT4)",
-  "tree": "(cast (column _ \"a\") \"INT4\")"
-}
-{
-  "sql": "CAST(a AS FLOAT4)",
-  "tree": "(cast (column _ \"a\") \"FLOAT4\")"
-}
-{
-  "sql": "CAST(a AS FLOAT8)",
-  "tree": "(cast (column _ \"a\") \"FLOAT8\")"
-}
-{
-  "sql": "(a + 1)::VARCHAR",
-  "tree": "(cast (binary \"+\" (column _ \"a\") (literal int:1)) \"VARCHAR\")"
-}
-{
-  "sql": "a::",
-  "error": "SQL Parse Error at line 1, column 2: end of input expected"
-}
-{
-  "sql": "TRY_CAST(a)",
-  "tree": "(call \"TRY_CAST\" [(column _ \"a\")] false _)"
-}
-{
-  "sql": "f(a)::INT",
-  "tree": "(cast (call \"f\" [(column _ \"a\")] false _) \"INT\")"
-}
-{
-  "sql": "a ILIKE 'x%'",
-  "tree": "(binary \"LIKE\" (call \"LOWER\" [(column _ \"a\")] false _) (call \"LOWER\" [(literal \"x%\")] false _))"
-}
-{
-  "sql": "a NOT ILIKE 'x%'",
-  "tree": "(binary \"NOT LIKE\" (call \"LOWER\" [(column _ \"a\")] false _) (call \"LOWER\" [(literal \"x%\")] false _))"
-}
-{
-  "sql": "a ~~ 'x%'",
-  "tree": "(binary \"LIKE\" (column _ \"a\") (literal \"x%\"))"
-}
-{
-  "sql": "a !~~ 'x%'",
-  "tree": "(binary \"NOT LIKE\" (column _ \"a\") (literal \"x%\"))"
-}
-{
-  "sql": "a ~~* 'x%'",
-  "tree": "(binary \"LIKE\" (call \"LOWER\" [(column _ \"a\")] false _) (call \"LOWER\" [(literal \"x%\")] false _))"
-}
-{
-  "sql": "a !~~* 'x%'",
-  "tree": "(binary \"NOT LIKE\" (call \"LOWER\" [(column _ \"a\")] false _) (call \"LOWER\" [(literal \"x%\")] false _))"
-}
-{
-  "sql": "a LIKE 'x#%' ESCAPE '#'",
-  "tree": "(call \"LIKE_ESCAPE\" [(column _ \"a\") (literal \"x#%\") (literal \"#\")] false _)"
-}
-{
-  "sql": "a NOT LIKE 'x#%' ESCAPE '#'",
-  "tree": "(unary \"NOT\" (call \"LIKE_ESCAPE\" [(column _ \"a\") (literal \"x#%\") (literal \"#\")] false _))"
-}
-{
-  "sql": "a ILIKE 'x#%' ESCAPE '#'",
-  "tree": "(call \"LIKE_ESCAPE\" [(call \"LOWER\" [(column _ \"a\")] false _) (call \"LOWER\" [(literal \"x#%\")] false _) (literal \"#\")] false _)"
-}
-{
-  "sql": "a SIMILAR TO 'x.'",
-  "tree": "(call \"REGEXP_FULL_MATCH\" [(column _ \"a\") (literal \"x.\")] false _)"
-}
-{
-  "sql": "a NOT SIMILAR TO 'x.'",
-  "tree": "(unary \"NOT\" (call \"REGEXP_FULL_MATCH\" [(column _ \"a\") (literal \"x.\")] false _))"
-}
-{
-  "sql": "a GLOB 'x*'",
-  "tree": "(call \"GLOB\" [(column _ \"a\") (literal \"x*\")] false _)"
-}
-{
-  "sql": "a NOT GLOB 'x*'",
-  "tree": "(unary \"NOT\" (call \"GLOB\" [(column _ \"a\") (literal \"x*\")] false _))"
-}
-{
-  "sql": "a LIKE 'x' = TRUE",
-  "tree": "(binary \"=\" (binary \"LIKE\" (column _ \"a\") (literal \"x\")) (literal true))"
-}
-{
-  "sql": "a = b LIKE 'x'",
-  "tree": "(binary \"LIKE\" (binary \"=\" (column _ \"a\") (column _ \"b\")) (literal \"x\"))"
-}
-{
-  "sql": "a = b ILIKE 'x'",
-  "error": "SQL Parse Error at line 1, column 7: end of input expected"
-}
-{
-  "sql": "a LIKE 'x' LIKE 'y'",
-  "tree": "(binary \"LIKE\" (binary \"LIKE\" (column _ \"a\") (literal \"x\")) (literal \"y\"))"
-}
-{
-  "sql": "a ILIKE 'x' LIKE 'y'",
-  "tree": "(binary \"LIKE\" (binary \"LIKE\" (call \"LOWER\" [(column _ \"a\")] false _) (call \"LOWER\" [(literal \"x\")] false _)) (literal \"y\"))"
-}
-{
-  "sql": "a~~b",
-  "tree": "(binary \"LIKE\" (column _ \"a\") (column _ \"b\"))"
-}
-{
-  "sql": "a LIKE b || 'c' ESCAPE 'd' || 'e'",
-  "tree": "(call \"LIKE_ESCAPE\" [(column _ \"a\") (call \"||\" [(column _ \"b\") (literal \"c\")] false _) (call \"||\" [(literal \"d\") (literal \"e\")] false _)] false _)"
-}
-{
-  "sql": "a NOT SIMILAR b",
-  "error": "SQL Parse Error at line 1, column 3: end of input expected"
-}
-{
-  "sql": "a SIMILAR TO 'x' ESCAPE 'y'",
-  "error": "SQL Parse Error at line 1, column 18: end of input expected"
-}
-{
-  "sql": "a IS DISTINCT FROM b",
-  "tree": "(binary \"IS DISTINCT FROM\" (column _ \"a\") (column _ \"b\"))"
-}
-{
-  "sql": "a IS NOT DISTINCT FROM b",
-  "tree": "(binary \"IS NOT DISTINCT FROM\" (column _ \"a\") (column _ \"b\"))"
-}
-{
-  "sql": "a IS DISTINCT FROM b = TRUE",
-  "tree": "(binary \"=\" (binary \"IS DISTINCT FROM\" (column _ \"a\") (column _ \"b\")) (literal true))"
-}
-{
-  "sql": "a = b IS DISTINCT FROM c",
-  "error": "SQL Parse Error at line 1, column 7: end of input expected"
-}
-{
-  "sql": "a IS DISTINCT FROM b IS NULL",
-  "tree": "(binary \"IS\" (binary \"IS DISTINCT FROM\" (column _ \"a\") (column _ \"b\")) (literal _))"
-}
-{
-  "sql": "NOT a IS DISTINCT FROM b",
-  "tree": "(unary \"NOT\" (binary \"IS DISTINCT FROM\" (column _ \"a\") (column _ \"b\")))"
-}
-{
-  "sql": "a IS DISTINCT b",
-  "error": "SQL Parse Error at line 1, column 3: end of input expected"
-}
-{
-  "sql": "a IS NOT DISTINCT FROM b + 1",
-  "tree": "(binary \"IS NOT DISTINCT FROM\" (column _ \"a\") (binary \"+\" (column _ \"b\") (literal int:1)))"
-}
-{
-  "sql": "a IS DISTINCT FROM b AND c",
-  "tree": "(binary \"AND\" (binary \"IS DISTINCT FROM\" (column _ \"a\") (column _ \"b\")) (column _ \"c\"))"
-}
-{
-  "sql": "a IS DISTINCT FROM",
-  "error": "SQL Parse Error at line 1, column 3: end of input expected"
-}
-{
-  "sql": "TRIM(BOTH 'x' FROM s)",
-  "tree": "(call \"TRIM\" [(column _ \"s\") (literal \"x\")] false _)"
-}
-{
-  "sql": "TRIM(LEADING 'x' FROM s)",
-  "tree": "(call \"LTRIM\" [(column _ \"s\") (literal \"x\")] false _)"
-}
-{
-  "sql": "TRIM(TRAILING FROM s)",
-  "tree": "(call \"RTRIM\" [(column _ \"s\")] false _)"
-}
-{
-  "sql": "TRIM(FROM s)",
-  "tree": "(call \"TRIM\" [(column _ \"s\")] false _)"
-}
-{
-  "sql": "TRIM('x' FROM s)",
-  "tree": "(call \"TRIM\" [(column _ \"s\") (literal \"x\")] false _)"
-}
-{
-  "sql": "trim(both from s)",
-  "tree": "(call \"TRIM\" [(column _ \"s\")] false _)"
-}
-{
-  "sql": "TRIM(s, 'x')",
-  "tree": "(call \"TRIM\" [(column _ \"s\") (literal \"x\")] false _)"
-}
-{
-  "sql": "TRIM(both)",
-  "tree": "(call \"TRIM\" [(column _ \"both\")] false _)"
-}
-{
-  "sql": "TRIM(BOTH 'x' s)",
-  "error": "SQL Parse Error at line 1, column 5: end of input expected"
-}
-{
-  "sql": "TRIM(LEADING 'a' || 'b' FROM s || 't')",
-  "tree": "(call \"LTRIM\" [(call \"||\" [(column _ \"s\") (literal \"t\")] false _) (call \"||\" [(literal \"a\") (literal \"b\")] false _)] false _)"
-}
-{
-  "sql": "SUBSTRING(s FROM 2 FOR 3)",
-  "tree": "(call \"SUBSTRING\" [(column _ \"s\") (literal int:2) (literal int:3)] false _)"
-}
-{
-  "sql": "SUBSTRING(s FROM 2)",
-  "tree": "(call \"SUBSTRING\" [(column _ \"s\") (literal int:2)] false _)"
-}
-{
-  "sql": "SUBSTRING(s FOR 2)",
-  "tree": "(call \"SUBSTRING\" [(column _ \"s\") (literal int:1) (literal int:2)] false _)"
-}
-{
-  "sql": "SUBSTR(s FROM 1 + 1 FOR n)",
-  "tree": "(call \"SUBSTRING\" [(column _ \"s\") (binary \"+\" (literal int:1) (literal int:1)) (column _ \"n\")] false _)"
-}
-{
-  "sql": "substring(s, 2, 3)",
-  "tree": "(call \"substring\" [(column _ \"s\") (literal int:2) (literal int:3)] false _)"
-}
-{
-  "sql": "SUBSTRING(s FROM)",
-  "error": "SQL Parse Error at line 1, column 10: end of input expected"
-}
-{
-  "sql": "SUBSTRING(s FOR 2 FROM 1)",
-  "error": "SQL Parse Error at line 1, column 10: end of input expected"
-}
-{
-  "sql": "POSITION('c' IN s)",
-  "tree": "(call \"STRPOS\" [(column _ \"s\") (literal \"c\")] false _)"
-}
-{
-  "sql": "POSITION('a' || 'b' IN s || t)",
-  "tree": "(call \"STRPOS\" [(call \"||\" [(column _ \"s\") (column _ \"t\")] false _) (call \"||\" [(literal \"a\") (literal \"b\")] false _)] false _)"
-}
-{
-  "sql": "position(x, y)",
-  "tree": "(call \"position\" [(column _ \"x\") (column _ \"y\")] false _)"
-}
-{
-  "sql": "POSITION(a = b IN s)",
-  "error": "SQL Parse Error at line 1, column 9: end of input expected"
-}
-{
-  "sql": "POSITION('c' IN)",
-  "error": "SQL Parse Error at line 1, column 9: end of input expected"
-}
-{
-  "sql": "STRING_AGG(name, ',' ORDER BY name)",
-  "tree": "(call \"STRING_AGG\" [(column _ \"name\") (literal \",\")] false _ [(order (column _ \"name\") true false)])"
-}
-{
-  "sql": "STRING_AGG(name ORDER BY id DESC, name)",
-  "tree": "(call \"STRING_AGG\" [(column _ \"name\")] false _ [(order (column _ \"id\") false false) (order (column _ \"name\") true false)])"
-}
-{
-  "sql": "string_agg(DISTINCT s, ',' ORDER BY s ASC NULLS FIRST)",
-  "tree": "(call \"string_agg\" [(column _ \"s\") (literal \",\")] true _ [(order (column _ \"s\") true true)])"
-}
-{
-  "sql": "FIRST(x ORDER BY y DESC NULLS LAST)",
-  "tree": "(call \"FIRST\" [(column _ \"x\")] false _ [(order (column _ \"y\") false false)])"
-}
-{
-  "sql": "f(ORDER BY x)",
-  "tree": "(call \"f\" [] false _ [(order (column _ \"x\") true false)])"
-}
-{
-  "sql": "COUNT(* ORDER BY x)",
-  "tree": "(call \"COUNT\" [] false _ [(order (column _ \"x\") true false)])"
-}
-{
-  "sql": "STRING_AGG(s ORDER BY x) FILTER (WHERE g = 1)",
-  "tree": "(call \"STRING_AGG\" [(column _ \"s\")] false (binary \"=\" (column _ \"g\") (literal int:1)) [(order (column _ \"x\") true false)])"
-}
-{
-  "sql": "STRING_AGG(s ORDER BY)",
-  "error": "SQL Parse Error at line 1, column 11: end of input expected"
-}
-{
-  "sql": "STRING_AGG(s, ORDER BY x)",
-  "error": "SQL Parse Error at line 1, column 11: end of input expected"
-}
-{
-  "sql": "STRING_AGG(s ORDER x)",
-  "error": "SQL Parse Error at line 1, column 11: end of input expected"
-}
-{
-  "sql": "(a, b)",
-  "tree": "(row [(column _ \"a\") (column _ \"b\")])"
-}
+{"sql":"a OR b OR c","tree":"(binary \"OR\" (binary \"OR\" (column _ \"a\") (column _ \"b\")) (column _ \"c\"))"}
+{"sql":"a AND b OR c AND d","tree":"(binary \"OR\" (binary \"AND\" (column _ \"a\") (column _ \"b\")) (binary \"AND\" (column _ \"c\") (column _ \"d\")))"}
+{"sql":"a OR b AND c","tree":"(binary \"OR\" (column _ \"a\") (binary \"AND\" (column _ \"b\") (column _ \"c\")))"}
+{"sql":"NOT a","tree":"(unary \"NOT\" (column _ \"a\"))"}
+{"sql":"NOT NOT a","tree":"(unary \"NOT\" (unary \"NOT\" (column _ \"a\")))"}
+{"sql":"NOT a AND b","tree":"(binary \"AND\" (unary \"NOT\" (column _ \"a\")) (column _ \"b\"))"}
+{"sql":"a = 1 AND NOT b = 2","tree":"(binary \"AND\" (binary \"=\" (column _ \"a\") (literal int:1)) (unary \"NOT\" (binary \"=\" (column _ \"b\") (literal int:2))))"}
+{"sql":"a - b - c","tree":"(binary \"-\" (binary \"-\" (column _ \"a\") (column _ \"b\")) (column _ \"c\"))"}
+{"sql":"a + b - c","tree":"(binary \"-\" (binary \"+\" (column _ \"a\") (column _ \"b\")) (column _ \"c\"))"}
+{"sql":"a + b * c","tree":"(binary \"+\" (column _ \"a\") (binary \"*\" (column _ \"b\") (column _ \"c\")))"}
+{"sql":"a * b / c % d","tree":"(binary \"%\" (binary \"/\" (binary \"*\" (column _ \"a\") (column _ \"b\")) (column _ \"c\")) (column _ \"d\"))"}
+{"sql":"-a","tree":"(unary \"-\" (column _ \"a\"))"}
+{"sql":"+a","tree":"(unary \"+\" (column _ \"a\"))"}
+{"sql":"- a","tree":"(unary \"-\" (column _ \"a\"))"}
+{"sql":"-(a)","tree":"(unary \"-\" (column _ \"a\"))"}
+{"sql":"1 - -2","tree":"(binary \"-\" (literal int:1) (unary \"-\" (literal int:2)))"}
+{"sql":"a--b","tree":"(column _ \"a\")"}
+{"sql":"-a * -b","tree":"(binary \"*\" (unary \"-\" (column _ \"a\")) (unary \"-\" (column _ \"b\")))"}
+{"sql":"a = b","tree":"(binary \"=\" (column _ \"a\") (column _ \"b\"))"}
+{"sql":"a == b","tree":"(binary \"=\" (column _ \"a\") (column _ \"b\"))"}
+{"sql":"a <> b","tree":"(binary \"<>\" (column _ \"a\") (column _ \"b\"))"}
+{"sql":"a != b","tree":"(binary \"<>\" (column _ \"a\") (column _ \"b\"))"}
+{"sql":"a < b","tree":"(binary \"<\" (column _ \"a\") (column _ \"b\"))"}
+{"sql":"a <= b","tree":"(binary \"<=\" (column _ \"a\") (column _ \"b\"))"}
+{"sql":"a > b","tree":"(binary \">\" (column _ \"a\") (column _ \"b\"))"}
+{"sql":"a >= b","tree":"(binary \">=\" (column _ \"a\") (column _ \"b\"))"}
+{"sql":"a LIKE 'x%'","tree":"(binary \"LIKE\" (column _ \"a\") (literal \"x%\"))"}
+{"sql":"a NOT LIKE 'x'","tree":"(binary \"NOT LIKE\" (column _ \"a\") (literal \"x\"))"}
+{"sql":"a IS NULL","tree":"(binary \"IS\" (column _ \"a\") (literal _))"}
+{"sql":"a IS NOT NULL","tree":"(binary \"IS NOT\" (column _ \"a\") (literal _))"}
+{"sql":"a IS TRUE","tree":"(binary \"IS\" (column _ \"a\") (literal true))"}
+{"sql":"a is not false","tree":"(binary \"IS NOT\" (column _ \"a\") (literal false))"}
+{"sql":"a = b = c","error":"SQL Parse Error: comparisons do not chain: parenthesize one side of ="}
+{"sql":"a < b + 1","tree":"(binary \"<\" (column _ \"a\") (binary \"+\" (column _ \"b\") (literal int:1)))"}
+{"sql":"a + 1 < b * 2","tree":"(binary \"<\" (binary \"+\" (column _ \"a\") (literal int:1)) (binary \"*\" (column _ \"b\") (literal int:2)))"}
+{"sql":"a BETWEEN 1 AND 10","tree":"(binary \"AND\" (binary \">=\" (column _ \"a\") (literal int:1)) (binary \"<=\" (column _ \"a\") (literal int:10)))"}
+{"sql":"a NOT BETWEEN 1 AND 10","tree":"(binary \"OR\" (binary \"<\" (column _ \"a\") (literal int:1)) (binary \">\" (column _ \"a\") (literal int:10)))"}
+{"sql":"a BETWEEN 1 AND 2 AND b","tree":"(binary \"AND\" (binary \"AND\" (binary \">=\" (column _ \"a\") (literal int:1)) (binary \"<=\" (column _ \"a\") (literal int:2))) (column _ \"b\"))"}
+{"sql":"a BETWEEN b + 1 AND c * 2","tree":"(binary \"AND\" (binary \">=\" (column _ \"a\") (binary \"+\" (column _ \"b\") (literal int:1))) (binary \"<=\" (column _ \"a\") (binary \"*\" (column _ \"c\") (literal int:2))))"}
+{"sql":"a IN (1)","tree":"(in (column _ \"a\") [(literal int:1)] _ false)"}
+{"sql":"a IN (1, 2, 3)","tree":"(in (column _ \"a\") [(literal int:1) (literal int:2) (literal int:3)] _ false)"}
+{"sql":"a NOT IN ('x', 'y')","tree":"(in (column _ \"a\") [(literal \"x\") (literal \"y\")] _ true)"}
+{"sql":"a IN (SELECT b FROM t)","tree":"(in (column _ \"a\") [] (select false [(item (column _ \"b\") _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ []) false)"}
+{"sql":"a NOT IN (SELECT 1)","tree":"(in (column _ \"a\") [] (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) true)"}
+{"sql":"a IN ()","error":"SQL Parse Error at line 1, column 3: end of input expected"}
+{"sql":"a in (1,2)","tree":"(in (column _ \"a\") [(literal int:1) (literal int:2)] _ false)"}
+{"sql":"(a, b)","tree":"(row [(column _ \"a\") (column _ \"b\")])"}
+{"sql":"a IN 1","error":"SQL Parse Error at line 1, column 3: end of input expected"}
+{"sql":"x","tree":"(column _ \"x\")"}
+{"sql":"t.x","tree":"(column \"t\" \"x\")"}
+{"sql":"\"two words\"","tree":"(column _ \"two words\")"}
+{"sql":"`b`","tree":"(column _ \"b\")"}
+{"sql":"\"a\"\"b\"","tree":"(column _ \"a\\\"b\")"}
+{"sql":"t.\"x\"","tree":"(column \"t\" \"x\")"}
+{"sql":"*","error":"SQL Parse Error at line 1, column 1: \"(\" expected"}
+{"sql":"t.*","error":"SQL Parse Error at line 1, column 2: end of input expected"}
+{"sql":"(a)","tree":"(column _ \"a\")"}
+{"sql":"((a))","tree":"(column _ \"a\")"}
+{"sql":"(a + b) * c","tree":"(binary \"*\" (binary \"+\" (column _ \"a\") (column _ \"b\")) (column _ \"c\"))"}
+{"sql":"(SELECT 1)","tree":"(subquery (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []))"}
+{"sql":"(SELECT a FROM t WHERE b = 1)","tree":"(subquery (select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] (binary \"=\" (column _ \"b\") (literal int:1)) [] _ [] _ _ []))"}
+{"sql":"EXISTS (SELECT 1)","tree":"(exists (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) false)"}
+{"sql":"NOT EXISTS (SELECT 1)","tree":"(exists (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) true)"}
+{"sql":"exists(select 1)","tree":"(exists (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) false)"}
+{"sql":"f()","tree":"(call \"f\" [] false _)"}
+{"sql":"f(a)","tree":"(call \"f\" [(column _ \"a\")] false _)"}
+{"sql":"f(a, b, c)","tree":"(call \"f\" [(column _ \"a\") (column _ \"b\") (column _ \"c\")] false _)"}
+{"sql":"COUNT(*)","tree":"(call \"COUNT\" [] false _)"}
+{"sql":"count(DISTINCT a)","tree":"(call \"count\" [(column _ \"a\")] true _)"}
+{"sql":"COUNT(DISTINCT *)","tree":"(call \"COUNT\" [] true _)"}
+{"sql":"SUM(a) + 1","tree":"(binary \"+\" (call \"SUM\" [(column _ \"a\")] false _) (literal int:1))"}
+{"sql":"f(g(h(1)))","tree":"(call \"f\" [(call \"g\" [(call \"h\" [(literal int:1)] false _)] false _)] false _)"}
+{"sql":"DATE_PART(year, d)","tree":"(call \"DATE_PART\" [(literal \"year\") (column _ \"d\")] false _)"}
+{"sql":"date_part(Year, d)","tree":"(call \"date_part\" [(literal \"Year\") (column _ \"d\")] false _)"}
+{"sql":"DATE_TRUNC('month', d)","tree":"(call \"DATE_TRUNC\" [(literal \"month\") (column _ \"d\")] false _)"}
+{"sql":"DATE_DIFF(day, a, b)","tree":"(call \"DATE_DIFF\" [(literal \"day\") (column _ \"a\") (column _ \"b\")] false _)"}
+{"sql":"DATEDIFF(t.day, a, b)","tree":"(call \"DATEDIFF\" [(column \"t\" \"day\") (column _ \"a\") (column _ \"b\")] false _)"}
+{"sql":"f(year, d)","tree":"(call \"f\" [(column _ \"year\") (column _ \"d\")] false _)"}
+{"sql":"EXTRACT(year FROM d)","tree":"(call \"DATE_PART\" [(literal \"year\") (column _ \"d\")] false _)"}
+{"sql":"EXTRACT(DOW FROM t.d)","tree":"(call \"DATE_PART\" [(literal \"DOW\") (column \"t\" \"d\")] false _)"}
+{"sql":"extract('epoch' from d)","tree":"(call \"DATE_PART\" [(literal \"epoch\") (column _ \"d\")] false _)"}
+{"sql":"EXTRACT(select FROM d)","tree":"(call \"DATE_PART\" [(literal \"select\") (column _ \"d\")] false _)"}
+{"sql":"CURRENT_DATE","tree":"(call \"CURRENT_DATE\" [] false _)"}
+{"sql":"current_timestamp","tree":"(call \"CURRENT_TIMESTAMP\" [] false _)"}
+{"sql":"Current_Time","tree":"(call \"CURRENT_TIME\" [] false _)"}
+{"sql":"CURRENT_DATE()","error":"SQL Parse Error at line 1, column 13: end of input expected"}
+{"sql":"CURRENT_DATEX","tree":"(column _ \"CURRENT_DATEX\")"}
+{"sql":"CASE WHEN a THEN 1 END","tree":"(case _ [(when (column _ \"a\") (literal int:1))] _)"}
+{"sql":"CASE a WHEN 1 THEN 'x' WHEN 2 THEN 'y' ELSE 'z' END","tree":"(case (column _ \"a\") [(when (literal int:1) (literal \"x\")) (when (literal int:2) (literal \"y\"))] (literal \"z\"))"}
+{"sql":"case when a then b else c end","tree":"(case _ [(when (column _ \"a\") (column _ \"b\"))] (column _ \"c\"))"}
+{"sql":"CASE WHEN a = 1 THEN CASE WHEN b THEN 1 END END","tree":"(case _ [(when (binary \"=\" (column _ \"a\") (literal int:1)) (case _ [(when (column _ \"b\") (literal int:1))] _))] _)"}
+{"sql":"CASE END","error":"SQL Parse Error at line 1, column 1: \"(\" expected"}
+{"sql":"CASE a END","error":"SQL Parse Error at line 1, column 1: \"(\" expected"}
+{"sql":"CAST(a AS INTEGER)","tree":"(cast (column _ \"a\") \"INTEGER\")"}
+{"sql":"CAST(a AS int)","tree":"(cast (column _ \"a\") \"int\")"}
+{"sql":"CAST(a AS BIGINT)","tree":"(cast (column _ \"a\") \"BIGINT\")"}
+{"sql":"CAST(a AS SMALLINT)","tree":"(cast (column _ \"a\") \"SMALLINT\")"}
+{"sql":"CAST(a AS TINYINT)","tree":"(cast (column _ \"a\") \"TINYINT\")"}
+{"sql":"CAST(a AS FLOAT)","tree":"(cast (column _ \"a\") \"FLOAT\")"}
+{"sql":"CAST(a AS DOUBLE)","tree":"(cast (column _ \"a\") \"DOUBLE\")"}
+{"sql":"CAST(a AS REAL)","tree":"(cast (column _ \"a\") \"REAL\")"}
+{"sql":"CAST(a AS DECIMAL)","tree":"(cast (column _ \"a\") \"DECIMAL\")"}
+{"sql":"CAST(a AS DECIMAL(10))","tree":"(cast (column _ \"a\") \"DECIMAL(10)\")"}
+{"sql":"CAST(a AS DECIMAL(10,2))","tree":"(cast (column _ \"a\") \"DECIMAL(10,2)\")"}
+{"sql":"CAST(a AS NUMERIC( 5 , 1 ))","tree":"(cast (column _ \"a\") \"NUMERIC(5,1)\")"}
+{"sql":"CAST(a AS VARCHAR(30))","tree":"(cast (column _ \"a\") \"VARCHAR(30)\")"}
+{"sql":"CAST(a AS TEXT)","tree":"(cast (column _ \"a\") \"TEXT\")"}
+{"sql":"CAST(a AS BOOLEAN)","tree":"(cast (column _ \"a\") \"BOOLEAN\")"}
+{"sql":"CAST(a AS BOOL)","tree":"(cast (column _ \"a\") \"BOOL\")"}
+{"sql":"CAST(a AS DATETIME)","tree":"(cast (column _ \"a\") \"DATETIME\")"}
+{"sql":"CAST(a AS DATE)","tree":"(cast (column _ \"a\") \"DATE\")"}
+{"sql":"CAST(a AS TIMESTAMP)","tree":"(cast (column _ \"a\") \"TIMESTAMP\")"}
+{"sql":"CAST(a AS TIME)","tree":"(cast (column _ \"a\") \"TIME\")"}
+{"sql":"CAST(a AS integer )","tree":"(cast (column _ \"a\") \"integer\")"}
+{"sql":"CAST(a AS STRING)","tree":"(cast (column _ \"a\") \"STRING\")"}
+{"sql":"CAST(a AS DECIMAL(10,))","error":"SQL Parse Error at line 1, column 5: end of input expected"}
+{"sql":"CAST(a AS INTEGERS)","error":"SQL Parse Error at line 1, column 5: end of input expected"}
+{"sql":"NULL","tree":"(literal _)"}
+{"sql":"null","tree":"(literal _)"}
+{"sql":"TRUE","tree":"(literal true)"}
+{"sql":"false","tree":"(literal false)"}
+{"sql":"1","tree":"(literal int:1)"}
+{"sql":"0","tree":"(literal int:0)"}
+{"sql":"007","tree":"(literal int:7)"}
+{"sql":"9223372036854775807","tree":"(literal int:9223372036854775807)"}
+{"sql":"9223372036854775808","tree":"(cast (literal \"9223372036854775808\") \"DECIMAL(19,0)\")"}
+{"sql":"1.5","tree":"(cast (literal \"1.5\") \"DECIMAL(2,1)\")"}
+{"sql":"1.50","tree":"(cast (literal \"1.50\") \"DECIMAL(3,2)\")"}
+{"sql":"007.50","tree":"(cast (literal \"007.50\") \"DECIMAL(3,2)\")"}
+{"sql":".5","tree":"(cast (literal \".5\") \"DECIMAL(1,1)\")"}
+{"sql":"1.","tree":"(cast (literal \"1.\") \"DECIMAL(1,0)\")"}
+{"sql":"0.0","tree":"(cast (literal \"0.0\") \"DECIMAL(1,1)\")"}
+{"sql":"00.00","tree":"(cast (literal \"00.00\") \"DECIMAL(2,2)\")"}
+{"sql":"1e3","tree":"(literal double:1000.0)"}
+{"sql":"1E3","tree":"(literal double:1000.0)"}
+{"sql":"1.5e3","tree":"(literal double:1500.0)"}
+{"sql":"1.5E-1","tree":"(literal double:0.15)"}
+{"sql":"1e+2","tree":"(literal double:100.0)"}
+{"sql":".5e1","tree":"(literal double:5.0)"}
+{"sql":"1.e5","tree":"(literal double:100000.0)"}
+{"sql":"1e","error":"SQL Parse Error at line 1, column 2: end of input expected"}
+{"sql":"1.5e","error":"SQL Parse Error at line 1, column 2: end of input expected"}
+{"sql":"12345678901234567890123456789012345678.9","tree":"(literal double:1.2345678901234568e+37)"}
+{"sql":"123456789012345678901234567890123456789.5","tree":"(literal double:1.2345678901234568e+38)"}
+{"sql":"1e400","tree":"(literal double:Infinity)"}
+{"sql":"'x'","tree":"(literal \"x\")"}
+{"sql":"''","tree":"(literal \"\")"}
+{"sql":"'it''s'","tree":"(literal \"it's\")"}
+{"sql":"'a\nb'","tree":"(literal \"a\\nb\")"}
+{"sql":"'unterminated","error":"SQL Parse Error at line 1, column 1: \"(\" expected"}
+{"sql":"INTERVAL '3 days'","tree":"(literal (interval 0 3 0))"}
+{"sql":"INTERVAL '1 day 02:30:00'","tree":"(literal (interval 0 1 9000000000))"}
+{"sql":"INTERVAL 3 DAY","tree":"(literal (interval 0 3 0))"}
+{"sql":"INTERVAL 3 days","tree":"(literal (interval 0 3 0))"}
+{"sql":"INTERVAL '3' DAY","tree":"(literal (interval 0 3 0))"}
+{"sql":"INTERVAL -5 DAY","tree":"(literal (interval 0 -5 0))"}
+{"sql":"INTERVAL '0x10' DAY","tree":"(literal (interval 0 16 0))"}
+{"sql":"INTERVAL ' 3 ' HOUR","tree":"(literal (interval 0 0 10800000000))"}
+{"sql":"INTERVAL 2 YEARS","tree":"(literal (interval 24 0 0))"}
+{"sql":"INTERVAL 1 QUARTER","tree":"(literal (interval 3 0 0))"}
+{"sql":"INTERVAL 1 WEEK","tree":"(literal (interval 0 7 0))"}
+{"sql":"INTERVAL 5 MINUTES","tree":"(literal (interval 0 0 300000000))"}
+{"sql":"INTERVAL 5 SECOND","tree":"(literal (interval 0 0 5000000))"}
+{"sql":"INTERVAL 5 MILLISECONDS","tree":"(literal (interval 0 0 5000))"}
+{"sql":"INTERVAL 5 MICROSECOND","tree":"(literal (interval 0 0 5))"}
+{"sql":"INTERVAL 1 month","tree":"(literal (interval 1 0 0))"}
+{"sql":"INTERVAL 'x'","error":"SQL Parse Error: Invalid INTERVAL literal 'x'"}
+{"sql":"INTERVAL 3","error":"SQL Parse Error: Invalid INTERVAL literal '3'"}
+{"sql":"INTERVAL 99999999999999999999 DAY","error":"SQL Parse Error: Invalid INTERVAL literal '99999999999999999999 DAY'"}
+{"sql":"INTERVAL - 5 DAY","error":"SQL Parse Error at line 1, column 14: end of input expected"}
+{"sql":"INTERVAL '3' FORTNIGHT","error":"SQL Parse Error: Invalid INTERVAL literal '3'"}
+{"sql":"interval '1 year 2 months'","tree":"(literal (interval 14 0 0))"}
+{"sql":"DATE '2024-01-02'","tree":"(cast (literal \"2024-01-02\") \"DATE\")"}
+{"sql":"date '2024-01-02'","tree":"(cast (literal \"2024-01-02\") \"DATE\")"}
+{"sql":"TIMESTAMP '2024-01-02 10:30:00'","tree":"(cast (literal \"2024-01-02 10:30:00\") \"TIMESTAMP\")"}
+{"sql":"TIME '10:30'","tree":"(cast (literal \"10:30\") \"TIME\")"}
+{"sql":"TIME '10:30:15.5'","tree":"(cast (literal \"10:30:15.5\") \"TIME\")"}
+{"sql":"DATE 'nope'","error":"SQL Parse Error: Invalid DATE literal 'nope'"}
+{"sql":"TIMESTAMP '2024-13-01'","error":"SQL Parse Error: Invalid TIMESTAMP literal '2024-13-01'"}
+{"sql":"TIME '25:00'","error":"SQL Parse Error: Invalid TIME literal '25:00'"}
+{"sql":"DATE ('2024-01-02')","tree":"(call \"DATE\" [(literal \"2024-01-02\")] false _)"}
+{"sql":"DATE(x)","tree":"(call \"DATE\" [(column _ \"x\")] false _)"}
+{"sql":"select","error":"SQL Parse Error at line 1, column 1: \"(\" expected"}
+{"sql":"\"select\"","tree":"(column _ \"select\")"}
+{"sql":"SELECTED","tree":"(column _ \"SELECTED\")"}
+{"sql":"a.b.c","error":"SQL Parse Error at line 1, column 4: end of input expected"}
+{"sql":"_a","tree":"(column _ \"_a\")"}
+{"sql":"a_1","tree":"(column _ \"a_1\")"}
+{"sql":"1a","error":"SQL Parse Error at line 1, column 2: end of input expected"}
+{"sql":"é","tree":"(column _ \"é\")"}
+{"sql":"a ","tree":"(column _ \"a\")"}
+{"sql":" a","tree":"(column _ \"a\")"}
+{"sql":"a ","tree":"(column _ \"a\")"}
+{"sql":"　a","tree":"(column _ \"a\")"}
+{"sql":"a = 'x' ","tree":"(binary \"=\" (column _ \"a\") (literal \"x\"))"}
+{"sql":"f(a) ","tree":"(call \"f\" [(column _ \"a\")] false _)"}
+{"sql":"(a) ","tree":"(column _ \"a\")"}
+{"sql":"'x' ","tree":"(literal \"x\")"}
+{"sql":"a = ","error":"SQL Parse Error at line 1, column 3: end of input expected"}
+{"sql":"a +","error":"SQL Parse Error at line 1, column 3: end of input expected"}
+{"sql":"a AND","error":"SQL Parse Error at line 1, column 3: end of input expected"}
+{"sql":"a OR ","error":"SQL Parse Error at line 1, column 3: end of input expected"}
+{"sql":"f(","error":"SQL Parse Error at line 1, column 2: end of input expected"}
+{"sql":"f(a","error":"SQL Parse Error at line 1, column 2: end of input expected"}
+{"sql":"f(a,)","error":"SQL Parse Error at line 1, column 2: end of input expected"}
+{"sql":"(a","error":"SQL Parse Error at line 1, column 3: \")\" expected"}
+{"sql":"a)","error":"SQL Parse Error at line 1, column 2: end of input expected"}
+{"sql":"CAST(a)","tree":"(call \"CAST\" [(column _ \"a\")] false _)"}
+{"sql":"CAST(a AS)","error":"SQL Parse Error at line 1, column 5: end of input expected"}
+{"sql":"a BETWEEN 1","error":"SQL Parse Error at line 1, column 3: end of input expected"}
+{"sql":"a IS","error":"SQL Parse Error at line 1, column 3: end of input expected"}
+{"sql":"a NOT","error":"SQL Parse Error at line 1, column 3: end of input expected"}
+{"sql":"","error":"SQL Parse Error at line 1, column 1: \"(\" expected"}
+{"sql":"   ","error":"SQL Parse Error at line 1, column 4: \"(\" expected"}
+{"sql":"0.","tree":"(cast (literal \"0.\") \"DECIMAL(1,0)\")"}
+{"sql":"000.","tree":"(cast (literal \"000.\") \"DECIMAL(1,0)\")"}
+{"sql":"NOT NOT EXISTS (SELECT 1)","tree":"(exists (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) false)"}
+{"sql":"a = NOT EXISTS (SELECT 1)","tree":"(binary \"=\" (column _ \"a\") (exists (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) true))"}
+{"sql":"* + 1","error":"SQL Parse Error at line 1, column 1: \"(\" expected"}
+{"sql":"1 + *","error":"SQL Parse Error at line 1, column 3: end of input expected"}
+{"sql":"1.5e+","error":"SQL Parse Error at line 1, column 2: end of input expected"}
+{"sql":"1.e","error":"SQL Parse Error at line 1, column 2: end of input expected"}
+{"sql":"- -1","tree":"(unary \"-\" (unary \"-\" (literal int:1)))"}
+{"sql":"-+-2","tree":"(unary \"-\" (unary \"+\" (unary \"-\" (literal int:2))))"}
+{"sql":"NOT NOT TRUE","tree":"(unary \"NOT\" (unary \"NOT\" (literal true)))"}
+{"sql":"a IS NULL = false","tree":"(binary \"=\" (binary \"IS\" (column _ \"a\") (literal _)) (literal false))"}
+{"sql":"1 = 1 IS NOT NULL","tree":"(binary \"IS NOT\" (binary \"=\" (literal int:1) (literal int:1)) (literal _))"}
+{"sql":"t . *","error":"SQL Parse Error at line 1, column 3: end of input expected"}
+{"sql":"\"my t\".*","error":"SQL Parse Error at line 1, column 7: end of input expected"}
+{"sql":"COUNT(*) FILTER (WHERE a > 1)","tree":"(call \"COUNT\" [] false (binary \">\" (column _ \"a\") (literal int:1)))"}
+{"sql":"SUM(DISTINCT x) filter (where x IS NOT NULL)","tree":"(call \"SUM\" [(column _ \"x\")] true (binary \"IS NOT\" (column _ \"x\") (literal _)))"}
+{"sql":"f() FILTER (WHERE TRUE)","tree":"(call \"f\" [] false (literal true))"}
+{"sql":"SUM(a) FILTER (WHERE b) + 1","tree":"(binary \"+\" (call \"SUM\" [(column _ \"a\")] false (column _ \"b\")) (literal int:1))"}
+{"sql":"a IN ((SELECT 1), 2)","tree":"(in (column _ \"a\") [(subquery (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [])) (literal int:2)] _ false)"}
+{"sql":"left","tree":"(column _ \"left\")"}
+{"sql":"a IN ((SELECT 1) UNION SELECT 2)","tree":"(in (column _ \"a\") [] (select false [(item (star) _)] [(derived (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) \"unnamed_subquery\" [])] _ [] _ [] _ _ [(operation UNION (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ []))]) false)"}
+{"sql":"a & b | c","tree":"(call \"|\" [(call \"&\" [(column _ \"a\") (column _ \"b\")] false _) (column _ \"c\")] false _)"}
+{"sql":"~a","tree":"(unary \"~\" (column _ \"a\"))"}
+{"sql":"~-a","tree":"(unary \"~\" (unary \"-\" (column _ \"a\")))"}
+{"sql":"- ~a","tree":"(unary \"-\" (unary \"~\" (column _ \"a\")))"}
+{"sql":"a // b * c","tree":"(binary \"*\" (call \"//\" [(column _ \"a\") (column _ \"b\")] false _) (column _ \"c\"))"}
+{"sql":"a ^ b ** c","tree":"(call \"POWER\" [(call \"POWER\" [(column _ \"a\") (column _ \"b\")] false _) (column _ \"c\")] false _)"}
+{"sql":"-a ^ b","tree":"(call \"POWER\" [(unary \"-\" (column _ \"a\")) (column _ \"b\")] false _)"}
+{"sql":"a << 1 + 2","tree":"(call \"<<\" [(column _ \"a\") (binary \"+\" (literal int:1) (literal int:2))] false _)"}
+{"sql":"a || b | c","tree":"(call \"|\" [(call \"||\" [(column _ \"a\") (column _ \"b\")] false _) (column _ \"c\")] false _)"}
+{"sql":"a >> b >> c","tree":"(call \">>\" [(call \">>\" [(column _ \"a\") (column _ \"b\")] false _) (column _ \"c\")] false _)"}
+{"sql":"a < b << c","tree":"(binary \"<\" (column _ \"a\") (call \"<<\" [(column _ \"b\") (column _ \"c\")] false _))"}
+{"sql":"a ** -b","tree":"(call \"POWER\" [(column _ \"a\") (unary \"-\" (column _ \"b\"))] false _)"}
+{"sql":"a::INT","tree":"(cast (column _ \"a\") \"INT\")"}
+{"sql":"'5'::INT::BIGINT","tree":"(cast (cast (literal \"5\") \"INT\") \"BIGINT\")"}
+{"sql":"-1::VARCHAR","tree":"(unary \"-\" (cast (literal int:1) \"VARCHAR\"))"}
+{"sql":"a::DECIMAL(5,2)","tree":"(cast (column _ \"a\") \"DECIMAL(5,2)\")"}
+{"sql":"a :: int8","tree":"(cast (column _ \"a\") \"int8\")"}
+{"sql":"TRY_CAST(a AS INT)","tree":"(try_cast (column _ \"a\") \"INT\")"}
+{"sql":"try_cast(a AS STRING)","tree":"(try_cast (column _ \"a\") \"STRING\")"}
+{"sql":"CAST(a AS BLOB)","tree":"(cast (column _ \"a\") \"BLOB\")"}
+{"sql":"CAST(a AS BYTEA)","tree":"(cast (column _ \"a\") \"BYTEA\")"}
+{"sql":"CAST(a AS VARBINARY)","tree":"(cast (column _ \"a\") \"VARBINARY\")"}
+{"sql":"CAST(a AS INT1)","tree":"(cast (column _ \"a\") \"INT1\")"}
+{"sql":"CAST(a AS INT2)","tree":"(cast (column _ \"a\") \"INT2\")"}
+{"sql":"CAST(a AS INT4)","tree":"(cast (column _ \"a\") \"INT4\")"}
+{"sql":"CAST(a AS FLOAT4)","tree":"(cast (column _ \"a\") \"FLOAT4\")"}
+{"sql":"CAST(a AS FLOAT8)","tree":"(cast (column _ \"a\") \"FLOAT8\")"}
+{"sql":"(a + 1)::VARCHAR","tree":"(cast (binary \"+\" (column _ \"a\") (literal int:1)) \"VARCHAR\")"}
+{"sql":"a::","error":"SQL Parse Error at line 1, column 2: end of input expected"}
+{"sql":"TRY_CAST(a)","tree":"(call \"TRY_CAST\" [(column _ \"a\")] false _)"}
+{"sql":"f(a)::INT","tree":"(cast (call \"f\" [(column _ \"a\")] false _) \"INT\")"}
+{"sql":"a ILIKE 'x%'","tree":"(binary \"LIKE\" (call \"LOWER\" [(column _ \"a\")] false _) (call \"LOWER\" [(literal \"x%\")] false _))"}
+{"sql":"a NOT ILIKE 'x%'","tree":"(binary \"NOT LIKE\" (call \"LOWER\" [(column _ \"a\")] false _) (call \"LOWER\" [(literal \"x%\")] false _))"}
+{"sql":"a ~~ 'x%'","tree":"(binary \"LIKE\" (column _ \"a\") (literal \"x%\"))"}
+{"sql":"a !~~ 'x%'","tree":"(binary \"NOT LIKE\" (column _ \"a\") (literal \"x%\"))"}
+{"sql":"a ~~* 'x%'","tree":"(binary \"LIKE\" (call \"LOWER\" [(column _ \"a\")] false _) (call \"LOWER\" [(literal \"x%\")] false _))"}
+{"sql":"a !~~* 'x%'","tree":"(binary \"NOT LIKE\" (call \"LOWER\" [(column _ \"a\")] false _) (call \"LOWER\" [(literal \"x%\")] false _))"}
+{"sql":"a LIKE 'x#%' ESCAPE '#'","tree":"(call \"LIKE_ESCAPE\" [(column _ \"a\") (literal \"x#%\") (literal \"#\")] false _)"}
+{"sql":"a NOT LIKE 'x#%' ESCAPE '#'","tree":"(unary \"NOT\" (call \"LIKE_ESCAPE\" [(column _ \"a\") (literal \"x#%\") (literal \"#\")] false _))"}
+{"sql":"a ILIKE 'x#%' ESCAPE '#'","tree":"(call \"LIKE_ESCAPE\" [(call \"LOWER\" [(column _ \"a\")] false _) (call \"LOWER\" [(literal \"x#%\")] false _) (literal \"#\")] false _)"}
+{"sql":"a SIMILAR TO 'x.'","tree":"(call \"REGEXP_FULL_MATCH\" [(column _ \"a\") (literal \"x.\")] false _)"}
+{"sql":"a NOT SIMILAR TO 'x.'","tree":"(unary \"NOT\" (call \"REGEXP_FULL_MATCH\" [(column _ \"a\") (literal \"x.\")] false _))"}
+{"sql":"a GLOB 'x*'","tree":"(call \"GLOB\" [(column _ \"a\") (literal \"x*\")] false _)"}
+{"sql":"a NOT GLOB 'x*'","tree":"(unary \"NOT\" (call \"GLOB\" [(column _ \"a\") (literal \"x*\")] false _))"}
+{"sql":"a LIKE 'x' = TRUE","tree":"(binary \"=\" (binary \"LIKE\" (column _ \"a\") (literal \"x\")) (literal true))"}
+{"sql":"a = b LIKE 'x'","tree":"(binary \"LIKE\" (binary \"=\" (column _ \"a\") (column _ \"b\")) (literal \"x\"))"}
+{"sql":"a = b ILIKE 'x'","error":"SQL Parse Error at line 1, column 7: end of input expected"}
+{"sql":"a LIKE 'x' LIKE 'y'","tree":"(binary \"LIKE\" (binary \"LIKE\" (column _ \"a\") (literal \"x\")) (literal \"y\"))"}
+{"sql":"a ILIKE 'x' LIKE 'y'","tree":"(binary \"LIKE\" (binary \"LIKE\" (call \"LOWER\" [(column _ \"a\")] false _) (call \"LOWER\" [(literal \"x\")] false _)) (literal \"y\"))"}
+{"sql":"a~~b","tree":"(binary \"LIKE\" (column _ \"a\") (column _ \"b\"))"}
+{"sql":"a LIKE b || 'c' ESCAPE 'd' || 'e'","tree":"(call \"LIKE_ESCAPE\" [(column _ \"a\") (call \"||\" [(column _ \"b\") (literal \"c\")] false _) (call \"||\" [(literal \"d\") (literal \"e\")] false _)] false _)"}
+{"sql":"a NOT SIMILAR b","error":"SQL Parse Error at line 1, column 3: end of input expected"}
+{"sql":"a SIMILAR TO 'x' ESCAPE 'y'","error":"SQL Parse Error at line 1, column 18: end of input expected"}
+{"sql":"a IS DISTINCT FROM b","tree":"(binary \"IS DISTINCT FROM\" (column _ \"a\") (column _ \"b\"))"}
+{"sql":"a IS NOT DISTINCT FROM b","tree":"(binary \"IS NOT DISTINCT FROM\" (column _ \"a\") (column _ \"b\"))"}
+{"sql":"a IS DISTINCT FROM b = TRUE","tree":"(binary \"=\" (binary \"IS DISTINCT FROM\" (column _ \"a\") (column _ \"b\")) (literal true))"}
+{"sql":"a = b IS DISTINCT FROM c","error":"SQL Parse Error at line 1, column 7: end of input expected"}
+{"sql":"a IS DISTINCT FROM b IS NULL","tree":"(binary \"IS\" (binary \"IS DISTINCT FROM\" (column _ \"a\") (column _ \"b\")) (literal _))"}
+{"sql":"NOT a IS DISTINCT FROM b","tree":"(unary \"NOT\" (binary \"IS DISTINCT FROM\" (column _ \"a\") (column _ \"b\")))"}
+{"sql":"a IS DISTINCT b","error":"SQL Parse Error at line 1, column 3: end of input expected"}
+{"sql":"a IS NOT DISTINCT FROM b + 1","tree":"(binary \"IS NOT DISTINCT FROM\" (column _ \"a\") (binary \"+\" (column _ \"b\") (literal int:1)))"}
+{"sql":"a IS DISTINCT FROM b AND c","tree":"(binary \"AND\" (binary \"IS DISTINCT FROM\" (column _ \"a\") (column _ \"b\")) (column _ \"c\"))"}
+{"sql":"a IS DISTINCT FROM","error":"SQL Parse Error at line 1, column 3: end of input expected"}
+{"sql":"TRIM(BOTH 'x' FROM s)","tree":"(call \"TRIM\" [(column _ \"s\") (literal \"x\")] false _)"}
+{"sql":"TRIM(LEADING 'x' FROM s)","tree":"(call \"LTRIM\" [(column _ \"s\") (literal \"x\")] false _)"}
+{"sql":"TRIM(TRAILING FROM s)","tree":"(call \"RTRIM\" [(column _ \"s\")] false _)"}
+{"sql":"TRIM(FROM s)","tree":"(call \"TRIM\" [(column _ \"s\")] false _)"}
+{"sql":"TRIM('x' FROM s)","tree":"(call \"TRIM\" [(column _ \"s\") (literal \"x\")] false _)"}
+{"sql":"trim(both from s)","tree":"(call \"TRIM\" [(column _ \"s\")] false _)"}
+{"sql":"TRIM(s, 'x')","tree":"(call \"TRIM\" [(column _ \"s\") (literal \"x\")] false _)"}
+{"sql":"TRIM(both)","tree":"(call \"TRIM\" [(column _ \"both\")] false _)"}
+{"sql":"TRIM(BOTH 'x' s)","error":"SQL Parse Error at line 1, column 5: end of input expected"}
+{"sql":"TRIM(LEADING 'a' || 'b' FROM s || 't')","tree":"(call \"LTRIM\" [(call \"||\" [(column _ \"s\") (literal \"t\")] false _) (call \"||\" [(literal \"a\") (literal \"b\")] false _)] false _)"}
+{"sql":"SUBSTRING(s FROM 2 FOR 3)","tree":"(call \"SUBSTRING\" [(column _ \"s\") (literal int:2) (literal int:3)] false _)"}
+{"sql":"SUBSTRING(s FROM 2)","tree":"(call \"SUBSTRING\" [(column _ \"s\") (literal int:2)] false _)"}
+{"sql":"SUBSTRING(s FOR 2)","tree":"(call \"SUBSTRING\" [(column _ \"s\") (literal int:1) (literal int:2)] false _)"}
+{"sql":"SUBSTR(s FROM 1 + 1 FOR n)","tree":"(call \"SUBSTRING\" [(column _ \"s\") (binary \"+\" (literal int:1) (literal int:1)) (column _ \"n\")] false _)"}
+{"sql":"substring(s, 2, 3)","tree":"(call \"substring\" [(column _ \"s\") (literal int:2) (literal int:3)] false _)"}
+{"sql":"SUBSTRING(s FROM)","error":"SQL Parse Error at line 1, column 10: end of input expected"}
+{"sql":"SUBSTRING(s FOR 2 FROM 1)","error":"SQL Parse Error at line 1, column 10: end of input expected"}
+{"sql":"POSITION('c' IN s)","tree":"(call \"STRPOS\" [(column _ \"s\") (literal \"c\")] false _)"}
+{"sql":"POSITION('a' || 'b' IN s || t)","tree":"(call \"STRPOS\" [(call \"||\" [(column _ \"s\") (column _ \"t\")] false _) (call \"||\" [(literal \"a\") (literal \"b\")] false _)] false _)"}
+{"sql":"position(x, y)","tree":"(call \"position\" [(column _ \"x\") (column _ \"y\")] false _)"}
+{"sql":"POSITION(a = b IN s)","error":"SQL Parse Error at line 1, column 9: end of input expected"}
+{"sql":"POSITION('c' IN)","error":"SQL Parse Error at line 1, column 9: end of input expected"}
+{"sql":"STRING_AGG(name, ',' ORDER BY name)","tree":"(call \"STRING_AGG\" [(column _ \"name\") (literal \",\")] false _ [(order (column _ \"name\") true false)])"}
+{"sql":"STRING_AGG(name ORDER BY id DESC, name)","tree":"(call \"STRING_AGG\" [(column _ \"name\")] false _ [(order (column _ \"id\") false false) (order (column _ \"name\") true false)])"}
+{"sql":"string_agg(DISTINCT s, ',' ORDER BY s ASC NULLS FIRST)","tree":"(call \"string_agg\" [(column _ \"s\") (literal \",\")] true _ [(order (column _ \"s\") true true)])"}
+{"sql":"FIRST(x ORDER BY y DESC NULLS LAST)","tree":"(call \"FIRST\" [(column _ \"x\")] false _ [(order (column _ \"y\") false false)])"}
+{"sql":"f(ORDER BY x)","tree":"(call \"f\" [] false _ [(order (column _ \"x\") true false)])"}
+{"sql":"COUNT(* ORDER BY x)","tree":"(call \"COUNT\" [] false _ [(order (column _ \"x\") true false)])"}
+{"sql":"STRING_AGG(s ORDER BY x) FILTER (WHERE g = 1)","tree":"(call \"STRING_AGG\" [(column _ \"s\")] false (binary \"=\" (column _ \"g\") (literal int:1)) [(order (column _ \"x\") true false)])"}
+{"sql":"STRING_AGG(s ORDER BY)","error":"SQL Parse Error at line 1, column 11: end of input expected"}
+{"sql":"STRING_AGG(s, ORDER BY x)","error":"SQL Parse Error at line 1, column 11: end of input expected"}
+{"sql":"STRING_AGG(s ORDER x)","error":"SQL Parse Error at line 1, column 11: end of input expected"}
+{"sql":"(a, b)","tree":"(row [(column _ \"a\") (column _ \"b\")])"}

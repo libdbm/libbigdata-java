@@ -28,7 +28,7 @@ SELECT 'it''s', length('it''s')
 SELECT length('a\nb'), 'a\nb'
 ;;
 -- LEX-005: E-string escapes
-SELECT E'a\nb', length(E 'a\tb')
+SELECT E'a\nb', length(E'a\tb')
 ;;
 -- LEX-006: adjacent string literals separated by a newline concatenate (standard)
 SELECT 'a'
@@ -114,7 +114,7 @@ WHERE id = 3
 SELECT 1 AS a, 2 AS A
 ;;
 -- LEX-031: dollar-quoted string
-SELECT $$it 's$$
+SELECT $$it's$$
 ;;
 -- LEX-032: DATE literal
 SELECT DATE '2024-01-02'
@@ -209,7 +209,7 @@ SELECT 7.5 % 2, -7.5 % 2
 SELECT 2 ^ 10
 ;;
 -- OPS-014: power operator **
-SELECT 2 * * 3
+SELECT 2 ** 3
 ;;
 -- OPS-015: bitwise operators
 SELECT 5 & 3, 5 | 3, 5 << 1, 5 >> 1, ~5
@@ -311,7 +311,7 @@ SELECT 'a%' LIKE 'a\%', 'ab' LIKE 'a\%'
 SELECT 'a.c' LIKE 'a.c', 'axc' LIKE 'a.c', 'a[b' LIKE 'a[b', 'a+b' LIKE 'a+b', 'a(b' LIKE 'a(%'
 ;;
 -- OPS-043: LIKE percent matches newline
-SELECT E'a\nb' LIKE 'a%b', E 'a\nb' LIKE 'a_b'
+SELECT E'a\nb' LIKE 'a%b', E'a\nb' LIKE 'a_b'
 ;;
 -- OPS-044: LIKE underscore is one code point
 SELECT '日本語' LIKE '日_語', '𝄞' LIKE '_', 'é' LIKE '_'
@@ -911,7 +911,7 @@ SELECT LENGTH(''), LENGTH(NULL), LENGTH('𝄞'), CHAR_LENGTH('日本')
 SELECT LENGTH(123)
 ;;
 -- FUN-006: TRIM removes spaces only
-SELECT TRIM('  a  '), length(TRIM(E '\ta ')), TRIM('')
+SELECT TRIM('  a  '), length(TRIM(E'\ta ')), TRIM('')
 ;;
 -- FUN-007: TRIM with two arguments
 SELECT TRIM('xxaxx', 'x')
@@ -3967,8 +3967,7 @@ SELECT COUNT(*)
 FROM t USING SAMPLE 100%
 ;;
 -- MSC-027: two statements in one string
-SELECT 1;
-SELECT 2
+SELECT 1; SELECT 2
 ;;
 -- MSC-028: column named with a reserved word in a VALUES alias
 SELECT "order"
@@ -12167,7 +12166,7 @@ ORDER BY dept NULLS FIRST LIMIT 2
 OFFSET 1
 ;;
 -- FUP-037: LENGTH of a string with combining characters
-SELECT LENGTH('é'), LENGTH(E 'é')
+SELECT LENGTH('é'), LENGTH(E'é')
 ;;
 -- FUP-038: UPPER of a NULL column in a group
 SELECT UPPER(dept), COUNT(*)

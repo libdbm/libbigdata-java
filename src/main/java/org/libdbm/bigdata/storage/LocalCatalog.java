@@ -24,6 +24,8 @@ import java.util.function.Function;
  * <p>Guarantee: fenced compare-and-swap for writers in separate processes sharing a lock-honoring filesystem, and for
  * the threads of one process. It is not a networked catalog: writers on separate hosts without a shared,
  * lock-honoring filesystem need REST, Glue or Hive.
+ *
+ * @param registry the registry file, on the {@code file} scheme
  */
 public record LocalCatalog(Location registry) {
 

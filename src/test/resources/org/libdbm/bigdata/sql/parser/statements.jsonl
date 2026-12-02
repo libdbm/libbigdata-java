@@ -1,1496 +1,374 @@
-{
-  "sql": "SELECT 1",
-  "tree": "(select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "select 1",
-  "tree": "(select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT DISTINCT a FROM t",
-  "tree": "(select true [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT distinct a, b FROM t",
-  "tree": "(select true [(item (column _ \"a\") _) (item (column _ \"b\") _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT *",
-  "tree": "(select false [(item (star) _)] [] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM t",
-  "tree": "(select false [(item (star) _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT *, a FROM t",
-  "tree": "(select false [(item (star) _) (item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT a, * FROM t",
-  "tree": "(select false [(item (column _ \"a\") _) (item (star) _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT a AS x, b AS \"y z\" FROM t",
-  "tree": "(select false [(item (column _ \"a\") \"x\") (item (column _ \"b\") \"y z\")] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT a x FROM t",
-  "tree": "(select false [(item (column _ \"a\") \"x\")] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT a AS FROM t",
-  "error": "SQL Parse Error at line 1, column 18: end of input expected"
-}
-{
-  "sql": "SELECT a AS select FROM t",
-  "tree": "(select false [(item (column _ \"a\") \"select\")] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT",
-  "error": "SQL Parse Error at line 1, column 7: \"(\" expected"
-}
-{
-  "sql": "SELECT FROM t",
-  "error": "SQL Parse Error at line 1, column 8: \"(\" expected (reserved word FROM; to use it as a name, quote it: \"FROM\")"
-}
-{
-  "sql": "SELECT a FROM",
-  "error": "SQL Parse Error at line 1, column 10: end of input expected"
-}
-{
-  "sql": "SELECT a FROM t WHERE",
-  "error": "SQL Parse Error at line 1, column 17: end of input expected"
-}
-{
-  "sql": "SELECT a,",
-  "tree": "(select false [(item (column _ \"a\") _)] [] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT a FROM t WHERE a = 1 GROUP BY a HAVING COUNT(*) > 1",
-  "tree": "(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] (binary \"=\" (column _ \"a\") (literal int:1)) [(column _ \"a\")] (binary \">\" (call \"COUNT\" [] false _) (literal int:1)) [] _ _ [])"
-}
-{
-  "sql": "SELECT a FROM t GROUP BY",
-  "error": "SQL Parse Error at line 1, column 17: end of input expected"
-}
-{
-  "sql": "SELECT a FROM t HAVING a > 1",
-  "tree": "(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] (binary \">\" (column _ \"a\") (literal int:1)) [] _ _ [])"
-}
-{
-  "sql": "SELECT a FROM t GROUP BY a, b",
-  "tree": "(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [(column _ \"a\") (column _ \"b\")] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT a FROM t WHERE a = 1 WHERE b = 2",
-  "error": "SQL Parse Error at line 1, column 29: end of input expected"
-}
-{
-  "sql": "SELECT a FROM t u",
-  "tree": "(select false [(item (column _ \"a\") _)] [(named _ \"t\" \"u\" false [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT a FROM t AS u",
-  "tree": "(select false [(item (column _ \"a\") _)] [(named _ \"t\" \"u\" false [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT a FROM t AS u(p, q)",
-  "tree": "(select false [(item (column _ \"a\") _)] [(named _ \"t\" \"u\" false [\"p\" \"q\"])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT a FROM t u (p)",
-  "tree": "(select false [(item (column _ \"a\") _)] [(named _ \"t\" \"u\" false [\"p\"])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT a FROM t AS",
-  "error": "SQL Parse Error at line 1, column 17: end of input expected"
-}
-{
-  "sql": "SELECT a FROM t u ()",
-  "error": "SQL Parse Error at line 1, column 19: end of input expected"
-}
-{
-  "sql": "SELECT * FROM 'data.csv'",
-  "tree": "(select false [(item (star) _)] [(named _ \"data.csv\" _ true [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM \"data.csv\"",
-  "tree": "(select false [(item (star) _)] [(named _ \"data.csv\" _ true [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM 'data.csv' d",
-  "tree": "(select false [(item (star) _)] [(named _ \"data.csv\" \"d\" true [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM 'data.csv' AS d(x)",
-  "tree": "(select false [(item (star) _)] [(named _ \"data.csv\" \"d\" true [\"x\"])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM 'it''s.csv'",
-  "tree": "(select false [(item (star) _)] [(named _ \"it's.csv\" _ true [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM `t`",
-  "tree": "(select false [(item (star) _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM s.t",
-  "error": "SQL Parse Error: Unknown schema s: tables are in main"
-}
-{
-  "sql": "SELECT * FROM 'data.csv' ",
-  "tree": "(select false [(item (star) _)] [(named _ \"data.csv\" _ true [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM t ",
-  "tree": "(select false [(item (star) _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM (SELECT 1) d",
-  "tree": "(select false [(item (star) _)] [(derived (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) \"d\" [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM (SELECT 1) AS d(x)",
-  "tree": "(select false [(item (star) _)] [(derived (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) \"d\" [\"x\"])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM (SELECT 1)",
-  "tree": "(select false [(item (star) _)] [(derived (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) \"unnamed_subquery\" [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM (SELECT 1 UNION SELECT 2) d",
-  "tree": "(select false [(item (star) _)] [(derived (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [(operation UNION (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ []))]) \"d\" [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM VALUES (1)",
-  "tree": "(select false [(item (star) _)] [(values [[(literal int:1)]] _ [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM VALUES (1), (2) AS v(a)",
-  "tree": "(select false [(item (star) _)] [(values [[(literal int:1)] [(literal int:2)]] \"v\" [\"a\"])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM VALUES (1, 'a'), (2, 'b') v",
-  "tree": "(select false [(item (star) _)] [(values [[(literal int:1) (literal \"a\")] [(literal int:2) (literal \"b\")]] \"v\" [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM (VALUES (1)) v",
-  "tree": "(select false [(item (star) _)] [(values [[(literal int:1)]] \"v\" [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM VALUES",
-  "error": "SQL Parse Error at line 1, column 10: end of input expected"
-}
-{
-  "sql": "SELECT * FROM VALUES ()",
-  "error": "SQL Parse Error at line 1, column 10: end of input expected"
-}
-{
-  "sql": "SELECT * FROM a, b, c",
-  "tree": "(select false [(item (star) _)] [(named _ \"a\" _ false []) (named _ \"b\" _ false []) (named _ \"c\" _ false [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM a, (SELECT 1) d, VALUES (1) v",
-  "tree": "(select false [(item (star) _)] [(named _ \"a\" _ false []) (derived (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) \"d\" []) (values [[(literal int:1)]] \"v\" [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM a,",
-  "error": "SQL Parse Error at line 1, column 16: end of input expected"
-}
-{
-  "sql": "SELECT * FROM a JOIN b ON a.x = b.x",
-  "tree": "(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join INNER (named _ \"b\" _ false []) (on (binary \"=\" (column \"a\" \"x\") (column \"b\" \"x\"))))])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM a INNER JOIN b ON a.x = b.x",
-  "tree": "(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join INNER (named _ \"b\" _ false []) (on (binary \"=\" (column \"a\" \"x\") (column \"b\" \"x\"))))])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM a LEFT JOIN b USING (x)",
-  "tree": "(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join LEFT (named _ \"b\" _ false []) (using [\"x\"]))])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM a LEFT OUTER JOIN b USING (x, y)",
-  "tree": "(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join LEFT (named _ \"b\" _ false []) (using [\"x\" \"y\"]))])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM a RIGHT JOIN b ON TRUE",
-  "tree": "(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join RIGHT (named _ \"b\" _ false []) (on (literal true)))])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM a RIGHT OUTER JOIN b ON TRUE",
-  "tree": "(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join RIGHT (named _ \"b\" _ false []) (on (literal true)))])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM a FULL JOIN b ON TRUE",
-  "tree": "(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join FULL (named _ \"b\" _ false []) (on (literal true)))])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM a FULL OUTER JOIN b ON TRUE",
-  "tree": "(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join FULL (named _ \"b\" _ false []) (on (literal true)))])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM a CROSS JOIN b",
-  "tree": "(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join CROSS (named _ \"b\" _ false []) _)])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM a CROSS JOIN b ON TRUE",
-  "tree": "(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join CROSS (named _ \"b\" _ false []) (on (literal true)))])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM a cross join b",
-  "tree": "(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join CROSS (named _ \"b\" _ false []) _)])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM a left  outer\njoin b on a.x = b.x",
-  "tree": "(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join LEFT (named _ \"b\" _ false []) (on (binary \"=\" (column \"a\" \"x\") (column \"b\" \"x\"))))])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM a JOIN b ON a.x = b.x JOIN c USING (y)",
-  "tree": "(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join INNER (named _ \"b\" _ false []) (on (binary \"=\" (column \"a\" \"x\") (column \"b\" \"x\")))) (join INNER (named _ \"c\" _ false []) (using [\"y\"]))])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM a x JOIN b y ON x.i = y.i, c",
-  "tree": "(select false [(item (star) _)] [(joined (named _ \"a\" \"x\" false []) [(join INNER (named _ \"b\" \"y\" false []) (on (binary \"=\" (column \"x\" \"i\") (column \"y\" \"i\"))))]) (named _ \"c\" _ false [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM a JOIN (SELECT 1 AS i) d ON TRUE",
-  "tree": "(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join INNER (derived (select false [(item (literal int:1) \"i\")] [] _ [] _ [] _ _ []) \"d\" []) (on (literal true)))])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM a JOIN 'f.csv' f ON TRUE",
-  "tree": "(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join INNER (named _ \"f.csv\" \"f\" true []) (on (literal true)))])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM a JOIN VALUES (1) v ON TRUE",
-  "tree": "(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join INNER (values [[(literal int:1)]] \"v\" []) (on (literal true)))])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM a NATURAL JOIN b",
-  "tree": "(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join INNER (named _ \"b\" _ false []) _ natural)])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM a JOIN b",
-  "error": "SQL Parse Error: INNER JOIN needs ON or USING (write CROSS JOIN for every pairing of rows)"
-}
-{
-  "sql": "SELECT * FROM a LEFT JOIN b",
-  "error": "SQL Parse Error: LEFT JOIN needs ON or USING (write CROSS JOIN for every pairing of rows)"
-}
-{
-  "sql": "SELECT * FROM a JOIN b ON",
-  "error": "SQL Parse Error: INNER JOIN needs ON or USING (write CROSS JOIN for every pairing of rows)"
-}
-{
-  "sql": "SELECT * FROM a JOIN b USING ()",
-  "error": "SQL Parse Error: INNER JOIN needs ON or USING (write CROSS JOIN for every pairing of rows)"
-}
-{
-  "sql": "SELECT * FROM a OUTER JOIN b ON TRUE",
-  "error": "SQL Parse Error at line 1, column 17: end of input expected"
-}
-{
-  "sql": "SELECT * FROM a INNER OUTER JOIN b ON TRUE",
-  "error": "SQL Parse Error at line 1, column 17: end of input expected"
-}
-{
-  "sql": "SELECT * FROM a JOIN",
-  "error": "SQL Parse Error at line 1, column 17: end of input expected"
-}
-{
-  "sql": "SELECT * FROM a LEFT b",
-  "error": "SQL Parse Error at line 1, column 17: end of input expected"
-}
-{
-  "sql": "SELECT a FROM t ORDER BY a",
-  "tree": "(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [(order (column _ \"a\") true false)] _ _ [])"
-}
-{
-  "sql": "SELECT a FROM t ORDER BY a ASC",
-  "tree": "(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [(order (column _ \"a\") true false)] _ _ [])"
-}
-{
-  "sql": "SELECT a FROM t ORDER BY a desc",
-  "tree": "(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [(order (column _ \"a\") false false)] _ _ [])"
-}
-{
-  "sql": "SELECT a FROM t ORDER BY a NULLS FIRST",
-  "tree": "(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [(order (column _ \"a\") true true)] _ _ [])"
-}
-{
-  "sql": "SELECT a FROM t ORDER BY a DESC NULLS LAST",
-  "tree": "(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [(order (column _ \"a\") false false)] _ _ [])"
-}
-{
-  "sql": "SELECT a FROM t ORDER BY a asc nulls first, b DESC",
-  "tree": "(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [(order (column _ \"a\") true true) (order (column _ \"b\") false false)] _ _ [])"
-}
-{
-  "sql": "SELECT a FROM t ORDER BY a NULLS",
-  "error": "SQL Parse Error at line 1, column 28: end of input expected"
-}
-{
-  "sql": "SELECT a FROM t ORDER BY 1",
-  "tree": "(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [(order (literal int:1) true false)] _ _ [])"
-}
-{
-  "sql": "SELECT a FROM t ORDER BY a + 1 DESC",
-  "tree": "(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [(order (binary \"+\" (column _ \"a\") (literal int:1)) false false)] _ _ [])"
-}
-{
-  "sql": "SELECT a FROM t ORDER BY",
-  "error": "SQL Parse Error at line 1, column 17: end of input expected"
-}
-{
-  "sql": "SELECT a FROM t LIMIT 5",
-  "tree": "(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [] 5 _ [])"
-}
-{
-  "sql": "SELECT a FROM t LIMIT 5 OFFSET 10",
-  "tree": "(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [] 5 10 [])"
-}
-{
-  "sql": "SELECT a FROM t ORDER BY a LIMIT 1",
-  "tree": "(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [(order (column _ \"a\") true false)] 1 _ [])"
-}
-{
-  "sql": "SELECT a FROM t LIMIT 5 OFFSET",
-  "error": "SQL Parse Error at line 1, column 25: end of input expected"
-}
-{
-  "sql": "SELECT a FROM t OFFSET 5",
-  "tree": "(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [] _ 5 [])"
-}
-{
-  "sql": "SELECT a FROM t LIMIT -1",
-  "tree": "(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [] (unary \"-\" (literal int:1)) _ [])"
-}
-{
-  "sql": "SELECT a FROM t LIMIT 1.5",
-  "tree": "(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [] (cast (literal \"1.5\") \"DECIMAL(2,1)\") _ [])"
-}
-{
-  "sql": "SELECT a FROM t LIMIT 99999999999999999999",
-  "tree": "(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [] (cast (literal \"99999999999999999999\") \"DECIMAL(20,0)\") _ [])"
-}
-{
-  "sql": "SELECT a FROM t LIMIT a",
-  "tree": "(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [] (column _ \"a\") _ [])"
-}
-{
-  "sql": "SELECT a FROM t LIMIT 5 LIMIT 6",
-  "error": "SQL Parse Error at line 1, column 25: end of input expected"
-}
-{
-  "sql": "SELECT a FROM t ORDER BY a LIMIT 1 ORDER BY b",
-  "error": "SQL Parse Error at line 1, column 36: end of input expected"
-}
-{
-  "sql": "SELECT 1 UNION SELECT 2",
-  "tree": "(select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [(operation UNION (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ []))])"
-}
-{
-  "sql": "SELECT 1 UNION ALL SELECT 2",
-  "tree": "(select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [(operation UNION_ALL (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ []))])"
-}
-{
-  "sql": "SELECT 1 union  all\nSELECT 2",
-  "tree": "(select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [(operation UNION_ALL (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ []))])"
-}
-{
-  "sql": "SELECT 1 INTERSECT SELECT 2",
-  "tree": "(select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [(operation INTERSECT (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ []))])"
-}
-{
-  "sql": "SELECT 1 EXCEPT SELECT 2",
-  "tree": "(select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [(operation EXCEPT (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ []))])"
-}
-{
-  "sql": "SELECT 1 UNION SELECT 2 INTERSECT SELECT 3 EXCEPT SELECT 4",
-  "tree": "(select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [(operation UNION (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ [])) (operation INTERSECT (select false [(item (literal int:3) _)] [] _ [] _ [] _ _ [])) (operation EXCEPT (select false [(item (literal int:4) _)] [] _ [] _ [] _ _ []))])"
-}
-{
-  "sql": "SELECT a FROM t UNION SELECT b FROM u ORDER BY a LIMIT 3",
-  "tree": "(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [(order (column _ \"a\") true false)] 3 _ [(operation UNION (select false [(item (column _ \"b\") _)] [(named _ \"u\" _ false [])] _ [] _ [] _ _ []))])"
-}
-{
-  "sql": "SELECT 1 UNION",
-  "error": "SQL Parse Error at line 1, column 10: end of input expected"
-}
-{
-  "sql": "SELECT 1 UNION ALL",
-  "error": "SQL Parse Error at line 1, column 10: end of input expected"
-}
-{
-  "sql": "SELECT 1 UNION (SELECT 2)",
-  "tree": "(select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [(operation UNION (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ []))])"
-}
-{
-  "sql": "(SELECT 1) UNION SELECT 2",
-  "tree": "(select false [(item (star) _)] [(derived (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) \"unnamed_subquery\" [])] _ [] _ [] _ _ [(operation UNION (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ []))])"
-}
-{
-  "sql": "SELECT 1 UNION DISTINCT SELECT 2",
-  "tree": "(select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [(operation UNION (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ []))])"
-}
-{
-  "sql": "SELECT a FROM t ORDER BY a UNION SELECT b FROM u",
-  "error": "SQL Parse Error at line 1, column 28: end of input expected"
-}
-{
-  "sql": "SELECT 1 UNION SELECT 2 LIMIT 1",
-  "tree": "(select false [(item (literal int:1) _)] [] _ [] _ [] 1 _ [(operation UNION (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ []))])"
-}
-{
-  "sql": "WITH x AS (SELECT 1) SELECT * FROM x",
-  "tree": "(query [(cte \"x\" [] (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) false)] (select false [(item (star) _)] [(named _ \"x\" _ false [])] _ [] _ [] _ _ []))"
-}
-{
-  "sql": "WITH x(a) AS (SELECT 1), y AS (SELECT 2) SELECT * FROM x, y",
-  "tree": "(query [(cte \"x\" [\"a\"] (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) false) (cte \"y\" [] (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ []) false)] (select false [(item (star) _)] [(named _ \"x\" _ false []) (named _ \"y\" _ false [])] _ [] _ [] _ _ []))"
-}
-{
-  "sql": "WITH RECURSIVE x AS (SELECT 1), y AS (SELECT 2) SELECT 1",
-  "tree": "(query [(cte \"x\" [] (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) true) (cte \"y\" [] (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ []) true)] (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []))"
-}
-{
-  "sql": "with x as (select 1) select * from x",
-  "tree": "(query [(cte \"x\" [] (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) false)] (select false [(item (star) _)] [(named _ \"x\" _ false [])] _ [] _ [] _ _ []))"
-}
-{
-  "sql": "WITH x AS SELECT 1 SELECT 1",
-  "error": "SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"
-}
-{
-  "sql": "WITH x AS (SELECT 1)",
-  "error": "SQL Parse Error at line 1, column 21: \"SELECT\" (case-insensitive) expected"
-}
-{
-  "sql": "WITH SELECT 1",
-  "error": "SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"
-}
-{
-  "sql": "WITH x AS (SELECT 1) SELECT 1 UNION SELECT 2",
-  "tree": "(query [(cte \"x\" [] (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) false)] (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [(operation UNION (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ []))]))"
-}
-{
-  "sql": "WITH x AS (SELECT 1 ORDER BY 1 LIMIT 1) SELECT 1",
-  "tree": "(query [(cte \"x\" [] (select false [(item (literal int:1) _)] [] _ [] _ [(order (literal int:1) true false)] 1 _ []) false)] (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []))"
-}
-{
-  "sql": "WITH x AS (SELECT 1) WITH y AS (SELECT 2) SELECT 1",
-  "error": "SQL Parse Error at line 1, column 22: \"SELECT\" (case-insensitive) expected"
-}
-{
-  "sql": "SELECT (SELECT MAX(a) FROM t) AS m",
-  "tree": "(select false [(item (subquery (select false [(item (call \"MAX\" [(column _ \"a\")] false _) _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])) \"m\")] [] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT a FROM t WHERE a IN (SELECT a FROM u WHERE u.b = t.b)",
-  "tree": "(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] (in (column _ \"a\") [] (select false [(item (column _ \"a\") _)] [(named _ \"u\" _ false [])] (binary \"=\" (column \"u\" \"b\") (column \"t\" \"b\")) [] _ [] _ _ []) false) [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT a FROM t WHERE EXISTS (SELECT 1 FROM u) AND NOT EXISTS (SELECT 2 FROM v)",
-  "tree": "(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] (binary \"AND\" (exists (select false [(item (literal int:1) _)] [(named _ \"u\" _ false [])] _ [] _ [] _ _ []) false) (exists (select false [(item (literal int:2) _)] [(named _ \"v\" _ false [])] _ [] _ [] _ _ []) true)) [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT a FROM t WHERE a = (SELECT 1)",
-  "tree": "(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] (binary \"=\" (column _ \"a\") (subquery (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []))) [] _ [] _ _ [])"
-}
-{
-  "sql": "  SELECT 1  ",
-  "tree": "(select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT 1;",
-  "tree": "(select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT 1 -- done",
-  "tree": "(select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "/* lead */ SELECT 1",
-  "tree": "(select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT\n\t1\nFROM\n\tt",
-  "tree": "(select false [(item (literal int:1) _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SeLeCt A FrOm T",
-  "tree": "(select false [(item (column _ \"A\") _)] [(named _ \"T\" _ false [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT 1 SELECT 2",
-  "error": "SQL Parse Error at line 1, column 10: end of input expected"
-}
-{
-  "sql": "SELECT 'a'",
-  "tree": "(select false [(item (literal \"a\") _)] [] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT 'a' AS b",
-  "tree": "(select false [(item (literal \"a\") \"b\")] [] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT a FROM t WHERE b = 'x'",
-  "tree": "(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] (binary \"=\" (column _ \"b\") (literal \"x\")) [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT a FROM t WHERE b = 'x' ",
-  "tree": "(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] (binary \"=\" (column _ \"b\") (literal \"x\")) [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT true",
-  "tree": "(select false [(item (literal true) _)] [] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT true ",
-  "tree": "(select false [(item (literal true) _)] [] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT CASE WHEN true THEN 5 END AS v FROM t",
-  "tree": "(select false [(item (case _ [(when (literal true) (literal int:5))] _) \"v\")] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT CAST('12' AS INTEGER ) AS v FROM t",
-  "tree": "(select false [(item (cast (literal \"12\") \"INTEGER\") \"v\")] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT a FROM t1 LEFT\nOUTER JOIN u ON t.a = u.b",
-  "tree": "(select false [(item (column _ \"a\") _)] [(joined (named _ \"t1\" _ false []) [(join LEFT (named _ \"u\" _ false []) (on (binary \"=\" (column \"t\" \"a\") (column \"u\" \"b\"))))])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "INSERT INTO 't' VALUES (1)",
-  "tree": "(insert \"t\" [] [[(literal int:1)]])"
-}
-{
-  "sql": "INSERT INTO 't' (a, b) VALUES (1, 'x'), (2, NULL)",
-  "tree": "(insert \"t\" [\"a\" \"b\"] [[(literal int:1) (literal \"x\")] [(literal int:2) (literal _)]])"
-}
-{
-  "sql": "insert into \"t\" values (1 + 2, f(x))",
-  "tree": "(insert \"t\" [] [[(binary \"+\" (literal int:1) (literal int:2)) (call \"f\" [(column _ \"x\")] false _)]])"
-}
-{
-  "sql": "INSERT INTO t VALUES (1)",
-  "tree": "(insert \"t\" [] [[(literal int:1)]] registered)"
-}
-{
-  "sql": "INSERT INTO 't' (a) VALUES",
-  "error": "SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"
-}
-{
-  "sql": "INSERT INTO 't' VALUES 1",
-  "error": "SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"
-}
-{
-  "sql": "INSERT INTO 't' () VALUES (1)",
-  "error": "SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"
-}
-{
-  "sql": "INSERT INTO 't' (a) VALUES (1) ",
-  "tree": "(insert \"t\" [\"a\"] [[(literal int:1)]])"
-}
-{
-  "sql": "INSERT 't' VALUES (1)",
-  "error": "SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"
-}
-{
-  "sql": "INSERT INTO 't' SELECT 1",
-  "tree": "(insert \"t\" [] [] query=(select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []))"
-}
-{
-  "sql": "UPDATE 't' SET a = 1",
-  "tree": "(update \"t\" [(set \"a\" (literal int:1))] _)"
-}
-{
-  "sql": "UPDATE 't' SET a = a + 1, b = 'x' WHERE c > 2",
-  "tree": "(update \"t\" [(set \"a\" (binary \"+\" (column _ \"a\") (literal int:1))) (set \"b\" (literal \"x\"))] (binary \">\" (column _ \"c\") (literal int:2)))"
-}
-{
-  "sql": "update 'dir/t' set \"two words\" = NULL",
-  "tree": "(update \"dir/t\" [(set \"two words\" (literal _))] _)"
-}
-{
-  "sql": "UPDATE t SET a = 1",
-  "tree": "(update \"t\" [(set \"a\" (literal int:1))] _ registered)"
-}
-{
-  "sql": "UPDATE 't' SET",
-  "error": "SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"
-}
-{
-  "sql": "UPDATE 't' SET a",
-  "error": "SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"
-}
-{
-  "sql": "UPDATE 't' SET a = 1 WHERE",
-  "error": "SQL Parse Error at line 1, column 22: end of input expected"
-}
-{
-  "sql": "UPDATE 't' SET t.a = 1",
-  "error": "SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"
-}
-{
-  "sql": "UPDATE 't' SET a == 1",
-  "error": "SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"
-}
-{
-  "sql": "UPDATE  't'  SET a = 1",
-  "tree": "(update \"t\" [(set \"a\" (literal int:1))] _)"
-}
-{
-  "sql": "DELETE FROM 't'",
-  "tree": "(delete \"t\" _)"
-}
-{
-  "sql": "DELETE FROM 't' WHERE a = 1 AND b IS NULL",
-  "tree": "(delete \"t\" (binary \"AND\" (binary \"=\" (column _ \"a\") (literal int:1)) (binary \"IS\" (column _ \"b\") (literal _))))"
-}
-{
-  "sql": "delete from \"t\" where a in (1, 2)",
-  "tree": "(delete \"t\" (in (column _ \"a\") [(literal int:1) (literal int:2)] _ false))"
-}
-{
-  "sql": "DELETE 't'",
-  "error": "SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"
-}
-{
-  "sql": "DELETE FROM t",
-  "tree": "(delete \"t\" _ registered)"
-}
-{
-  "sql": "DELETE FROM 't' WHERE",
-  "error": "SQL Parse Error at line 1, column 17: end of input expected"
-}
-{
-  "sql": "DELETE FROM 't' ",
-  "tree": "(delete \"t\" _)"
-}
-{
-  "sql": "MERGE INTO 't' USING 's' ON t.id = s.id WHEN MATCHED THEN UPDATE SET *",
-  "tree": "(merge \"t\" \"s\" _ [\"id\"] [\"id\"] true false false [] \"t\" \"s\")"
-}
-{
-  "sql": "MERGE INTO 'dir/target.delta' USING 'src/updates.csv' ON target.id = updates.id WHEN MATCHED THEN DELETE WHEN NOT MATCHED THEN INSERT *",
-  "tree": "(merge \"dir/target.delta\" \"src/updates.csv\" _ [\"id\"] [\"id\"] false true true [] \"target\" \"updates\")"
-}
-{
-  "sql": "MERGE INTO 't' AS a USING 's' AS b ON a.k = b.k AND a.j = b.j WHEN MATCHED THEN UPDATE SET *",
-  "tree": "(merge \"t\" \"s\" _ [\"k\" \"j\"] [\"k\" \"j\"] true false false [] \"a\" \"b\")"
-}
-{
-  "sql": "MERGE INTO 't' a USING 's' b ON b.k = a.key WHEN MATCHED THEN UPDATE SET *",
-  "tree": "(merge \"t\" \"s\" _ [\"key\"] [\"k\"] true false false [] \"a\" \"b\")"
-}
-{
-  "sql": "MERGE INTO 't' USING 's' ON s.k = t.key WHEN MATCHED THEN UPDATE SET *",
-  "tree": "(merge \"t\" \"s\" _ [\"key\"] [\"k\"] true false false [] \"t\" \"s\")"
-}
-{
-  "sql": "MERGE INTO 't' USING 's' ON k = key WHEN MATCHED THEN UPDATE SET *",
-  "tree": "(merge \"t\" \"s\" _ [\"k\"] [\"key\"] true false false [] \"t\" \"s\")"
-}
-{
-  "sql": "MERGE INTO 't' USING 's' ON k == s.key WHEN MATCHED THEN UPDATE SET *",
-  "tree": "(merge \"t\" \"s\" _ [\"k\"] [\"key\"] true false false [] \"t\" \"s\")"
-}
-{
-  "sql": "MERGE INTO 't' USING src ON t.id = src.id WHEN MATCHED THEN UPDATE SET *",
-  "tree": "(merge \"t\" _ (select false [(item (star) _)] [(named _ \"src\" _ false [])] _ [] _ [] _ _ []) [\"id\"] [\"id\"] true false false [] \"t\" \"src\")"
-}
-{
-  "sql": "MERGE INTO 't' USING (SELECT * FROM u) ON t.id = u.id WHEN MATCHED THEN UPDATE SET *",
-  "tree": "(merge \"t\" _ (select false [(item (star) _)] [(named _ \"u\" _ false [])] _ [] _ [] _ _ []) [\"id\"] [\"id\"] true false false [] \"t\" \"u\")"
-}
-{
-  "sql": "MERGE INTO 't' USING (SELECT * FROM u, v) ON t.id = x.id WHEN MATCHED THEN UPDATE SET *",
-  "tree": "(merge \"t\" _ (select false [(item (star) _)] [(named _ \"u\" _ false []) (named _ \"v\" _ false [])] _ [] _ [] _ _ []) [\"id\"] [\"id\"] true false false [] \"t\" _)"
-}
-{
-  "sql": "MERGE INTO 't' USING (SELECT 1 AS id) AS q ON t.id = q.id WHEN MATCHED THEN UPDATE SET *",
-  "tree": "(merge \"t\" _ (select false [(item (literal int:1) \"id\")] [] _ [] _ [] _ _ []) [\"id\"] [\"id\"] true false false [] \"t\" \"q\")"
-}
-{
-  "sql": "MERGE INTO 't' USING (SELECT * FROM 'f.csv') ON t.id = f.id WHEN MATCHED THEN UPDATE SET *",
-  "tree": "(merge \"t\" _ (select false [(item (star) _)] [(named _ \"f.csv\" _ true [])] _ [] _ [] _ _ []) [\"id\"] [\"id\"] true false false [] \"t\" _)"
-}
-{
-  "sql": "MERGE INTO 't' USING 's' ON t.id = s.id WHEN MATCHED THEN UPDATE SET v = s.v, t.w = s.w + 1",
-  "tree": "(merge \"t\" \"s\" _ [\"id\"] [\"id\"] false false false [(set \"v\" (column \"s\" \"v\")) (set \"w\" (binary \"+\" (column \"s\" \"w\") (literal int:1)))] \"t\" \"s\")"
-}
-{
-  "sql": "MERGE INTO 't' USING 's' ON t.id = s.id WHEN MATCHED THEN UPDATE SET s.v = 1",
-  "error": "SQL Parse Error: MERGE sets s.v; a SET column is a column of the target (t)"
-}
-{
-  "sql": "MERGE INTO 't' AS x USING 's' ON x.id = s.id WHEN MATCHED THEN UPDATE SET t.v = 1",
-  "error": "SQL Parse Error: MERGE sets t.v; a SET column is a column of the target (x)"
-}
-{
-  "sql": "MERGE INTO 't' USING 's' ON t.id = s.id WHEN NOT MATCHED THEN INSERT *",
-  "tree": "(merge \"t\" \"s\" _ [\"id\"] [\"id\"] false false true [] \"t\" \"s\")"
-}
-{
-  "sql": "MERGE INTO 't' USING 's' ON t.id = s.id WHEN MATCHED THEN UPDATE SET * WHEN NOT MATCHED THEN INSERT",
-  "error": "SQL Parse Error at line 1, column 72: end of input expected"
-}
-{
-  "sql": "MERGE INTO 't' USING 's' ON t.id = s.id",
-  "error": "SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"
-}
-{
-  "sql": "MERGE INTO 't' USING 's' ON t.id > s.id WHEN MATCHED THEN DELETE",
-  "error": "SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"
-}
-{
-  "sql": "MERGE INTO 'a.b.c' USING 'x\\\\y.z' ON c.id = y.id WHEN MATCHED THEN DELETE",
-  "tree": "(merge \"a.b.c\" \"x\\\\\\\\y.z\" _ [\"id\"] [\"id\"] false true false [] \"a.b\" \"y\")"
-}
-{
-  "sql": "MERGE INTO '.hidden' USING 's' ON t.id = s.id WHEN MATCHED THEN DELETE",
-  "tree": "(merge \".hidden\" \"s\" _ [\"id\"] [\"id\"] false true false [] \".hidden\" \"s\")"
-}
-{
-  "sql": "MERGE INTO 'noext' USING 's' ON noext.id = s.id WHEN MATCHED THEN DELETE",
-  "tree": "(merge \"noext\" \"s\" _ [\"id\"] [\"id\"] false true false [] \"noext\" \"s\")"
-}
-{
-  "sql": "merge into 't' using 's' on t . id = s . id when matched then delete",
-  "tree": "(merge \"t\" \"s\" _ [\"id\"] [\"id\"] false true false [] \"t\" \"s\")"
-}
-{
-  "sql": "MERGE INTO t USING s ON t.id = s.id WHEN MATCHED THEN DELETE",
-  "tree": "(merge \"t\" _ (select false [(item (star) _)] [(named _ \"s\" _ false [])] _ [] _ [] _ _ []) [\"id\"] [\"id\"] false true false [] \"t\" \"s\" registered)"
-}
-{
-  "sql": "MERGE INTO 't' USING 's' ON t.id = s.id WHEN MATCHED THEN DELETE ",
-  "tree": "(merge \"t\" \"s\" _ [\"id\"] [\"id\"] false true false [] \"t\" \"s\")"
-}
-{
-  "sql": "CREATE VIEW v AS SELECT 1",
-  "tree": "(create \"v\" [] (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) false false)"
-}
-{
-  "sql": "CREATE VIEW v AS (SELECT 1)",
-  "tree": "(create \"v\" [] (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) false false)"
-}
-{
-  "sql": "CREATE OR REPLACE VIEW v AS SELECT a FROM t",
-  "tree": "(create \"v\" [] (select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ []) true false)"
-}
-{
-  "sql": "CREATE VIEW IF NOT EXISTS v (a, b) AS SELECT 1, 2",
-  "tree": "(create \"v\" [\"a\" \"b\"] (select false [(item (literal int:1) _) (item (literal int:2) _)] [] _ [] _ [] _ _ []) false true)"
-}
-{
-  "sql": "CREATE OR REPLACE VIEW IF NOT EXISTS \"my view\" AS SELECT 1",
-  "tree": "(create \"my view\" [] (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) true true)"
-}
-{
-  "sql": "create view v as select 1 union select 2",
-  "tree": "(create \"v\" [] (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [(operation UNION (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ []))]) false false)"
-}
-{
-  "sql": "CREATE VIEW v AS WITH x AS (SELECT 1) SELECT * FROM x",
-  "tree": "(create \"v\" [] [(cte \"x\" [] (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) false)] (select false [(item (star) _)] [(named _ \"x\" _ false [])] _ [] _ [] _ _ []) false false)"
-}
-{
-  "sql": "CREATE VIEW v AS (SELECT 1) ",
-  "tree": "(create \"v\" [] (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) false false)"
-}
-{
-  "sql": "CREATE VIEW v SELECT 1",
-  "error": "SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"
-}
-{
-  "sql": "CREATE VIEW AS SELECT 1",
-  "error": "SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"
-}
-{
-  "sql": "CREATE TABLE v AS SELECT 1",
-  "tree": "(createTable \"v\" (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) [] false false)"
-}
-{
-  "sql": "CREATE OR VIEW v AS SELECT 1",
-  "error": "SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"
-}
-{
-  "sql": "CREATE VIEW IF EXISTS v AS SELECT 1",
-  "error": "SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"
-}
-{
-  "sql": "CREATE VIEW v () AS SELECT 1",
-  "error": "SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"
-}
-{
-  "sql": "CREATE VIEW v AS",
-  "error": "SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"
-}
-{
-  "sql": "DROP VIEW v",
-  "tree": "(drop \"v\" false)"
-}
-{
-  "sql": "DROP VIEW IF EXISTS v",
-  "tree": "(drop \"v\" true)"
-}
-{
-  "sql": "drop view \"v w\"",
-  "tree": "(drop \"v w\" false)"
-}
-{
-  "sql": "DROP VIEW",
-  "error": "SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"
-}
-{
-  "sql": "DROP TABLE v",
-  "tree": "(dropTable \"v\" false)"
-}
-{
-  "sql": "DROP VIEW IF v",
-  "error": "SQL Parse Error at line 1, column 14: end of input expected"
-}
-{
-  "sql": "DROP VIEW v, w",
-  "error": "SQL Parse Error at line 1, column 12: end of input expected"
-}
-{
-  "sql": "MERGE INTO 't' USING (SELECT 1 AS k) ON k = key WHEN MATCHED THEN DELETE",
-  "tree": "(merge \"t\" _ (select false [(item (literal int:1) \"k\")] [] _ [] _ [] _ _ []) [\"key\"] [\"k\"] false true false [] \"t\" _)"
-}
-{
-  "sql": "SELECT a,\n       b\nFROM t\nWHERE",
-  "error": "SQL Parse Error at line 4, column 1: end of input expected"
-}
-{
-  "sql": "SELECT a\n  FROM t -- comment\n  WHERE a = = 1",
-  "error": "SQL Parse Error at line 3, column 11: end of input expected"
-}
-{
-  "sql": "SELECT a /* one\ntwo */ FROM t\nGROUP BY\n",
-  "error": "SQL Parse Error at line 3, column 1: end of input expected"
-}
-{
-  "sql": "SELECT\r\n  a\r\nFROM\r\n  t\r\nLIMIT x",
-  "tree": "(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [] (column _ \"x\") _ [])"
-}
-{
-  "sql": "WITH x AS (\n  SELECT 1\n)\nSELECT * FROM x\nJOIN y",
-  "error": "SQL Parse Error: INNER JOIN needs ON or USING (write CROSS JOIN for every pairing of rows)"
-}
-{
-  "sql": "SELECT t.*, a FROM t",
-  "tree": "(select false [(item (qstar \"t\") _) (item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT a, u.* FROM t JOIN u ON TRUE",
-  "tree": "(select false [(item (column _ \"a\") _) (item (qstar \"u\") _)] [(joined (named _ \"t\" _ false []) [(join INNER (named _ \"u\" _ false []) (on (literal true)))])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT 'a' ",
-  "tree": "(select false [(item (literal \"a\") _)] [] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT a FROM t WHERE b = 'x' -- note",
-  "tree": "(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] (binary \"=\" (column _ \"b\") (literal \"x\")) [] _ [] _ _ [])"
-}
-{
-  "sql": "UPDATE 't' SET a = 'x'\n",
-  "tree": "(update \"t\" [(set \"a\" (literal \"x\"))] _)"
-}
-{
-  "sql": "SELECT 1 ; ",
-  "tree": "(select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT 'a';",
-  "tree": "(select false [(item (literal \"a\") _)] [] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT 1; -- done",
-  "tree": "(select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT a FROM t OFFSET 5 LIMIT 2",
-  "tree": "(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [] 2 5 [])"
-}
-{
-  "sql": "SELECT 1; SELECT 2",
-  "error": "SQL Parse Error at line 1, column 11: end of input expected"
-}
-{
-  "sql": "SELECT 1;;",
-  "error": "SQL Parse Error at line 1, column 10: end of input expected"
-}
-{
-  "sql": "SELECT 1 ;\n SELECT 2",
-  "error": "SQL Parse Error at line 2, column 2: end of input expected"
-}
-{
-  "sql": "SELECT * + 1 FROM t",
-  "error": "SQL Parse Error at line 1, column 10: end of input expected"
-}
-{
-  "sql": "SELECT 1.5e",
-  "error": "SQL Parse Error at line 1, column 9: end of input expected"
-}
-{
-  "sql": "SELECT 1.5e3",
-  "tree": "(select false [(item (literal double:1500.0) _)] [] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT a FROM t OFFSET 5 OFFSET 1",
-  "error": "SQL Parse Error at line 1, column 26: end of input expected"
-}
-{
-  "sql": "SELECT * FROM a NATURAL INNER JOIN b",
-  "tree": "(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join INNER (named _ \"b\" _ false []) _ natural)])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM a natural left join b",
-  "tree": "(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join LEFT (named _ \"b\" _ false []) _ natural)])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM a NATURAL LEFT OUTER JOIN b",
-  "tree": "(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join LEFT (named _ \"b\" _ false []) _ natural)])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM a NATURAL RIGHT JOIN b",
-  "tree": "(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join RIGHT (named _ \"b\" _ false []) _ natural)])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM a NATURAL FULL OUTER JOIN b",
-  "tree": "(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join FULL (named _ \"b\" _ false []) _ natural)])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM a NATURAL JOIN b JOIN c USING (x)",
-  "tree": "(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join INNER (named _ \"b\" _ false []) _ natural) (join INNER (named _ \"c\" _ false []) (using [\"x\"]))])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM a NATURAL JOIN b ON a.x = b.x",
-  "error": "SQL Parse Error: A NATURAL join takes no ON or USING and is not CROSS"
-}
-{
-  "sql": "SELECT * FROM a NATURAL LEFT JOIN b USING (x)",
-  "error": "SQL Parse Error: A NATURAL join takes no ON or USING and is not CROSS"
-}
-{
-  "sql": "SELECT * FROM a NATURAL CROSS JOIN b",
-  "error": "SQL Parse Error: A NATURAL join takes no ON or USING and is not CROSS"
-}
-{
-  "sql": "SELECT COUNT(*) FILTER (WHERE a > 1) AS n FROM t",
-  "tree": "(select false [(item (call \"COUNT\" [] false (binary \">\" (column _ \"a\") (literal int:1))) \"n\")] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT 1 UNION (SELECT 2 ORDER BY 1 LIMIT 1)",
-  "tree": "(select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [(operation UNION (select false [(item (literal int:2) _)] [] _ [] _ [(order (literal int:1) true false)] 1 _ []))])"
-}
-{
-  "sql": "(SELECT 1)",
-  "tree": "(select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "((SELECT 1))",
-  "tree": "(select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "(SELECT 1 ORDER BY 1)",
-  "tree": "(select false [(item (literal int:1) _)] [] _ [] _ [(order (literal int:1) true false)] _ _ [])"
-}
-{
-  "sql": "SELECT 1 UNION (SELECT 2 INTERSECT SELECT 3)",
-  "tree": "(select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [(operation UNION (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ [(operation INTERSECT (select false [(item (literal int:3) _)] [] _ [] _ [] _ _ []))]))])"
-}
-{
-  "sql": "WITH x AS ((SELECT 1)) SELECT 1",
-  "tree": "(query [(cte \"x\" [] (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) false)] (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []))"
-}
-{
-  "sql": "CREATE VIEW v AS (SELECT 1 ORDER BY 1)",
-  "tree": "(create \"v\" [] (select false [(item (literal int:1) _)] [] _ [] _ [(order (literal int:1) true false)] _ _ []) false false)"
-}
-{
-  "sql": "SELECT 1 INTERSECT ALL SELECT 2",
-  "tree": "(select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [(operation INTERSECT_ALL (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ []))])"
-}
-{
-  "sql": "SELECT 1 EXCEPT ALL SELECT 2",
-  "tree": "(select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [(operation EXCEPT_ALL (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ []))])"
-}
-{
-  "sql": "SELECT 1 intersect  all\nSELECT 2",
-  "tree": "(select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [(operation INTERSECT_ALL (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ []))])"
-}
-{
-  "sql": "SELECT 1 INTERSECT DISTINCT SELECT 2",
-  "tree": "(select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [(operation INTERSECT (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ []))])"
-}
-{
-  "sql": "SELECT 1 EXCEPT DISTINCT SELECT 2",
-  "tree": "(select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [(operation EXCEPT (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ []))])"
-}
-{
-  "sql": "MERGE INTO 't' USING 's' ON t.id = s.id WHEN NOT MATCHED THEN INSERT * WHEN MATCHED THEN DELETE",
-  "tree": "(merge \"t\" \"s\" _ [\"id\"] [\"id\"] false true true [] \"t\" \"s\")"
-}
-{
-  "sql": "SELECT left FROM t",
-  "tree": "(select false [(item (column _ \"left\") _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT a FROM right",
-  "tree": "(select false [(item (column _ \"a\") _)] [(named _ \"right\" _ false [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT x FROM t AS left",
-  "tree": "(select false [(item (column _ \"x\") _)] [(named _ \"t\" \"left\" false [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM s.t u",
-  "error": "SQL Parse Error: Unknown schema s: tables are in main"
-}
-{
-  "sql": "SELECT * FROM s . t AS u (p)",
-  "error": "SQL Parse Error: Unknown schema s: tables are in main"
-}
-{
-  "sql": "SELECT * FROM `my schema`.t",
-  "error": "SQL Parse Error: Unknown schema my schema: tables are in main"
-}
-{
-  "sql": "SELECT * FROM a JOIN s.u ON TRUE",
-  "error": "SQL Parse Error: Unknown schema s: tables are in main"
-}
-{
-  "sql": "SELECT * FROM c.s.t",
-  "error": "SQL Parse Error: Unknown schema c.s: tables are in main"
-}
-{
-  "sql": "SELECT * FROM \"t\" u",
-  "tree": "(select false [(item (star) _)] [(named _ \"t\" \"u\" true [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM \"my schema\".\"t\"",
-  "error": "SQL Parse Error at line 1, column 26: end of input expected"
-}
-{
-  "sql": "SELECT * FROM a JOIN \"u\" ON TRUE",
-  "tree": "(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join INNER (named _ \"u\" _ true []) (on (literal true)))])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM 't.csv', \"t\"",
-  "tree": "(select false [(item (star) _)] [(named _ \"t.csv\" _ true []) (named _ \"t\" _ true [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "MERGE INTO 't' USING \"s\" ON t.id = s.id WHEN MATCHED THEN DELETE",
-  "tree": "(merge \"t\" \"s\" _ [\"id\"] [\"id\"] false true false [] \"t\" \"s\")"
-}
-{
-  "sql": "(SELECT 1 UNION SELECT 2) INTERSECT SELECT 3",
-  "tree": "(select false [(item (star) _)] [(derived (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [(operation UNION (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ []))]) \"unnamed_subquery\" [])] _ [] _ [] _ _ [(operation INTERSECT (select false [(item (literal int:3) _)] [] _ [] _ [] _ _ []))])"
-}
-{
-  "sql": "(SELECT 1 ORDER BY 1) UNION SELECT 2",
-  "tree": "(select false [(item (star) _)] [(derived (select false [(item (literal int:1) _)] [] _ [] _ [(order (literal int:1) true false)] _ _ []) \"unnamed_subquery\" [])] _ [] _ [] _ _ [(operation UNION (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ []))])"
-}
-{
-  "sql": "(SELECT 1 UNION SELECT 2) ORDER BY 1",
-  "tree": "(select false [(item (star) _)] [(derived (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [(operation UNION (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ []))]) \"unnamed_subquery\" [])] _ [] _ [(order (literal int:1) true false)] _ _ [])"
-}
-{
-  "sql": "(SELECT a FROM t) ORDER BY a LIMIT 2",
-  "tree": "(select false [(item (star) _)] [(derived (select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ []) \"unnamed_subquery\" [])] _ [] _ [(order (column _ \"a\") true false)] 2 _ [])"
-}
-{
-  "sql": "SELECT * FROM ((SELECT 1) UNION (SELECT 2)) d",
-  "tree": "(select false [(item (star) _)] [(derived (select false [(item (star) _)] [(derived (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) \"unnamed_subquery\" [])] _ [] _ [] _ _ [(operation UNION (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ []))]) \"d\" [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "CREATE VIEW v AS (SELECT 1) UNION SELECT 2",
-  "tree": "(create \"v\" [] (select false [(item (star) _)] [(derived (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) \"unnamed_subquery\" [])] _ [] _ [] _ _ [(operation UNION (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ []))]) false false)"
-}
-{
-  "sql": "SELECT * FROM t ASOF JOIN u ON age > tid",
-  "error": "SQL Parse Error: ASOF JOIN is not supported"
-}
-{
-  "sql": "SELECT * FROM t POSITIONAL JOIN u",
-  "error": "SQL Parse Error: POSITIONAL JOIN is not supported"
-}
-{
-  "sql": "VALUES (1, 'a'), (2, 'b')",
-  "tree": "(select false [(item (star) _)] [(values [[(literal int:1) (literal \"a\")] [(literal int:2) (literal \"b\")]] _ [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "values (1)",
-  "tree": "(select false [(item (star) _)] [(values [[(literal int:1)]] _ [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "WITH c AS (SELECT 1) VALUES (3)",
-  "tree": "(query [(cte \"c\" [] (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) false)] (select false [(item (star) _)] [(values [[(literal int:3)]] _ [])] _ [] _ [] _ _ []))"
-}
-{
-  "sql": "SELECT * FROM (VALUES (1, 'a')) AS v(x, y)",
-  "tree": "(select false [(item (star) _)] [(values [[(literal int:1) (literal \"a\")]] \"v\" [\"x\" \"y\"])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM (VALUES (1))",
-  "tree": "(select false [(item (star) _)] [(values [[(literal int:1)]] _ [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM t JOIN (VALUES (1, 'one')) v(k, label) ON v.k = t.id",
-  "tree": "(select false [(item (star) _)] [(joined (named _ \"t\" _ false []) [(join INNER (values [[(literal int:1) (literal \"one\")]] \"v\" [\"k\" \"label\"]) (on (binary \"=\" (column \"v\" \"k\") (column \"t\" \"id\"))))])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM (VALUES (1)) v TABLESAMPLE 10%",
-  "tree": "(select false [(item (star) _)] [(sampled (values [[(literal int:1)]] \"v\" []) 10.0)] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "VALUES (1) ORDER BY 1",
-  "error": "SQL Parse Error at line 1, column 12: end of input expected"
-}
-{
-  "sql": "VALUES",
-  "error": "SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"
-}
-{
-  "sql": "SELECT * FROM (a JOIN b ON a.id = b.id)",
-  "tree": "(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join INNER (named _ \"b\" _ false []) (on (binary \"=\" (column \"a\" \"id\") (column \"b\" \"id\"))))])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM a JOIN (b JOIN d ON b.id = d.id) ON a.id = b.id",
-  "tree": "(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join INNER (joined (named _ \"b\" _ false []) [(join INNER (named _ \"d\" _ false []) (on (binary \"=\" (column \"b\" \"id\") (column \"d\" \"id\"))))]) (on (binary \"=\" (column \"a\" \"id\") (column \"b\" \"id\"))))])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM a JOIN b JOIN d ON b.id = d.id ON a.id = b.id",
-  "tree": "(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join INNER (joined (named _ \"b\" _ false []) [(join INNER (named _ \"d\" _ false []) (on (binary \"=\" (column \"b\" \"id\") (column \"d\" \"id\"))))]) (on (binary \"=\" (column \"a\" \"id\") (column \"b\" \"id\"))))])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM a LEFT JOIN b JOIN d USING (id) ON a.id = b.id",
-  "tree": "(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join LEFT (joined (named _ \"b\" _ false []) [(join INNER (named _ \"d\" _ false []) (using [\"id\"]))]) (on (binary \"=\" (column \"a\" \"id\") (column \"b\" \"id\"))))])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM a CROSS JOIN b JOIN d ON a.id = d.id",
-  "tree": "(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join CROSS (named _ \"b\" _ false []) _) (join INNER (named _ \"d\" _ false []) (on (binary \"=\" (column \"a\" \"id\") (column \"d\" \"id\"))))])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM ((a JOIN b ON a.id = b.id))",
-  "tree": "(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join INNER (named _ \"b\" _ false []) (on (binary \"=\" (column \"a\" \"id\") (column \"b\" \"id\"))))])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM (a)",
-  "tree": "(select false [(item (star) _)] [(named _ \"a\" _ false [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM (VALUES (1) v)",
-  "tree": "(select false [(item (star) _)] [(values [[(literal int:1)]] \"v\" [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM (a JOIN b ON true) TABLESAMPLE 10%",
-  "tree": "(select false [(item (star) _)] [(sampled (joined (named _ \"a\" _ false []) [(join INNER (named _ \"b\" _ false []) (on (literal true)))]) 10.0)] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM (a JOIN b ON true) j",
-  "error": "SQL Parse Error at line 1, column 34: end of input expected"
-}
-{
-  "sql": "SELECT * FROM a JOIN b JOIN d ON b.id = d.id",
-  "error": "SQL Parse Error: INNER JOIN needs ON or USING (write CROSS JOIN for every pairing of rows)"
-}
-{
-  "sql": "SELECT ALL a FROM t",
-  "tree": "(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT ALL * FROM t",
-  "tree": "(select false [(item (star) _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT ALL DISTINCT a FROM t",
-  "error": "SQL Parse Error at line 1, column 12: \"(\" expected"
-}
-{
-  "sql": "SELECT DISTINCT ALL a FROM t",
-  "error": "SQL Parse Error at line 1, column 17: \"(\" expected (reserved word ALL; to use it as a name, quote it: \"ALL\")"
-}
-{
-  "sql": "SELECT * FROM a CROSS JOIN (b CROSS JOIN c)",
-  "tree": "(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join CROSS (joined (named _ \"b\" _ false []) [(join CROSS (named _ \"c\" _ false []) _)]) _)])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * FROM a CROSS JOIN b CROSS JOIN c WHERE",
-  "error": "SQL Parse Error at line 1, column 43: end of input expected"
-}
-{
-  "sql": "SELECT * FROM a CROSS JOIN b JOIN c ON true ON",
-  "error": "SQL Parse Error at line 1, column 45: end of input expected"
-}
-{
-  "sql": "SELECT * FROM a JOIN b ON true CROSS JOIN c x y",
-  "error": "SQL Parse Error at line 1, column 47: end of input expected"
-}
-{
-  "sql": "SELECT * FROM a LEFT JOIN b CROSS JOIN c ON true USING (",
-  "error": "SQL Parse Error: LEFT JOIN needs ON or USING (write CROSS JOIN for every pairing of rows)"
-}
-{
-  "sql": "SELECT * FROM a CROSS JOIN b CROSS JOIN c CROSS JOIN d ON a.id =",
-  "error": "SQL Parse Error at line 1, column 64: end of input expected"
-}
-{
-  "sql": "SELECT a, COUNT(*) FROM t GROUP BY ROLLUP (a)",
-  "tree": "(select false [(item (column _ \"a\") _) (item (call \"COUNT\" [] false _) _)] [(named _ \"t\" _ false [])] _ [(grouping [[(column _ \"a\")] []])] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT a, b FROM t GROUP BY c, ROLLUP (a, b)",
-  "tree": "(select false [(item (column _ \"a\") _) (item (column _ \"b\") _)] [(named _ \"t\" _ false [])] _ [(column _ \"c\") (grouping [[(column _ \"a\") (column _ \"b\")] [(column _ \"a\")] []])] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT 1 FROM t GROUP BY rollup",
-  "tree": "(select false [(item (literal int:1) _)] [(named _ \"t\" _ false [])] _ [(column _ \"rollup\")] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT 1 FROM t GROUP BY ROLLUP ()",
-  "tree": "(select false [(item (literal int:1) _)] [(named _ \"t\" _ false [])] _ [(call \"ROLLUP\" [] false _)] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT COLUMNS('na.*') FROM t",
-  "tree": "(select false [(item (columns _ \"na.*\" [] []) _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT id, COLUMNS(*), COLUMNS('x') FROM t",
-  "tree": "(select false [(item (column _ \"id\") _) (item (columns _ _ [] []) _) (item (columns _ \"x\" [] []) _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT COLUMNS(id) FROM t",
-  "tree": "(select false [(item (call \"COLUMNS\" [(column _ \"id\")] false _) _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT COLUMNS('id') AS x FROM t",
-  "error": "SQL Parse Error at line 1, column 22: end of input expected"
-}
-{
-  "sql": "SELECT columns FROM t",
-  "tree": "(select false [(item (column _ \"columns\") _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT a, COUNT(*) FROM t GROUP BY CUBE (a, b)",
-  "tree": "(select false [(item (column _ \"a\") _) (item (call \"COUNT\" [] false _) _)] [(named _ \"t\" _ false [])] _ [(grouping [[(column _ \"a\") (column _ \"b\")] [(column _ \"a\")] [(column _ \"b\")] []])] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT a FROM t GROUP BY GROUPING SETS ((a, b), (a), ())",
-  "tree": "(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [(grouping [[(column _ \"a\") (column _ \"b\")] [(column _ \"a\")] []])] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT a FROM t GROUP BY GROUPING SETS (a, ROLLUP (b), CUBE (c), ())",
-  "tree": "(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [(grouping [[(column _ \"a\")] [(column _ \"b\")] [] [(column _ \"c\")] [] []])] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT COUNT(*) FROM t GROUP BY ()",
-  "tree": "(select false [(item (call \"COUNT\" [] false _) _)] [(named _ \"t\" _ false [])] _ [(grouping [[]])] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT a FROM t GROUP BY a, CUBE (b)",
-  "tree": "(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [(column _ \"a\") (grouping [[(column _ \"b\")] []])] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT GROUPING(a, b) FROM t GROUP BY ROLLUP (a, b)",
-  "tree": "(select false [(item (call \"GROUPING\" [(column _ \"a\") (column _ \"b\")] false _) _)] [(named _ \"t\" _ false [])] _ [(grouping [[(column _ \"a\") (column _ \"b\")] [(column _ \"a\")] []])] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT 1 FROM t GROUP BY CUBE ()",
-  "tree": "(select false [(item (literal int:1) _)] [(named _ \"t\" _ false [])] _ [(call \"CUBE\" [] false _)] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT 1 FROM t GROUP BY cube",
-  "tree": "(select false [(item (literal int:1) _)] [(named _ \"t\" _ false [])] _ [(column _ \"cube\")] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT grouping FROM t GROUP BY grouping",
-  "tree": "(select false [(item (column _ \"grouping\") _)] [(named _ \"t\" _ false [])] _ [(column _ \"grouping\")] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT a, COUNT(*) FROM t GROUP BY ALL",
-  "tree": "(select false [(item (column _ \"a\") _) (item (call \"COUNT\" [] false _) _)] [(named _ \"t\" _ false [])] _ [(all)] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT a FROM t ORDER BY ALL",
-  "tree": "(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [(order (all) true false)] _ _ [])"
-}
-{
-  "sql": "SELECT a FROM t ORDER BY all DESC NULLS FIRST",
-  "tree": "(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [(order (all) false true)] _ _ [])"
-}
-{
-  "sql": "SELECT a FROM t ORDER BY ALL, a",
-  "tree": "(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [(order (all) true false) (order (column _ \"a\") true false)] _ _ [])"
-}
-{
-  "sql": "SELECT a FROM t GROUP BY ALL, a",
-  "error": "SQL Parse Error at line 1, column 29: end of input expected"
-}
-{
-  "sql": "SELECT a FROM t GROUP BY ALL ORDER BY ALL ASC",
-  "tree": "(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [(all)] _ [(order (all) true false)] _ _ [])"
-}
-{
-  "sql": "SELECT a FROM t ORDER BY allx",
-  "tree": "(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [(order (column _ \"allx\") true false)] _ _ [])"
-}
-{
-  "sql": "SELECT 1 UNION SELECT 2 ORDER BY ALL",
-  "tree": "(select false [(item (literal int:1) _)] [] _ [] _ [(order (all) true false)] _ _ [(operation UNION (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ []))])"
-}
-{
-  "sql": "SELECT DISTINCT ON (a) a, b FROM t ORDER BY a, b",
-  "tree": "(select true [(item (column _ \"a\") _) (item (column _ \"b\") _)] [(named _ \"t\" _ false [])] _ [] _ [(order (column _ \"a\") true false) (order (column _ \"b\") true false)] _ _ [] distinctOn=[(column _ \"a\")])"
-}
-{
-  "sql": "SELECT DISTINCT ON (a, t.b + 1) * FROM t",
-  "tree": "(select true [(item (star) _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [] distinctOn=[(column _ \"a\") (binary \"+\" (column \"t\" \"b\") (literal int:1))])"
-}
-{
-  "sql": "SELECT DISTINCT ON a FROM t",
-  "error": "SQL Parse Error at line 1, column 17: \"(\" expected (reserved word ON; to use it as a name, quote it: \"ON\")"
-}
-{
-  "sql": "SELECT DISTINCT ON () a FROM t",
-  "error": "SQL Parse Error at line 1, column 17: \"(\" expected (reserved word ON; to use it as a name, quote it: \"ON\")"
-}
-{
-  "sql": "SELECT DISTINCT ON (a) a FROM t UNION SELECT 1",
-  "tree": "(select true [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [(operation UNION (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []))] distinctOn=[(column _ \"a\")])"
-}
-{
-  "sql": "SELECT DISTINCT on(a) a FROM t",
-  "tree": "(select true [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [] distinctOn=[(column _ \"a\")])"
-}
-{
-  "sql": "SELECT DISTINCT ONa FROM t",
-  "tree": "(select true [(item (column _ \"ONa\") _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * EXCLUDE (name) FROM t",
-  "tree": "(select false [(item (columns _ _ [\"name\"] []) _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * EXCLUDE name FROM t",
-  "tree": "(select false [(item (columns _ _ [\"name\"] []) _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT t.* EXCLUDE (id, \"AGE\") FROM t",
-  "tree": "(select false [(item (columns \"t\" _ [\"id\" \"AGE\"] []) _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * REPLACE (id * 2 AS id) FROM t",
-  "tree": "(select false [(item (columns _ _ [] [(replace (binary \"*\" (column _ \"id\") (literal int:2)) \"id\")]) _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * EXCLUDE (id) REPLACE (age + 1 AS age, upper(name) AS name) FROM t",
-  "tree": "(select false [(item (columns _ _ [\"id\"] [(replace (binary \"+\" (column _ \"age\") (literal int:1)) \"age\") (replace (call \"upper\" [(column _ \"name\")] false _) \"name\")]) _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT t.* REPLACE (1 AS x), id FROM t",
-  "tree": "(select false [(item (columns \"t\" _ [] [(replace (literal int:1) \"x\")]) _) (item (column _ \"id\") _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"
-}
-{
-  "sql": "SELECT * EXCLUDE FROM t",
-  "error": "SQL Parse Error at line 1, column 10: end of input expected"
-}
-{
-  "sql": "SELECT * EXCLUDE () FROM t",
-  "error": "SQL Parse Error at line 1, column 10: end of input expected"
-}
-{
-  "sql": "SELECT * REPLACE (1) FROM t",
-  "error": "SQL Parse Error at line 1, column 10: end of input expected"
-}
-{
-  "sql": "SELECT * REPLACE (1 AS a) EXCLUDE (b) FROM t",
-  "error": "SQL Parse Error at line 1, column 27: end of input expected"
-}
-{
-  "sql": "SELECT * EXCLUDE (a) AS x FROM t",
-  "error": "SQL Parse Error at line 1, column 22: end of input expected"
-}
-{
-  "sql": "SELECT 1 AS a UNION BY NAME SELECT 2 AS a",
-  "tree": "(select false [(item (literal int:1) \"a\")] [] _ [] _ [] _ _ [(operation UNION BY_NAME (select false [(item (literal int:2) \"a\")] [] _ [] _ [] _ _ []))])"
-}
-{
-  "sql": "SELECT 1 AS a UNION ALL BY NAME SELECT 2 AS a",
-  "tree": "(select false [(item (literal int:1) \"a\")] [] _ [] _ [] _ _ [(operation UNION_ALL BY_NAME (select false [(item (literal int:2) \"a\")] [] _ [] _ [] _ _ []))])"
-}
-{
-  "sql": "SELECT 1 AS a UNION DISTINCT BY NAME SELECT 2 AS a",
-  "tree": "(select false [(item (literal int:1) \"a\")] [] _ [] _ [] _ _ [(operation UNION BY_NAME (select false [(item (literal int:2) \"a\")] [] _ [] _ [] _ _ []))])"
-}
-{
-  "sql": "SELECT 1 AS a UNION BY NAME SELECT 2 AS a UNION ALL SELECT 3 INTERSECT SELECT 3",
-  "tree": "(select false [(item (literal int:1) \"a\")] [] _ [] _ [] _ _ [(operation UNION BY_NAME (select false [(item (literal int:2) \"a\")] [] _ [] _ [] _ _ [])) (operation UNION_ALL (select false [(item (literal int:3) _)] [] _ [] _ [] _ _ [])) (operation INTERSECT (select false [(item (literal int:3) _)] [] _ [] _ [] _ _ []))])"
-}
-{
-  "sql": "SELECT 1 AS a INTERSECT BY NAME SELECT 2 AS a",
-  "error": "SQL Parse Error: BY NAME is written after UNION or UNION ALL alone"
-}
-{
-  "sql": "SELECT 1 AS a EXCEPT BY NAME SELECT 2 AS a",
-  "error": "SQL Parse Error: BY NAME is written after UNION or UNION ALL alone"
-}
-{
-  "sql": "SELECT 1 AS a UNION BY NAME (SELECT 2 AS a ORDER BY a LIMIT 1) ORDER BY a",
-  "tree": "(select false [(item (literal int:1) \"a\")] [] _ [] _ [(order (column _ \"a\") true false)] _ _ [(operation UNION BY_NAME (select false [(item (literal int:2) \"a\")] [] _ [] _ [(order (column _ \"a\") true false)] 1 _ []))])"
-}
-{
-  "sql": "SELECT 1 AS a UNION BY SELECT 2 AS a",
-  "error": "SQL Parse Error at line 1, column 15: end of input expected"
-}
-{
-  "sql": "SELECT 1 AS a INTERSECT BY NAME",
-  "error": "SQL Parse Error at line 1, column 15: end of input expected"
-}
-{
-  "sql": "SELECT 1 AS a UNION BY NAME",
-  "error": "SQL Parse Error at line 1, column 15: end of input expected"
-}
-{
-  "sql": "EXPLAIN SELECT 1",
-  "tree": "(explain (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []))"
-}
-{
-  "sql": "explain SELECT id FROM t WHERE id > 5",
-  "tree": "(explain (select false [(item (column _ \"id\") _)] [(named _ \"t\" _ false [])] (binary \">\" (column _ \"id\") (literal int:5)) [] _ [] _ _ []))"
-}
-{
-  "sql": "EXPLAIN WITH c AS (SELECT 1 AS a) SELECT a FROM c",
-  "tree": "(explain (query [(cte \"c\" [] (select false [(item (literal int:1) \"a\")] [] _ [] _ [] _ _ []) false)] (select false [(item (column _ \"a\") _)] [(named _ \"c\" _ false [])] _ [] _ [] _ _ [])))"
-}
-{
-  "sql": "EXPLAIN VALUES (1), (2)",
-  "tree": "(explain (select false [(item (star) _)] [(values [[(literal int:1)] [(literal int:2)]] _ [])] _ [] _ [] _ _ []))"
-}
-{
-  "sql": "EXPLAIN SELECT 1 UNION ALL SELECT 2",
-  "tree": "(explain (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [(operation UNION_ALL (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ []))]))"
-}
-{
-  "sql": "EXPLAIN DELETE FROM 'x' WHERE id = 1",
-  "error": "SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"
-}
-{
-  "sql": "EXPLAIN CREATE TABLE v AS SELECT 1",
-  "error": "SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"
-}
-{
-  "sql": "EXPLAIN",
-  "error": "SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"
-}
-{
-  "sql": "EXPLAIN EXPLAIN SELECT 1",
-  "error": "SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"
-}
+{"sql":"SELECT 1","tree":"(select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [])"}
+{"sql":"select 1","tree":"(select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [])"}
+{"sql":"SELECT DISTINCT a FROM t","tree":"(select true [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT distinct a, b FROM t","tree":"(select true [(item (column _ \"a\") _) (item (column _ \"b\") _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT *","tree":"(select false [(item (star) _)] [] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM t","tree":"(select false [(item (star) _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT *, a FROM t","tree":"(select false [(item (star) _) (item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT a, * FROM t","tree":"(select false [(item (column _ \"a\") _) (item (star) _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT a AS x, b AS \"y z\" FROM t","tree":"(select false [(item (column _ \"a\") \"x\") (item (column _ \"b\") \"y z\")] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT a x FROM t","tree":"(select false [(item (column _ \"a\") \"x\")] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT a AS FROM t","error":"SQL Parse Error at line 1, column 18: end of input expected"}
+{"sql":"SELECT a AS select FROM t","tree":"(select false [(item (column _ \"a\") \"select\")] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT","error":"SQL Parse Error at line 1, column 7: \"(\" expected"}
+{"sql":"SELECT FROM t","error":"SQL Parse Error at line 1, column 8: \"(\" expected (reserved word FROM; to use it as a name, quote it: \"FROM\")"}
+{"sql":"SELECT a FROM","error":"SQL Parse Error at line 1, column 10: end of input expected"}
+{"sql":"SELECT a FROM t WHERE","error":"SQL Parse Error at line 1, column 17: end of input expected"}
+{"sql":"SELECT a,","tree":"(select false [(item (column _ \"a\") _)] [] _ [] _ [] _ _ [])"}
+{"sql":"SELECT a FROM t WHERE a = 1 GROUP BY a HAVING COUNT(*) > 1","tree":"(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] (binary \"=\" (column _ \"a\") (literal int:1)) [(column _ \"a\")] (binary \">\" (call \"COUNT\" [] false _) (literal int:1)) [] _ _ [])"}
+{"sql":"SELECT a FROM t GROUP BY","error":"SQL Parse Error at line 1, column 17: end of input expected"}
+{"sql":"SELECT a FROM t HAVING a > 1","tree":"(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] (binary \">\" (column _ \"a\") (literal int:1)) [] _ _ [])"}
+{"sql":"SELECT a FROM t GROUP BY a, b","tree":"(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [(column _ \"a\") (column _ \"b\")] _ [] _ _ [])"}
+{"sql":"SELECT a FROM t WHERE a = 1 WHERE b = 2","error":"SQL Parse Error at line 1, column 29: end of input expected"}
+{"sql":"SELECT a FROM t u","tree":"(select false [(item (column _ \"a\") _)] [(named _ \"t\" \"u\" false [])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT a FROM t AS u","tree":"(select false [(item (column _ \"a\") _)] [(named _ \"t\" \"u\" false [])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT a FROM t AS u(p, q)","tree":"(select false [(item (column _ \"a\") _)] [(named _ \"t\" \"u\" false [\"p\" \"q\"])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT a FROM t u (p)","tree":"(select false [(item (column _ \"a\") _)] [(named _ \"t\" \"u\" false [\"p\"])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT a FROM t AS","error":"SQL Parse Error at line 1, column 17: end of input expected"}
+{"sql":"SELECT a FROM t u ()","error":"SQL Parse Error at line 1, column 19: end of input expected"}
+{"sql":"SELECT * FROM 'data.csv'","tree":"(select false [(item (star) _)] [(named _ \"data.csv\" _ true [])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM \"data.csv\"","tree":"(select false [(item (star) _)] [(named _ \"data.csv\" _ true [])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM 'data.csv' d","tree":"(select false [(item (star) _)] [(named _ \"data.csv\" \"d\" true [])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM 'data.csv' AS d(x)","tree":"(select false [(item (star) _)] [(named _ \"data.csv\" \"d\" true [\"x\"])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM 'it''s.csv'","tree":"(select false [(item (star) _)] [(named _ \"it's.csv\" _ true [])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM `t`","tree":"(select false [(item (star) _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM s.t","error":"SQL Parse Error: Unknown schema s: tables are in main"}
+{"sql":"SELECT * FROM 'data.csv' ","tree":"(select false [(item (star) _)] [(named _ \"data.csv\" _ true [])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM t ","tree":"(select false [(item (star) _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM (SELECT 1) d","tree":"(select false [(item (star) _)] [(derived (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) \"d\" [])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM (SELECT 1) AS d(x)","tree":"(select false [(item (star) _)] [(derived (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) \"d\" [\"x\"])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM (SELECT 1)","tree":"(select false [(item (star) _)] [(derived (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) \"unnamed_subquery\" [])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM (SELECT 1 UNION SELECT 2) d","tree":"(select false [(item (star) _)] [(derived (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [(operation UNION (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ []))]) \"d\" [])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM VALUES (1)","tree":"(select false [(item (star) _)] [(values [[(literal int:1)]] _ [])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM VALUES (1), (2) AS v(a)","tree":"(select false [(item (star) _)] [(values [[(literal int:1)] [(literal int:2)]] \"v\" [\"a\"])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM VALUES (1, 'a'), (2, 'b') v","tree":"(select false [(item (star) _)] [(values [[(literal int:1) (literal \"a\")] [(literal int:2) (literal \"b\")]] \"v\" [])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM (VALUES (1)) v","tree":"(select false [(item (star) _)] [(values [[(literal int:1)]] \"v\" [])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM VALUES","error":"SQL Parse Error at line 1, column 10: end of input expected"}
+{"sql":"SELECT * FROM VALUES ()","error":"SQL Parse Error at line 1, column 10: end of input expected"}
+{"sql":"SELECT * FROM a, b, c","tree":"(select false [(item (star) _)] [(named _ \"a\" _ false []) (named _ \"b\" _ false []) (named _ \"c\" _ false [])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM a, (SELECT 1) d, VALUES (1) v","tree":"(select false [(item (star) _)] [(named _ \"a\" _ false []) (derived (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) \"d\" []) (values [[(literal int:1)]] \"v\" [])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM a,","error":"SQL Parse Error at line 1, column 16: end of input expected"}
+{"sql":"SELECT * FROM a JOIN b ON a.x = b.x","tree":"(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join INNER (named _ \"b\" _ false []) (on (binary \"=\" (column \"a\" \"x\") (column \"b\" \"x\"))))])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM a INNER JOIN b ON a.x = b.x","tree":"(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join INNER (named _ \"b\" _ false []) (on (binary \"=\" (column \"a\" \"x\") (column \"b\" \"x\"))))])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM a LEFT JOIN b USING (x)","tree":"(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join LEFT (named _ \"b\" _ false []) (using [\"x\"]))])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM a LEFT OUTER JOIN b USING (x, y)","tree":"(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join LEFT (named _ \"b\" _ false []) (using [\"x\" \"y\"]))])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM a RIGHT JOIN b ON TRUE","tree":"(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join RIGHT (named _ \"b\" _ false []) (on (literal true)))])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM a RIGHT OUTER JOIN b ON TRUE","tree":"(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join RIGHT (named _ \"b\" _ false []) (on (literal true)))])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM a FULL JOIN b ON TRUE","tree":"(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join FULL (named _ \"b\" _ false []) (on (literal true)))])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM a FULL OUTER JOIN b ON TRUE","tree":"(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join FULL (named _ \"b\" _ false []) (on (literal true)))])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM a CROSS JOIN b","tree":"(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join CROSS (named _ \"b\" _ false []) _)])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM a CROSS JOIN b ON TRUE","tree":"(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join CROSS (named _ \"b\" _ false []) (on (literal true)))])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM a cross join b","tree":"(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join CROSS (named _ \"b\" _ false []) _)])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM a left  outer\njoin b on a.x = b.x","tree":"(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join LEFT (named _ \"b\" _ false []) (on (binary \"=\" (column \"a\" \"x\") (column \"b\" \"x\"))))])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM a JOIN b ON a.x = b.x JOIN c USING (y)","tree":"(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join INNER (named _ \"b\" _ false []) (on (binary \"=\" (column \"a\" \"x\") (column \"b\" \"x\")))) (join INNER (named _ \"c\" _ false []) (using [\"y\"]))])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM a x JOIN b y ON x.i = y.i, c","tree":"(select false [(item (star) _)] [(joined (named _ \"a\" \"x\" false []) [(join INNER (named _ \"b\" \"y\" false []) (on (binary \"=\" (column \"x\" \"i\") (column \"y\" \"i\"))))]) (named _ \"c\" _ false [])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM a JOIN (SELECT 1 AS i) d ON TRUE","tree":"(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join INNER (derived (select false [(item (literal int:1) \"i\")] [] _ [] _ [] _ _ []) \"d\" []) (on (literal true)))])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM a JOIN 'f.csv' f ON TRUE","tree":"(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join INNER (named _ \"f.csv\" \"f\" true []) (on (literal true)))])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM a JOIN VALUES (1) v ON TRUE","tree":"(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join INNER (values [[(literal int:1)]] \"v\" []) (on (literal true)))])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM a NATURAL JOIN b","tree":"(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join INNER (named _ \"b\" _ false []) _ natural)])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM a JOIN b","error":"SQL Parse Error: INNER JOIN needs ON or USING (write CROSS JOIN for every pairing of rows)"}
+{"sql":"SELECT * FROM a LEFT JOIN b","error":"SQL Parse Error: LEFT JOIN needs ON or USING (write CROSS JOIN for every pairing of rows)"}
+{"sql":"SELECT * FROM a JOIN b ON","error":"SQL Parse Error: INNER JOIN needs ON or USING (write CROSS JOIN for every pairing of rows)"}
+{"sql":"SELECT * FROM a JOIN b USING ()","error":"SQL Parse Error: INNER JOIN needs ON or USING (write CROSS JOIN for every pairing of rows)"}
+{"sql":"SELECT * FROM a OUTER JOIN b ON TRUE","error":"SQL Parse Error at line 1, column 17: end of input expected"}
+{"sql":"SELECT * FROM a INNER OUTER JOIN b ON TRUE","error":"SQL Parse Error at line 1, column 17: end of input expected"}
+{"sql":"SELECT * FROM a JOIN","error":"SQL Parse Error at line 1, column 17: end of input expected"}
+{"sql":"SELECT * FROM a LEFT b","error":"SQL Parse Error at line 1, column 17: end of input expected"}
+{"sql":"SELECT a FROM t ORDER BY a","tree":"(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [(order (column _ \"a\") true false)] _ _ [])"}
+{"sql":"SELECT a FROM t ORDER BY a ASC","tree":"(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [(order (column _ \"a\") true false)] _ _ [])"}
+{"sql":"SELECT a FROM t ORDER BY a desc","tree":"(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [(order (column _ \"a\") false false)] _ _ [])"}
+{"sql":"SELECT a FROM t ORDER BY a NULLS FIRST","tree":"(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [(order (column _ \"a\") true true)] _ _ [])"}
+{"sql":"SELECT a FROM t ORDER BY a DESC NULLS LAST","tree":"(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [(order (column _ \"a\") false false)] _ _ [])"}
+{"sql":"SELECT a FROM t ORDER BY a asc nulls first, b DESC","tree":"(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [(order (column _ \"a\") true true) (order (column _ \"b\") false false)] _ _ [])"}
+{"sql":"SELECT a FROM t ORDER BY a NULLS","error":"SQL Parse Error at line 1, column 28: end of input expected"}
+{"sql":"SELECT a FROM t ORDER BY 1","tree":"(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [(order (literal int:1) true false)] _ _ [])"}
+{"sql":"SELECT a FROM t ORDER BY a + 1 DESC","tree":"(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [(order (binary \"+\" (column _ \"a\") (literal int:1)) false false)] _ _ [])"}
+{"sql":"SELECT a FROM t ORDER BY","error":"SQL Parse Error at line 1, column 17: end of input expected"}
+{"sql":"SELECT a FROM t LIMIT 5","tree":"(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [] 5 _ [])"}
+{"sql":"SELECT a FROM t LIMIT 5 OFFSET 10","tree":"(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [] 5 10 [])"}
+{"sql":"SELECT a FROM t ORDER BY a LIMIT 1","tree":"(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [(order (column _ \"a\") true false)] 1 _ [])"}
+{"sql":"SELECT a FROM t LIMIT 5 OFFSET","error":"SQL Parse Error at line 1, column 25: end of input expected"}
+{"sql":"SELECT a FROM t OFFSET 5","tree":"(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [] _ 5 [])"}
+{"sql":"SELECT a FROM t LIMIT -1","tree":"(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [] (unary \"-\" (literal int:1)) _ [])"}
+{"sql":"SELECT a FROM t LIMIT 1.5","tree":"(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [] (cast (literal \"1.5\") \"DECIMAL(2,1)\") _ [])"}
+{"sql":"SELECT a FROM t LIMIT 99999999999999999999","tree":"(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [] (cast (literal \"99999999999999999999\") \"DECIMAL(20,0)\") _ [])"}
+{"sql":"SELECT a FROM t LIMIT a","tree":"(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [] (column _ \"a\") _ [])"}
+{"sql":"SELECT a FROM t LIMIT 5 LIMIT 6","error":"SQL Parse Error at line 1, column 25: end of input expected"}
+{"sql":"SELECT a FROM t ORDER BY a LIMIT 1 ORDER BY b","error":"SQL Parse Error at line 1, column 36: end of input expected"}
+{"sql":"SELECT 1 UNION SELECT 2","tree":"(select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [(operation UNION (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ []))])"}
+{"sql":"SELECT 1 UNION ALL SELECT 2","tree":"(select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [(operation UNION_ALL (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ []))])"}
+{"sql":"SELECT 1 union  all\nSELECT 2","tree":"(select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [(operation UNION_ALL (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ []))])"}
+{"sql":"SELECT 1 INTERSECT SELECT 2","tree":"(select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [(operation INTERSECT (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ []))])"}
+{"sql":"SELECT 1 EXCEPT SELECT 2","tree":"(select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [(operation EXCEPT (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ []))])"}
+{"sql":"SELECT 1 UNION SELECT 2 INTERSECT SELECT 3 EXCEPT SELECT 4","tree":"(select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [(operation UNION (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ [])) (operation INTERSECT (select false [(item (literal int:3) _)] [] _ [] _ [] _ _ [])) (operation EXCEPT (select false [(item (literal int:4) _)] [] _ [] _ [] _ _ []))])"}
+{"sql":"SELECT a FROM t UNION SELECT b FROM u ORDER BY a LIMIT 3","tree":"(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [(order (column _ \"a\") true false)] 3 _ [(operation UNION (select false [(item (column _ \"b\") _)] [(named _ \"u\" _ false [])] _ [] _ [] _ _ []))])"}
+{"sql":"SELECT 1 UNION","error":"SQL Parse Error at line 1, column 10: end of input expected"}
+{"sql":"SELECT 1 UNION ALL","error":"SQL Parse Error at line 1, column 10: end of input expected"}
+{"sql":"SELECT 1 UNION (SELECT 2)","tree":"(select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [(operation UNION (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ []))])"}
+{"sql":"(SELECT 1) UNION SELECT 2","tree":"(select false [(item (star) _)] [(derived (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) \"unnamed_subquery\" [])] _ [] _ [] _ _ [(operation UNION (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ []))])"}
+{"sql":"SELECT 1 UNION DISTINCT SELECT 2","tree":"(select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [(operation UNION (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ []))])"}
+{"sql":"SELECT a FROM t ORDER BY a UNION SELECT b FROM u","error":"SQL Parse Error at line 1, column 28: end of input expected"}
+{"sql":"SELECT 1 UNION SELECT 2 LIMIT 1","tree":"(select false [(item (literal int:1) _)] [] _ [] _ [] 1 _ [(operation UNION (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ []))])"}
+{"sql":"WITH x AS (SELECT 1) SELECT * FROM x","tree":"(query [(cte \"x\" [] (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) false)] (select false [(item (star) _)] [(named _ \"x\" _ false [])] _ [] _ [] _ _ []))"}
+{"sql":"WITH x(a) AS (SELECT 1), y AS (SELECT 2) SELECT * FROM x, y","tree":"(query [(cte \"x\" [\"a\"] (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) false) (cte \"y\" [] (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ []) false)] (select false [(item (star) _)] [(named _ \"x\" _ false []) (named _ \"y\" _ false [])] _ [] _ [] _ _ []))"}
+{"sql":"WITH RECURSIVE x AS (SELECT 1), y AS (SELECT 2) SELECT 1","tree":"(query [(cte \"x\" [] (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) true) (cte \"y\" [] (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ []) true)] (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []))"}
+{"sql":"with x as (select 1) select * from x","tree":"(query [(cte \"x\" [] (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) false)] (select false [(item (star) _)] [(named _ \"x\" _ false [])] _ [] _ [] _ _ []))"}
+{"sql":"WITH x AS SELECT 1 SELECT 1","error":"SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"}
+{"sql":"WITH x AS (SELECT 1)","error":"SQL Parse Error at line 1, column 21: \"SELECT\" (case-insensitive) expected"}
+{"sql":"WITH SELECT 1","error":"SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"}
+{"sql":"WITH x AS (SELECT 1) SELECT 1 UNION SELECT 2","tree":"(query [(cte \"x\" [] (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) false)] (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [(operation UNION (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ []))]))"}
+{"sql":"WITH x AS (SELECT 1 ORDER BY 1 LIMIT 1) SELECT 1","tree":"(query [(cte \"x\" [] (select false [(item (literal int:1) _)] [] _ [] _ [(order (literal int:1) true false)] 1 _ []) false)] (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []))"}
+{"sql":"WITH x AS (SELECT 1) WITH y AS (SELECT 2) SELECT 1","error":"SQL Parse Error at line 1, column 22: \"SELECT\" (case-insensitive) expected"}
+{"sql":"SELECT (SELECT MAX(a) FROM t) AS m","tree":"(select false [(item (subquery (select false [(item (call \"MAX\" [(column _ \"a\")] false _) _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])) \"m\")] [] _ [] _ [] _ _ [])"}
+{"sql":"SELECT a FROM t WHERE a IN (SELECT a FROM u WHERE u.b = t.b)","tree":"(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] (in (column _ \"a\") [] (select false [(item (column _ \"a\") _)] [(named _ \"u\" _ false [])] (binary \"=\" (column \"u\" \"b\") (column \"t\" \"b\")) [] _ [] _ _ []) false) [] _ [] _ _ [])"}
+{"sql":"SELECT a FROM t WHERE EXISTS (SELECT 1 FROM u) AND NOT EXISTS (SELECT 2 FROM v)","tree":"(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] (binary \"AND\" (exists (select false [(item (literal int:1) _)] [(named _ \"u\" _ false [])] _ [] _ [] _ _ []) false) (exists (select false [(item (literal int:2) _)] [(named _ \"v\" _ false [])] _ [] _ [] _ _ []) true)) [] _ [] _ _ [])"}
+{"sql":"SELECT a FROM t WHERE a = (SELECT 1)","tree":"(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] (binary \"=\" (column _ \"a\") (subquery (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []))) [] _ [] _ _ [])"}
+{"sql":"  SELECT 1  ","tree":"(select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [])"}
+{"sql":"SELECT 1;","tree":"(select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [])"}
+{"sql":"SELECT 1 -- done","tree":"(select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [])"}
+{"sql":"/* lead */ SELECT 1","tree":"(select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [])"}
+{"sql":"SELECT\n\t1\nFROM\n\tt","tree":"(select false [(item (literal int:1) _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"}
+{"sql":"SeLeCt A FrOm T","tree":"(select false [(item (column _ \"A\") _)] [(named _ \"T\" _ false [])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT 1 SELECT 2","error":"SQL Parse Error at line 1, column 10: end of input expected"}
+{"sql":"SELECT 'a'","tree":"(select false [(item (literal \"a\") _)] [] _ [] _ [] _ _ [])"}
+{"sql":"SELECT 'a' AS b","tree":"(select false [(item (literal \"a\") \"b\")] [] _ [] _ [] _ _ [])"}
+{"sql":"SELECT a FROM t WHERE b = 'x'","tree":"(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] (binary \"=\" (column _ \"b\") (literal \"x\")) [] _ [] _ _ [])"}
+{"sql":"SELECT a FROM t WHERE b = 'x' ","tree":"(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] (binary \"=\" (column _ \"b\") (literal \"x\")) [] _ [] _ _ [])"}
+{"sql":"SELECT true","tree":"(select false [(item (literal true) _)] [] _ [] _ [] _ _ [])"}
+{"sql":"SELECT true ","tree":"(select false [(item (literal true) _)] [] _ [] _ [] _ _ [])"}
+{"sql":"SELECT CASE WHEN true THEN 5 END AS v FROM t","tree":"(select false [(item (case _ [(when (literal true) (literal int:5))] _) \"v\")] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT CAST('12' AS INTEGER ) AS v FROM t","tree":"(select false [(item (cast (literal \"12\") \"INTEGER\") \"v\")] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT a FROM t1 LEFT\nOUTER JOIN u ON t.a = u.b","tree":"(select false [(item (column _ \"a\") _)] [(joined (named _ \"t1\" _ false []) [(join LEFT (named _ \"u\" _ false []) (on (binary \"=\" (column \"t\" \"a\") (column \"u\" \"b\"))))])] _ [] _ [] _ _ [])"}
+{"sql":"INSERT INTO 't' VALUES (1)","tree":"(insert \"t\" [] [[(literal int:1)]])"}
+{"sql":"INSERT INTO 't' (a, b) VALUES (1, 'x'), (2, NULL)","tree":"(insert \"t\" [\"a\" \"b\"] [[(literal int:1) (literal \"x\")] [(literal int:2) (literal _)]])"}
+{"sql":"insert into \"t\" values (1 + 2, f(x))","tree":"(insert \"t\" [] [[(binary \"+\" (literal int:1) (literal int:2)) (call \"f\" [(column _ \"x\")] false _)]])"}
+{"sql":"INSERT INTO t VALUES (1)","tree":"(insert \"t\" [] [[(literal int:1)]] registered)"}
+{"sql":"INSERT INTO 't' (a) VALUES","error":"SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"}
+{"sql":"INSERT INTO 't' VALUES 1","error":"SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"}
+{"sql":"INSERT INTO 't' () VALUES (1)","error":"SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"}
+{"sql":"INSERT INTO 't' (a) VALUES (1) ","tree":"(insert \"t\" [\"a\"] [[(literal int:1)]])"}
+{"sql":"INSERT 't' VALUES (1)","error":"SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"}
+{"sql":"INSERT INTO 't' SELECT 1","tree":"(insert \"t\" [] [] query=(select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []))"}
+{"sql":"UPDATE 't' SET a = 1","tree":"(update \"t\" [(set \"a\" (literal int:1))] _)"}
+{"sql":"UPDATE 't' SET a = a + 1, b = 'x' WHERE c > 2","tree":"(update \"t\" [(set \"a\" (binary \"+\" (column _ \"a\") (literal int:1))) (set \"b\" (literal \"x\"))] (binary \">\" (column _ \"c\") (literal int:2)))"}
+{"sql":"update 'dir/t' set \"two words\" = NULL","tree":"(update \"dir/t\" [(set \"two words\" (literal _))] _)"}
+{"sql":"UPDATE t SET a = 1","tree":"(update \"t\" [(set \"a\" (literal int:1))] _ registered)"}
+{"sql":"UPDATE 't' SET","error":"SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"}
+{"sql":"UPDATE 't' SET a","error":"SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"}
+{"sql":"UPDATE 't' SET a = 1 WHERE","error":"SQL Parse Error at line 1, column 22: end of input expected"}
+{"sql":"UPDATE 't' SET t.a = 1","error":"SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"}
+{"sql":"UPDATE 't' SET a == 1","error":"SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"}
+{"sql":"UPDATE  't'  SET a = 1","tree":"(update \"t\" [(set \"a\" (literal int:1))] _)"}
+{"sql":"DELETE FROM 't'","tree":"(delete \"t\" _)"}
+{"sql":"DELETE FROM 't' WHERE a = 1 AND b IS NULL","tree":"(delete \"t\" (binary \"AND\" (binary \"=\" (column _ \"a\") (literal int:1)) (binary \"IS\" (column _ \"b\") (literal _))))"}
+{"sql":"delete from \"t\" where a in (1, 2)","tree":"(delete \"t\" (in (column _ \"a\") [(literal int:1) (literal int:2)] _ false))"}
+{"sql":"DELETE 't'","error":"SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"}
+{"sql":"DELETE FROM t","tree":"(delete \"t\" _ registered)"}
+{"sql":"DELETE FROM 't' WHERE","error":"SQL Parse Error at line 1, column 17: end of input expected"}
+{"sql":"DELETE FROM 't' ","tree":"(delete \"t\" _)"}
+{"sql":"MERGE INTO 't' USING 's' ON t.id = s.id WHEN MATCHED THEN UPDATE SET *","tree":"(merge \"t\" \"s\" _ [\"id\"] [\"id\"] true false false [] \"t\" \"s\")"}
+{"sql":"MERGE INTO 'dir/target.delta' USING 'src/updates.csv' ON target.id = updates.id WHEN MATCHED THEN DELETE WHEN NOT MATCHED THEN INSERT *","tree":"(merge \"dir/target.delta\" \"src/updates.csv\" _ [\"id\"] [\"id\"] false true true [] \"target\" \"updates\")"}
+{"sql":"MERGE INTO 't' AS a USING 's' AS b ON a.k = b.k AND a.j = b.j WHEN MATCHED THEN UPDATE SET *","tree":"(merge \"t\" \"s\" _ [\"k\" \"j\"] [\"k\" \"j\"] true false false [] \"a\" \"b\")"}
+{"sql":"MERGE INTO 't' a USING 's' b ON b.k = a.key WHEN MATCHED THEN UPDATE SET *","tree":"(merge \"t\" \"s\" _ [\"key\"] [\"k\"] true false false [] \"a\" \"b\")"}
+{"sql":"MERGE INTO 't' USING 's' ON s.k = t.key WHEN MATCHED THEN UPDATE SET *","tree":"(merge \"t\" \"s\" _ [\"key\"] [\"k\"] true false false [] \"t\" \"s\")"}
+{"sql":"MERGE INTO 't' USING 's' ON k = key WHEN MATCHED THEN UPDATE SET *","tree":"(merge \"t\" \"s\" _ [\"k\"] [\"key\"] true false false [] \"t\" \"s\")"}
+{"sql":"MERGE INTO 't' USING 's' ON k == s.key WHEN MATCHED THEN UPDATE SET *","tree":"(merge \"t\" \"s\" _ [\"k\"] [\"key\"] true false false [] \"t\" \"s\")"}
+{"sql":"MERGE INTO 't' USING src ON t.id = src.id WHEN MATCHED THEN UPDATE SET *","tree":"(merge \"t\" _ (select false [(item (star) _)] [(named _ \"src\" _ false [])] _ [] _ [] _ _ []) [\"id\"] [\"id\"] true false false [] \"t\" \"src\")"}
+{"sql":"MERGE INTO 't' USING (SELECT * FROM u) ON t.id = u.id WHEN MATCHED THEN UPDATE SET *","tree":"(merge \"t\" _ (select false [(item (star) _)] [(named _ \"u\" _ false [])] _ [] _ [] _ _ []) [\"id\"] [\"id\"] true false false [] \"t\" \"u\")"}
+{"sql":"MERGE INTO 't' USING (SELECT * FROM u, v) ON t.id = x.id WHEN MATCHED THEN UPDATE SET *","tree":"(merge \"t\" _ (select false [(item (star) _)] [(named _ \"u\" _ false []) (named _ \"v\" _ false [])] _ [] _ [] _ _ []) [\"id\"] [\"id\"] true false false [] \"t\" _)"}
+{"sql":"MERGE INTO 't' USING (SELECT 1 AS id) AS q ON t.id = q.id WHEN MATCHED THEN UPDATE SET *","tree":"(merge \"t\" _ (select false [(item (literal int:1) \"id\")] [] _ [] _ [] _ _ []) [\"id\"] [\"id\"] true false false [] \"t\" \"q\")"}
+{"sql":"MERGE INTO 't' USING (SELECT * FROM 'f.csv') ON t.id = f.id WHEN MATCHED THEN UPDATE SET *","tree":"(merge \"t\" _ (select false [(item (star) _)] [(named _ \"f.csv\" _ true [])] _ [] _ [] _ _ []) [\"id\"] [\"id\"] true false false [] \"t\" _)"}
+{"sql":"MERGE INTO 't' USING 's' ON t.id = s.id WHEN MATCHED THEN UPDATE SET v = s.v, t.w = s.w + 1","tree":"(merge \"t\" \"s\" _ [\"id\"] [\"id\"] false false false [(set \"v\" (column \"s\" \"v\")) (set \"w\" (binary \"+\" (column \"s\" \"w\") (literal int:1)))] \"t\" \"s\")"}
+{"sql":"MERGE INTO 't' USING 's' ON t.id = s.id WHEN MATCHED THEN UPDATE SET s.v = 1","error":"SQL Parse Error: MERGE sets s.v; a SET column is a column of the target (t)"}
+{"sql":"MERGE INTO 't' AS x USING 's' ON x.id = s.id WHEN MATCHED THEN UPDATE SET t.v = 1","error":"SQL Parse Error: MERGE sets t.v; a SET column is a column of the target (x)"}
+{"sql":"MERGE INTO 't' USING 's' ON t.id = s.id WHEN NOT MATCHED THEN INSERT *","tree":"(merge \"t\" \"s\" _ [\"id\"] [\"id\"] false false true [] \"t\" \"s\")"}
+{"sql":"MERGE INTO 't' USING 's' ON t.id = s.id WHEN MATCHED THEN UPDATE SET * WHEN NOT MATCHED THEN INSERT","error":"SQL Parse Error at line 1, column 72: end of input expected"}
+{"sql":"MERGE INTO 't' USING 's' ON t.id = s.id","error":"SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"}
+{"sql":"MERGE INTO 't' USING 's' ON t.id > s.id WHEN MATCHED THEN DELETE","error":"SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"}
+{"sql":"MERGE INTO 'a.b.c' USING 'x\\\\y.z' ON c.id = y.id WHEN MATCHED THEN DELETE","tree":"(merge \"a.b.c\" \"x\\\\\\\\y.z\" _ [\"id\"] [\"id\"] false true false [] \"a.b\" \"y\")"}
+{"sql":"MERGE INTO '.hidden' USING 's' ON t.id = s.id WHEN MATCHED THEN DELETE","tree":"(merge \".hidden\" \"s\" _ [\"id\"] [\"id\"] false true false [] \".hidden\" \"s\")"}
+{"sql":"MERGE INTO 'noext' USING 's' ON noext.id = s.id WHEN MATCHED THEN DELETE","tree":"(merge \"noext\" \"s\" _ [\"id\"] [\"id\"] false true false [] \"noext\" \"s\")"}
+{"sql":"merge into 't' using 's' on t . id = s . id when matched then delete","tree":"(merge \"t\" \"s\" _ [\"id\"] [\"id\"] false true false [] \"t\" \"s\")"}
+{"sql":"MERGE INTO t USING s ON t.id = s.id WHEN MATCHED THEN DELETE","tree":"(merge \"t\" _ (select false [(item (star) _)] [(named _ \"s\" _ false [])] _ [] _ [] _ _ []) [\"id\"] [\"id\"] false true false [] \"t\" \"s\" registered)"}
+{"sql":"MERGE INTO 't' USING 's' ON t.id = s.id WHEN MATCHED THEN DELETE ","tree":"(merge \"t\" \"s\" _ [\"id\"] [\"id\"] false true false [] \"t\" \"s\")"}
+{"sql":"CREATE VIEW v AS SELECT 1","tree":"(create \"v\" [] (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) false false)"}
+{"sql":"CREATE VIEW v AS (SELECT 1)","tree":"(create \"v\" [] (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) false false)"}
+{"sql":"CREATE OR REPLACE VIEW v AS SELECT a FROM t","tree":"(create \"v\" [] (select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ []) true false)"}
+{"sql":"CREATE VIEW IF NOT EXISTS v (a, b) AS SELECT 1, 2","tree":"(create \"v\" [\"a\" \"b\"] (select false [(item (literal int:1) _) (item (literal int:2) _)] [] _ [] _ [] _ _ []) false true)"}
+{"sql":"CREATE OR REPLACE VIEW IF NOT EXISTS \"my view\" AS SELECT 1","tree":"(create \"my view\" [] (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) true true)"}
+{"sql":"create view v as select 1 union select 2","tree":"(create \"v\" [] (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [(operation UNION (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ []))]) false false)"}
+{"sql":"CREATE VIEW v AS WITH x AS (SELECT 1) SELECT * FROM x","tree":"(create \"v\" [] [(cte \"x\" [] (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) false)] (select false [(item (star) _)] [(named _ \"x\" _ false [])] _ [] _ [] _ _ []) false false)"}
+{"sql":"CREATE VIEW v AS (SELECT 1) ","tree":"(create \"v\" [] (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) false false)"}
+{"sql":"CREATE VIEW v SELECT 1","error":"SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"}
+{"sql":"CREATE VIEW AS SELECT 1","error":"SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"}
+{"sql":"CREATE TABLE v AS SELECT 1","tree":"(createTable \"v\" (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) [] false false)"}
+{"sql":"CREATE OR VIEW v AS SELECT 1","error":"SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"}
+{"sql":"CREATE VIEW IF EXISTS v AS SELECT 1","error":"SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"}
+{"sql":"CREATE VIEW v () AS SELECT 1","error":"SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"}
+{"sql":"CREATE VIEW v AS","error":"SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"}
+{"sql":"DROP VIEW v","tree":"(drop \"v\" false)"}
+{"sql":"DROP VIEW IF EXISTS v","tree":"(drop \"v\" true)"}
+{"sql":"drop view \"v w\"","tree":"(drop \"v w\" false)"}
+{"sql":"DROP VIEW","error":"SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"}
+{"sql":"DROP TABLE v","tree":"(dropTable \"v\" false)"}
+{"sql":"DROP VIEW IF v","error":"SQL Parse Error at line 1, column 14: end of input expected"}
+{"sql":"DROP VIEW v, w","error":"SQL Parse Error at line 1, column 12: end of input expected"}
+{"sql":"MERGE INTO 't' USING (SELECT 1 AS k) ON k = key WHEN MATCHED THEN DELETE","tree":"(merge \"t\" _ (select false [(item (literal int:1) \"k\")] [] _ [] _ [] _ _ []) [\"key\"] [\"k\"] false true false [] \"t\" _)"}
+{"sql":"SELECT a,\n       b\nFROM t\nWHERE","error":"SQL Parse Error at line 4, column 1: end of input expected"}
+{"sql":"SELECT a\n  FROM t -- comment\n  WHERE a = = 1","error":"SQL Parse Error at line 3, column 11: end of input expected"}
+{"sql":"SELECT a /* one\ntwo */ FROM t\nGROUP BY\n","error":"SQL Parse Error at line 3, column 1: end of input expected"}
+{"sql":"SELECT\r\n  a\r\nFROM\r\n  t\r\nLIMIT x","tree":"(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [] (column _ \"x\") _ [])"}
+{"sql":"WITH x AS (\n  SELECT 1\n)\nSELECT * FROM x\nJOIN y","error":"SQL Parse Error: INNER JOIN needs ON or USING (write CROSS JOIN for every pairing of rows)"}
+{"sql":"SELECT t.*, a FROM t","tree":"(select false [(item (qstar \"t\") _) (item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT a, u.* FROM t JOIN u ON TRUE","tree":"(select false [(item (column _ \"a\") _) (item (qstar \"u\") _)] [(joined (named _ \"t\" _ false []) [(join INNER (named _ \"u\" _ false []) (on (literal true)))])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT 'a' ","tree":"(select false [(item (literal \"a\") _)] [] _ [] _ [] _ _ [])"}
+{"sql":"SELECT a FROM t WHERE b = 'x' -- note","tree":"(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] (binary \"=\" (column _ \"b\") (literal \"x\")) [] _ [] _ _ [])"}
+{"sql":"UPDATE 't' SET a = 'x'\n","tree":"(update \"t\" [(set \"a\" (literal \"x\"))] _)"}
+{"sql":"SELECT 1 ; ","tree":"(select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [])"}
+{"sql":"SELECT 'a';","tree":"(select false [(item (literal \"a\") _)] [] _ [] _ [] _ _ [])"}
+{"sql":"SELECT 1; -- done","tree":"(select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [])"}
+{"sql":"SELECT a FROM t OFFSET 5 LIMIT 2","tree":"(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [] 2 5 [])"}
+{"sql":"SELECT 1; SELECT 2","error":"SQL Parse Error at line 1, column 11: end of input expected"}
+{"sql":"SELECT 1;;","error":"SQL Parse Error at line 1, column 10: end of input expected"}
+{"sql":"SELECT 1 ;\n SELECT 2","error":"SQL Parse Error at line 2, column 2: end of input expected"}
+{"sql":"SELECT * + 1 FROM t","error":"SQL Parse Error at line 1, column 10: end of input expected"}
+{"sql":"SELECT 1.5e","error":"SQL Parse Error at line 1, column 9: end of input expected"}
+{"sql":"SELECT 1.5e3","tree":"(select false [(item (literal double:1500.0) _)] [] _ [] _ [] _ _ [])"}
+{"sql":"SELECT a FROM t OFFSET 5 OFFSET 1","error":"SQL Parse Error at line 1, column 26: end of input expected"}
+{"sql":"SELECT * FROM a NATURAL INNER JOIN b","tree":"(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join INNER (named _ \"b\" _ false []) _ natural)])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM a natural left join b","tree":"(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join LEFT (named _ \"b\" _ false []) _ natural)])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM a NATURAL LEFT OUTER JOIN b","tree":"(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join LEFT (named _ \"b\" _ false []) _ natural)])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM a NATURAL RIGHT JOIN b","tree":"(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join RIGHT (named _ \"b\" _ false []) _ natural)])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM a NATURAL FULL OUTER JOIN b","tree":"(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join FULL (named _ \"b\" _ false []) _ natural)])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM a NATURAL JOIN b JOIN c USING (x)","tree":"(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join INNER (named _ \"b\" _ false []) _ natural) (join INNER (named _ \"c\" _ false []) (using [\"x\"]))])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM a NATURAL JOIN b ON a.x = b.x","error":"SQL Parse Error: A NATURAL join takes no ON or USING and is not CROSS"}
+{"sql":"SELECT * FROM a NATURAL LEFT JOIN b USING (x)","error":"SQL Parse Error: A NATURAL join takes no ON or USING and is not CROSS"}
+{"sql":"SELECT * FROM a NATURAL CROSS JOIN b","error":"SQL Parse Error: A NATURAL join takes no ON or USING and is not CROSS"}
+{"sql":"SELECT COUNT(*) FILTER (WHERE a > 1) AS n FROM t","tree":"(select false [(item (call \"COUNT\" [] false (binary \">\" (column _ \"a\") (literal int:1))) \"n\")] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT 1 UNION (SELECT 2 ORDER BY 1 LIMIT 1)","tree":"(select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [(operation UNION (select false [(item (literal int:2) _)] [] _ [] _ [(order (literal int:1) true false)] 1 _ []))])"}
+{"sql":"(SELECT 1)","tree":"(select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [])"}
+{"sql":"((SELECT 1))","tree":"(select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [])"}
+{"sql":"(SELECT 1 ORDER BY 1)","tree":"(select false [(item (literal int:1) _)] [] _ [] _ [(order (literal int:1) true false)] _ _ [])"}
+{"sql":"SELECT 1 UNION (SELECT 2 INTERSECT SELECT 3)","tree":"(select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [(operation UNION (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ [(operation INTERSECT (select false [(item (literal int:3) _)] [] _ [] _ [] _ _ []))]))])"}
+{"sql":"WITH x AS ((SELECT 1)) SELECT 1","tree":"(query [(cte \"x\" [] (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) false)] (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []))"}
+{"sql":"CREATE VIEW v AS (SELECT 1 ORDER BY 1)","tree":"(create \"v\" [] (select false [(item (literal int:1) _)] [] _ [] _ [(order (literal int:1) true false)] _ _ []) false false)"}
+{"sql":"SELECT 1 INTERSECT ALL SELECT 2","tree":"(select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [(operation INTERSECT_ALL (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ []))])"}
+{"sql":"SELECT 1 EXCEPT ALL SELECT 2","tree":"(select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [(operation EXCEPT_ALL (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ []))])"}
+{"sql":"SELECT 1 intersect  all\nSELECT 2","tree":"(select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [(operation INTERSECT_ALL (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ []))])"}
+{"sql":"SELECT 1 INTERSECT DISTINCT SELECT 2","tree":"(select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [(operation INTERSECT (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ []))])"}
+{"sql":"SELECT 1 EXCEPT DISTINCT SELECT 2","tree":"(select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [(operation EXCEPT (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ []))])"}
+{"sql":"MERGE INTO 't' USING 's' ON t.id = s.id WHEN NOT MATCHED THEN INSERT * WHEN MATCHED THEN DELETE","tree":"(merge \"t\" \"s\" _ [\"id\"] [\"id\"] false true true [] \"t\" \"s\")"}
+{"sql":"SELECT left FROM t","tree":"(select false [(item (column _ \"left\") _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT a FROM right","tree":"(select false [(item (column _ \"a\") _)] [(named _ \"right\" _ false [])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT x FROM t AS left","tree":"(select false [(item (column _ \"x\") _)] [(named _ \"t\" \"left\" false [])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM s.t u","error":"SQL Parse Error: Unknown schema s: tables are in main"}
+{"sql":"SELECT * FROM s . t AS u (p)","error":"SQL Parse Error: Unknown schema s: tables are in main"}
+{"sql":"SELECT * FROM `my schema`.t","error":"SQL Parse Error: Unknown schema my schema: tables are in main"}
+{"sql":"SELECT * FROM a JOIN s.u ON TRUE","error":"SQL Parse Error: Unknown schema s: tables are in main"}
+{"sql":"SELECT * FROM c.s.t","error":"SQL Parse Error: Unknown schema c.s: tables are in main"}
+{"sql":"SELECT * FROM \"t\" u","tree":"(select false [(item (star) _)] [(named _ \"t\" \"u\" true [])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM \"my schema\".\"t\"","error":"SQL Parse Error at line 1, column 26: end of input expected"}
+{"sql":"SELECT * FROM a JOIN \"u\" ON TRUE","tree":"(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join INNER (named _ \"u\" _ true []) (on (literal true)))])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM 't.csv', \"t\"","tree":"(select false [(item (star) _)] [(named _ \"t.csv\" _ true []) (named _ \"t\" _ true [])] _ [] _ [] _ _ [])"}
+{"sql":"MERGE INTO 't' USING \"s\" ON t.id = s.id WHEN MATCHED THEN DELETE","tree":"(merge \"t\" \"s\" _ [\"id\"] [\"id\"] false true false [] \"t\" \"s\")"}
+{"sql":"(SELECT 1 UNION SELECT 2) INTERSECT SELECT 3","tree":"(select false [(item (star) _)] [(derived (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [(operation UNION (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ []))]) \"unnamed_subquery\" [])] _ [] _ [] _ _ [(operation INTERSECT (select false [(item (literal int:3) _)] [] _ [] _ [] _ _ []))])"}
+{"sql":"(SELECT 1 ORDER BY 1) UNION SELECT 2","tree":"(select false [(item (star) _)] [(derived (select false [(item (literal int:1) _)] [] _ [] _ [(order (literal int:1) true false)] _ _ []) \"unnamed_subquery\" [])] _ [] _ [] _ _ [(operation UNION (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ []))])"}
+{"sql":"(SELECT 1 UNION SELECT 2) ORDER BY 1","tree":"(select false [(item (star) _)] [(derived (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [(operation UNION (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ []))]) \"unnamed_subquery\" [])] _ [] _ [(order (literal int:1) true false)] _ _ [])"}
+{"sql":"(SELECT a FROM t) ORDER BY a LIMIT 2","tree":"(select false [(item (star) _)] [(derived (select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ []) \"unnamed_subquery\" [])] _ [] _ [(order (column _ \"a\") true false)] 2 _ [])"}
+{"sql":"SELECT * FROM ((SELECT 1) UNION (SELECT 2)) d","tree":"(select false [(item (star) _)] [(derived (select false [(item (star) _)] [(derived (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) \"unnamed_subquery\" [])] _ [] _ [] _ _ [(operation UNION (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ []))]) \"d\" [])] _ [] _ [] _ _ [])"}
+{"sql":"CREATE VIEW v AS (SELECT 1) UNION SELECT 2","tree":"(create \"v\" [] (select false [(item (star) _)] [(derived (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) \"unnamed_subquery\" [])] _ [] _ [] _ _ [(operation UNION (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ []))]) false false)"}
+{"sql":"SELECT * FROM t ASOF JOIN u ON age > tid","error":"SQL Parse Error: ASOF JOIN is not supported"}
+{"sql":"SELECT * FROM t POSITIONAL JOIN u","error":"SQL Parse Error: POSITIONAL JOIN is not supported"}
+{"sql":"VALUES (1, 'a'), (2, 'b')","tree":"(select false [(item (star) _)] [(values [[(literal int:1) (literal \"a\")] [(literal int:2) (literal \"b\")]] _ [])] _ [] _ [] _ _ [])"}
+{"sql":"values (1)","tree":"(select false [(item (star) _)] [(values [[(literal int:1)]] _ [])] _ [] _ [] _ _ [])"}
+{"sql":"WITH c AS (SELECT 1) VALUES (3)","tree":"(query [(cte \"c\" [] (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) false)] (select false [(item (star) _)] [(values [[(literal int:3)]] _ [])] _ [] _ [] _ _ []))"}
+{"sql":"SELECT * FROM (VALUES (1, 'a')) AS v(x, y)","tree":"(select false [(item (star) _)] [(values [[(literal int:1) (literal \"a\")]] \"v\" [\"x\" \"y\"])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM (VALUES (1))","tree":"(select false [(item (star) _)] [(values [[(literal int:1)]] _ [])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM t JOIN (VALUES (1, 'one')) v(k, label) ON v.k = t.id","tree":"(select false [(item (star) _)] [(joined (named _ \"t\" _ false []) [(join INNER (values [[(literal int:1) (literal \"one\")]] \"v\" [\"k\" \"label\"]) (on (binary \"=\" (column \"v\" \"k\") (column \"t\" \"id\"))))])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM (VALUES (1)) v TABLESAMPLE 10%","tree":"(select false [(item (star) _)] [(sampled (values [[(literal int:1)]] \"v\" []) 10.0)] _ [] _ [] _ _ [])"}
+{"sql":"VALUES (1) ORDER BY 1","error":"SQL Parse Error at line 1, column 12: end of input expected"}
+{"sql":"VALUES","error":"SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"}
+{"sql":"SELECT * FROM (a JOIN b ON a.id = b.id)","tree":"(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join INNER (named _ \"b\" _ false []) (on (binary \"=\" (column \"a\" \"id\") (column \"b\" \"id\"))))])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM a JOIN (b JOIN d ON b.id = d.id) ON a.id = b.id","tree":"(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join INNER (joined (named _ \"b\" _ false []) [(join INNER (named _ \"d\" _ false []) (on (binary \"=\" (column \"b\" \"id\") (column \"d\" \"id\"))))]) (on (binary \"=\" (column \"a\" \"id\") (column \"b\" \"id\"))))])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM a JOIN b JOIN d ON b.id = d.id ON a.id = b.id","tree":"(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join INNER (joined (named _ \"b\" _ false []) [(join INNER (named _ \"d\" _ false []) (on (binary \"=\" (column \"b\" \"id\") (column \"d\" \"id\"))))]) (on (binary \"=\" (column \"a\" \"id\") (column \"b\" \"id\"))))])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM a LEFT JOIN b JOIN d USING (id) ON a.id = b.id","tree":"(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join LEFT (joined (named _ \"b\" _ false []) [(join INNER (named _ \"d\" _ false []) (using [\"id\"]))]) (on (binary \"=\" (column \"a\" \"id\") (column \"b\" \"id\"))))])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM a CROSS JOIN b JOIN d ON a.id = d.id","tree":"(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join CROSS (named _ \"b\" _ false []) _) (join INNER (named _ \"d\" _ false []) (on (binary \"=\" (column \"a\" \"id\") (column \"d\" \"id\"))))])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM ((a JOIN b ON a.id = b.id))","tree":"(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join INNER (named _ \"b\" _ false []) (on (binary \"=\" (column \"a\" \"id\") (column \"b\" \"id\"))))])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM (a)","tree":"(select false [(item (star) _)] [(named _ \"a\" _ false [])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM (VALUES (1) v)","tree":"(select false [(item (star) _)] [(values [[(literal int:1)]] \"v\" [])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM (a JOIN b ON true) TABLESAMPLE 10%","tree":"(select false [(item (star) _)] [(sampled (joined (named _ \"a\" _ false []) [(join INNER (named _ \"b\" _ false []) (on (literal true)))]) 10.0)] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM (a JOIN b ON true) j","error":"SQL Parse Error at line 1, column 34: end of input expected"}
+{"sql":"SELECT * FROM a JOIN b JOIN d ON b.id = d.id","error":"SQL Parse Error: INNER JOIN needs ON or USING (write CROSS JOIN for every pairing of rows)"}
+{"sql":"SELECT ALL a FROM t","tree":"(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT ALL * FROM t","tree":"(select false [(item (star) _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT ALL DISTINCT a FROM t","error":"SQL Parse Error at line 1, column 12: \"(\" expected"}
+{"sql":"SELECT DISTINCT ALL a FROM t","error":"SQL Parse Error at line 1, column 17: \"(\" expected (reserved word ALL; to use it as a name, quote it: \"ALL\")"}
+{"sql":"SELECT * FROM a CROSS JOIN (b CROSS JOIN c)","tree":"(select false [(item (star) _)] [(joined (named _ \"a\" _ false []) [(join CROSS (joined (named _ \"b\" _ false []) [(join CROSS (named _ \"c\" _ false []) _)]) _)])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * FROM a CROSS JOIN b CROSS JOIN c WHERE","error":"SQL Parse Error at line 1, column 43: end of input expected"}
+{"sql":"SELECT * FROM a CROSS JOIN b JOIN c ON true ON","error":"SQL Parse Error at line 1, column 45: end of input expected"}
+{"sql":"SELECT * FROM a JOIN b ON true CROSS JOIN c x y","error":"SQL Parse Error at line 1, column 47: end of input expected"}
+{"sql":"SELECT * FROM a LEFT JOIN b CROSS JOIN c ON true USING (","error":"SQL Parse Error: LEFT JOIN needs ON or USING (write CROSS JOIN for every pairing of rows)"}
+{"sql":"SELECT * FROM a CROSS JOIN b CROSS JOIN c CROSS JOIN d ON a.id =","error":"SQL Parse Error at line 1, column 64: end of input expected"}
+{"sql":"SELECT a, COUNT(*) FROM t GROUP BY ROLLUP (a)","tree":"(select false [(item (column _ \"a\") _) (item (call \"COUNT\" [] false _) _)] [(named _ \"t\" _ false [])] _ [(grouping [[(column _ \"a\")] []])] _ [] _ _ [])"}
+{"sql":"SELECT a, b FROM t GROUP BY c, ROLLUP (a, b)","tree":"(select false [(item (column _ \"a\") _) (item (column _ \"b\") _)] [(named _ \"t\" _ false [])] _ [(column _ \"c\") (grouping [[(column _ \"a\") (column _ \"b\")] [(column _ \"a\")] []])] _ [] _ _ [])"}
+{"sql":"SELECT 1 FROM t GROUP BY rollup","tree":"(select false [(item (literal int:1) _)] [(named _ \"t\" _ false [])] _ [(column _ \"rollup\")] _ [] _ _ [])"}
+{"sql":"SELECT 1 FROM t GROUP BY ROLLUP ()","tree":"(select false [(item (literal int:1) _)] [(named _ \"t\" _ false [])] _ [(call \"ROLLUP\" [] false _)] _ [] _ _ [])"}
+{"sql":"SELECT COLUMNS('na.*') FROM t","tree":"(select false [(item (columns _ \"na.*\" [] []) _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT id, COLUMNS(*), COLUMNS('x') FROM t","tree":"(select false [(item (column _ \"id\") _) (item (columns _ _ [] []) _) (item (columns _ \"x\" [] []) _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT COLUMNS(id) FROM t","tree":"(select false [(item (call \"COLUMNS\" [(column _ \"id\")] false _) _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT COLUMNS('id') AS x FROM t","error":"SQL Parse Error at line 1, column 22: end of input expected"}
+{"sql":"SELECT columns FROM t","tree":"(select false [(item (column _ \"columns\") _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT a, COUNT(*) FROM t GROUP BY CUBE (a, b)","tree":"(select false [(item (column _ \"a\") _) (item (call \"COUNT\" [] false _) _)] [(named _ \"t\" _ false [])] _ [(grouping [[(column _ \"a\") (column _ \"b\")] [(column _ \"a\")] [(column _ \"b\")] []])] _ [] _ _ [])"}
+{"sql":"SELECT a FROM t GROUP BY GROUPING SETS ((a, b), (a), ())","tree":"(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [(grouping [[(column _ \"a\") (column _ \"b\")] [(column _ \"a\")] []])] _ [] _ _ [])"}
+{"sql":"SELECT a FROM t GROUP BY GROUPING SETS (a, ROLLUP (b), CUBE (c), ())","tree":"(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [(grouping [[(column _ \"a\")] [(column _ \"b\")] [] [(column _ \"c\")] [] []])] _ [] _ _ [])"}
+{"sql":"SELECT COUNT(*) FROM t GROUP BY ()","tree":"(select false [(item (call \"COUNT\" [] false _) _)] [(named _ \"t\" _ false [])] _ [(grouping [[]])] _ [] _ _ [])"}
+{"sql":"SELECT a FROM t GROUP BY a, CUBE (b)","tree":"(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [(column _ \"a\") (grouping [[(column _ \"b\")] []])] _ [] _ _ [])"}
+{"sql":"SELECT GROUPING(a, b) FROM t GROUP BY ROLLUP (a, b)","tree":"(select false [(item (call \"GROUPING\" [(column _ \"a\") (column _ \"b\")] false _) _)] [(named _ \"t\" _ false [])] _ [(grouping [[(column _ \"a\") (column _ \"b\")] [(column _ \"a\")] []])] _ [] _ _ [])"}
+{"sql":"SELECT 1 FROM t GROUP BY CUBE ()","tree":"(select false [(item (literal int:1) _)] [(named _ \"t\" _ false [])] _ [(call \"CUBE\" [] false _)] _ [] _ _ [])"}
+{"sql":"SELECT 1 FROM t GROUP BY cube","tree":"(select false [(item (literal int:1) _)] [(named _ \"t\" _ false [])] _ [(column _ \"cube\")] _ [] _ _ [])"}
+{"sql":"SELECT grouping FROM t GROUP BY grouping","tree":"(select false [(item (column _ \"grouping\") _)] [(named _ \"t\" _ false [])] _ [(column _ \"grouping\")] _ [] _ _ [])"}
+{"sql":"SELECT a, COUNT(*) FROM t GROUP BY ALL","tree":"(select false [(item (column _ \"a\") _) (item (call \"COUNT\" [] false _) _)] [(named _ \"t\" _ false [])] _ [(all)] _ [] _ _ [])"}
+{"sql":"SELECT a FROM t ORDER BY ALL","tree":"(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [(order (all) true false)] _ _ [])"}
+{"sql":"SELECT a FROM t ORDER BY all DESC NULLS FIRST","tree":"(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [(order (all) false true)] _ _ [])"}
+{"sql":"SELECT a FROM t ORDER BY ALL, a","tree":"(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [(order (all) true false) (order (column _ \"a\") true false)] _ _ [])"}
+{"sql":"SELECT a FROM t GROUP BY ALL, a","error":"SQL Parse Error at line 1, column 29: end of input expected"}
+{"sql":"SELECT a FROM t GROUP BY ALL ORDER BY ALL ASC","tree":"(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [(all)] _ [(order (all) true false)] _ _ [])"}
+{"sql":"SELECT a FROM t ORDER BY allx","tree":"(select false [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [(order (column _ \"allx\") true false)] _ _ [])"}
+{"sql":"SELECT 1 UNION SELECT 2 ORDER BY ALL","tree":"(select false [(item (literal int:1) _)] [] _ [] _ [(order (all) true false)] _ _ [(operation UNION (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ []))])"}
+{"sql":"SELECT DISTINCT ON (a) a, b FROM t ORDER BY a, b","tree":"(select true [(item (column _ \"a\") _) (item (column _ \"b\") _)] [(named _ \"t\" _ false [])] _ [] _ [(order (column _ \"a\") true false) (order (column _ \"b\") true false)] _ _ [] distinctOn=[(column _ \"a\")])"}
+{"sql":"SELECT DISTINCT ON (a, t.b + 1) * FROM t","tree":"(select true [(item (star) _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [] distinctOn=[(column _ \"a\") (binary \"+\" (column \"t\" \"b\") (literal int:1))])"}
+{"sql":"SELECT DISTINCT ON a FROM t","error":"SQL Parse Error at line 1, column 17: \"(\" expected (reserved word ON; to use it as a name, quote it: \"ON\")"}
+{"sql":"SELECT DISTINCT ON () a FROM t","error":"SQL Parse Error at line 1, column 17: \"(\" expected (reserved word ON; to use it as a name, quote it: \"ON\")"}
+{"sql":"SELECT DISTINCT ON (a) a FROM t UNION SELECT 1","tree":"(select true [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [(operation UNION (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []))] distinctOn=[(column _ \"a\")])"}
+{"sql":"SELECT DISTINCT on(a) a FROM t","tree":"(select true [(item (column _ \"a\") _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [] distinctOn=[(column _ \"a\")])"}
+{"sql":"SELECT DISTINCT ONa FROM t","tree":"(select true [(item (column _ \"ONa\") _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * EXCLUDE (name) FROM t","tree":"(select false [(item (columns _ _ [\"name\"] []) _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * EXCLUDE name FROM t","tree":"(select false [(item (columns _ _ [\"name\"] []) _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT t.* EXCLUDE (id, \"AGE\") FROM t","tree":"(select false [(item (columns \"t\" _ [\"id\" \"AGE\"] []) _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * REPLACE (id * 2 AS id) FROM t","tree":"(select false [(item (columns _ _ [] [(replace (binary \"*\" (column _ \"id\") (literal int:2)) \"id\")]) _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * EXCLUDE (id) REPLACE (age + 1 AS age, upper(name) AS name) FROM t","tree":"(select false [(item (columns _ _ [\"id\"] [(replace (binary \"+\" (column _ \"age\") (literal int:1)) \"age\") (replace (call \"upper\" [(column _ \"name\")] false _) \"name\")]) _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT t.* REPLACE (1 AS x), id FROM t","tree":"(select false [(item (columns \"t\" _ [] [(replace (literal int:1) \"x\")]) _) (item (column _ \"id\") _)] [(named _ \"t\" _ false [])] _ [] _ [] _ _ [])"}
+{"sql":"SELECT * EXCLUDE FROM t","error":"SQL Parse Error at line 1, column 10: end of input expected"}
+{"sql":"SELECT * EXCLUDE () FROM t","error":"SQL Parse Error at line 1, column 10: end of input expected"}
+{"sql":"SELECT * REPLACE (1) FROM t","error":"SQL Parse Error at line 1, column 10: end of input expected"}
+{"sql":"SELECT * REPLACE (1 AS a) EXCLUDE (b) FROM t","error":"SQL Parse Error at line 1, column 27: end of input expected"}
+{"sql":"SELECT * EXCLUDE (a) AS x FROM t","error":"SQL Parse Error at line 1, column 22: end of input expected"}
+{"sql":"SELECT 1 AS a UNION BY NAME SELECT 2 AS a","tree":"(select false [(item (literal int:1) \"a\")] [] _ [] _ [] _ _ [(operation UNION BY_NAME (select false [(item (literal int:2) \"a\")] [] _ [] _ [] _ _ []))])"}
+{"sql":"SELECT 1 AS a UNION ALL BY NAME SELECT 2 AS a","tree":"(select false [(item (literal int:1) \"a\")] [] _ [] _ [] _ _ [(operation UNION_ALL BY_NAME (select false [(item (literal int:2) \"a\")] [] _ [] _ [] _ _ []))])"}
+{"sql":"SELECT 1 AS a UNION DISTINCT BY NAME SELECT 2 AS a","tree":"(select false [(item (literal int:1) \"a\")] [] _ [] _ [] _ _ [(operation UNION BY_NAME (select false [(item (literal int:2) \"a\")] [] _ [] _ [] _ _ []))])"}
+{"sql":"SELECT 1 AS a UNION BY NAME SELECT 2 AS a UNION ALL SELECT 3 INTERSECT SELECT 3","tree":"(select false [(item (literal int:1) \"a\")] [] _ [] _ [] _ _ [(operation UNION BY_NAME (select false [(item (literal int:2) \"a\")] [] _ [] _ [] _ _ [])) (operation UNION_ALL (select false [(item (literal int:3) _)] [] _ [] _ [] _ _ [])) (operation INTERSECT (select false [(item (literal int:3) _)] [] _ [] _ [] _ _ []))])"}
+{"sql":"SELECT 1 AS a INTERSECT BY NAME SELECT 2 AS a","error":"SQL Parse Error: BY NAME is written after UNION or UNION ALL alone"}
+{"sql":"SELECT 1 AS a EXCEPT BY NAME SELECT 2 AS a","error":"SQL Parse Error: BY NAME is written after UNION or UNION ALL alone"}
+{"sql":"SELECT 1 AS a UNION BY NAME (SELECT 2 AS a ORDER BY a LIMIT 1) ORDER BY a","tree":"(select false [(item (literal int:1) \"a\")] [] _ [] _ [(order (column _ \"a\") true false)] _ _ [(operation UNION BY_NAME (select false [(item (literal int:2) \"a\")] [] _ [] _ [(order (column _ \"a\") true false)] 1 _ []))])"}
+{"sql":"SELECT 1 AS a UNION BY SELECT 2 AS a","error":"SQL Parse Error at line 1, column 15: end of input expected"}
+{"sql":"SELECT 1 AS a INTERSECT BY NAME","error":"SQL Parse Error at line 1, column 15: end of input expected"}
+{"sql":"SELECT 1 AS a UNION BY NAME","error":"SQL Parse Error at line 1, column 15: end of input expected"}
+{"sql":"EXPLAIN SELECT 1","tree":"(explain (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []))"}
+{"sql":"explain SELECT id FROM t WHERE id > 5","tree":"(explain (select false [(item (column _ \"id\") _)] [(named _ \"t\" _ false [])] (binary \">\" (column _ \"id\") (literal int:5)) [] _ [] _ _ []))"}
+{"sql":"EXPLAIN WITH c AS (SELECT 1 AS a) SELECT a FROM c","tree":"(explain (query [(cte \"c\" [] (select false [(item (literal int:1) \"a\")] [] _ [] _ [] _ _ []) false)] (select false [(item (column _ \"a\") _)] [(named _ \"c\" _ false [])] _ [] _ [] _ _ [])))"}
+{"sql":"EXPLAIN VALUES (1), (2)","tree":"(explain (select false [(item (star) _)] [(values [[(literal int:1)] [(literal int:2)]] _ [])] _ [] _ [] _ _ []))"}
+{"sql":"EXPLAIN SELECT 1 UNION ALL SELECT 2","tree":"(explain (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ [(operation UNION_ALL (select false [(item (literal int:2) _)] [] _ [] _ [] _ _ []))]))"}
+{"sql":"EXPLAIN DELETE FROM 'x' WHERE id = 1","error":"SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"}
+{"sql":"EXPLAIN CREATE TABLE v AS SELECT 1","error":"SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"}
+{"sql":"EXPLAIN","error":"SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"}
+{"sql":"EXPLAIN EXPLAIN SELECT 1","error":"SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"}

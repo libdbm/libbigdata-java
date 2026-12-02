@@ -433,7 +433,7 @@ class WriterTests {
                     .map(action -> (Map<?, ?>) action.get("remove")).toList();
             assertEquals(1, removes.size());
             assertEquals(live.path(), removes.getFirst().get("path"));
-            assertInstanceOf(Map<?, ?>.class, removes.getFirst().get("deletionVector"));
+            assertInstanceOf(Map.class, removes.getFirst().get("deletionVector"));
             final var files = ok(log().snapshot(null, null)).files();
             assertEquals(1, files.size());
             assertEquals(List.of(9L), read(path(), null).column("id").value().orElseThrow().values());

@@ -548,7 +548,7 @@ class JoinSpillTests {
         try (var engine = pressured()) {
             final var result = ok(engine.execute("SELECT apayload FROM a UNION SELECT bpayload FROM b"));
             assertEquals(400, result.size()); // identical payloads dedup across the branches
-            assertInstanceOf(List<?>.class, result.rows().getFirst().get("apayload"));
+            assertInstanceOf(List.class, result.rows().getFirst().get("apayload"));
         }
     }
 

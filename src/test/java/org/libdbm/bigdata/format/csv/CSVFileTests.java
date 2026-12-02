@@ -304,7 +304,7 @@ class CSVFileTests {
             buffer.append(i).append(',').append(i * 2.5).append('\n');
         }
 
-        final var table = read(write("large.csv", buffer));
+        final var table = read(write("large.csv", buffer.toString()));
 
         assertEquals(10000, table.size());
         final var rows = table.rows();
@@ -442,7 +442,7 @@ class CSVFileTests {
         for (var i = 0; i < 130; i++) {
             buffer.append(i == 129 ? "0.5" : "1").append('\n');
         }
-        assertEquals(DataType.DECIMAL, type(read(write("t.csv", buffer)), "v"));
+        assertEquals(DataType.DECIMAL, type(read(write("t.csv", buffer.toString())), "v"));
     }
 
     @Test

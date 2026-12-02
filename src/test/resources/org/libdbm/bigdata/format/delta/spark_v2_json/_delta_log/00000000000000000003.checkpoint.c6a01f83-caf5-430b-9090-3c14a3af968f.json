@@ -1,45 +1,4 @@
-{
-  "checkpointMetadata": {
-    "version": 3
-  }
-}
-{
-  "sidecar": {
-    "path": "00000000000000000003.checkpoint.0000000001.0000000001.2cff4094-2473-47d2-9941-c62572f1abb9.parquet",
-    "sizeInBytes": 12360,
-    "modificationTime": 1796063195920
-  }
-}
-{
-  "protocol": {
-    "minReaderVersion": 3,
-    "minWriterVersion": 7,
-    "readerFeatures": [
-      "v2Checkpoint"
-    ],
-    "writerFeatures": [
-      "v2Checkpoint",
-      "appendOnly",
-      "invariants"
-    ]
-  }
-}
-{
-  "metaData": {
-    "id": "ce924393-68d0-4343-a41d-e1acd1ec88d3",
-    "format": {
-      "provider": "parquet",
-      "options": {}
-    },
-    "schemaString": "{\"type\":\"struct\",\"fields\":[{\"name\":\"id\",\"type\":\"long\",\"nullable\":true,\"metadata\":{}},{\"name\":\"p\",\"type\":\"string\",\"nullable\":true,\"metadata\":{}}]}",
-    "partitionColumns": [
-      "p"
-    ],
-    "configuration": {
-      "delta.enableDeletionVectors": "false",
-      "delta.checkpointPolicy": "v2",
-      "delta.checkpointInterval": "3"
-    },
-    "createdTime": 1796063190293
-  }
-}
+{"checkpointMetadata":{"version":3}}
+{"sidecar":{"path":"00000000000000000003.checkpoint.0000000001.0000000001.2cff4094-2473-47d2-9941-c62572f1abb9.parquet","sizeInBytes":12360,"modificationTime":1796063195920}}
+{"protocol":{"minReaderVersion":3,"minWriterVersion":7,"readerFeatures":["v2Checkpoint"],"writerFeatures":["v2Checkpoint","appendOnly","invariants"]}}
+{"metaData":{"id":"ce924393-68d0-4343-a41d-e1acd1ec88d3","format":{"provider":"parquet","options":{}},"schemaString":"{\"type\":\"struct\",\"fields\":[{\"name\":\"id\",\"type\":\"long\",\"nullable\":true,\"metadata\":{}},{\"name\":\"p\",\"type\":\"string\",\"nullable\":true,\"metadata\":{}}]}","partitionColumns":["p"],"configuration":{"delta.enableDeletionVectors":"false","delta.checkpointPolicy":"v2","delta.checkpointInterval":"3"},"createdTime":1796063190293}}
