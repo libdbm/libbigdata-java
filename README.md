@@ -14,17 +14,17 @@ Build the jar (JDK 25; the library jar is built beside it, unchanged):
 
 ```sh
 mvn -o clean package -DskipTests
-# target/libbigdata-1.0.0-cli.jar: the library, picocli, slf4j-api and libcompress in one jar
+# target/libbigdata-1.0.1-cli.jar: the library, picocli, slf4j-api and libcompress in one jar
 ```
 
 Run it:
 
 ```sh
-java -jar target/libbigdata-1.0.0-cli.jar --help
-java -jar target/libbigdata-1.0.0-cli.jar -e "SELECT 1 AS one"
-java -jar target/libbigdata-1.0.0-cli.jar -c people:people.csv -e "SELECT COUNT(*) FROM people"
-java -jar target/libbigdata-1.0.0-cli.jar -o json -f queries.sql
-java -jar target/libbigdata-1.0.0-cli.jar --root /data -p sales:/data/sales.parquet    # the REPL
+java -jar target/libbigdata-1.0.1-cli.jar --help
+java -jar target/libbigdata-1.0.1-cli.jar -e "SELECT 1 AS one"
+java -jar target/libbigdata-1.0.1-cli.jar -c people:people.csv -e "SELECT COUNT(*) FROM people"
+java -jar target/libbigdata-1.0.1-cli.jar -o json -f queries.sql
+java -jar target/libbigdata-1.0.1-cli.jar --root /data -p sales:/data/sales.parquet    # the REPL
 ```
 
 Without `--root`, SQL and loaded files read relative paths under the current directory only. The REPL has no line
@@ -36,7 +36,7 @@ A one-shot run spends most of its time starting a cold JVM: loading the engine's
 interpreter. A JDK 25 AOT cache, trained once, removes much of that:
 
 ```sh
-JAR=target/libbigdata-1.0.0-cli.jar
+JAR=target/libbigdata-1.0.1-cli.jar
 java -XX:AOTCacheOutput=libbigdata.aot -jar $JAR -f queries.sql > /dev/null   # train once, on typical queries
 java -XX:AOTCache=libbigdata.aot -jar $JAR -e "SELECT 1"                        # every later run
 ```
