@@ -4,9 +4,11 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import com.libdbm.bigdata.core.*;
 
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.dataframe.DataFrameTests.row;
@@ -66,6 +68,27 @@ class SchemaTests {
                 "An aggregate function is not allowed in a row expression");
         failsWith(frame.withColumn("c", "dataframe.a").execute(), Kind.INVALID, "Unknown column: dataframe.a");
         assertTrue(frame.withColumn("c", "1 +").schema().isEmpty());
+    }
+
+    // An expression too deep to derive on the caller's small stack leaves the schema empty, and the terminal, on its
+    // large stack, runs it.
+    @Test
+    void testAnExpressionTooDeepForTheCallersStackLeavesTheSchemaEmpty() throws InterruptedException {
+        final var frame = ok(DataFrame.rows(List.of(row("id", 1L))));
+        final var sum = String.join(" + ", Collections.nCopies(4000, "id"));
+        final var added = new AtomicReference<DataFrame>();
+        final var thrown = new AtomicReference<Throwable>();
+        final var caller = Thread.ofPlatform().stackSize(64 << 10).start(() -> {
+            try {
+                added.set(frame.withColumn("x", sum));
+            } catch (final Throwable error) {
+                thrown.set(error);
+            }
+        });
+        caller.join();
+        assertNull(thrown.get());
+        assertTrue(added.get().schema().isEmpty());
+        assertEquals(List.of(4000L), ok(added.get().execute()).column("x").value().orElseThrow().values());
     }
 
     // Name resolution and its derived columns. A name as the frame reports it, numbered, picks its field: a bare name

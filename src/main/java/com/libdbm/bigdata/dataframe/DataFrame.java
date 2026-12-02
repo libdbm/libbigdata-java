@@ -543,13 +543,27 @@ public final class DataFrame {
 
     /**
      * This frame with {@code operation} pending, and the schema it derives ahead of execution, or none when that
-     * fails (the terminal then reports why). A builder never fails.
+     * fails (the terminal then reports why). A builder never fails: an expression too deep for the caller's stack
+     * leaves the schema underived, and the terminal plans it on its own large stack.
      */
     private DataFrame add(final Operation operation) {
         final var next = new ArrayList<>(operations);
         next.add(operation);
-        final var derived = schema == null ? null : operation.shape(schema).or(null);
-        return new DataFrame(table, next, derived);
+        return new DataFrame(table, next, derive(operation));
+    }
+
+    /**
+     * The schema {@code operation} derives from this frame's, or null when there is none or it cannot be derived.
+     */
+    private Schema derive(final Operation operation) {
+        if (schema == null) {
+            return null;
+        }
+        try {
+            return operation.shape(schema).or(null);
+        } catch (final StackOverflowError overflow) {
+            return null;
+        }
     }
 
     /**
