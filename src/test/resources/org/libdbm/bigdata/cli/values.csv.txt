@@ -1,0 +1,14 @@
+a,b,d,dt,ts,t,i,bo,s,n,f,big,bl
+1,2.5,1.50,2024-01-02,2024-01-02 03:04:05.678,01:02:03.004,2 days,true,"x""y,z",,0.1,1e+20,a\x5Cb
+a,b,c
+NaN,Infinity,-Infinity
+s,l,e
+"{'a': 1, 'b': x}","[1, NULL, 3]",
+,[],2
+m
+"{k1=1, k2=NULL}"
+{}
+
+
+a
+

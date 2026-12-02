@@ -1,0 +1,34 @@
+# Maven / Java
+target/
+!.mvn/wrapper/maven-wrapper.jar
+*.log
+*.iml
+*.class
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IntelliJ
+/out/
+.junie
+.idea/
+
+# Don't allow AI kibble
+.claude
+CLAUDE.md
+AGENTS.md
+GEMINI.md
+tasks/
+tools/
+.claude/
+.agents/
+.cursor/
+.env
+.opencode/
+.pi/
+.run/
+_bmad-output/
+_bmad/
+.letta/
+.vscode/

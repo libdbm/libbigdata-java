@@ -1,0 +1,70 @@
+{
+  "format-version": 2,
+  "table-uuid": "c12b0172-344d-4bd3-a7e6-0c57613b1e65",
+  "location": "/var/folders/d1/bkmb7p_j26712m43d673c6sc0000gn/T/tmp0h7lop67/ns/t",
+  "last-sequence-number": 0,
+  "last-updated-ms": 1794154820078,
+  "last-column-id": 3,
+  "current-schema-id": 0,
+  "schemas": [
+    {
+      "type": "struct",
+      "schema-id": 0,
+      "fields": [
+        {
+          "id": 1,
+          "name": "id",
+          "required": false,
+          "type": "long"
+        },
+        {
+          "id": 2,
+          "name": "name",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "id": 3,
+          "name": "p",
+          "required": false,
+          "type": "long"
+        }
+      ]
+    }
+  ],
+  "default-spec-id": 0,
+  "partition-specs": [
+    {
+      "spec-id": 0,
+      "fields": [
+        {
+          "name": "p",
+          "transform": "identity",
+          "source-id": 3,
+          "field-id": 1000
+        }
+      ]
+    }
+  ],
+  "last-partition-id": 1000,
+  "default-sort-order-id": 0,
+  "sort-orders": [
+    {
+      "order-id": 0,
+      "fields": []
+    }
+  ],
+  "properties": {
+    "owner": "gtn",
+    "write.update.mode": "merge-on-read",
+    "write.delete.mode": "merge-on-read",
+    "write.parquet.compression-codec": "zstd"
+  },
+  "current-snapshot-id": -1,
+  "refs": {},
+  "snapshots": [],
+  "statistics": [],
+  "partition-statistics": [],
+  "snapshot-log": [],
+  "metadata-log": []
+}

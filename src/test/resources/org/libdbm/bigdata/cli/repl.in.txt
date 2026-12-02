@@ -1,0 +1,35 @@
+CREATE VIEW v AS (SELECT * FROM 't.csv');
+.tables
+.schema v
+SELECT a
+FROM v;
+
+   
+SELECT nope;
+-- just a comment
+SELECT 1 AS x;
+SELECT 2 AS y;
+.help
+.tables
+.schema
+.schema t
+.load
+.load csv
+.load xls t:t.csv
+.load csv T:t.csv
+.tables
+.schema t
+.load csv u:nope.csv
+.load csv u:t.txt
+.load csv bad
+.output
+.output JSON
+.output xml
+.timing
+.timing ON
+.timing yes
+.verbose
+.verbose on
+.verbose off
+.bogus x
+.EXIT

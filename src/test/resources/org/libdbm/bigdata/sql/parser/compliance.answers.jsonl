@@ -1,0 +1,16441 @@
+{
+  "id": "LEX-001",
+  "names": [
+    "id",
+    "name"
+  ],
+  "types": [
+    "int32",
+    "string"
+  ],
+  "rows": [
+    [
+      "1",
+      "Alice"
+    ]
+  ]
+}
+{
+  "id": "LEX-002",
+  "names": [
+    "Mixed Case"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "LEX-003",
+  "names": [
+    "expr",
+    "length"
+  ],
+  "types": [
+    "string",
+    "int64"
+  ],
+  "rows": [
+    [
+      "it's",
+      "4"
+    ]
+  ]
+}
+{
+  "id": "LEX-004",
+  "names": [
+    "length",
+    "expr"
+  ],
+  "types": [
+    "int64",
+    "string"
+  ],
+  "rows": [
+    [
+      "4",
+      "a\\nb"
+    ]
+  ]
+}
+{
+  "id": "LEX-005",
+  "names": [
+    "expr",
+    "length"
+  ],
+  "types": [
+    "string",
+    "int64"
+  ],
+  "rows": [
+    [
+      "a\nb",
+      "3"
+    ]
+  ]
+}
+{
+  "id": "LEX-006",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "ab"
+    ]
+  ]
+}
+{
+  "id": "LEX-007",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "LEX-008",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "3"
+    ]
+  ]
+}
+{
+  "id": "LEX-009",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "3"
+    ]
+  ]
+}
+{
+  "id": "LEX-010",
+  "names": [
+    "expr",
+    "expr_2"
+  ],
+  "types": [
+    "decimal(1,1)",
+    "decimal(38,1)"
+  ],
+  "rows": [
+    [
+      "0.5",
+      "1.5"
+    ]
+  ]
+}
+{
+  "id": "LEX-011",
+  "names": [
+    "expr",
+    "expr_2"
+  ],
+  "types": [
+    "decimal(1,0)",
+    "decimal(38,0)"
+  ],
+  "rows": [
+    [
+      "5",
+      "10"
+    ]
+  ]
+}
+{
+  "id": "LEX-012",
+  "names": [
+    "expr",
+    "expr_2",
+    "expr_3"
+  ],
+  "types": [
+    "float64",
+    "float64",
+    "float64"
+  ],
+  "rows": [
+    [
+      "1000",
+      "0.01",
+      "25"
+    ]
+  ]
+}
+{
+  "id": "LEX-013",
+  "names": [
+    "x1F"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "0"
+    ]
+  ]
+}
+{
+  "id": "LEX-014",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1000000"
+    ]
+  ]
+}
+{
+  "id": "LEX-015",
+  "names": [
+    "expr",
+    "expr_2"
+  ],
+  "types": [
+    "int64",
+    "int64"
+  ],
+  "rows": [
+    [
+      "9223372036854775807",
+      "-9223372036854775808"
+    ]
+  ]
+}
+{
+  "id": "LEX-016",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "decimal(38,0)"
+  ],
+  "rows": [
+    [
+      "9223372036854775809"
+    ]
+  ]
+}
+{
+  "id": "LEX-017",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "decimal(38,0)"
+  ],
+  "rows": [
+    [
+      "12345678901234567890123456789012345678"
+    ]
+  ]
+}
+{
+  "id": "LEX-018",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "float64"
+  ],
+  "rows": [
+    [
+      "1.2345678901234568e+38"
+    ]
+  ]
+}
+{
+  "id": "LEX-019",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "float64"
+  ],
+  "rows": [
+    [
+      "Infinity"
+    ]
+  ]
+}
+{
+  "id": "LEX-020",
+  "names": [
+    "select",
+    "from"
+  ],
+  "types": [
+    "int32",
+    "int32"
+  ],
+  "rows": [
+    [
+      "1",
+      "2"
+    ]
+  ]
+}
+{
+  "id": "LEX-021",
+  "names": [
+    "year",
+    "value",
+    "key",
+    "type",
+    "first"
+  ],
+  "types": [
+    "int32",
+    "int32",
+    "int32",
+    "int32",
+    "int32"
+  ],
+  "rows": [
+    [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5"
+    ]
+  ]
+}
+{
+  "id": "LEX-022",
+  "names": [
+    "left"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "LEX-023",
+  "names": [
+    "größe",
+    "名前"
+  ],
+  "types": [
+    "int32",
+    "int32"
+  ],
+  "rows": [
+    [
+      "1",
+      "2"
+    ]
+  ]
+}
+{
+  "id": "LEX-024",
+  "names": [
+    "a\"b"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "LEX-025",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "LEX-026",
+  "error": "invalid",
+  "message": "SQL Parse Error at line 1, column 10: end of input expected"
+}
+{
+  "id": "LEX-027",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "LEX-028",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "2"
+    ]
+  ]
+}
+{
+  "id": "LEX-029",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "3"
+    ]
+  ]
+}
+{
+  "id": "LEX-030",
+  "names": [
+    "a",
+    "A"
+  ],
+  "types": [
+    "int32",
+    "int32"
+  ],
+  "rows": [
+    [
+      "1",
+      "2"
+    ]
+  ]
+}
+{
+  "id": "LEX-031",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "it's"
+    ]
+  ]
+}
+{
+  "id": "LEX-032",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "date"
+  ],
+  "rows": [
+    [
+      "2024-01-02"
+    ]
+  ]
+}
+{
+  "id": "LEX-033",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "time"
+  ],
+  "rows": [
+    [
+      "10:30:00"
+    ]
+  ]
+}
+{
+  "id": "LEX-034",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "timestamp"
+  ],
+  "rows": [
+    [
+      "2024-01-02 03:04:05.123456"
+    ]
+  ]
+}
+{
+  "id": "LEX-035",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "timestamp"
+  ],
+  "rows": [
+    [
+      "2024-01-02 00:00:00"
+    ]
+  ]
+}
+{
+  "id": "LEX-036",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "timestamp"
+  ],
+  "rows": [
+    [
+      "2024-01-02 03:04:05"
+    ]
+  ]
+}
+{
+  "id": "LEX-037",
+  "error": "invalid",
+  "message": "SQL Parse Error: Invalid DATE literal '2024-02-30'"
+}
+{
+  "id": "LEX-038",
+  "names": [
+    "expr",
+    "expr_2",
+    "expr_3"
+  ],
+  "types": [
+    "boolean",
+    "boolean",
+    "null"
+  ],
+  "rows": [
+    [
+      true,
+      false,
+      null
+    ]
+  ]
+}
+{
+  "id": "LEX-039",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "date"
+  ],
+  "rows": [
+    [
+      "2024-01-03"
+    ]
+  ]
+}
+{
+  "id": "LEX-040",
+  "names": [
+    "expr",
+    "length",
+    "expr_3"
+  ],
+  "types": [
+    "string",
+    "int64",
+    "string"
+  ],
+  "rows": [
+    [
+      "日本",
+      "2",
+      "𝄞"
+    ]
+  ]
+}
+{
+  "id": "LEX-041",
+  "names": [
+    "expr",
+    "expr_2"
+  ],
+  "types": [
+    "boolean",
+    "boolean"
+  ],
+  "rows": [
+    [
+      true,
+      false
+    ]
+  ]
+}
+{
+  "id": "LEX-042",
+  "names": [
+    "expr",
+    "expr_2",
+    "expr_3"
+  ],
+  "types": [
+    "int32",
+    "int64",
+    "int32"
+  ],
+  "rows": [
+    [
+      "2147483647",
+      "2147483648",
+      "-2147483648"
+    ]
+  ]
+}
+{
+  "id": "LEX-043",
+  "names": [
+    "expr",
+    "expr_2",
+    "expr_3"
+  ],
+  "types": [
+    "decimal(3,2)",
+    "decimal(3,3)",
+    "decimal(4,1)"
+  ],
+  "rows": [
+    [
+      "1.5",
+      "0",
+      "100"
+    ]
+  ]
+}
+{
+  "id": "LEX-044",
+  "names": [
+    "order"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "LEX-045",
+  "names": [
+    "select"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "LEX-046",
+  "names": [
+    "expr",
+    "expr_2"
+  ],
+  "types": [
+    "int32",
+    "int32"
+  ],
+  "rows": [
+    [
+      "1",
+      "2"
+    ]
+  ]
+}
+{
+  "id": "LEX-047",
+  "names": [
+    "expr",
+    "expr_2"
+  ],
+  "types": [
+    "string",
+    "string"
+  ],
+  "rows": [
+    [
+      "-- not a comment",
+      "/* nor this */"
+    ]
+  ]
+}
+{
+  "id": "LEX-048",
+  "error": "invalid",
+  "message": "Unknown column: U (for the string 'U', use single quotes)"
+}
+{
+  "id": "OPS-001",
+  "names": [
+    "expr",
+    "expr_2",
+    "expr_3",
+    "expr_4"
+  ],
+  "types": [
+    "int32",
+    "int32",
+    "int32",
+    "float64"
+  ],
+  "rows": [
+    [
+      "14",
+      "20",
+      "5",
+      "2"
+    ]
+  ]
+}
+{
+  "id": "OPS-002",
+  "names": [
+    "expr",
+    "expr_2"
+  ],
+  "types": [
+    "int32",
+    "int32"
+  ],
+  "rows": [
+    [
+      "2",
+      "3"
+    ]
+  ]
+}
+{
+  "id": "OPS-003",
+  "names": [
+    "expr",
+    "expr_2"
+  ],
+  "types": [
+    "boolean",
+    "boolean"
+  ],
+  "rows": [
+    [
+      false,
+      true
+    ]
+  ]
+}
+{
+  "id": "OPS-004",
+  "names": [
+    "expr",
+    "expr_2"
+  ],
+  "types": [
+    "boolean",
+    "boolean"
+  ],
+  "rows": [
+    [
+      true,
+      false
+    ]
+  ]
+}
+{
+  "id": "OPS-005",
+  "names": [
+    "expr",
+    "expr_2"
+  ],
+  "types": [
+    "boolean",
+    "boolean"
+  ],
+  "rows": [
+    [
+      true,
+      true
+    ]
+  ]
+}
+{
+  "id": "OPS-006",
+  "names": [
+    "expr",
+    "expr_2",
+    "expr_3"
+  ],
+  "types": [
+    "int64",
+    "int32",
+    "int32"
+  ],
+  "rows": [
+    [
+      "1",
+      "1",
+      "-30"
+    ]
+  ]
+}
+{
+  "id": "OPS-007",
+  "names": [
+    "expr",
+    "expr_2"
+  ],
+  "types": [
+    "int64",
+    "int64"
+  ],
+  "rows": [
+    [
+      "1",
+      "-2"
+    ]
+  ]
+}
+{
+  "id": "OPS-008",
+  "names": [
+    "expr",
+    "expr_2"
+  ],
+  "types": [
+    "int32",
+    "int32"
+  ],
+  "rows": [
+    [
+      "-6",
+      "6"
+    ]
+  ]
+}
+{
+  "id": "OPS-009",
+  "names": [
+    "//",
+    "//_2"
+  ],
+  "types": [
+    "int32",
+    "int32"
+  ],
+  "rows": [
+    [
+      "3",
+      "-3"
+    ]
+  ]
+}
+{
+  "id": "OPS-010",
+  "names": [
+    "expr",
+    "expr_2",
+    "expr_3"
+  ],
+  "types": [
+    "float64",
+    "float64",
+    "float64"
+  ],
+  "rows": [
+    [
+      "3.5",
+      "-3.5",
+      "0.3333333333333333"
+    ]
+  ]
+}
+{
+  "id": "OPS-011",
+  "names": [
+    "expr",
+    "expr_2",
+    "expr_3"
+  ],
+  "types": [
+    "int32",
+    "int32",
+    "int32"
+  ],
+  "rows": [
+    [
+      "-1",
+      "1",
+      "-1"
+    ]
+  ]
+}
+{
+  "id": "OPS-012",
+  "names": [
+    "expr",
+    "expr_2"
+  ],
+  "types": [
+    "decimal(38,1)",
+    "decimal(38,1)"
+  ],
+  "rows": [
+    [
+      "1.5",
+      "-1.5"
+    ]
+  ]
+}
+{
+  "id": "OPS-013",
+  "names": [
+    "POWER"
+  ],
+  "types": [
+    "float64"
+  ],
+  "rows": [
+    [
+      "1024"
+    ]
+  ]
+}
+{
+  "id": "OPS-014",
+  "names": [
+    "POWER"
+  ],
+  "types": [
+    "float64"
+  ],
+  "rows": [
+    [
+      "8"
+    ]
+  ]
+}
+{
+  "id": "OPS-015",
+  "names": [
+    "&",
+    "|",
+    "<<",
+    ">>",
+    "expr"
+  ],
+  "types": [
+    "int32",
+    "int32",
+    "int32",
+    "int32",
+    "int32"
+  ],
+  "rows": [
+    [
+      "1",
+      "7",
+      "10",
+      "2",
+      "-6"
+    ]
+  ]
+}
+{
+  "id": "OPS-016",
+  "names": [
+    "xor"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "6"
+    ]
+  ]
+}
+{
+  "id": "OPS-017",
+  "error": "invalid",
+  "message": "integer overflow in \"expr\": 9223372036854775807 + 1 exceeds the signed 64-bit range (cast an operand to a wider/decimal type)"
+}
+{
+  "id": "OPS-018",
+  "error": "invalid",
+  "message": "integer overflow in \"expr\": 100 * 100000000 exceeds the signed 32-bit range (cast an operand to a wider/decimal type)"
+}
+{
+  "id": "OPS-019",
+  "error": "invalid",
+  "message": "integer overflow in \"expr\": 9223372036854775807 * 2 exceeds the signed 64-bit range (cast an operand to a wider/decimal type)"
+}
+{
+  "id": "OPS-020",
+  "error": "invalid",
+  "message": "integer overflow in negation of -9223372036854775808: the result exceeds the signed 64-bit range (cast the operand to a wider/decimal type)"
+}
+{
+  "id": "OPS-021",
+  "error": "invalid",
+  "message": "integer overflow in \"expr\": -9223372036854775807 - 2 exceeds the signed 64-bit range (cast an operand to a wider/decimal type)"
+}
+{
+  "id": "OPS-022",
+  "names": [
+    "expr",
+    "expr_2",
+    "expr_3"
+  ],
+  "types": [
+    "decimal(38,3)",
+    "decimal(38,3)",
+    "float64"
+  ],
+  "rows": [
+    [
+      "3.305",
+      "3.375",
+      "2.5"
+    ]
+  ]
+}
+{
+  "id": "OPS-023",
+  "names": [
+    "expr",
+    "expr_2"
+  ],
+  "types": [
+    "float64",
+    "float64"
+  ],
+  "rows": [
+    [
+      "0.3333333333333333",
+      "0.6666666666666666"
+    ]
+  ]
+}
+{
+  "id": "OPS-024",
+  "names": [
+    "expr",
+    "expr_2"
+  ],
+  "types": [
+    "float64",
+    "float64"
+  ],
+  "rows": [
+    [
+      "3",
+      "2"
+    ]
+  ]
+}
+{
+  "id": "OPS-025",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "float64"
+  ],
+  "rows": [
+    [
+      "Infinity"
+    ]
+  ]
+}
+{
+  "id": "OPS-026",
+  "names": [
+    "expr",
+    "expr_2",
+    "expr_3",
+    "expr_4",
+    "expr_5"
+  ],
+  "types": [
+    "boolean",
+    "boolean",
+    "boolean",
+    "boolean",
+    "boolean"
+  ],
+  "rows": [
+    [
+      true,
+      true,
+      true,
+      true,
+      false
+    ]
+  ]
+}
+{
+  "id": "OPS-027",
+  "names": [
+    "expr",
+    "expr_2",
+    "expr_3",
+    "expr_4",
+    "expr_5"
+  ],
+  "types": [
+    "boolean",
+    "boolean",
+    "boolean",
+    "boolean",
+    "boolean"
+  ],
+  "rows": [
+    [
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  ]
+}
+{
+  "id": "OPS-028",
+  "names": [
+    "expr",
+    "expr_2",
+    "expr_3"
+  ],
+  "types": [
+    "boolean",
+    "boolean",
+    "boolean"
+  ],
+  "rows": [
+    [
+      true,
+      true,
+      true
+    ]
+  ]
+}
+{
+  "id": "OPS-029",
+  "error": "invalid",
+  "message": "SQL Parse Error: comparisons do not chain: parenthesize one side of ="
+}
+{
+  "id": "OPS-030",
+  "names": [
+    "expr",
+    "expr_2",
+    "expr_3"
+  ],
+  "types": [
+    "boolean",
+    "boolean",
+    "boolean"
+  ],
+  "rows": [
+    [
+      true,
+      false,
+      true
+    ]
+  ]
+}
+{
+  "id": "OPS-031",
+  "names": [
+    "expr",
+    "expr_2",
+    "expr_3"
+  ],
+  "types": [
+    "boolean",
+    "boolean",
+    "boolean"
+  ],
+  "rows": [
+    [
+      null,
+      false,
+      null
+    ]
+  ]
+}
+{
+  "id": "OPS-032",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "2"
+    ],
+    [
+      "10"
+    ]
+  ]
+}
+{
+  "id": "OPS-033",
+  "error": "invalid",
+  "message": "SQL Parse Error at line 1, column 10: end of input expected"
+}
+{
+  "id": "OPS-034",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "3"
+    ]
+  ]
+}
+{
+  "id": "OPS-035",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "2"
+    ],
+    [
+      "3"
+    ]
+  ]
+}
+{
+  "id": "OPS-036",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "boolean"
+  ],
+  "rows": [
+    [
+      true
+    ]
+  ]
+}
+{
+  "id": "OPS-037",
+  "names": [
+    "expr",
+    "expr_2",
+    "expr_3",
+    "expr_4",
+    "expr_5"
+  ],
+  "types": [
+    "boolean",
+    "boolean",
+    "boolean",
+    "boolean",
+    "boolean"
+  ],
+  "rows": [
+    [
+      true,
+      false,
+      true,
+      true,
+      false
+    ]
+  ]
+}
+{
+  "id": "OPS-038",
+  "names": [
+    "expr",
+    "expr_2"
+  ],
+  "types": [
+    "boolean",
+    "boolean"
+  ],
+  "rows": [
+    [
+      null,
+      null
+    ]
+  ]
+}
+{
+  "id": "OPS-039",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "2"
+    ],
+    [
+      "3"
+    ]
+  ]
+}
+{
+  "id": "OPS-040",
+  "names": [
+    "LIKE_ESCAPE",
+    "LIKE_ESCAPE_2"
+  ],
+  "types": [
+    "boolean",
+    "boolean"
+  ],
+  "rows": [
+    [
+      true,
+      false
+    ]
+  ]
+}
+{
+  "id": "OPS-041",
+  "names": [
+    "expr",
+    "expr_2"
+  ],
+  "types": [
+    "boolean",
+    "boolean"
+  ],
+  "rows": [
+    [
+      false,
+      false
+    ]
+  ]
+}
+{
+  "id": "OPS-042",
+  "names": [
+    "expr",
+    "expr_2",
+    "expr_3",
+    "expr_4",
+    "expr_5"
+  ],
+  "types": [
+    "boolean",
+    "boolean",
+    "boolean",
+    "boolean",
+    "boolean"
+  ],
+  "rows": [
+    [
+      true,
+      false,
+      true,
+      true,
+      true
+    ]
+  ]
+}
+{
+  "id": "OPS-043",
+  "names": [
+    "expr",
+    "expr_2"
+  ],
+  "types": [
+    "boolean",
+    "boolean"
+  ],
+  "rows": [
+    [
+      true,
+      true
+    ]
+  ]
+}
+{
+  "id": "OPS-044",
+  "names": [
+    "expr",
+    "expr_2",
+    "expr_3"
+  ],
+  "types": [
+    "boolean",
+    "boolean",
+    "boolean"
+  ],
+  "rows": [
+    [
+      true,
+      true,
+      true
+    ]
+  ]
+}
+{
+  "id": "OPS-045",
+  "names": [
+    "expr",
+    "expr_2"
+  ],
+  "types": [
+    "boolean",
+    "boolean"
+  ],
+  "rows": [
+    [
+      true,
+      false
+    ]
+  ]
+}
+{
+  "id": "OPS-046",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "boolean"
+  ],
+  "rows": [
+    [
+      true
+    ]
+  ]
+}
+{
+  "id": "OPS-047",
+  "names": [
+    "REGEXP_FULL_MATCH"
+  ],
+  "types": [
+    "boolean"
+  ],
+  "rows": [
+    [
+      true
+    ]
+  ]
+}
+{
+  "id": "OPS-048",
+  "names": [
+    "GLOB"
+  ],
+  "types": [
+    "boolean"
+  ],
+  "rows": [
+    [
+      true
+    ]
+  ]
+}
+{
+  "id": "OPS-049",
+  "error": "invalid",
+  "message": "LIKE takes text, not int32; CAST it to VARCHAR"
+}
+{
+  "id": "OPS-050",
+  "names": [
+    "expr",
+    "expr_2",
+    "expr_3"
+  ],
+  "types": [
+    "boolean",
+    "boolean",
+    "boolean"
+  ],
+  "rows": [
+    [
+      true,
+      false,
+      true
+    ]
+  ]
+}
+{
+  "id": "OPS-051",
+  "names": [
+    "expr",
+    "expr_2",
+    "expr_3",
+    "expr_4",
+    "expr_5"
+  ],
+  "types": [
+    "boolean",
+    "boolean",
+    "boolean",
+    "boolean",
+    "boolean"
+  ],
+  "rows": [
+    [
+      null,
+      null,
+      true,
+      null,
+      false
+    ]
+  ]
+}
+{
+  "id": "OPS-052",
+  "names": [
+    "expr",
+    "expr_2"
+  ],
+  "types": [
+    "boolean",
+    "boolean"
+  ],
+  "rows": [
+    [
+      true,
+      false
+    ]
+  ]
+}
+{
+  "id": "OPS-053",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "2"
+    ],
+    [
+      "10"
+    ]
+  ]
+}
+{
+  "id": "OPS-054",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "3"
+    ],
+    [
+      "10"
+    ]
+  ]
+}
+{
+  "id": "OPS-055",
+  "error": "invalid",
+  "message": "SQL Parse Error at line 1, column 10: end of input expected"
+}
+{
+  "id": "OPS-056",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "3"
+    ]
+  ]
+}
+{
+  "id": "OPS-057",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "2"
+    ]
+  ]
+}
+{
+  "id": "OPS-058",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "boolean"
+  ],
+  "rows": [
+    [
+      true
+    ]
+  ]
+}
+{
+  "id": "OPS-059",
+  "names": [
+    "id",
+    "expr",
+    "expr_3"
+  ],
+  "types": [
+    "int32",
+    "boolean",
+    "boolean"
+  ],
+  "rows": [
+    [
+      "1",
+      false,
+      true
+    ],
+    [
+      "2",
+      false,
+      true
+    ],
+    [
+      "3",
+      false,
+      true
+    ],
+    [
+      "4",
+      true,
+      false
+    ],
+    [
+      "10",
+      false,
+      true
+    ]
+  ]
+}
+{
+  "id": "OPS-060",
+  "names": [
+    "expr",
+    "expr_2",
+    "expr_3",
+    "expr_4"
+  ],
+  "types": [
+    "boolean",
+    "boolean",
+    "boolean",
+    "boolean"
+  ],
+  "rows": [
+    [
+      true,
+      false,
+      false,
+      true
+    ]
+  ]
+}
+{
+  "id": "OPS-061",
+  "names": [
+    "expr",
+    "expr_2",
+    "expr_3"
+  ],
+  "types": [
+    "boolean",
+    "boolean",
+    "boolean"
+  ],
+  "rows": [
+    [
+      true,
+      true,
+      true
+    ]
+  ]
+}
+{
+  "id": "OPS-062",
+  "names": [
+    "expr",
+    "expr_2"
+  ],
+  "types": [
+    "boolean",
+    "boolean"
+  ],
+  "rows": [
+    [
+      true,
+      true
+    ]
+  ]
+}
+{
+  "id": "OPS-063",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "2"
+    ],
+    [
+      "4"
+    ]
+  ]
+}
+{
+  "id": "OPS-064",
+  "names": [
+    "expr",
+    "expr_2",
+    "expr_3"
+  ],
+  "types": [
+    "boolean",
+    "boolean",
+    "boolean"
+  ],
+  "rows": [
+    [
+      true,
+      false,
+      true
+    ]
+  ]
+}
+{
+  "id": "OPS-065",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "4"
+    ]
+  ]
+}
+{
+  "id": "OPS-066",
+  "names": [
+    "||",
+    "||_2",
+    "||_3"
+  ],
+  "types": [
+    "string",
+    "string",
+    "string"
+  ],
+  "rows": [
+    [
+      "ab",
+      null,
+      "abc"
+    ]
+  ]
+}
+{
+  "id": "OPS-067",
+  "names": [
+    "||",
+    "||_2",
+    "||_3",
+    "||_4"
+  ],
+  "types": [
+    "string",
+    "string",
+    "string",
+    "string"
+  ],
+  "rows": [
+    [
+      "12",
+      "a1.50",
+      "x2024-01-02",
+      "truex"
+    ]
+  ]
+}
+{
+  "id": "OPS-068",
+  "names": [
+    "||"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "Alice-Eng"
+    ],
+    [
+      "Bob-Eng"
+    ],
+    [
+      "Carol-Sales"
+    ],
+    [
+      null
+    ],
+    [
+      "Eve-HR"
+    ]
+  ]
+}
+{
+  "id": "OPS-069",
+  "names": [
+    "||"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "x3"
+    ]
+  ]
+}
+{
+  "id": "OPS-070",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "boolean"
+  ],
+  "rows": [
+    [
+      null
+    ]
+  ]
+}
+{
+  "id": "OPS-071",
+  "error": "invalid",
+  "message": "Cannot apply - to int64 and string; CAST the string to a number"
+}
+{
+  "id": "OPS-072",
+  "error": "invalid",
+  "message": "A string literal 'a' cannot be compared or combined with a int32 value; write a number, or CAST('a' AS BIGINT)"
+}
+{
+  "id": "TYP-001",
+  "names": [
+    "expr",
+    "expr_2"
+  ],
+  "types": [
+    "string",
+    "string"
+  ],
+  "rows": [
+    [
+      "1",
+      "-42"
+    ]
+  ]
+}
+{
+  "id": "TYP-002",
+  "names": [
+    "expr",
+    "expr_2"
+  ],
+  "types": [
+    "string",
+    "string"
+  ],
+  "rows": [
+    [
+      "1.5",
+      "0"
+    ]
+  ]
+}
+{
+  "id": "TYP-003",
+  "names": [
+    "expr",
+    "expr_2",
+    "expr_3"
+  ],
+  "types": [
+    "string",
+    "string",
+    "string"
+  ],
+  "rows": [
+    [
+      "1.5",
+      "0.1",
+      "1"
+    ]
+  ]
+}
+{
+  "id": "TYP-004",
+  "names": [
+    "expr",
+    "expr_2"
+  ],
+  "types": [
+    "string",
+    "string"
+  ],
+  "rows": [
+    [
+      "1e+20",
+      "1.5e-07"
+    ]
+  ]
+}
+{
+  "id": "TYP-005",
+  "names": [
+    "expr",
+    "expr_2"
+  ],
+  "types": [
+    "string",
+    "string"
+  ],
+  "rows": [
+    [
+      "true",
+      "false"
+    ]
+  ]
+}
+{
+  "id": "TYP-006",
+  "names": [
+    "expr",
+    "expr_2",
+    "expr_3"
+  ],
+  "types": [
+    "string",
+    "string",
+    "string"
+  ],
+  "rows": [
+    [
+      "2024-01-02",
+      "2024-01-02 03:04:05.5",
+      "2024-01-02 00:00:00"
+    ]
+  ]
+}
+{
+  "id": "TYP-007",
+  "names": [
+    "expr",
+    "expr_2"
+  ],
+  "types": [
+    "string",
+    "string"
+  ],
+  "rows": [
+    [
+      "01:02:03",
+      "01:02:03.25"
+    ]
+  ]
+}
+{
+  "id": "TYP-008",
+  "names": [
+    "expr",
+    "expr_2",
+    "expr_3"
+  ],
+  "types": [
+    "int32",
+    "string",
+    "date"
+  ],
+  "rows": [
+    [
+      null,
+      null,
+      null
+    ]
+  ]
+}
+{
+  "id": "TYP-009",
+  "names": [
+    "expr",
+    "expr_2",
+    "expr_3"
+  ],
+  "types": [
+    "int32",
+    "int32",
+    "int32"
+  ],
+  "rows": [
+    [
+      "3",
+      "-3",
+      "2"
+    ]
+  ]
+}
+{
+  "id": "TYP-010",
+  "error": "invalid",
+  "message": "CAST value 3000000000 is out of range for int32"
+}
+{
+  "id": "TYP-011",
+  "names": [
+    "expr",
+    "expr_2"
+  ],
+  "types": [
+    "int8",
+    "int8"
+  ],
+  "rows": [
+    [
+      "127",
+      "-128"
+    ]
+  ]
+}
+{
+  "id": "TYP-012",
+  "error": "invalid",
+  "message": "CAST value 128 is out of range for int8"
+}
+{
+  "id": "TYP-013",
+  "error": "invalid",
+  "message": "CAST value 32768 is out of range for int16"
+}
+{
+  "id": "TYP-014",
+  "names": [
+    "expr",
+    "expr_2"
+  ],
+  "types": [
+    "int32",
+    "int64"
+  ],
+  "rows": [
+    [
+      "1",
+      "0"
+    ]
+  ]
+}
+{
+  "id": "TYP-015",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "12"
+    ]
+  ]
+}
+{
+  "id": "TYP-016",
+  "names": [
+    "expr",
+    "expr_2"
+  ],
+  "types": [
+    "int32",
+    "int32"
+  ],
+  "rows": [
+    [
+      "5",
+      "-5"
+    ]
+  ]
+}
+{
+  "id": "TYP-017",
+  "error": "invalid",
+  "message": "Cannot CAST a date to int32: there is no conversion"
+}
+{
+  "id": "TYP-018",
+  "names": [
+    "expr",
+    "expr_2"
+  ],
+  "types": [
+    "decimal(4,2)",
+    "decimal(4,2)"
+  ],
+  "rows": [
+    [
+      "1.24",
+      "-1.24"
+    ]
+  ]
+}
+{
+  "id": "TYP-019",
+  "error": "invalid",
+  "message": "CAST value 12345 is out of range for DECIMAL(4,0)"
+}
+{
+  "id": "TYP-020",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "decimal(4,2)"
+  ],
+  "rows": [
+    [
+      "1.01"
+    ]
+  ]
+}
+{
+  "id": "TYP-021",
+  "names": [
+    "expr",
+    "expr_2"
+  ],
+  "types": [
+    "decimal(4,2)",
+    "decimal(10,5)"
+  ],
+  "rows": [
+    [
+      "1.01",
+      "0.1"
+    ]
+  ]
+}
+{
+  "id": "TYP-022",
+  "names": [
+    "expr",
+    "expr_2"
+  ],
+  "types": [
+    "decimal(18,3)",
+    "decimal(18,3)"
+  ],
+  "rows": [
+    [
+      "1.235",
+      "5"
+    ]
+  ]
+}
+{
+  "id": "TYP-023",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "decimal(5,0)"
+  ],
+  "rows": [
+    [
+      "124"
+    ]
+  ]
+}
+{
+  "id": "TYP-024",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "decimal(38,10)"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "TYP-025",
+  "error": "invalid",
+  "message": "SQL Parse Error: Invalid decimal(39,0)"
+}
+{
+  "id": "TYP-026",
+  "error": "invalid",
+  "message": "SQL Parse Error: Invalid decimal(5,6)"
+}
+{
+  "id": "TYP-027",
+  "names": [
+    "expr",
+    "expr_2",
+    "expr_3"
+  ],
+  "types": [
+    "float64",
+    "float64",
+    "float64"
+  ],
+  "rows": [
+    [
+      "1000",
+      "2.5",
+      "0"
+    ]
+  ]
+}
+{
+  "id": "TYP-028",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "float64"
+  ],
+  "rows": [
+    [
+      "1.5"
+    ]
+  ]
+}
+{
+  "id": "TYP-029",
+  "names": [
+    "expr",
+    "expr_2",
+    "expr_3"
+  ],
+  "types": [
+    "float64",
+    "float64",
+    "float64"
+  ],
+  "rows": [
+    [
+      "NaN",
+      "Infinity",
+      "-Infinity"
+    ]
+  ]
+}
+{
+  "id": "TYP-030",
+  "error": "invalid",
+  "message": "Cannot CAST a date to float64: there is no conversion"
+}
+{
+  "id": "TYP-031",
+  "names": [
+    "expr",
+    "expr_2"
+  ],
+  "types": [
+    "float64",
+    "float64"
+  ],
+  "rows": [
+    [
+      "0.1",
+      "0.1"
+    ]
+  ]
+}
+{
+  "id": "TYP-032",
+  "names": [
+    "expr",
+    "expr_2",
+    "expr_3"
+  ],
+  "types": [
+    "boolean",
+    "boolean",
+    "boolean"
+  ],
+  "rows": [
+    [
+      false,
+      true,
+      true
+    ]
+  ]
+}
+{
+  "id": "TYP-033",
+  "names": [
+    "expr",
+    "expr_2"
+  ],
+  "types": [
+    "boolean",
+    "boolean"
+  ],
+  "rows": [
+    [
+      true,
+      false
+    ]
+  ]
+}
+{
+  "id": "TYP-034",
+  "names": [
+    "expr",
+    "expr_2",
+    "expr_3",
+    "expr_4"
+  ],
+  "types": [
+    "boolean",
+    "boolean",
+    "boolean",
+    "boolean"
+  ],
+  "rows": [
+    [
+      true,
+      false,
+      true,
+      false
+    ]
+  ]
+}
+{
+  "id": "TYP-035",
+  "names": [
+    "expr",
+    "expr_2"
+  ],
+  "types": [
+    "boolean",
+    "boolean"
+  ],
+  "rows": [
+    [
+      true,
+      false
+    ]
+  ]
+}
+{
+  "id": "TYP-036",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "date"
+  ],
+  "rows": [
+    [
+      "2024-01-02"
+    ]
+  ]
+}
+{
+  "id": "TYP-037",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "date"
+  ],
+  "rows": [
+    [
+      "2024-01-02"
+    ]
+  ]
+}
+{
+  "id": "TYP-038",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "date"
+  ],
+  "rows": [
+    [
+      "2024-01-02"
+    ]
+  ]
+}
+{
+  "id": "TYP-039",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "date"
+  ],
+  "rows": [
+    [
+      "2024-01-02"
+    ]
+  ]
+}
+{
+  "id": "TYP-040",
+  "error": "invalid",
+  "message": "Could not convert '20240102' to date: CAST takes only text in the strict form of the type"
+}
+{
+  "id": "TYP-041",
+  "names": [
+    "expr",
+    "expr_2"
+  ],
+  "types": [
+    "date",
+    "date"
+  ],
+  "rows": [
+    [
+      "0001-01-01",
+      "9999-12-31"
+    ]
+  ]
+}
+{
+  "id": "TYP-042",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "timestamp"
+  ],
+  "rows": [
+    [
+      "2024-01-02 00:00:00"
+    ]
+  ]
+}
+{
+  "id": "TYP-043",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "timestamp"
+  ],
+  "rows": [
+    [
+      "2024-01-02 03:04:05"
+    ]
+  ]
+}
+{
+  "id": "TYP-044",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "timestamp"
+  ],
+  "rows": [
+    [
+      "2024-01-01 08:30:00"
+    ]
+  ]
+}
+{
+  "id": "TYP-045",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "timestamp"
+  ],
+  "rows": [
+    [
+      "2024-01-02 03:04:05.123456"
+    ]
+  ]
+}
+{
+  "id": "TYP-046",
+  "error": "invalid",
+  "message": "Cannot CAST a time to timestamp: there is no conversion"
+}
+{
+  "id": "TYP-047",
+  "error": "invalid",
+  "message": "Could not convert '25:00' to time: CAST takes only text in the strict form of the type"
+}
+{
+  "id": "TYP-048",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "time"
+  ],
+  "rows": [
+    [
+      "03:04:05.5"
+    ]
+  ]
+}
+{
+  "id": "TYP-049",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "time"
+  ],
+  "rows": [
+    [
+      "10:30:00.123"
+    ]
+  ]
+}
+{
+  "id": "TYP-050",
+  "names": [
+    "id",
+    "expr"
+  ],
+  "types": [
+    "int32",
+    "int32"
+  ],
+  "rows": [
+    [
+      "1",
+      "30"
+    ],
+    [
+      "2",
+      "9"
+    ],
+    [
+      "3",
+      "100"
+    ],
+    [
+      "4",
+      null
+    ],
+    [
+      "10",
+      "29"
+    ]
+  ]
+}
+{
+  "id": "TYP-051",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "TYP-052",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      null
+    ]
+  ]
+}
+{
+  "id": "TYP-053",
+  "error": "invalid",
+  "message": "SQL Parse Error at line 1, column 12: end of input expected"
+}
+{
+  "id": "TYP-054",
+  "names": [
+    "expr",
+    "expr_2",
+    "expr_3"
+  ],
+  "types": [
+    "int64",
+    "int32",
+    "int16"
+  ],
+  "rows": [
+    [
+      "1",
+      "1",
+      "1"
+    ]
+  ]
+}
+{
+  "id": "TYP-055",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "TYP-056",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "9223372036854775807"
+    ]
+  ]
+}
+{
+  "id": "TYP-057",
+  "error": "invalid",
+  "message": "CAST value 10000000000000000000.0 is out of range for int64"
+}
+{
+  "id": "TYP-058",
+  "error": "invalid",
+  "message": "CAST value NaN is out of range for int32"
+}
+{
+  "id": "TYP-059",
+  "names": [
+    "expr",
+    "expr_2"
+  ],
+  "types": [
+    "float64",
+    "float64"
+  ],
+  "rows": [
+    [
+      "2.5",
+      "70030"
+    ]
+  ]
+}
+{
+  "id": "TYP-060",
+  "names": [
+    "expr",
+    "expr_2"
+  ],
+  "types": [
+    "decimal(38,1)",
+    "decimal(38,1)"
+  ],
+  "rows": [
+    [
+      "2.5",
+      "30.5"
+    ]
+  ]
+}
+{
+  "id": "TYP-061",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "101"
+    ],
+    [
+      "102"
+    ],
+    [
+      "105"
+    ]
+  ]
+}
+{
+  "id": "TYP-062",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "decimal(11,1)"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "TYP-063",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "float64"
+  ],
+  "rows": [
+    [
+      "2.5"
+    ]
+  ]
+}
+{
+  "id": "TYP-064",
+  "names": [
+    "COALESCE"
+  ],
+  "types": [
+    "float64"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "TYP-065",
+  "names": [
+    "expr",
+    "expr_2"
+  ],
+  "types": [
+    "boolean",
+    "boolean"
+  ],
+  "rows": [
+    [
+      true,
+      true
+    ]
+  ]
+}
+{
+  "id": "TYP-066",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "TYP-067",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "TYP-068",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "TYP-069",
+  "names": [
+    "expr",
+    "expr_2"
+  ],
+  "types": [
+    "boolean",
+    "boolean"
+  ],
+  "rows": [
+    [
+      true,
+      true
+    ]
+  ]
+}
+{
+  "id": "TYP-070",
+  "error": "invalid",
+  "message": "Cannot compare a date with 'nope'"
+}
+{
+  "id": "TYP-071",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "boolean"
+  ],
+  "rows": [
+    [
+      true
+    ]
+  ]
+}
+{
+  "id": "TYP-072",
+  "names": [
+    "x"
+  ],
+  "types": [
+    "decimal(11,1)"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "2.5"
+    ]
+  ]
+}
+{
+  "id": "TYP-073",
+  "names": [
+    "x"
+  ],
+  "types": [
+    "float64"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "2.5"
+    ]
+  ]
+}
+{
+  "id": "TYP-074",
+  "names": [
+    "x"
+  ],
+  "types": [
+    "timestamp"
+  ],
+  "rows": [
+    [
+      "2024-01-02 00:00:00"
+    ],
+    [
+      "2024-01-02 10:00:00"
+    ]
+  ]
+}
+{
+  "id": "TYP-075",
+  "names": [
+    "x"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      null
+    ]
+  ]
+}
+{
+  "id": "TYP-076",
+  "names": [
+    "x"
+  ],
+  "types": [
+    "null"
+  ],
+  "rows": [
+    [
+      null
+    ]
+  ]
+}
+{
+  "id": "TYP-077",
+  "names": [
+    "x"
+  ],
+  "types": [
+    "decimal(20,1)"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "2.5"
+    ]
+  ]
+}
+{
+  "id": "TYP-078",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "float64"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "TYP-079",
+  "names": [
+    "length"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "7"
+    ]
+  ]
+}
+{
+  "id": "TYP-080",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "0"
+    ]
+  ]
+}
+{
+  "id": "TYP-081",
+  "error": "invalid",
+  "message": "Cannot CAST a int32 to date: there is no conversion; a date or time is made from text or by MAKE_DATE, MAKE_TIMESTAMP and TO_TIMESTAMP"
+}
+{
+  "id": "NUL-001",
+  "names": [
+    "expr",
+    "expr_2",
+    "expr_3"
+  ],
+  "types": [
+    "boolean",
+    "boolean",
+    "boolean"
+  ],
+  "rows": [
+    [
+      false,
+      null,
+      null
+    ]
+  ]
+}
+{
+  "id": "NUL-002",
+  "names": [
+    "expr",
+    "expr_2",
+    "expr_3"
+  ],
+  "types": [
+    "boolean",
+    "boolean",
+    "boolean"
+  ],
+  "rows": [
+    [
+      true,
+      null,
+      null
+    ]
+  ]
+}
+{
+  "id": "NUL-003",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": []
+}
+{
+  "id": "NUL-004",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "2"
+    ]
+  ]
+}
+{
+  "id": "NUL-005",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "2"
+    ]
+  ]
+}
+{
+  "id": "NUL-006",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "2"
+    ]
+  ]
+}
+{
+  "id": "NUL-007",
+  "names": [
+    "id",
+    "expr"
+  ],
+  "types": [
+    "int32",
+    "int32"
+  ],
+  "rows": [
+    [
+      "1",
+      "1"
+    ],
+    [
+      "2",
+      "1"
+    ],
+    [
+      "3",
+      "3"
+    ],
+    [
+      "4",
+      "3"
+    ],
+    [
+      "10",
+      "3"
+    ]
+  ]
+}
+{
+  "id": "NUL-008",
+  "names": [
+    "id",
+    "expr"
+  ],
+  "types": [
+    "int32",
+    "string"
+  ],
+  "rows": [
+    [
+      "1",
+      null
+    ],
+    [
+      "2",
+      null
+    ],
+    [
+      "3",
+      "old"
+    ],
+    [
+      "4",
+      null
+    ],
+    [
+      "10",
+      null
+    ]
+  ]
+}
+{
+  "id": "NUL-009",
+  "names": [
+    "expr",
+    "expr_2",
+    "expr_3",
+    "expr_4"
+  ],
+  "types": [
+    "int64",
+    "int64",
+    "int64",
+    "float64"
+  ],
+  "rows": [
+    [
+      null,
+      null,
+      null,
+      null
+    ]
+  ]
+}
+{
+  "id": "NUL-010",
+  "names": [
+    "expr",
+    "expr_2",
+    "expr_3"
+  ],
+  "types": [
+    "boolean",
+    "boolean",
+    "boolean"
+  ],
+  "rows": [
+    [
+      null,
+      null,
+      null
+    ]
+  ]
+}
+{
+  "id": "NUL-011",
+  "names": [
+    "COALESCE",
+    "COALESCE_2",
+    "COALESCE_3"
+  ],
+  "types": [
+    "null",
+    "int32",
+    "string"
+  ],
+  "rows": [
+    [
+      null,
+      "1",
+      "z"
+    ]
+  ]
+}
+{
+  "id": "NUL-012",
+  "error": "invalid",
+  "message": "COALESCE takes at least 1 argument, not 0"
+}
+{
+  "id": "NUL-013",
+  "names": [
+    "id",
+    "COALESCE"
+  ],
+  "types": [
+    "int32",
+    "string"
+  ],
+  "rows": [
+    [
+      "1",
+      "Alice"
+    ],
+    [
+      "2",
+      "Bob"
+    ],
+    [
+      "3",
+      "Carol"
+    ],
+    [
+      "4",
+      "none"
+    ],
+    [
+      "10",
+      "Eve"
+    ]
+  ]
+}
+{
+  "id": "NUL-014",
+  "names": [
+    "age"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "9"
+    ],
+    [
+      "29"
+    ],
+    [
+      "30"
+    ],
+    [
+      "100"
+    ],
+    [
+      null
+    ]
+  ]
+}
+{
+  "id": "NUL-015",
+  "names": [
+    "age"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "100"
+    ],
+    [
+      "30"
+    ],
+    [
+      "29"
+    ],
+    [
+      "9"
+    ],
+    [
+      null
+    ]
+  ]
+}
+{
+  "id": "NUL-016",
+  "names": [
+    "age"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      null
+    ],
+    [
+      "9"
+    ],
+    [
+      "29"
+    ],
+    [
+      "30"
+    ],
+    [
+      "100"
+    ]
+  ]
+}
+{
+  "id": "NUL-017",
+  "names": [
+    "age"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      null
+    ],
+    [
+      "100"
+    ],
+    [
+      "30"
+    ],
+    [
+      "29"
+    ],
+    [
+      "9"
+    ]
+  ]
+}
+{
+  "id": "NUL-018",
+  "names": [
+    "age"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "100"
+    ],
+    [
+      "30"
+    ],
+    [
+      "29"
+    ],
+    [
+      "9"
+    ],
+    [
+      null
+    ]
+  ]
+}
+{
+  "id": "NUL-019",
+  "names": [
+    "tag",
+    "amount"
+  ],
+  "types": [
+    "string",
+    "float64"
+  ],
+  "rows": [
+    [
+      null,
+      "1"
+    ],
+    [
+      "x",
+      "5"
+    ],
+    [
+      "x",
+      "2"
+    ],
+    [
+      "y",
+      "7"
+    ],
+    [
+      "z",
+      null
+    ]
+  ]
+}
+{
+  "id": "NUL-020",
+  "names": [
+    "SUM",
+    "AVG",
+    "MIN",
+    "MAX",
+    "COUNT"
+  ],
+  "types": [
+    "decimal(38,0)",
+    "float64",
+    "int32",
+    "int32",
+    "int64"
+  ],
+  "rows": [
+    [
+      null,
+      null,
+      null,
+      null,
+      "0"
+    ]
+  ]
+}
+{
+  "id": "NUL-021",
+  "names": [
+    "COUNT",
+    "COUNT_2"
+  ],
+  "types": [
+    "int64",
+    "int64"
+  ],
+  "rows": [
+    [
+      "0",
+      "5"
+    ]
+  ]
+}
+{
+  "id": "NUL-022",
+  "names": [
+    "COUNT",
+    "MIN",
+    "MAX"
+  ],
+  "types": [
+    "int64",
+    "string",
+    "string"
+  ],
+  "rows": [
+    [
+      "4",
+      "Alice",
+      "Eve"
+    ]
+  ]
+}
+{
+  "id": "NUL-023",
+  "names": [
+    "tag",
+    "COUNT"
+  ],
+  "types": [
+    "string",
+    "int64"
+  ],
+  "rows": [
+    [
+      null,
+      "1"
+    ],
+    [
+      "x",
+      "2"
+    ],
+    [
+      "y",
+      "1"
+    ],
+    [
+      "z",
+      "1"
+    ]
+  ]
+}
+{
+  "id": "NUL-024",
+  "names": [
+    "tag"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "x"
+    ],
+    [
+      "y"
+    ],
+    [
+      "z"
+    ],
+    [
+      null
+    ]
+  ]
+}
+{
+  "id": "NUL-025",
+  "names": [
+    "tag"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "x"
+    ],
+    [
+      "y"
+    ],
+    [
+      "z"
+    ],
+    [
+      null
+    ]
+  ]
+}
+{
+  "id": "NUL-026",
+  "names": [
+    "tag"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      null
+    ]
+  ]
+}
+{
+  "id": "NUL-027",
+  "names": [
+    "tag"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "x"
+    ],
+    [
+      "y"
+    ],
+    [
+      "z"
+    ]
+  ]
+}
+{
+  "id": "NUL-028",
+  "names": [
+    "COUNT"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "6"
+    ]
+  ]
+}
+{
+  "id": "NUL-029",
+  "names": [
+    "id",
+    "id_1"
+  ],
+  "types": [
+    "int64",
+    "int64"
+  ],
+  "rows": [
+    [
+      "100",
+      "101"
+    ],
+    [
+      "101",
+      "100"
+    ],
+    [
+      "102",
+      null
+    ],
+    [
+      "103",
+      null
+    ],
+    [
+      "104",
+      null
+    ],
+    [
+      null,
+      "102"
+    ],
+    [
+      null,
+      "103"
+    ],
+    [
+      null,
+      "104"
+    ]
+  ]
+}
+{
+  "id": "NUL-030",
+  "names": [
+    "id",
+    "id_1"
+  ],
+  "types": [
+    "int32",
+    "int64"
+  ],
+  "rows": [
+    [
+      "1",
+      "100"
+    ],
+    [
+      "2",
+      null
+    ],
+    [
+      "3",
+      null
+    ],
+    [
+      "4",
+      null
+    ],
+    [
+      "10",
+      null
+    ]
+  ]
+}
+{
+  "id": "NUL-031",
+  "names": [
+    "tid",
+    "COUNT"
+  ],
+  "types": [
+    "int32",
+    "int64"
+  ],
+  "rows": [
+    [
+      "1",
+      "4"
+    ],
+    [
+      "3",
+      "1"
+    ],
+    [
+      "99",
+      "1"
+    ]
+  ]
+}
+{
+  "id": "NUL-032",
+  "names": [
+    "dept"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "Eng"
+    ],
+    [
+      "HR"
+    ],
+    [
+      "Sales"
+    ]
+  ]
+}
+{
+  "id": "NUL-033",
+  "names": [
+    "MIN",
+    "MAX"
+  ],
+  "types": [
+    "int32",
+    "string"
+  ],
+  "rows": [
+    [
+      null,
+      null
+    ]
+  ]
+}
+{
+  "id": "NUL-034",
+  "names": [
+    "NULLIF",
+    "NULLIF_2"
+  ],
+  "types": [
+    "int32",
+    "int32"
+  ],
+  "rows": [
+    [
+      null,
+      "1"
+    ]
+  ]
+}
+{
+  "id": "NUL-035",
+  "names": [
+    "IFNULL"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "3"
+    ]
+  ]
+}
+{
+  "id": "NUL-036",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": []
+}
+{
+  "id": "NUL-037",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": []
+}
+{
+  "id": "NUL-038",
+  "names": [
+    "COUNT"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "3"
+    ]
+  ]
+}
+{
+  "id": "NUL-039",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      null
+    ]
+  ]
+}
+{
+  "id": "NUL-040",
+  "names": [
+    "CONCAT",
+    "||"
+  ],
+  "types": [
+    "string",
+    "string"
+  ],
+  "rows": [
+    [
+      "a",
+      null
+    ]
+  ]
+}
+{
+  "id": "NUL-041",
+  "names": [
+    "dept",
+    "COUNT"
+  ],
+  "types": [
+    "string",
+    "int64"
+  ],
+  "rows": [
+    [
+      "Sales",
+      "1"
+    ],
+    [
+      "HR",
+      "1"
+    ],
+    [
+      "Eng",
+      "2"
+    ],
+    [
+      null,
+      "1"
+    ]
+  ]
+}
+{
+  "id": "FUN-001",
+  "names": [
+    "UPPER",
+    "LOWER",
+    "UPPER_3",
+    "UPPER_4"
+  ],
+  "types": [
+    "string",
+    "string",
+    "string",
+    "string"
+  ],
+  "rows": [
+    [
+      "ABC",
+      "abc",
+      null,
+      ""
+    ]
+  ]
+}
+{
+  "id": "FUN-002",
+  "names": [
+    "UPPER",
+    "LOWER",
+    "UPPER_3"
+  ],
+  "types": [
+    "string",
+    "string",
+    "string"
+  ],
+  "rows": [
+    [
+      "ÉA",
+      "àb",
+      "STRAßE"
+    ]
+  ]
+}
+{
+  "id": "FUN-003",
+  "names": [
+    "UPPER"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "FUN-004",
+  "names": [
+    "LENGTH",
+    "LENGTH_2",
+    "LENGTH_3",
+    "CHAR_LENGTH"
+  ],
+  "types": [
+    "int64",
+    "int64",
+    "int64",
+    "int64"
+  ],
+  "rows": [
+    [
+      "0",
+      null,
+      "1",
+      "2"
+    ]
+  ]
+}
+{
+  "id": "FUN-005",
+  "names": [
+    "LENGTH"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "3"
+    ]
+  ]
+}
+{
+  "id": "FUN-006",
+  "names": [
+    "TRIM",
+    "length",
+    "TRIM_3"
+  ],
+  "types": [
+    "string",
+    "int64",
+    "string"
+  ],
+  "rows": [
+    [
+      "a",
+      "2",
+      ""
+    ]
+  ]
+}
+{
+  "id": "FUN-007",
+  "names": [
+    "TRIM"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "a"
+    ]
+  ]
+}
+{
+  "id": "FUN-008",
+  "names": [
+    "TRIM"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "a"
+    ]
+  ]
+}
+{
+  "id": "FUN-009",
+  "names": [
+    "LTRIM"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "a"
+    ]
+  ]
+}
+{
+  "id": "FUN-010",
+  "names": [
+    "LTRIM",
+    "RTRIM"
+  ],
+  "types": [
+    "string",
+    "string"
+  ],
+  "rows": [
+    [
+      "a ",
+      " a"
+    ]
+  ]
+}
+{
+  "id": "FUN-011",
+  "names": [
+    "CONCAT",
+    "CONCAT_2"
+  ],
+  "types": [
+    "string",
+    "string"
+  ],
+  "rows": [
+    [
+      "ab",
+      "a"
+    ]
+  ]
+}
+{
+  "id": "FUN-012",
+  "names": [
+    "CONCAT"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "12.50true2024-01-02"
+    ]
+  ]
+}
+{
+  "id": "FUN-013",
+  "error": "invalid",
+  "message": "CONCAT takes at least 1 argument, not 0"
+}
+{
+  "id": "FUN-014",
+  "names": [
+    "CONCAT"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "Alice30"
+    ],
+    [
+      "Bob9"
+    ],
+    [
+      "Carol100"
+    ],
+    [
+      ""
+    ],
+    [
+      "Eve29"
+    ]
+  ]
+}
+{
+  "id": "FUN-015",
+  "names": [
+    "SUBSTR",
+    "SUBSTRING",
+    "SUBSTR_3"
+  ],
+  "types": [
+    "string",
+    "string",
+    "string"
+  ],
+  "rows": [
+    [
+      "ell",
+      "ello",
+      ""
+    ]
+  ]
+}
+{
+  "id": "FUN-016",
+  "names": [
+    "SUBSTR"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "h"
+    ]
+  ]
+}
+{
+  "id": "FUN-017",
+  "names": [
+    "SUBSTR"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "h"
+    ]
+  ]
+}
+{
+  "id": "FUN-018",
+  "names": [
+    "SUBSTR"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "hello"
+    ]
+  ]
+}
+{
+  "id": "FUN-019",
+  "error": "invalid",
+  "message": "SUBSTR length must not be negative: -1"
+}
+{
+  "id": "FUN-020",
+  "names": [
+    "SUBSTR"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      ""
+    ]
+  ]
+}
+{
+  "id": "FUN-021",
+  "names": [
+    "SUBSTR",
+    "SUBSTR_2"
+  ],
+  "types": [
+    "string",
+    "string"
+  ],
+  "rows": [
+    [
+      "él",
+      "𝄞"
+    ]
+  ]
+}
+{
+  "id": "FUN-022",
+  "names": [
+    "SUBSTR",
+    "SUBSTR_2",
+    "SUBSTR_3"
+  ],
+  "types": [
+    "string",
+    "string",
+    "string"
+  ],
+  "rows": [
+    [
+      null,
+      null,
+      null
+    ]
+  ]
+}
+{
+  "id": "FUN-023",
+  "names": [
+    "SUBSTRING"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "ell"
+    ]
+  ]
+}
+{
+  "id": "FUN-024",
+  "error": "invalid",
+  "message": "SUBSTR takes an integer for argument 2, not decimal"
+}
+{
+  "id": "FUN-025",
+  "names": [
+    "LEFT",
+    "RIGHT",
+    "LEFT_3",
+    "RIGHT_4"
+  ],
+  "types": [
+    "string",
+    "string",
+    "string",
+    "string"
+  ],
+  "rows": [
+    [
+      "ab",
+      "bc",
+      "abc",
+      ""
+    ]
+  ]
+}
+{
+  "id": "FUN-026",
+  "names": [
+    "LEFT",
+    "RIGHT"
+  ],
+  "types": [
+    "string",
+    "string"
+  ],
+  "rows": [
+    [
+      "abc",
+      "bcd"
+    ]
+  ]
+}
+{
+  "id": "FUN-027",
+  "names": [
+    "LEFT"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "𝄞"
+    ]
+  ]
+}
+{
+  "id": "FUN-028",
+  "names": [
+    "LEFT",
+    "LEFT_2"
+  ],
+  "types": [
+    "string",
+    "string"
+  ],
+  "rows": [
+    [
+      null,
+      null
+    ]
+  ]
+}
+{
+  "id": "FUN-029",
+  "names": [
+    "ABS",
+    "ABS_2",
+    "ABS_3",
+    "ABS_4"
+  ],
+  "types": [
+    "int64",
+    "decimal(38,2)",
+    "int64",
+    "float64"
+  ],
+  "rows": [
+    [
+      "5",
+      "1.5",
+      "0",
+      null
+    ]
+  ]
+}
+{
+  "id": "FUN-030",
+  "names": [
+    "ABS"
+  ],
+  "types": [
+    "float64"
+  ],
+  "rows": [
+    [
+      "0"
+    ]
+  ]
+}
+{
+  "id": "FUN-031",
+  "error": "invalid",
+  "message": "integer overflow in \"ABS\": |-9223372036854775808| exceeds the signed 64-bit range (cast the argument to a wider/decimal type)"
+}
+{
+  "id": "FUN-032",
+  "names": [
+    "ABS"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "30"
+    ],
+    [
+      "9"
+    ],
+    [
+      "100"
+    ],
+    [
+      null
+    ],
+    [
+      "29"
+    ]
+  ]
+}
+{
+  "id": "FUN-033",
+  "names": [
+    "ROUND",
+    "ROUND_2",
+    "ROUND_3",
+    "ROUND_4"
+  ],
+  "types": [
+    "decimal(38,0)",
+    "decimal(38,0)",
+    "decimal(38,2)",
+    "decimal(38,0)"
+  ],
+  "rows": [
+    [
+      "3",
+      "-3",
+      "1.01",
+      "1"
+    ]
+  ]
+}
+{
+  "id": "FUN-034",
+  "names": [
+    "ROUND",
+    "ROUND_2",
+    "ROUND_3"
+  ],
+  "types": [
+    "float64",
+    "float64",
+    "float64"
+  ],
+  "rows": [
+    [
+      "3",
+      "-3",
+      "0.13"
+    ]
+  ]
+}
+{
+  "id": "FUN-035",
+  "names": [
+    "ROUND",
+    "ROUND_2"
+  ],
+  "types": [
+    "decimal(38,0)",
+    "float64"
+  ],
+  "rows": [
+    [
+      "1200",
+      "1300"
+    ]
+  ]
+}
+{
+  "id": "FUN-036",
+  "error": "invalid",
+  "message": "ROUND needs an integer for argument 2, not 1.5"
+}
+{
+  "id": "FUN-037",
+  "names": [
+    "ROUND",
+    "ROUND_2"
+  ],
+  "types": [
+    "float64",
+    "float64"
+  ],
+  "rows": [
+    [
+      "5",
+      "20"
+    ]
+  ]
+}
+{
+  "id": "FUN-038",
+  "names": [
+    "ROUND"
+  ],
+  "types": [
+    "decimal(38,1)"
+  ],
+  "rows": [
+    [
+      null
+    ]
+  ]
+}
+{
+  "id": "FUN-039",
+  "names": [
+    "ROUND",
+    "ROUND_2"
+  ],
+  "types": [
+    "decimal(38,3)",
+    "decimal(38,1)"
+  ],
+  "rows": [
+    [
+      "1.235",
+      "1.5"
+    ]
+  ]
+}
+{
+  "id": "FUN-040",
+  "names": [
+    "id",
+    "ROUND"
+  ],
+  "types": [
+    "int32",
+    "float64"
+  ],
+  "rows": [
+    [
+      "1",
+      "70000"
+    ],
+    [
+      "2",
+      "80000"
+    ],
+    [
+      "3",
+      "1000"
+    ],
+    [
+      "4",
+      null
+    ],
+    [
+      "10",
+      "65000"
+    ]
+  ]
+}
+{
+  "id": "FUN-041",
+  "names": [
+    "FLOOR",
+    "CEIL",
+    "FLOOR_3",
+    "CEILING"
+  ],
+  "types": [
+    "decimal(38,0)",
+    "decimal(38,0)",
+    "decimal(38,0)",
+    "decimal(38,0)"
+  ],
+  "rows": [
+    [
+      "-2",
+      "-1",
+      "1",
+      "2"
+    ]
+  ]
+}
+{
+  "id": "FUN-042",
+  "names": [
+    "FLOOR",
+    "CEIL"
+  ],
+  "types": [
+    "float64",
+    "float64"
+  ],
+  "rows": [
+    [
+      "1",
+      "0"
+    ]
+  ]
+}
+{
+  "id": "FUN-043",
+  "names": [
+    "FLOOR",
+    "CEIL"
+  ],
+  "types": [
+    "float64",
+    "float64"
+  ],
+  "rows": [
+    [
+      "5",
+      "5"
+    ]
+  ]
+}
+{
+  "id": "FUN-044",
+  "names": [
+    "SQRT",
+    "SQRT_2",
+    "SQRT_3"
+  ],
+  "types": [
+    "float64",
+    "float64",
+    "float64"
+  ],
+  "rows": [
+    [
+      "2",
+      "1.5",
+      "0"
+    ]
+  ]
+}
+{
+  "id": "FUN-045",
+  "error": "invalid",
+  "message": "SQRT cannot take the square root of a negative number"
+}
+{
+  "id": "FUN-046",
+  "names": [
+    "SQRT"
+  ],
+  "types": [
+    "float64"
+  ],
+  "rows": [
+    [
+      null
+    ]
+  ]
+}
+{
+  "id": "FUN-047",
+  "names": [
+    "POWER",
+    "POW",
+    "POWER_3",
+    "POWER_4"
+  ],
+  "types": [
+    "float64",
+    "float64",
+    "float64",
+    "float64"
+  ],
+  "rows": [
+    [
+      "1024",
+      "0.5",
+      "1",
+      "1.4142135623730951"
+    ]
+  ]
+}
+{
+  "id": "FUN-048",
+  "error": "invalid",
+  "message": "POWER of a negative number to a fractional exponent is not real"
+}
+{
+  "id": "FUN-049",
+  "names": [
+    "POWER"
+  ],
+  "types": [
+    "float64"
+  ],
+  "rows": [
+    [
+      "Infinity"
+    ]
+  ]
+}
+{
+  "id": "FUN-050",
+  "names": [
+    "MOD",
+    "MOD_2",
+    "MOD_3",
+    "MOD_4"
+  ],
+  "types": [
+    "int32",
+    "int32",
+    "int32",
+    "decimal(38,1)"
+  ],
+  "rows": [
+    [
+      "1",
+      "-1",
+      "1",
+      "1.5"
+    ]
+  ]
+}
+{
+  "id": "FUN-051",
+  "error": "invalid",
+  "message": "division by zero"
+}
+{
+  "id": "FUN-052",
+  "names": [
+    "MOD",
+    "MOD_2"
+  ],
+  "types": [
+    "int64",
+    "int64"
+  ],
+  "rows": [
+    [
+      null,
+      null
+    ]
+  ]
+}
+{
+  "id": "FUN-053",
+  "names": [
+    "COALESCE"
+  ],
+  "types": [
+    "decimal(11,1)"
+  ],
+  "rows": [
+    [
+      "30"
+    ],
+    [
+      "9"
+    ],
+    [
+      "100"
+    ],
+    [
+      "0.5"
+    ],
+    [
+      "29"
+    ]
+  ]
+}
+{
+  "id": "FUN-054",
+  "names": [
+    "COALESCE"
+  ],
+  "types": [
+    "timestamp"
+  ],
+  "rows": [
+    [
+      "2024-01-02 00:00:00"
+    ]
+  ]
+}
+{
+  "id": "FUN-055",
+  "names": [
+    "upper",
+    "Upper",
+    "uPpEr"
+  ],
+  "types": [
+    "string",
+    "string",
+    "string"
+  ],
+  "rows": [
+    [
+      "A",
+      "B",
+      "C"
+    ]
+  ]
+}
+{
+  "id": "FUN-056",
+  "error": "invalid",
+  "message": "Unknown function: NO_SUCH_FUNCTION"
+}
+{
+  "id": "FUN-057",
+  "error": "invalid",
+  "message": "UPPER takes 1 argument, not 2"
+}
+{
+  "id": "FUN-058",
+  "error": "invalid",
+  "message": "SQRT takes a number for argument 1, not string"
+}
+{
+  "id": "FUN-059",
+  "error": "invalid",
+  "message": "ABS takes a number for argument 1, not string"
+}
+{
+  "id": "FUN-060",
+  "names": [
+    "REPLACE"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "aXcaXc"
+    ]
+  ]
+}
+{
+  "id": "FUN-061",
+  "names": [
+    "STRPOS",
+    "STRPOS_2"
+  ],
+  "types": [
+    "int64",
+    "int64"
+  ],
+  "rows": [
+    [
+      "3",
+      "3"
+    ]
+  ]
+}
+{
+  "id": "FUN-062",
+  "names": [
+    "INSTR"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "2"
+    ]
+  ]
+}
+{
+  "id": "FUN-063",
+  "names": [
+    "LPAD",
+    "RPAD"
+  ],
+  "types": [
+    "string",
+    "string"
+  ],
+  "rows": [
+    [
+      "005",
+      "500"
+    ]
+  ]
+}
+{
+  "id": "FUN-064",
+  "names": [
+    "REVERSE"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "cba"
+    ]
+  ]
+}
+{
+  "id": "FUN-065",
+  "names": [
+    "REPEAT"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "ababab"
+    ]
+  ]
+}
+{
+  "id": "FUN-066",
+  "names": [
+    "SPLIT_PART"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "b"
+    ]
+  ]
+}
+{
+  "id": "FUN-067",
+  "names": [
+    "STARTS_WITH",
+    "CONTAINS"
+  ],
+  "types": [
+    "boolean",
+    "boolean"
+  ],
+  "rows": [
+    [
+      true,
+      true
+    ]
+  ]
+}
+{
+  "id": "FUN-068",
+  "names": [
+    "REGEXP_MATCHES"
+  ],
+  "types": [
+    "boolean"
+  ],
+  "rows": [
+    [
+      true
+    ]
+  ]
+}
+{
+  "id": "FUN-069",
+  "names": [
+    "REGEXP_REPLACE"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "aXc"
+    ]
+  ]
+}
+{
+  "id": "FUN-070",
+  "names": [
+    "CONCAT_WS"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "a-b"
+    ]
+  ]
+}
+{
+  "id": "FUN-071",
+  "names": [
+    "ASCII",
+    "CHR"
+  ],
+  "types": [
+    "int32",
+    "string"
+  ],
+  "rows": [
+    [
+      "65",
+      "B"
+    ]
+  ]
+}
+{
+  "id": "FUN-072",
+  "error": "invalid",
+  "message": "Unknown function: OCTET_LENGTH"
+}
+{
+  "id": "FUN-073",
+  "names": [
+    "GREATEST",
+    "LEAST"
+  ],
+  "types": [
+    "int32",
+    "int32"
+  ],
+  "rows": [
+    [
+      "3",
+      "1"
+    ]
+  ]
+}
+{
+  "id": "FUN-074",
+  "names": [
+    "SIGN",
+    "SIGN_2",
+    "SIGN_3"
+  ],
+  "types": [
+    "int8",
+    "int8",
+    "int8"
+  ],
+  "rows": [
+    [
+      "-1",
+      "0",
+      "1"
+    ]
+  ]
+}
+{
+  "id": "FUN-075",
+  "names": [
+    "EXP",
+    "LN"
+  ],
+  "types": [
+    "float64",
+    "float64"
+  ],
+  "rows": [
+    [
+      "1",
+      "0"
+    ]
+  ]
+}
+{
+  "id": "FUN-076",
+  "names": [
+    "LOG10",
+    "LOG2"
+  ],
+  "types": [
+    "float64",
+    "float64"
+  ],
+  "rows": [
+    [
+      "2",
+      "3"
+    ]
+  ]
+}
+{
+  "id": "FUN-077",
+  "names": [
+    "LOG"
+  ],
+  "types": [
+    "float64"
+  ],
+  "rows": [
+    [
+      "2"
+    ]
+  ]
+}
+{
+  "id": "FUN-078",
+  "names": [
+    "TRUNC",
+    "TRUNC_2"
+  ],
+  "types": [
+    "decimal(38,0)",
+    "decimal(38,0)"
+  ],
+  "rows": [
+    [
+      "1",
+      "-1"
+    ]
+  ]
+}
+{
+  "id": "FUN-079",
+  "names": [
+    "PI"
+  ],
+  "types": [
+    "float64"
+  ],
+  "rows": [
+    [
+      "3.141592653589793"
+    ]
+  ]
+}
+{
+  "id": "FUN-080",
+  "names": [
+    "SIN",
+    "COS"
+  ],
+  "types": [
+    "float64",
+    "float64"
+  ],
+  "rows": [
+    [
+      "0",
+      "1"
+    ]
+  ]
+}
+{
+  "id": "FUN-081",
+  "names": [
+    "CBRT"
+  ],
+  "types": [
+    "float64"
+  ],
+  "rows": [
+    [
+      "3"
+    ]
+  ]
+}
+{
+  "id": "FUN-082",
+  "names": [
+    "GCD",
+    "LCM"
+  ],
+  "types": [
+    "int64",
+    "int64"
+  ],
+  "rows": [
+    [
+      "6",
+      "12"
+    ]
+  ]
+}
+{
+  "id": "FUN-083",
+  "names": [
+    "IF"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "FUN-084",
+  "names": [
+    "TYPEOF"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "INTEGER"
+    ]
+  ]
+}
+{
+  "id": "FUN-085",
+  "names": [
+    "MD5"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "0cc175b9c0f1b6a831c399e269772661"
+    ]
+  ]
+}
+{
+  "id": "FUN-086",
+  "error": "invalid",
+  "message": "Unknown function: INITCAP"
+}
+{
+  "id": "FUN-087",
+  "names": [
+    "FORMAT"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "1-2"
+    ]
+  ]
+}
+{
+  "id": "FUN-088",
+  "names": [
+    "STRING_SPLIT"
+  ],
+  "types": [
+    "list"
+  ],
+  "rows": [
+    [
+      "[a, b]"
+    ]
+  ]
+}
+{
+  "id": "FUN-089",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "FUN-090",
+  "names": [
+    "UPPER"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "HEL"
+    ]
+  ]
+}
+{
+  "id": "FUN-091",
+  "names": [
+    "id",
+    "LENGTH"
+  ],
+  "types": [
+    "int32",
+    "int64"
+  ],
+  "rows": [
+    [
+      "1",
+      "5"
+    ],
+    [
+      "2",
+      "3"
+    ],
+    [
+      "3",
+      "5"
+    ],
+    [
+      "4",
+      null
+    ],
+    [
+      "10",
+      "3"
+    ]
+  ]
+}
+{
+  "id": "AGG-001",
+  "names": [
+    "COUNT",
+    "COUNT_2",
+    "COUNT_3",
+    "COUNT_4"
+  ],
+  "types": [
+    "int64",
+    "int64",
+    "int64",
+    "int64"
+  ],
+  "rows": [
+    [
+      "5",
+      "5",
+      "4",
+      "3"
+    ]
+  ]
+}
+{
+  "id": "AGG-002",
+  "names": [
+    "COUNT",
+    "COUNT_2"
+  ],
+  "types": [
+    "int64",
+    "int64"
+  ],
+  "rows": [
+    [
+      "0",
+      "0"
+    ]
+  ]
+}
+{
+  "id": "AGG-003",
+  "error": "invalid",
+  "message": "COUNT takes 0 or 1 argument, not 2"
+}
+{
+  "id": "AGG-004",
+  "error": "invalid",
+  "message": "COUNT(DISTINCT *) is not allowed: name the columns, as in COUNT(DISTINCT a)"
+}
+{
+  "id": "AGG-005",
+  "names": [
+    "SUM"
+  ],
+  "types": [
+    "decimal(38,0)"
+  ],
+  "rows": [
+    [
+      "168"
+    ]
+  ]
+}
+{
+  "id": "AGG-006",
+  "names": [
+    "SUM"
+  ],
+  "types": [
+    "float64"
+  ],
+  "rows": [
+    [
+      "215600.5"
+    ]
+  ]
+}
+{
+  "id": "AGG-007",
+  "names": [
+    "SUM"
+  ],
+  "types": [
+    "decimal(38,0)"
+  ],
+  "rows": [
+    [
+      "103"
+    ]
+  ]
+}
+{
+  "id": "AGG-008",
+  "names": [
+    "AVG"
+  ],
+  "types": [
+    "float64"
+  ],
+  "rows": [
+    [
+      "42"
+    ]
+  ]
+}
+{
+  "id": "AGG-009",
+  "names": [
+    "AVG"
+  ],
+  "types": [
+    "float64"
+  ],
+  "rows": [
+    [
+      "1.875"
+    ]
+  ]
+}
+{
+  "id": "AGG-010",
+  "names": [
+    "SUM"
+  ],
+  "types": [
+    "decimal(38,2)"
+  ],
+  "rows": [
+    [
+      "3.75"
+    ]
+  ]
+}
+{
+  "id": "AGG-011",
+  "names": [
+    "SUM"
+  ],
+  "types": [
+    "decimal(38,0)"
+  ],
+  "rows": [
+    [
+      "18446744073709551614"
+    ]
+  ]
+}
+{
+  "id": "AGG-012",
+  "names": [
+    "AVG"
+  ],
+  "types": [
+    "float64"
+  ],
+  "rows": [
+    [
+      "9223372036854775808"
+    ]
+  ]
+}
+{
+  "id": "AGG-013",
+  "names": [
+    "AVG"
+  ],
+  "types": [
+    "float64"
+  ],
+  "rows": [
+    [
+      "34.333333333333336"
+    ]
+  ]
+}
+{
+  "id": "AGG-014",
+  "names": [
+    "MIN",
+    "MAX"
+  ],
+  "types": [
+    "string",
+    "string"
+  ],
+  "rows": [
+    [
+      "Alice",
+      "Eve"
+    ]
+  ]
+}
+{
+  "id": "AGG-015",
+  "names": [
+    "MIN",
+    "MAX"
+  ],
+  "types": [
+    "date",
+    "date"
+  ],
+  "rows": [
+    [
+      "2023-05-06",
+      "2024-01-02"
+    ]
+  ]
+}
+{
+  "id": "AGG-016",
+  "names": [
+    "MIN",
+    "MAX"
+  ],
+  "types": [
+    "timestamp",
+    "timestamp"
+  ],
+  "rows": [
+    [
+      "2024-01-02 09:00:00",
+      "2024-01-02 10:00:00"
+    ]
+  ]
+}
+{
+  "id": "AGG-017",
+  "names": [
+    "MIN",
+    "MAX"
+  ],
+  "types": [
+    "boolean",
+    "boolean"
+  ],
+  "rows": [
+    [
+      false,
+      true
+    ]
+  ]
+}
+{
+  "id": "AGG-018",
+  "names": [
+    "MIN",
+    "MAX"
+  ],
+  "types": [
+    "decimal(38,2)",
+    "decimal(38,2)"
+  ],
+  "rows": [
+    [
+      "-2.25",
+      "1.5"
+    ]
+  ]
+}
+{
+  "id": "AGG-019",
+  "names": [
+    "MIN",
+    "MAX"
+  ],
+  "types": [
+    "float64",
+    "float64"
+  ],
+  "rows": [
+    [
+      "1",
+      "NaN"
+    ]
+  ]
+}
+{
+  "id": "AGG-020",
+  "names": [
+    "MIN",
+    "MAX"
+  ],
+  "types": [
+    "time",
+    "time"
+  ],
+  "rows": [
+    [
+      "09:30:00",
+      "10:00:00"
+    ]
+  ]
+}
+{
+  "id": "AGG-021",
+  "names": [
+    "SUM"
+  ],
+  "types": [
+    "decimal(38,0)"
+  ],
+  "rows": [
+    [
+      "2"
+    ]
+  ]
+}
+{
+  "id": "AGG-022",
+  "error": "invalid",
+  "message": "AVG takes a number, not string"
+}
+{
+  "id": "AGG-023",
+  "names": [
+    "SUM",
+    "SUM_2"
+  ],
+  "types": [
+    "decimal(38,0)",
+    "decimal(38,0)"
+  ],
+  "rows": [
+    [
+      "336",
+      "3"
+    ]
+  ]
+}
+{
+  "id": "AGG-024",
+  "names": [
+    "expr",
+    "expr_2"
+  ],
+  "types": [
+    "int64",
+    "float64"
+  ],
+  "rows": [
+    [
+      "6",
+      "42"
+    ]
+  ]
+}
+{
+  "id": "AGG-025",
+  "error": "invalid",
+  "message": "An aggregate cannot be nested inside another (SUM)"
+}
+{
+  "id": "AGG-026",
+  "error": "invalid",
+  "message": "An aggregate function is not allowed in WHERE; use HAVING"
+}
+{
+  "id": "AGG-027",
+  "names": [
+    "COUNT"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "3"
+    ]
+  ]
+}
+{
+  "id": "AGG-028",
+  "names": [
+    "STRING_AGG"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "Alice,Bob,Carol,Eve"
+    ]
+  ]
+}
+{
+  "id": "AGG-029",
+  "names": [
+    "GROUP_CONCAT"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "Alice,Bob,Carol,Eve"
+    ]
+  ]
+}
+{
+  "id": "AGG-030",
+  "names": [
+    "BOOL_AND",
+    "BOOL_OR"
+  ],
+  "types": [
+    "boolean",
+    "boolean"
+  ],
+  "rows": [
+    [
+      true,
+      true
+    ]
+  ]
+}
+{
+  "id": "AGG-031",
+  "names": [
+    "ANY_VALUE"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "Eng"
+    ]
+  ]
+}
+{
+  "id": "AGG-032",
+  "names": [
+    "FIRST"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "Alice"
+    ]
+  ]
+}
+{
+  "id": "AGG-033",
+  "names": [
+    "ARG_MAX"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "Carol"
+    ]
+  ]
+}
+{
+  "id": "AGG-034",
+  "names": [
+    "MEDIAN"
+  ],
+  "types": [
+    "float64"
+  ],
+  "rows": [
+    [
+      "29.5"
+    ]
+  ]
+}
+{
+  "id": "AGG-035",
+  "names": [
+    "QUANTILE_CONT"
+  ],
+  "types": [
+    "float64"
+  ],
+  "rows": [
+    [
+      "29.5"
+    ]
+  ]
+}
+{
+  "id": "AGG-036",
+  "names": [
+    "MODE"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "Eng"
+    ]
+  ]
+}
+{
+  "id": "AGG-037",
+  "names": [
+    "STDDEV",
+    "VARIANCE"
+  ],
+  "types": [
+    "float64",
+    "float64"
+  ],
+  "rows": [
+    [
+      "39.85808157283372",
+      "1588.6666666666667"
+    ]
+  ]
+}
+{
+  "id": "AGG-038",
+  "names": [
+    "PRODUCT"
+  ],
+  "types": [
+    "float64"
+  ],
+  "rows": [
+    [
+      "783000"
+    ]
+  ]
+}
+{
+  "id": "AGG-039",
+  "names": [
+    "APPROX_COUNT_DISTINCT"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "3"
+    ]
+  ]
+}
+{
+  "id": "AGG-040",
+  "names": [
+    "dept",
+    "COUNT"
+  ],
+  "types": [
+    "string",
+    "int64"
+  ],
+  "rows": [
+    [
+      "Eng",
+      "2"
+    ],
+    [
+      "HR",
+      "1"
+    ],
+    [
+      "Sales",
+      "1"
+    ],
+    [
+      null,
+      "0"
+    ]
+  ]
+}
+{
+  "id": "AGG-041",
+  "names": [
+    "SUM",
+    "COUNT"
+  ],
+  "types": [
+    "decimal(38,0)",
+    "int64"
+  ],
+  "rows": [
+    [
+      null,
+      "0"
+    ]
+  ]
+}
+{
+  "id": "AGG-042",
+  "names": [
+    "SUM"
+  ],
+  "types": [
+    "decimal(38,0)"
+  ],
+  "rows": [
+    [
+      "5"
+    ]
+  ]
+}
+{
+  "id": "AGG-043",
+  "names": [
+    "SUM"
+  ],
+  "types": [
+    "decimal(38,1)"
+  ],
+  "rows": [
+    [
+      "7.5"
+    ]
+  ]
+}
+{
+  "id": "AGG-044",
+  "names": [
+    "COUNT",
+    "SUM"
+  ],
+  "types": [
+    "int64",
+    "decimal(38,0)"
+  ],
+  "rows": [
+    [
+      "1",
+      "5"
+    ]
+  ]
+}
+{
+  "id": "AGG-045",
+  "names": [
+    "dept",
+    "MIN"
+  ],
+  "types": [
+    "string",
+    "int32"
+  ],
+  "rows": [
+    [
+      "Eng",
+      "9"
+    ],
+    [
+      "HR",
+      "29"
+    ],
+    [
+      "Sales",
+      "100"
+    ],
+    [
+      null,
+      null
+    ]
+  ]
+}
+{
+  "id": "AGG-046",
+  "names": [
+    "STRING_AGG"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "Alice,Bob,Carol,Eve"
+    ]
+  ]
+}
+{
+  "id": "AGG-047",
+  "names": [
+    "COUNT"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "AGG-048",
+  "names": [
+    "SUM"
+  ],
+  "types": [
+    "float64"
+  ],
+  "rows": [
+    [
+      "NaN"
+    ]
+  ]
+}
+{
+  "id": "AGG-049",
+  "names": [
+    "SUM"
+  ],
+  "types": [
+    "float64"
+  ],
+  "rows": [
+    [
+      "0.30000000000000004"
+    ]
+  ]
+}
+{
+  "id": "GRP-001",
+  "names": [
+    "expr",
+    "COUNT"
+  ],
+  "types": [
+    "int32",
+    "int64"
+  ],
+  "rows": [
+    [
+      "0",
+      "3"
+    ],
+    [
+      "1",
+      "2"
+    ]
+  ]
+}
+{
+  "id": "GRP-002",
+  "names": [
+    "parity",
+    "COUNT"
+  ],
+  "types": [
+    "int32",
+    "int64"
+  ],
+  "rows": [
+    [
+      "0",
+      "3"
+    ],
+    [
+      "1",
+      "2"
+    ]
+  ]
+}
+{
+  "id": "GRP-003",
+  "error": "invalid",
+  "message": "GROUP BY position 1 is not supported: group by a column name or expression"
+}
+{
+  "id": "GRP-004",
+  "names": [
+    "dept",
+    "expr",
+    "COUNT"
+  ],
+  "types": [
+    "string",
+    "boolean",
+    "int64"
+  ],
+  "rows": [
+    [
+      "Eng",
+      false,
+      "2"
+    ],
+    [
+      "HR",
+      false,
+      "1"
+    ],
+    [
+      "Sales",
+      false,
+      "1"
+    ],
+    [
+      null,
+      true,
+      "1"
+    ]
+  ]
+}
+{
+  "id": "GRP-005",
+  "names": [
+    "dept",
+    "c"
+  ],
+  "types": [
+    "string",
+    "int64"
+  ],
+  "rows": [
+    [
+      "Eng",
+      "2"
+    ]
+  ]
+}
+{
+  "id": "GRP-006",
+  "names": [
+    "COUNT"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "5"
+    ]
+  ]
+}
+{
+  "id": "GRP-007",
+  "names": [
+    "COUNT"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": []
+}
+{
+  "id": "GRP-008",
+  "names": [
+    "dept"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "Sales"
+    ]
+  ]
+}
+{
+  "id": "GRP-009",
+  "error": "invalid",
+  "message": "Column \"age\" must appear in the GROUP BY clause or be used in an aggregate function"
+}
+{
+  "id": "GRP-010",
+  "names": [
+    "||",
+    "COUNT"
+  ],
+  "types": [
+    "string",
+    "int64"
+  ],
+  "rows": [
+    [
+      "Engx",
+      "2"
+    ],
+    [
+      "HRx",
+      "1"
+    ],
+    [
+      "Salesx",
+      "1"
+    ],
+    [
+      null,
+      "1"
+    ]
+  ]
+}
+{
+  "id": "GRP-011",
+  "names": [
+    "UPPER",
+    "COUNT"
+  ],
+  "types": [
+    "string",
+    "int64"
+  ],
+  "rows": [
+    [
+      "ENG",
+      "2"
+    ],
+    [
+      "HR",
+      "1"
+    ],
+    [
+      "SALES",
+      "1"
+    ],
+    [
+      null,
+      "1"
+    ]
+  ]
+}
+{
+  "id": "GRP-012",
+  "error": "invalid",
+  "message": "Column \"dept\" must appear in the GROUP BY clause or be used in an aggregate function"
+}
+{
+  "id": "GRP-013",
+  "names": [
+    "dept",
+    "n"
+  ],
+  "types": [
+    "string",
+    "int64"
+  ],
+  "rows": [
+    [
+      "Eng",
+      "2"
+    ],
+    [
+      "HR",
+      "1"
+    ],
+    [
+      "Sales",
+      "1"
+    ],
+    [
+      null,
+      "1"
+    ],
+    [
+      null,
+      "5"
+    ]
+  ]
+}
+{
+  "id": "GRP-014",
+  "names": [
+    "dept",
+    "n"
+  ],
+  "types": [
+    "string",
+    "int64"
+  ],
+  "rows": [
+    [
+      "Eng",
+      "2"
+    ],
+    [
+      "HR",
+      "1"
+    ],
+    [
+      "Sales",
+      "1"
+    ],
+    [
+      null,
+      "1"
+    ],
+    [
+      null,
+      "5"
+    ]
+  ]
+}
+{
+  "id": "GRP-015",
+  "names": [
+    "dept",
+    "tag",
+    "n"
+  ],
+  "types": [
+    "string",
+    "string",
+    "int64"
+  ],
+  "rows": [
+    [
+      "Eng",
+      "x",
+      "1"
+    ],
+    [
+      "Eng",
+      "y",
+      "1"
+    ],
+    [
+      "Eng",
+      null,
+      "2"
+    ],
+    [
+      "Sales",
+      null,
+      "1"
+    ],
+    [
+      "Sales",
+      null,
+      "1"
+    ],
+    [
+      null,
+      "x",
+      "1"
+    ],
+    [
+      null,
+      "y",
+      "1"
+    ],
+    [
+      null,
+      null,
+      "1"
+    ],
+    [
+      null,
+      null,
+      "3"
+    ]
+  ]
+}
+{
+  "id": "GRP-016",
+  "names": [
+    "dept",
+    "g"
+  ],
+  "types": [
+    "string",
+    "int64"
+  ],
+  "rows": [
+    [
+      "Eng",
+      "0"
+    ],
+    [
+      "HR",
+      "0"
+    ],
+    [
+      "Sales",
+      "0"
+    ],
+    [
+      null,
+      "0"
+    ],
+    [
+      null,
+      "1"
+    ]
+  ]
+}
+{
+  "id": "GRP-017",
+  "names": [
+    "dept",
+    "COUNT"
+  ],
+  "types": [
+    "string",
+    "int64"
+  ],
+  "rows": [
+    [
+      "Eng",
+      "2"
+    ],
+    [
+      "HR",
+      "1"
+    ],
+    [
+      "Sales",
+      "1"
+    ],
+    [
+      null,
+      "1"
+    ]
+  ]
+}
+{
+  "id": "GRP-018",
+  "names": [
+    "COUNT"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "5"
+    ]
+  ]
+}
+{
+  "id": "GRP-019",
+  "names": [
+    "COUNT"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "5"
+    ]
+  ]
+}
+{
+  "id": "GRP-020",
+  "names": [
+    "dept",
+    "SUM"
+  ],
+  "types": [
+    "string",
+    "float64"
+  ],
+  "rows": [
+    [
+      "Eng",
+      "12"
+    ],
+    [
+      "Sales",
+      "1"
+    ]
+  ]
+}
+{
+  "id": "GRP-021",
+  "names": [
+    "dept",
+    "COUNT"
+  ],
+  "types": [
+    "string",
+    "int64"
+  ],
+  "rows": [
+    [
+      "Eng",
+      "2"
+    ],
+    [
+      "HR",
+      "1"
+    ],
+    [
+      "Sales",
+      "1"
+    ],
+    [
+      null,
+      "1"
+    ]
+  ]
+}
+{
+  "id": "GRP-022",
+  "names": [
+    "dept"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "Eng"
+    ],
+    [
+      "HR"
+    ],
+    [
+      "Sales"
+    ],
+    [
+      null
+    ]
+  ]
+}
+{
+  "id": "GRP-023",
+  "error": "invalid",
+  "message": "Unknown column: age (for the string 'age', use single quotes)"
+}
+{
+  "id": "GRP-024",
+  "error": "invalid",
+  "message": "Column \"dept\" must appear in the GROUP BY clause or be used in an aggregate function"
+}
+{
+  "id": "GRP-025",
+  "names": [
+    "dept",
+    "COUNT"
+  ],
+  "types": [
+    "string",
+    "int64"
+  ],
+  "rows": [
+    [
+      "Eng",
+      "2"
+    ],
+    [
+      "HR",
+      "1"
+    ],
+    [
+      "Sales",
+      "1"
+    ]
+  ]
+}
+{
+  "id": "GRP-026",
+  "names": [
+    "g",
+    "COUNT"
+  ],
+  "types": [
+    "string",
+    "int64"
+  ],
+  "rows": [
+    [
+      "a",
+      "3"
+    ],
+    [
+      "b",
+      "2"
+    ]
+  ]
+}
+{
+  "id": "GRP-027",
+  "names": [
+    "age",
+    "COUNT"
+  ],
+  "types": [
+    "int32",
+    "int64"
+  ],
+  "rows": [
+    [
+      "0",
+      "1"
+    ],
+    [
+      "0",
+      "1"
+    ],
+    [
+      "1",
+      "1"
+    ],
+    [
+      "1",
+      "1"
+    ],
+    [
+      null,
+      "1"
+    ]
+  ]
+}
+{
+  "id": "GRP-028",
+  "names": [
+    "p"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "GRP-029",
+  "error": "invalid",
+  "message": "GROUP BY cannot contain an aggregate: group by a column or expression of the input"
+}
+{
+  "id": "GRP-030",
+  "names": [
+    "DATE_PART",
+    "COUNT"
+  ],
+  "types": [
+    "int64",
+    "int64"
+  ],
+  "rows": [
+    [
+      "2023",
+      "1"
+    ],
+    [
+      "2024",
+      "2"
+    ]
+  ]
+}
+{
+  "id": "ORD-001",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "10"
+    ],
+    [
+      "4"
+    ],
+    [
+      "3"
+    ],
+    [
+      "2"
+    ],
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "ORD-002",
+  "names": [
+    "d"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "20"
+    ],
+    [
+      "8"
+    ],
+    [
+      "6"
+    ],
+    [
+      "4"
+    ],
+    [
+      "2"
+    ]
+  ]
+}
+{
+  "id": "ORD-003",
+  "error": "invalid",
+  "message": "ORDER BY position 2 is not supported: sort by a column name or expression"
+}
+{
+  "id": "ORD-004",
+  "names": [
+    "name"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      null
+    ],
+    [
+      "Bob"
+    ],
+    [
+      "Eve"
+    ],
+    [
+      "Alice"
+    ],
+    [
+      "Carol"
+    ]
+  ]
+}
+{
+  "id": "ORD-005",
+  "names": [
+    "k"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "10"
+    ],
+    [
+      "4"
+    ],
+    [
+      "3"
+    ],
+    [
+      "2"
+    ],
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "ORD-006",
+  "names": [
+    "dept",
+    "id"
+  ],
+  "types": [
+    "string",
+    "int32"
+  ],
+  "rows": [
+    [
+      "Sales",
+      "3"
+    ],
+    [
+      "HR",
+      "10"
+    ],
+    [
+      "Eng",
+      "1"
+    ],
+    [
+      "Eng",
+      "2"
+    ],
+    [
+      null,
+      "4"
+    ]
+  ]
+}
+{
+  "id": "ORD-007",
+  "names": [
+    "x"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      ""
+    ],
+    [
+      "B"
+    ],
+    [
+      "Z"
+    ],
+    [
+      "a"
+    ],
+    [
+      "b"
+    ],
+    [
+      "é"
+    ]
+  ]
+}
+{
+  "id": "ORD-008",
+  "names": [
+    "b"
+  ],
+  "types": [
+    "boolean"
+  ],
+  "rows": [
+    [
+      false
+    ],
+    [
+      true
+    ],
+    [
+      null
+    ]
+  ]
+}
+{
+  "id": "ORD-009",
+  "names": [
+    "x"
+  ],
+  "types": [
+    "float64"
+  ],
+  "rows": [
+    [
+      "-Infinity"
+    ],
+    [
+      "1"
+    ],
+    [
+      "Infinity"
+    ],
+    [
+      "NaN"
+    ]
+  ]
+}
+{
+  "id": "ORD-010",
+  "names": [
+    "d"
+  ],
+  "types": [
+    "date"
+  ],
+  "rows": [
+    [
+      "2024-01-02"
+    ],
+    [
+      "2023-05-06"
+    ],
+    [
+      null
+    ]
+  ]
+}
+{
+  "id": "ORD-011",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "10"
+    ],
+    [
+      "4"
+    ],
+    [
+      "3"
+    ],
+    [
+      "2"
+    ],
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "ORD-012",
+  "error": "invalid",
+  "message": "Unknown column: age (for the string 'age', use single quotes)"
+}
+{
+  "id": "ORD-013",
+  "names": [
+    "dept"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      null
+    ],
+    [
+      "Eng"
+    ],
+    [
+      "HR"
+    ],
+    [
+      "Sales"
+    ]
+  ]
+}
+{
+  "id": "ORD-014",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "2"
+    ],
+    [
+      "3"
+    ],
+    [
+      "4"
+    ],
+    [
+      "10"
+    ]
+  ]
+}
+{
+  "id": "ORD-015",
+  "names": [
+    "dept",
+    "id"
+  ],
+  "types": [
+    "string",
+    "int32"
+  ],
+  "rows": [
+    [
+      "Eng",
+      "1"
+    ],
+    [
+      "Eng",
+      "2"
+    ],
+    [
+      "HR",
+      "10"
+    ],
+    [
+      "Sales",
+      "3"
+    ],
+    [
+      null,
+      "4"
+    ]
+  ]
+}
+{
+  "id": "ORD-016",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "4"
+    ],
+    [
+      "10"
+    ]
+  ]
+}
+{
+  "id": "ORD-017",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "104"
+    ],
+    [
+      "103"
+    ],
+    [
+      "102"
+    ]
+  ]
+}
+{
+  "id": "ORD-018",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "2"
+    ]
+  ]
+}
+{
+  "id": "ORD-019",
+  "error": "invalid",
+  "message": "Unknown column: b (for the string 'b', use single quotes)"
+}
+{
+  "id": "ORD-020",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "-10"
+    ],
+    [
+      "-4"
+    ],
+    [
+      "-3"
+    ],
+    [
+      "-2"
+    ],
+    [
+      "-1"
+    ]
+  ]
+}
+{
+  "id": "ORD-021",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "-1"
+    ],
+    [
+      "-2"
+    ],
+    [
+      "-3"
+    ],
+    [
+      "-4"
+    ],
+    [
+      "-10"
+    ]
+  ]
+}
+{
+  "id": "ORD-022",
+  "names": [
+    "x",
+    "k"
+  ],
+  "types": [
+    "float64",
+    "int32"
+  ],
+  "rows": [
+    [
+      "0",
+      "1"
+    ],
+    [
+      "0",
+      "2"
+    ],
+    [
+      "0",
+      "3"
+    ]
+  ]
+}
+{
+  "id": "ORD-023",
+  "names": [
+    "x"
+  ],
+  "types": [
+    "decimal(38,2)"
+  ],
+  "rows": [
+    [
+      "-2.25"
+    ],
+    [
+      "1.5"
+    ],
+    [
+      "1.5"
+    ]
+  ]
+}
+{
+  "id": "ORD-024",
+  "names": [
+    "dept",
+    "name"
+  ],
+  "types": [
+    "string",
+    "string"
+  ],
+  "rows": [
+    [
+      "Eng",
+      "Alice"
+    ],
+    [
+      "Eng",
+      "Bob"
+    ],
+    [
+      "HR",
+      "Eve"
+    ],
+    [
+      "Sales",
+      "Carol"
+    ],
+    [
+      null,
+      null
+    ]
+  ]
+}
+{
+  "id": "ORD-025",
+  "names": [
+    "dept",
+    "id"
+  ],
+  "types": [
+    "string",
+    "int32"
+  ],
+  "rows": [
+    [
+      "Eng",
+      "2"
+    ],
+    [
+      "Eng",
+      "1"
+    ],
+    [
+      "HR",
+      "10"
+    ],
+    [
+      "Sales",
+      "3"
+    ],
+    [
+      null,
+      "4"
+    ]
+  ]
+}
+{
+  "id": "ORD-026",
+  "names": [
+    "dept",
+    "c"
+  ],
+  "types": [
+    "string",
+    "int64"
+  ],
+  "rows": [
+    [
+      "Eng",
+      "2"
+    ],
+    [
+      "HR",
+      "1"
+    ],
+    [
+      "Sales",
+      "1"
+    ],
+    [
+      null,
+      "1"
+    ]
+  ]
+}
+{
+  "id": "ORD-027",
+  "error": "unsupported",
+  "message": "Aggregate in ORDER BY is not supported with DISTINCT or a set operation: alias it in the SELECT list and order by the alias (SELECT SUM(x) AS s … ORDER BY s)"
+}
+{
+  "id": "ORD-028",
+  "error": "invalid",
+  "message": "ORDER BY position 5 is not supported: sort by a column name or expression"
+}
+{
+  "id": "LIM-001",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "2"
+    ]
+  ]
+}
+{
+  "id": "LIM-002",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": []
+}
+{
+  "id": "LIM-003",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "3"
+    ],
+    [
+      "4"
+    ]
+  ]
+}
+{
+  "id": "LIM-004",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "2"
+    ],
+    [
+      "3"
+    ]
+  ]
+}
+{
+  "id": "LIM-005",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "4"
+    ],
+    [
+      "10"
+    ]
+  ]
+}
+{
+  "id": "LIM-006",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": []
+}
+{
+  "id": "LIM-007",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "2"
+    ],
+    [
+      "3"
+    ],
+    [
+      "4"
+    ],
+    [
+      "10"
+    ]
+  ]
+}
+{
+  "id": "LIM-008",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "2"
+    ],
+    [
+      "3"
+    ],
+    [
+      "4"
+    ],
+    [
+      "10"
+    ]
+  ]
+}
+{
+  "id": "LIM-009",
+  "error": "invalid",
+  "message": "LIMIT must not be negative, got -1"
+}
+{
+  "id": "LIM-010",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "2"
+    ]
+  ]
+}
+{
+  "id": "LIM-011",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "2"
+    ],
+    [
+      "3"
+    ]
+  ]
+}
+{
+  "id": "LIM-012",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "2"
+    ]
+  ]
+}
+{
+  "id": "LIM-013",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "2"
+    ],
+    [
+      "3"
+    ],
+    [
+      "4"
+    ],
+    [
+      "10"
+    ]
+  ]
+}
+{
+  "id": "LIM-014",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "2"
+    ]
+  ]
+}
+{
+  "id": "LIM-015",
+  "names": [
+    "COUNT"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "3"
+    ]
+  ]
+}
+{
+  "id": "LIM-016",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "2"
+    ]
+  ]
+}
+{
+  "id": "DST-001",
+  "names": [
+    "dept",
+    "expr"
+  ],
+  "types": [
+    "string",
+    "boolean"
+  ],
+  "rows": [
+    [
+      "Eng",
+      false
+    ],
+    [
+      "Eng",
+      true
+    ],
+    [
+      "HR",
+      true
+    ],
+    [
+      "Sales",
+      true
+    ],
+    [
+      null,
+      null
+    ]
+  ]
+}
+{
+  "id": "DST-002",
+  "names": [
+    "a",
+    "b"
+  ],
+  "types": [
+    "int32",
+    "string"
+  ],
+  "rows": [
+    [
+      "1",
+      "a"
+    ],
+    [
+      "2",
+      null
+    ]
+  ]
+}
+{
+  "id": "DST-003",
+  "names": [
+    "dept",
+    "name"
+  ],
+  "types": [
+    "string",
+    "string"
+  ],
+  "rows": [
+    [
+      "Eng",
+      "Alice"
+    ],
+    [
+      "HR",
+      "Eve"
+    ],
+    [
+      "Sales",
+      "Carol"
+    ],
+    [
+      null,
+      null
+    ]
+  ]
+}
+{
+  "id": "DST-004",
+  "names": [
+    "COUNT"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "DST-005",
+  "names": [
+    "COUNT"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "DST-006",
+  "names": [
+    "dept"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "Eng"
+    ],
+    [
+      "Eng"
+    ],
+    [
+      "Sales"
+    ],
+    [
+      null
+    ],
+    [
+      "HR"
+    ]
+  ]
+}
+{
+  "id": "DST-007",
+  "names": [
+    "dept"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "Eng"
+    ],
+    [
+      "HR"
+    ]
+  ]
+}
+{
+  "id": "DST-008",
+  "names": [
+    "x"
+  ],
+  "types": [
+    "decimal(3,2)"
+  ],
+  "rows": [
+    [
+      "1.5"
+    ]
+  ]
+}
+{
+  "id": "DST-009",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "0"
+    ],
+    [
+      "1"
+    ],
+    [
+      "2"
+    ]
+  ]
+}
+{
+  "id": "JOI-001",
+  "names": [
+    "id",
+    "id_1"
+  ],
+  "types": [
+    "int32",
+    "int64"
+  ],
+  "rows": [
+    [
+      "1",
+      "100"
+    ],
+    [
+      "1",
+      "101"
+    ],
+    [
+      "3",
+      "102"
+    ]
+  ]
+}
+{
+  "id": "JOI-002",
+  "names": [
+    "id",
+    "id_1"
+  ],
+  "types": [
+    "int32",
+    "int64"
+  ],
+  "rows": [
+    [
+      "1",
+      "100"
+    ],
+    [
+      "1",
+      "101"
+    ],
+    [
+      "2",
+      null
+    ],
+    [
+      "3",
+      "102"
+    ],
+    [
+      "4",
+      null
+    ],
+    [
+      "10",
+      null
+    ]
+  ]
+}
+{
+  "id": "JOI-003",
+  "names": [
+    "id",
+    "id_1"
+  ],
+  "types": [
+    "int32",
+    "int64"
+  ],
+  "rows": [
+    [
+      "1",
+      "100"
+    ],
+    [
+      "1",
+      "101"
+    ],
+    [
+      "3",
+      "102"
+    ],
+    [
+      null,
+      "103"
+    ],
+    [
+      null,
+      "104"
+    ]
+  ]
+}
+{
+  "id": "JOI-004",
+  "names": [
+    "id",
+    "id_1"
+  ],
+  "types": [
+    "int32",
+    "int64"
+  ],
+  "rows": [
+    [
+      "1",
+      "100"
+    ],
+    [
+      "1",
+      "101"
+    ],
+    [
+      "2",
+      null
+    ],
+    [
+      "3",
+      "102"
+    ],
+    [
+      "4",
+      null
+    ],
+    [
+      "10",
+      null
+    ],
+    [
+      null,
+      "103"
+    ],
+    [
+      null,
+      "104"
+    ]
+  ]
+}
+{
+  "id": "JOI-005",
+  "names": [
+    "COUNT"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "25"
+    ]
+  ]
+}
+{
+  "id": "JOI-006",
+  "names": [
+    "id",
+    "id_1"
+  ],
+  "types": [
+    "int32",
+    "int64"
+  ],
+  "rows": [
+    [
+      "1",
+      "100"
+    ],
+    [
+      "1",
+      "101"
+    ],
+    [
+      "3",
+      "102"
+    ]
+  ]
+}
+{
+  "id": "JOI-007",
+  "names": [
+    "tid",
+    "id",
+    "id_1"
+  ],
+  "types": [
+    "int32",
+    "int64",
+    "int64"
+  ],
+  "rows": [
+    [
+      "1",
+      "100",
+      "101"
+    ]
+  ]
+}
+{
+  "id": "JOI-008",
+  "names": [
+    "COUNT"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "3"
+    ]
+  ]
+}
+{
+  "id": "JOI-009",
+  "names": [
+    "tid"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "1"
+    ],
+    [
+      "3"
+    ],
+    [
+      "99"
+    ],
+    [
+      null
+    ]
+  ]
+}
+{
+  "id": "JOI-010",
+  "names": [
+    "COUNT"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "0"
+    ]
+  ]
+}
+{
+  "id": "JOI-011",
+  "names": [
+    "id",
+    "x"
+  ],
+  "types": [
+    "int32",
+    "int32"
+  ],
+  "rows": [
+    [
+      "1",
+      "2"
+    ],
+    [
+      "2",
+      "4"
+    ],
+    [
+      "3",
+      "6"
+    ],
+    [
+      "4",
+      "8"
+    ],
+    [
+      "10",
+      "20"
+    ]
+  ]
+}
+{
+  "id": "JOI-012",
+  "names": [
+    "id",
+    "c"
+  ],
+  "types": [
+    "int32",
+    "int64"
+  ],
+  "rows": [
+    [
+      "1",
+      "2"
+    ],
+    [
+      "2",
+      "0"
+    ],
+    [
+      "3",
+      "1"
+    ],
+    [
+      "4",
+      "0"
+    ],
+    [
+      "10",
+      "0"
+    ]
+  ]
+}
+{
+  "id": "LAT-001",
+  "names": [
+    "id",
+    "amount"
+  ],
+  "types": [
+    "int32",
+    "float64"
+  ],
+  "rows": [
+    [
+      "1",
+      "5"
+    ],
+    [
+      "1",
+      "7"
+    ],
+    [
+      "2",
+      null
+    ],
+    [
+      "3",
+      "1"
+    ],
+    [
+      "4",
+      null
+    ],
+    [
+      "10",
+      null
+    ]
+  ]
+}
+{
+  "id": "LAT-002",
+  "names": [
+    "id",
+    "x"
+  ],
+  "types": [
+    "int32",
+    "int32"
+  ],
+  "rows": [
+    [
+      "1",
+      "31"
+    ],
+    [
+      "2",
+      "10"
+    ],
+    [
+      "3",
+      "101"
+    ],
+    [
+      "4",
+      null
+    ],
+    [
+      "10",
+      "30"
+    ]
+  ]
+}
+{
+  "id": "LAT-003",
+  "names": [
+    "id",
+    "amount"
+  ],
+  "types": [
+    "int32",
+    "float64"
+  ],
+  "rows": [
+    [
+      "1",
+      "7"
+    ],
+    [
+      "3",
+      "1"
+    ]
+  ]
+}
+{
+  "id": "LAT-004",
+  "names": [
+    "id",
+    "uid"
+  ],
+  "types": [
+    "int32",
+    "int64"
+  ],
+  "rows": [
+    [
+      "1",
+      "101"
+    ],
+    [
+      "2",
+      "101"
+    ],
+    [
+      "3",
+      "101"
+    ],
+    [
+      "3",
+      "102"
+    ],
+    [
+      "4",
+      "101"
+    ],
+    [
+      "4",
+      "102"
+    ],
+    [
+      "10",
+      "101"
+    ],
+    [
+      "10",
+      "102"
+    ]
+  ]
+}
+{
+  "id": "LAT-005",
+  "names": [
+    "id",
+    "tag",
+    "n"
+  ],
+  "types": [
+    "int32",
+    "string",
+    "int64"
+  ],
+  "rows": [
+    [
+      "2",
+      "x",
+      "1"
+    ],
+    [
+      "2",
+      "y",
+      "1"
+    ],
+    [
+      "3",
+      "x",
+      "1"
+    ],
+    [
+      "3",
+      "y",
+      "1"
+    ],
+    [
+      "4",
+      null,
+      "1"
+    ],
+    [
+      "4",
+      "x",
+      "1"
+    ],
+    [
+      "4",
+      "y",
+      "1"
+    ],
+    [
+      "10",
+      null,
+      "1"
+    ],
+    [
+      "10",
+      "x",
+      "1"
+    ],
+    [
+      "10",
+      "y",
+      "1"
+    ]
+  ]
+}
+{
+  "id": "LAT-006",
+  "names": [
+    "id",
+    "total"
+  ],
+  "types": [
+    "int32",
+    "float64"
+  ],
+  "rows": [
+    [
+      "1",
+      "13"
+    ],
+    [
+      "2",
+      "2"
+    ],
+    [
+      "3",
+      "4"
+    ],
+    [
+      "4",
+      "4"
+    ],
+    [
+      "10",
+      "10"
+    ]
+  ]
+}
+{
+  "id": "LAT-007",
+  "names": [
+    "id",
+    "tag"
+  ],
+  "types": [
+    "int32",
+    "string"
+  ],
+  "rows": [
+    [
+      "1",
+      "x"
+    ],
+    [
+      "1",
+      "y"
+    ],
+    [
+      "2",
+      "x"
+    ],
+    [
+      "3",
+      null
+    ],
+    [
+      "3",
+      "x"
+    ],
+    [
+      "4",
+      "x"
+    ],
+    [
+      "10",
+      "x"
+    ]
+  ]
+}
+{
+  "id": "LAT-008",
+  "names": [
+    "id",
+    "a",
+    "b"
+  ],
+  "types": [
+    "int32",
+    "int32",
+    "int32"
+  ],
+  "rows": [
+    [
+      "1",
+      "2",
+      "3"
+    ],
+    [
+      "2",
+      "4",
+      "6"
+    ],
+    [
+      "3",
+      "6",
+      "9"
+    ],
+    [
+      "4",
+      "8",
+      "12"
+    ],
+    [
+      "10",
+      "20",
+      "30"
+    ]
+  ]
+}
+{
+  "id": "LAT-009",
+  "names": [
+    "id",
+    "m"
+  ],
+  "types": [
+    "int32",
+    "float64"
+  ],
+  "rows": [
+    [
+      "1",
+      "7"
+    ],
+    [
+      "2",
+      null
+    ],
+    [
+      "3",
+      "1"
+    ],
+    [
+      "4",
+      null
+    ],
+    [
+      "10",
+      null
+    ]
+  ]
+}
+{
+  "id": "LAT-010",
+  "names": [
+    "id",
+    "n"
+  ],
+  "types": [
+    "int32",
+    "int64"
+  ],
+  "rows": [
+    [
+      "1",
+      "2"
+    ],
+    [
+      "2",
+      "0"
+    ],
+    [
+      "3",
+      "1"
+    ],
+    [
+      "4",
+      "0"
+    ],
+    [
+      "10",
+      "0"
+    ]
+  ]
+}
+{
+  "id": "LAT-011",
+  "names": [
+    "id",
+    "x",
+    "y"
+  ],
+  "types": [
+    "int32",
+    "int32",
+    "int32"
+  ],
+  "rows": [
+    [
+      "1",
+      "2",
+      "2"
+    ],
+    [
+      "2",
+      "3",
+      "6"
+    ],
+    [
+      "3",
+      "4",
+      "12"
+    ],
+    [
+      "4",
+      "5",
+      "20"
+    ],
+    [
+      "10",
+      "11",
+      "110"
+    ]
+  ]
+}
+{
+  "id": "LAT-012",
+  "names": [
+    "id",
+    "name",
+    "age",
+    "salary",
+    "dept",
+    "tag"
+  ],
+  "types": [
+    "int32",
+    "string",
+    "int32",
+    "float64",
+    "string",
+    "string"
+  ],
+  "rows": [
+    [
+      "1",
+      "Alice",
+      "30",
+      "70000",
+      "Eng",
+      "x"
+    ],
+    [
+      "1",
+      "Alice",
+      "30",
+      "70000",
+      "Eng",
+      "y"
+    ],
+    [
+      "3",
+      "Carol",
+      "100",
+      "600.5",
+      "Sales",
+      null
+    ]
+  ]
+}
+{
+  "id": "LAT-013",
+  "names": [
+    "id",
+    "amount",
+    "vid"
+  ],
+  "types": [
+    "int32",
+    "float64",
+    "int64"
+  ],
+  "rows": [
+    [
+      "1",
+      "5",
+      "100"
+    ],
+    [
+      "1",
+      "7",
+      "100"
+    ]
+  ]
+}
+{
+  "id": "LAT-014",
+  "names": [
+    "id",
+    "n"
+  ],
+  "types": [
+    "int32",
+    "int64"
+  ],
+  "rows": [
+    [
+      "1",
+      "2"
+    ],
+    [
+      "2",
+      "0"
+    ],
+    [
+      "3",
+      "1"
+    ],
+    [
+      "4",
+      "0"
+    ],
+    [
+      "10",
+      "0"
+    ]
+  ]
+}
+{
+  "id": "JOI-013",
+  "names": [
+    "id",
+    "id_1"
+  ],
+  "types": [
+    "int32",
+    "int32"
+  ],
+  "rows": [
+    [
+      "2",
+      "1"
+    ]
+  ]
+}
+{
+  "id": "JOI-014",
+  "names": [
+    "id",
+    "id_1"
+  ],
+  "types": [
+    "int32",
+    "int64"
+  ],
+  "rows": [
+    [
+      "1",
+      "102"
+    ],
+    [
+      "1",
+      "103"
+    ],
+    [
+      "3",
+      "100"
+    ],
+    [
+      "3",
+      "101"
+    ],
+    [
+      "3",
+      "102"
+    ],
+    [
+      "3",
+      "103"
+    ],
+    [
+      "10",
+      "102"
+    ],
+    [
+      "10",
+      "103"
+    ]
+  ]
+}
+{
+  "id": "JOI-015",
+  "names": [
+    "id",
+    "id_1"
+  ],
+  "types": [
+    "int32",
+    "int64"
+  ],
+  "rows": [
+    [
+      "1",
+      "100"
+    ],
+    [
+      "1",
+      "101"
+    ],
+    [
+      "2",
+      "102"
+    ],
+    [
+      "3",
+      "102"
+    ],
+    [
+      "3",
+      "103"
+    ],
+    [
+      "4",
+      "104"
+    ]
+  ]
+}
+{
+  "id": "JOI-016",
+  "names": [
+    "id",
+    "id_1"
+  ],
+  "types": [
+    "int32",
+    "int64"
+  ],
+  "rows": [
+    [
+      "1",
+      "100"
+    ],
+    [
+      "1",
+      "101"
+    ],
+    [
+      "1",
+      "104"
+    ],
+    [
+      "2",
+      "104"
+    ],
+    [
+      "3",
+      "102"
+    ],
+    [
+      "3",
+      "104"
+    ],
+    [
+      "4",
+      "104"
+    ],
+    [
+      "10",
+      "104"
+    ]
+  ]
+}
+{
+  "id": "JOI-017",
+  "names": [
+    "COUNT"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "25"
+    ]
+  ]
+}
+{
+  "id": "JOI-018",
+  "names": [
+    "id",
+    "id_1"
+  ],
+  "types": [
+    "int32",
+    "int64"
+  ],
+  "rows": [
+    [
+      "1",
+      null
+    ],
+    [
+      "2",
+      null
+    ],
+    [
+      "3",
+      null
+    ],
+    [
+      "4",
+      null
+    ],
+    [
+      "10",
+      null
+    ]
+  ]
+}
+{
+  "id": "JOI-019",
+  "names": [
+    "id",
+    "id_1"
+  ],
+  "types": [
+    "int32",
+    "int64"
+  ],
+  "rows": [
+    [
+      "1",
+      "101"
+    ],
+    [
+      "2",
+      null
+    ],
+    [
+      "3",
+      null
+    ],
+    [
+      "4",
+      null
+    ],
+    [
+      "10",
+      null
+    ]
+  ]
+}
+{
+  "id": "JOI-020",
+  "names": [
+    "id",
+    "id_1"
+  ],
+  "types": [
+    "int32",
+    "int64"
+  ],
+  "rows": [
+    [
+      "1",
+      "101"
+    ]
+  ]
+}
+{
+  "id": "JOI-021",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "2"
+    ],
+    [
+      "4"
+    ],
+    [
+      "10"
+    ]
+  ]
+}
+{
+  "id": "JOI-022",
+  "names": [
+    "id",
+    "id_1",
+    "id_2"
+  ],
+  "types": [
+    "int32",
+    "int64",
+    "int32"
+  ],
+  "rows": [
+    [
+      "1",
+      "100",
+      "1"
+    ],
+    [
+      "1",
+      "101",
+      "1"
+    ],
+    [
+      "3",
+      "102",
+      "3"
+    ]
+  ]
+}
+{
+  "id": "JOI-023",
+  "names": [
+    "id",
+    "id_1"
+  ],
+  "types": [
+    "int32",
+    "int64"
+  ],
+  "rows": [
+    [
+      "1",
+      "100"
+    ],
+    [
+      "2",
+      "101"
+    ],
+    [
+      "3",
+      "102"
+    ],
+    [
+      "4",
+      "103"
+    ]
+  ]
+}
+{
+  "id": "JOI-024",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "2"
+    ],
+    [
+      "3"
+    ],
+    [
+      "4"
+    ]
+  ]
+}
+{
+  "id": "JOI-025",
+  "error": "invalid",
+  "message": "A string value cannot be compared or combined with a int64 value; CAST one side to the other's type"
+}
+{
+  "id": "JOI-026",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "3"
+    ]
+  ]
+}
+{
+  "id": "JOI-027",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "2"
+    ],
+    [
+      "4"
+    ],
+    [
+      "10"
+    ]
+  ]
+}
+{
+  "id": "JOI-028",
+  "names": [
+    "COUNT"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "0"
+    ]
+  ]
+}
+{
+  "id": "JOI-029",
+  "names": [
+    "id",
+    "n"
+  ],
+  "types": [
+    "int32",
+    "int64"
+  ],
+  "rows": [
+    [
+      "1",
+      "2"
+    ],
+    [
+      "3",
+      "1"
+    ]
+  ]
+}
+{
+  "id": "JOI-030",
+  "names": [
+    "id",
+    "label"
+  ],
+  "types": [
+    "int32",
+    "string"
+  ],
+  "rows": [
+    [
+      "1",
+      "one"
+    ],
+    [
+      "3",
+      "three"
+    ]
+  ]
+}
+{
+  "id": "JOI-031",
+  "error": "invalid",
+  "message": "Ambiguous column \"id\" (qualify it, e.g. alias.id)"
+}
+{
+  "id": "JOI-032",
+  "names": [
+    "tid",
+    "tid_1"
+  ],
+  "types": [
+    "int32",
+    "int32"
+  ],
+  "rows": [
+    [
+      "1",
+      "1"
+    ],
+    [
+      "1",
+      "1"
+    ]
+  ]
+}
+{
+  "id": "JOI-033",
+  "names": [
+    "k",
+    "x",
+    "y"
+  ],
+  "types": [
+    "int32",
+    "string",
+    "string"
+  ],
+  "rows": [
+    [
+      "1",
+      "a",
+      "b"
+    ]
+  ]
+}
+{
+  "id": "JOI-034",
+  "error": "invalid",
+  "message": "Unknown column: u.nope"
+}
+{
+  "id": "JOI-035",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "JOI-036",
+  "error": "invalid",
+  "message": "SQL Parse Error: POSITIONAL JOIN is not supported"
+}
+{
+  "id": "JOI-037",
+  "error": "invalid",
+  "message": "SQL Parse Error: ASOF JOIN is not supported"
+}
+{
+  "id": "JOI-038",
+  "names": [
+    "id",
+    "id_1"
+  ],
+  "types": [
+    "int32",
+    "int64"
+  ],
+  "rows": [
+    [
+      "1",
+      "100"
+    ],
+    [
+      "1",
+      "101"
+    ]
+  ]
+}
+{
+  "id": "JOI-039",
+  "names": [
+    "COUNT"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "7"
+    ]
+  ]
+}
+{
+  "id": "JOI-040",
+  "names": [
+    "id",
+    "id_1"
+  ],
+  "types": [
+    "int32",
+    "int64"
+  ],
+  "rows": [
+    [
+      "1",
+      "100"
+    ],
+    [
+      "1",
+      "101"
+    ],
+    [
+      "3",
+      "102"
+    ],
+    [
+      null,
+      "103"
+    ],
+    [
+      null,
+      "104"
+    ]
+  ]
+}
+{
+  "id": "JOI-041",
+  "names": [
+    "id",
+    "id_1",
+    "id_2"
+  ],
+  "types": [
+    "int32",
+    "int64",
+    "int32"
+  ],
+  "rows": [
+    [
+      "1",
+      "100",
+      "1"
+    ],
+    [
+      "1",
+      "101",
+      "1"
+    ],
+    [
+      "2",
+      null,
+      "2"
+    ],
+    [
+      "3",
+      "102",
+      "3"
+    ],
+    [
+      "4",
+      null,
+      "4"
+    ],
+    [
+      "10",
+      null,
+      "10"
+    ]
+  ]
+}
+{
+  "id": "JOI-042",
+  "names": [
+    "tid"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "1"
+    ],
+    [
+      "1"
+    ],
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "JOI-043",
+  "names": [
+    "a",
+    "b"
+  ],
+  "types": [
+    "int32",
+    "string"
+  ],
+  "rows": [
+    [
+      "1",
+      "Alice"
+    ]
+  ]
+}
+{
+  "id": "SET-001",
+  "names": [
+    "dept"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "Eng"
+    ],
+    [
+      "HR"
+    ],
+    [
+      "Sales"
+    ],
+    [
+      "x"
+    ],
+    [
+      "y"
+    ],
+    [
+      "z"
+    ],
+    [
+      null
+    ]
+  ]
+}
+{
+  "id": "SET-002",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "1"
+    ],
+    [
+      "1"
+    ],
+    [
+      "2"
+    ],
+    [
+      "3"
+    ],
+    [
+      "3"
+    ],
+    [
+      "4"
+    ],
+    [
+      "10"
+    ],
+    [
+      "99"
+    ],
+    [
+      null
+    ]
+  ]
+}
+{
+  "id": "SET-003",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "3"
+    ]
+  ]
+}
+{
+  "id": "SET-004",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "2"
+    ],
+    [
+      "4"
+    ],
+    [
+      "10"
+    ]
+  ]
+}
+{
+  "id": "SET-005",
+  "names": [
+    "x"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "2"
+    ]
+  ]
+}
+{
+  "id": "SET-006",
+  "names": [
+    "x"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "SET-007",
+  "names": [
+    "x"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "SET-008",
+  "names": [
+    "x"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "2"
+    ]
+  ]
+}
+{
+  "id": "SET-009",
+  "names": [
+    "x"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "2"
+    ]
+  ]
+}
+{
+  "id": "SET-010",
+  "names": [
+    "x"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "SET-011",
+  "names": [
+    "a"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "2"
+    ]
+  ]
+}
+{
+  "id": "SET-012",
+  "error": "schema",
+  "message": "Set operation branches have different column counts (2 vs 1)"
+}
+{
+  "id": "SET-013",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "2"
+    ],
+    [
+      "3"
+    ]
+  ]
+}
+{
+  "id": "SET-014",
+  "names": [
+    "tag"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "x"
+    ],
+    [
+      "x"
+    ],
+    [
+      "y"
+    ],
+    [
+      "z"
+    ],
+    [
+      null
+    ]
+  ]
+}
+{
+  "id": "SET-015",
+  "names": [
+    "tag"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "x"
+    ],
+    [
+      "y"
+    ],
+    [
+      "z"
+    ],
+    [
+      null
+    ]
+  ]
+}
+{
+  "id": "SET-016",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "SET-017",
+  "names": [
+    "a",
+    "b"
+  ],
+  "types": [
+    "int32",
+    "int32"
+  ],
+  "rows": [
+    [
+      "1",
+      "2"
+    ],
+    [
+      "4",
+      "3"
+    ]
+  ]
+}
+{
+  "id": "SET-018",
+  "names": [
+    "x"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "2"
+    ]
+  ]
+}
+{
+  "id": "SET-019",
+  "names": [
+    "COUNT"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "7"
+    ]
+  ]
+}
+{
+  "id": "SET-020",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "2"
+    ],
+    [
+      "4"
+    ],
+    [
+      "10"
+    ]
+  ]
+}
+{
+  "id": "SET-021",
+  "error": "invalid",
+  "message": "SQL Parse Error at line 1, column 30: end of input expected"
+}
+{
+  "id": "SET-022",
+  "error": "schema",
+  "message": "Set operation column 1 has no common type (string vs int32); CAST one branch to the other's type"
+}
+{
+  "id": "SET-023",
+  "names": [
+    "b"
+  ],
+  "types": [
+    "boolean"
+  ],
+  "rows": [
+    [
+      false
+    ],
+    [
+      true
+    ]
+  ]
+}
+{
+  "id": "SET-024",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "0"
+    ],
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "SET-025",
+  "names": [
+    "id",
+    "name"
+  ],
+  "types": [
+    "int32",
+    "string"
+  ],
+  "rows": [
+    [
+      "1",
+      "Alice"
+    ],
+    [
+      "2",
+      "Bob"
+    ]
+  ]
+}
+{
+  "id": "SET-026",
+  "names": [
+    "age"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "9"
+    ],
+    [
+      "29"
+    ],
+    [
+      "30"
+    ],
+    [
+      "100"
+    ]
+  ]
+}
+{
+  "id": "SET-027",
+  "names": [
+    "x"
+  ],
+  "types": [
+    "float64"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "2"
+    ],
+    [
+      "3.5"
+    ]
+  ]
+}
+{
+  "id": "SUB-001",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "100"
+    ]
+  ]
+}
+{
+  "id": "SUB-002",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "3"
+    ]
+  ]
+}
+{
+  "id": "SUB-003",
+  "names": [
+    "id",
+    "expr"
+  ],
+  "types": [
+    "int32",
+    "int64"
+  ],
+  "rows": [
+    [
+      "1",
+      "2"
+    ],
+    [
+      "2",
+      "0"
+    ],
+    [
+      "3",
+      "1"
+    ],
+    [
+      "4",
+      "0"
+    ],
+    [
+      "10",
+      "0"
+    ]
+  ]
+}
+{
+  "id": "SUB-004",
+  "error": "invalid",
+  "message": "A scalar subquery returned more than one row"
+}
+{
+  "id": "SUB-005",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "3"
+    ]
+  ]
+}
+{
+  "id": "SUB-006",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "2"
+    ],
+    [
+      "4"
+    ],
+    [
+      "10"
+    ]
+  ]
+}
+{
+  "id": "SUB-007",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "3"
+    ]
+  ]
+}
+{
+  "id": "SUB-008",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "2"
+    ],
+    [
+      "4"
+    ],
+    [
+      "10"
+    ]
+  ]
+}
+{
+  "id": "SUB-009",
+  "names": [
+    "COUNT"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "5"
+    ]
+  ]
+}
+{
+  "id": "SUB-010",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "SUB-011",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "SUB-012",
+  "names": [
+    "x"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "2"
+    ],
+    [
+      "3"
+    ],
+    [
+      "4"
+    ],
+    [
+      "10"
+    ]
+  ]
+}
+{
+  "id": "SUB-013",
+  "names": [
+    "COUNT"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "5"
+    ]
+  ]
+}
+{
+  "id": "SUB-014",
+  "names": [
+    "a",
+    "b"
+  ],
+  "types": [
+    "int32",
+    "int32"
+  ],
+  "rows": [
+    [
+      "1",
+      "2"
+    ]
+  ]
+}
+{
+  "id": "SUB-015",
+  "names": [
+    "dept"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "Sales"
+    ]
+  ]
+}
+{
+  "id": "SUB-016",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "3"
+    ],
+    [
+      "10"
+    ]
+  ]
+}
+{
+  "id": "SUB-017",
+  "names": [
+    "id",
+    "expr"
+  ],
+  "types": [
+    "int32",
+    "boolean"
+  ],
+  "rows": [
+    [
+      "1",
+      true
+    ],
+    [
+      "2",
+      null
+    ],
+    [
+      "3",
+      true
+    ],
+    [
+      "4",
+      null
+    ],
+    [
+      "10",
+      null
+    ]
+  ]
+}
+{
+  "id": "SUB-018",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "2"
+    ],
+    [
+      "3"
+    ],
+    [
+      "10"
+    ]
+  ]
+}
+{
+  "id": "SUB-019",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "3"
+    ],
+    [
+      "10"
+    ]
+  ]
+}
+{
+  "id": "SUB-020",
+  "error": "invalid",
+  "message": "IN (SELECT …) must return exactly 1 column, got 2"
+}
+{
+  "id": "SUB-021",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "2"
+    ],
+    [
+      "3"
+    ],
+    [
+      "4"
+    ],
+    [
+      "10"
+    ]
+  ]
+}
+{
+  "id": "SUB-022",
+  "names": [
+    "id",
+    "expr"
+  ],
+  "types": [
+    "int32",
+    "string"
+  ],
+  "rows": [
+    [
+      "1",
+      "y"
+    ],
+    [
+      "2",
+      "n"
+    ],
+    [
+      "3",
+      "y"
+    ],
+    [
+      "4",
+      "n"
+    ],
+    [
+      "10",
+      "n"
+    ]
+  ]
+}
+{
+  "id": "SUB-023",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "SUB-024",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "3"
+    ]
+  ]
+}
+{
+  "id": "SUB-025",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "SUB-026",
+  "names": [
+    "x"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "3"
+    ]
+  ]
+}
+{
+  "id": "SUB-027",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "SUB-028",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "3"
+    ]
+  ]
+}
+{
+  "id": "SUB-029",
+  "names": [
+    "COUNT"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "5"
+    ]
+  ]
+}
+{
+  "id": "SUB-030",
+  "names": [
+    "COUNT"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "CTE-001",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "2"
+    ]
+  ]
+}
+{
+  "id": "CTE-002",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "3"
+    ],
+    [
+      "4"
+    ],
+    [
+      "10"
+    ]
+  ]
+}
+{
+  "id": "CTE-003",
+  "names": [
+    "COUNT"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "5"
+    ]
+  ]
+}
+{
+  "id": "CTE-004",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "CTE-005",
+  "names": [
+    "x"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "CTE-006",
+  "names": [
+    "a",
+    "b"
+  ],
+  "types": [
+    "int32",
+    "string"
+  ],
+  "rows": [
+    [
+      "1",
+      "Alice"
+    ]
+  ]
+}
+{
+  "id": "CTE-007",
+  "error": "invalid",
+  "message": "Table c has 2 columns but 3 column aliases were given"
+}
+{
+  "id": "CTE-008",
+  "names": [
+    "x"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "CTE-009",
+  "names": [
+    "x"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "2"
+    ]
+  ]
+}
+{
+  "id": "CTE-010",
+  "names": [
+    "SUM"
+  ],
+  "types": [
+    "decimal(38,0)"
+  ],
+  "rows": [
+    [
+      "15"
+    ]
+  ]
+}
+{
+  "id": "CTE-011",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "CTE-012",
+  "error": "missing",
+  "message": "Table not found: b"
+}
+{
+  "id": "CTE-013",
+  "error": "invalid",
+  "message": "Duplicate CTE name: a"
+}
+{
+  "id": "CTE-014",
+  "names": [
+    "x"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "CTE-015",
+  "names": [
+    "SUM"
+  ],
+  "types": [
+    "decimal(38,0)"
+  ],
+  "rows": [
+    [
+      "3"
+    ]
+  ]
+}
+{
+  "id": "CTE-016",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "2"
+    ],
+    [
+      "3"
+    ],
+    [
+      "10"
+    ]
+  ]
+}
+{
+  "id": "CTE-017",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "CTE-018",
+  "names": [
+    "x"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "2"
+    ]
+  ]
+}
+{
+  "id": "CTE-019",
+  "names": [
+    "x"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "2"
+    ]
+  ]
+}
+{
+  "id": "CTE-020",
+  "names": [
+    "v"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "10"
+    ]
+  ]
+}
+{
+  "id": "CTE-021",
+  "names": [
+    "v"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "CTE-022",
+  "names": [
+    "COUNT"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "0"
+    ]
+  ]
+}
+{
+  "id": "CTE-023",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "2"
+    ],
+    [
+      "3"
+    ]
+  ]
+}
+{
+  "id": "CTE-024",
+  "names": [
+    "n"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "5"
+    ]
+  ]
+}
+{
+  "id": "REC-001",
+  "names": [
+    "id",
+    "depth"
+  ],
+  "types": [
+    "int32",
+    "int32"
+  ],
+  "rows": [
+    [
+      "1",
+      "0"
+    ],
+    [
+      "2",
+      "1"
+    ],
+    [
+      "3",
+      "2"
+    ],
+    [
+      "4",
+      "3"
+    ]
+  ]
+}
+{
+  "id": "REC-002",
+  "names": [
+    "n"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "2"
+    ],
+    [
+      "3"
+    ],
+    [
+      "4"
+    ]
+  ]
+}
+{
+  "id": "REC-003",
+  "names": [
+    "n"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "2"
+    ],
+    [
+      "3"
+    ],
+    [
+      "4"
+    ]
+  ]
+}
+{
+  "id": "REC-004",
+  "names": [
+    "n",
+    "s"
+  ],
+  "types": [
+    "int32",
+    "string"
+  ],
+  "rows": [
+    [
+      "1",
+      "x"
+    ],
+    [
+      "2",
+      "x-1"
+    ],
+    [
+      "3",
+      "x-1-2"
+    ],
+    [
+      "4",
+      "x-1-2-3"
+    ]
+  ]
+}
+{
+  "id": "REC-005",
+  "names": [
+    "n"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "2"
+    ],
+    [
+      "4"
+    ],
+    [
+      "8"
+    ]
+  ]
+}
+{
+  "id": "REC-006",
+  "names": [
+    "n",
+    "n_1"
+  ],
+  "types": [
+    "int32",
+    "int32"
+  ],
+  "rows": [
+    [
+      "1",
+      "2"
+    ],
+    [
+      "2",
+      "3"
+    ],
+    [
+      "3",
+      "4"
+    ]
+  ]
+}
+{
+  "id": "REC-007",
+  "names": [
+    "n"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "2"
+    ],
+    [
+      "3"
+    ],
+    [
+      "10"
+    ],
+    [
+      "11"
+    ],
+    [
+      "12"
+    ]
+  ]
+}
+{
+  "id": "REC-008",
+  "names": [
+    "n"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      null
+    ],
+    [
+      "29"
+    ],
+    [
+      "30"
+    ],
+    [
+      "100"
+    ]
+  ]
+}
+{
+  "id": "REC-009",
+  "names": [
+    "SUM"
+  ],
+  "types": [
+    "decimal(38,0)"
+  ],
+  "rows": [
+    [
+      "62"
+    ]
+  ]
+}
+{
+  "id": "REC-010",
+  "names": [
+    "MAX"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "9"
+    ]
+  ]
+}
+{
+  "id": "REC-011",
+  "error": "invalid",
+  "message": "The first query of recursive CTE r cannot read it"
+}
+{
+  "id": "REC-012",
+  "error": "invalid",
+  "message": "ORDER BY, LIMIT or OFFSET in a recursive query is not allowed"
+}
+{
+  "id": "REC-013",
+  "error": "invalid",
+  "message": "Set operations can only apply to expressions with the same number of result columns"
+}
+{
+  "id": "REC-014",
+  "names": [
+    "n"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "2"
+    ],
+    [
+      "3"
+    ],
+    [
+      "4"
+    ]
+  ]
+}
+{
+  "id": "VAL-001",
+  "names": [
+    "column1",
+    "column2"
+  ],
+  "types": [
+    "int32",
+    "string"
+  ],
+  "rows": [
+    [
+      "1",
+      "a"
+    ],
+    [
+      "2",
+      "b"
+    ]
+  ]
+}
+{
+  "id": "VAL-002",
+  "names": [
+    "column1",
+    "column2"
+  ],
+  "types": [
+    "int32",
+    "string"
+  ],
+  "rows": [
+    [
+      "1",
+      "a"
+    ],
+    [
+      "2",
+      "b"
+    ]
+  ]
+}
+{
+  "id": "VAL-003",
+  "names": [
+    "column1",
+    "column2"
+  ],
+  "types": [
+    "int32",
+    "string"
+  ],
+  "rows": [
+    [
+      "1",
+      "a"
+    ]
+  ]
+}
+{
+  "id": "VAL-004",
+  "names": [
+    "a",
+    "b"
+  ],
+  "types": [
+    "int32",
+    "string"
+  ],
+  "rows": [
+    [
+      "1",
+      "a"
+    ],
+    [
+      "2",
+      null
+    ]
+  ]
+}
+{
+  "id": "VAL-005",
+  "error": "invalid",
+  "message": "VALUES rows have different column counts (2 vs 1)"
+}
+{
+  "id": "VAL-006",
+  "error": "schema",
+  "message": "VALUES column 1 has no common type (int32 vs string); CAST one value to the other's type"
+}
+{
+  "id": "VAL-007",
+  "names": [
+    "a",
+    "b"
+  ],
+  "types": [
+    "int32",
+    "string"
+  ],
+  "rows": [
+    [
+      "2",
+      "A"
+    ]
+  ]
+}
+{
+  "id": "VAL-008",
+  "error": "invalid",
+  "message": "Unknown column: id (for the string 'id', use single quotes)"
+}
+{
+  "id": "VAL-009",
+  "names": [
+    "a"
+  ],
+  "types": [
+    "null"
+  ],
+  "rows": [
+    [
+      null
+    ],
+    [
+      null
+    ]
+  ]
+}
+{
+  "id": "VAL-010",
+  "names": [
+    "a"
+  ],
+  "types": [
+    "decimal(3,2)"
+  ],
+  "rows": [
+    [
+      "1.5"
+    ],
+    [
+      "2.25"
+    ]
+  ]
+}
+{
+  "id": "WIN-001",
+  "names": [
+    "id",
+    "ROW_NUMBER"
+  ],
+  "types": [
+    "int32",
+    "int64"
+  ],
+  "rows": [
+    [
+      "1",
+      "1"
+    ],
+    [
+      "2",
+      "2"
+    ],
+    [
+      "3",
+      "3"
+    ],
+    [
+      "4",
+      "4"
+    ],
+    [
+      "10",
+      "5"
+    ]
+  ]
+}
+{
+  "id": "WIN-002",
+  "names": [
+    "id",
+    "RANK",
+    "DENSE_RANK"
+  ],
+  "types": [
+    "int32",
+    "int64",
+    "int64"
+  ],
+  "rows": [
+    [
+      "1",
+      "1",
+      "1"
+    ],
+    [
+      "2",
+      "1",
+      "1"
+    ],
+    [
+      "3",
+      "4",
+      "3"
+    ],
+    [
+      "4",
+      "5",
+      "4"
+    ],
+    [
+      "10",
+      "3",
+      "2"
+    ]
+  ]
+}
+{
+  "id": "WIN-003",
+  "names": [
+    "id",
+    "SUM"
+  ],
+  "types": [
+    "int32",
+    "decimal(38,0)"
+  ],
+  "rows": [
+    [
+      "1",
+      "39"
+    ],
+    [
+      "2",
+      "39"
+    ],
+    [
+      "3",
+      "100"
+    ],
+    [
+      "4",
+      null
+    ],
+    [
+      "10",
+      "29"
+    ]
+  ]
+}
+{
+  "id": "WIN-004",
+  "names": [
+    "id",
+    "SUM"
+  ],
+  "types": [
+    "int32",
+    "decimal(38,0)"
+  ],
+  "rows": [
+    [
+      "1",
+      "1"
+    ],
+    [
+      "2",
+      "3"
+    ],
+    [
+      "3",
+      "6"
+    ],
+    [
+      "4",
+      "10"
+    ],
+    [
+      "10",
+      "20"
+    ]
+  ]
+}
+{
+  "id": "WIN-005",
+  "names": [
+    "id",
+    "LAG",
+    "LEAD"
+  ],
+  "types": [
+    "int32",
+    "int32",
+    "int32"
+  ],
+  "rows": [
+    [
+      "1",
+      null,
+      "2"
+    ],
+    [
+      "2",
+      "1",
+      "3"
+    ],
+    [
+      "3",
+      "2",
+      "4"
+    ],
+    [
+      "4",
+      "3",
+      "10"
+    ],
+    [
+      "10",
+      "4",
+      "0"
+    ]
+  ]
+}
+{
+  "id": "WIN-006",
+  "names": [
+    "id",
+    "FIRST_VALUE"
+  ],
+  "types": [
+    "int32",
+    "string"
+  ],
+  "rows": [
+    [
+      "1",
+      "Alice"
+    ],
+    [
+      "2",
+      "Alice"
+    ],
+    [
+      "3",
+      "Carol"
+    ],
+    [
+      "4",
+      null
+    ],
+    [
+      "10",
+      "Eve"
+    ]
+  ]
+}
+{
+  "id": "WIN-007",
+  "names": [
+    "id",
+    "NTILE"
+  ],
+  "types": [
+    "int32",
+    "int64"
+  ],
+  "rows": [
+    [
+      "1",
+      "1"
+    ],
+    [
+      "2",
+      "1"
+    ],
+    [
+      "3",
+      "1"
+    ],
+    [
+      "4",
+      "2"
+    ],
+    [
+      "10",
+      "2"
+    ]
+  ]
+}
+{
+  "id": "WIN-008",
+  "names": [
+    "id",
+    "COUNT"
+  ],
+  "types": [
+    "int32",
+    "int64"
+  ],
+  "rows": [
+    [
+      "1",
+      "5"
+    ],
+    [
+      "2",
+      "5"
+    ],
+    [
+      "3",
+      "5"
+    ],
+    [
+      "4",
+      "5"
+    ],
+    [
+      "10",
+      "5"
+    ]
+  ]
+}
+{
+  "id": "WIN-009",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "10"
+    ]
+  ]
+}
+{
+  "id": "WIN-010",
+  "names": [
+    "id",
+    "SUM"
+  ],
+  "types": [
+    "int32",
+    "decimal(38,0)"
+  ],
+  "rows": [
+    [
+      "1",
+      "1"
+    ],
+    [
+      "2",
+      "3"
+    ],
+    [
+      "3",
+      "6"
+    ],
+    [
+      "4",
+      "10"
+    ],
+    [
+      "10",
+      "20"
+    ]
+  ]
+}
+{
+  "id": "WIN-011",
+  "names": [
+    "id",
+    "s"
+  ],
+  "types": [
+    "int32",
+    "decimal(38,0)"
+  ],
+  "rows": [
+    [
+      "1",
+      "3"
+    ],
+    [
+      "2",
+      "6"
+    ],
+    [
+      "3",
+      "9"
+    ],
+    [
+      "4",
+      "17"
+    ],
+    [
+      "10",
+      "14"
+    ]
+  ]
+}
+{
+  "id": "WIN-012",
+  "names": [
+    "id",
+    "s"
+  ],
+  "types": [
+    "int32",
+    "decimal(38,0)"
+  ],
+  "rows": [
+    [
+      "1",
+      "30"
+    ],
+    [
+      "2",
+      "39"
+    ],
+    [
+      "3",
+      "139"
+    ],
+    [
+      "4",
+      "109"
+    ],
+    [
+      "10",
+      "129"
+    ]
+  ]
+}
+{
+  "id": "WIN-013",
+  "names": [
+    "id",
+    "c"
+  ],
+  "types": [
+    "int32",
+    "int64"
+  ],
+  "rows": [
+    [
+      "1",
+      "2"
+    ],
+    [
+      "2",
+      "2"
+    ],
+    [
+      "3",
+      "2"
+    ],
+    [
+      "4",
+      "1"
+    ],
+    [
+      "10",
+      "0"
+    ]
+  ]
+}
+{
+  "id": "WIN-014",
+  "names": [
+    "id",
+    "s"
+  ],
+  "types": [
+    "int32",
+    "decimal(38,0)"
+  ],
+  "rows": [
+    [
+      "1",
+      "20"
+    ],
+    [
+      "2",
+      "19"
+    ],
+    [
+      "3",
+      "17"
+    ],
+    [
+      "4",
+      "14"
+    ],
+    [
+      "10",
+      "10"
+    ]
+  ]
+}
+{
+  "id": "WIN-015",
+  "names": [
+    "id",
+    "s"
+  ],
+  "types": [
+    "int32",
+    "decimal(38,0)"
+  ],
+  "rows": [
+    [
+      "1",
+      "6"
+    ],
+    [
+      "2",
+      "10"
+    ],
+    [
+      "3",
+      "10"
+    ],
+    [
+      "4",
+      "9"
+    ],
+    [
+      "10",
+      "10"
+    ]
+  ]
+}
+{
+  "id": "WIN-016",
+  "names": [
+    "id",
+    "s"
+  ],
+  "types": [
+    "int32",
+    "decimal(38,0)"
+  ],
+  "rows": [
+    [
+      "1",
+      "10"
+    ],
+    [
+      "2",
+      "9"
+    ],
+    [
+      "3",
+      "7"
+    ],
+    [
+      "4",
+      "4"
+    ],
+    [
+      "10",
+      "10"
+    ]
+  ]
+}
+{
+  "id": "WIN-017",
+  "names": [
+    "id",
+    "c"
+  ],
+  "types": [
+    "int32",
+    "int64"
+  ],
+  "rows": [
+    [
+      "1",
+      "2"
+    ],
+    [
+      "2",
+      "1"
+    ],
+    [
+      "3",
+      "1"
+    ],
+    [
+      "4",
+      "1"
+    ],
+    [
+      "10",
+      "2"
+    ]
+  ]
+}
+{
+  "id": "WIN-018",
+  "names": [
+    "id",
+    "m"
+  ],
+  "types": [
+    "int32",
+    "int32"
+  ],
+  "rows": [
+    [
+      "1",
+      "9"
+    ],
+    [
+      "2",
+      "9"
+    ],
+    [
+      "3",
+      "100"
+    ],
+    [
+      "4",
+      null
+    ],
+    [
+      "10",
+      "29"
+    ]
+  ]
+}
+{
+  "id": "WIN-019",
+  "names": [
+    "id",
+    "a",
+    "b"
+  ],
+  "types": [
+    "int32",
+    "int32",
+    "int32"
+  ],
+  "rows": [
+    [
+      "1",
+      "9",
+      "30"
+    ],
+    [
+      "2",
+      "9",
+      "100"
+    ],
+    [
+      "3",
+      "9",
+      "100"
+    ],
+    [
+      "4",
+      "29",
+      "100"
+    ],
+    [
+      "10",
+      "29",
+      "29"
+    ]
+  ]
+}
+{
+  "id": "WIN-020",
+  "names": [
+    "id",
+    "a"
+  ],
+  "types": [
+    "int32",
+    "float64"
+  ],
+  "rows": [
+    [
+      "1",
+      "1"
+    ],
+    [
+      "2",
+      "1.5"
+    ],
+    [
+      "3",
+      "2.5"
+    ],
+    [
+      "4",
+      "3.5"
+    ],
+    [
+      "10",
+      "7"
+    ]
+  ]
+}
+{
+  "id": "WIN-021",
+  "names": [
+    "id",
+    "a"
+  ],
+  "types": [
+    "int32",
+    "string"
+  ],
+  "rows": [
+    [
+      "1",
+      "Alice"
+    ],
+    [
+      "2",
+      "Alice,Bob"
+    ],
+    [
+      "3",
+      "Bob,Carol"
+    ],
+    [
+      "4",
+      "Carol"
+    ],
+    [
+      "10",
+      "Eve"
+    ]
+  ]
+}
+{
+  "id": "WIN-022",
+  "names": [
+    "id",
+    "l",
+    "n"
+  ],
+  "types": [
+    "int32",
+    "int32",
+    "string"
+  ],
+  "rows": [
+    [
+      "1",
+      "-1",
+      "Bob"
+    ],
+    [
+      "2",
+      "-1",
+      "Carol"
+    ],
+    [
+      "3",
+      "1",
+      null
+    ],
+    [
+      "4",
+      "2",
+      "Eve"
+    ],
+    [
+      "10",
+      "3",
+      null
+    ]
+  ]
+}
+{
+  "id": "WIN-023",
+  "names": [
+    "id",
+    "l"
+  ],
+  "types": [
+    "int32",
+    "int32"
+  ],
+  "rows": [
+    [
+      "1",
+      null
+    ],
+    [
+      "2",
+      "1"
+    ],
+    [
+      "3",
+      null
+    ],
+    [
+      "4",
+      null
+    ],
+    [
+      "10",
+      null
+    ]
+  ]
+}
+{
+  "id": "WIN-024",
+  "names": [
+    "id",
+    "l"
+  ],
+  "types": [
+    "int32",
+    "int32"
+  ],
+  "rows": [
+    [
+      "1",
+      "2"
+    ],
+    [
+      "2",
+      "2"
+    ],
+    [
+      "3",
+      "3"
+    ],
+    [
+      "4",
+      "4"
+    ],
+    [
+      "10",
+      "10"
+    ]
+  ]
+}
+{
+  "id": "WIN-025",
+  "names": [
+    "id",
+    "l"
+  ],
+  "types": [
+    "int32",
+    "int32"
+  ],
+  "rows": [
+    [
+      "1",
+      "10"
+    ],
+    [
+      "2",
+      "10"
+    ],
+    [
+      "3",
+      "10"
+    ],
+    [
+      "4",
+      "10"
+    ],
+    [
+      "10",
+      "10"
+    ]
+  ]
+}
+{
+  "id": "WIN-026",
+  "names": [
+    "id",
+    "n"
+  ],
+  "types": [
+    "int32",
+    "int32"
+  ],
+  "rows": [
+    [
+      "1",
+      null
+    ],
+    [
+      "2",
+      "2"
+    ],
+    [
+      "3",
+      "2"
+    ],
+    [
+      "4",
+      "2"
+    ],
+    [
+      "10",
+      "2"
+    ]
+  ]
+}
+{
+  "id": "WIN-027",
+  "names": [
+    "id",
+    "f"
+  ],
+  "types": [
+    "int32",
+    "string"
+  ],
+  "rows": [
+    [
+      "1",
+      "Alice"
+    ],
+    [
+      "2",
+      "Alice"
+    ],
+    [
+      "3",
+      "Bob"
+    ],
+    [
+      "4",
+      "Carol"
+    ],
+    [
+      "10",
+      null
+    ]
+  ]
+}
+{
+  "id": "WIN-028",
+  "names": [
+    "dept",
+    "id",
+    "rn"
+  ],
+  "types": [
+    "string",
+    "int32",
+    "int64"
+  ],
+  "rows": [
+    [
+      "Eng",
+      "2",
+      "1"
+    ],
+    [
+      "HR",
+      "10",
+      "1"
+    ],
+    [
+      "Sales",
+      "3",
+      "1"
+    ],
+    [
+      null,
+      "4",
+      "1"
+    ]
+  ]
+}
+{
+  "id": "WIN-029",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "3"
+    ]
+  ]
+}
+{
+  "id": "WIN-030",
+  "names": [
+    "id",
+    "s"
+  ],
+  "types": [
+    "int32",
+    "decimal(38,0)"
+  ],
+  "rows": [
+    [
+      "1",
+      "1"
+    ],
+    [
+      "2",
+      "3"
+    ],
+    [
+      "3",
+      "3"
+    ],
+    [
+      "4",
+      "4"
+    ],
+    [
+      "10",
+      "10"
+    ]
+  ]
+}
+{
+  "id": "WIN-031",
+  "names": [
+    "id",
+    "a",
+    "b"
+  ],
+  "types": [
+    "int32",
+    "int64",
+    "decimal(38,0)"
+  ],
+  "rows": [
+    [
+      "1",
+      "1",
+      "3"
+    ],
+    [
+      "2",
+      "2",
+      "3"
+    ],
+    [
+      "3",
+      "3",
+      "3"
+    ],
+    [
+      "4",
+      "4",
+      "4"
+    ],
+    [
+      "10",
+      "5",
+      "10"
+    ]
+  ]
+}
+{
+  "id": "WIN-032",
+  "names": [
+    "id",
+    "c"
+  ],
+  "types": [
+    "int32",
+    "int64"
+  ],
+  "rows": [
+    [
+      "1",
+      "0"
+    ],
+    [
+      "2",
+      "1"
+    ],
+    [
+      "3",
+      "2"
+    ],
+    [
+      "4",
+      "2"
+    ],
+    [
+      "10",
+      "1"
+    ]
+  ]
+}
+{
+  "id": "WIN-033",
+  "names": [
+    "dept",
+    "s"
+  ],
+  "types": [
+    "string",
+    "decimal(38,0)"
+  ],
+  "rows": [
+    [
+      "Sales",
+      "100"
+    ]
+  ]
+}
+{
+  "id": "WIN-034",
+  "names": [
+    "id",
+    "m"
+  ],
+  "types": [
+    "int32",
+    "int32"
+  ],
+  "rows": [
+    [
+      "1",
+      "10"
+    ],
+    [
+      "2",
+      "10"
+    ],
+    [
+      "3",
+      "10"
+    ],
+    [
+      "4",
+      "10"
+    ],
+    [
+      "10",
+      null
+    ]
+  ]
+}
+{
+  "id": "WIN-035",
+  "names": [
+    "id",
+    "s"
+  ],
+  "types": [
+    "int32",
+    "float64"
+  ],
+  "rows": [
+    [
+      "1",
+      "80000"
+    ],
+    [
+      "2",
+      "600.5"
+    ],
+    [
+      "3",
+      null
+    ],
+    [
+      "4",
+      "65000"
+    ],
+    [
+      "10",
+      "0"
+    ]
+  ]
+}
+{
+  "id": "DTM-001",
+  "names": [
+    "DATE_PART",
+    "DATE_PART_2",
+    "DATE_PART_3"
+  ],
+  "types": [
+    "int64",
+    "int64",
+    "int64"
+  ],
+  "rows": [
+    [
+      "2024",
+      "2",
+      "29"
+    ]
+  ]
+}
+{
+  "id": "DTM-002",
+  "names": [
+    "DATE_PART",
+    "DATE_PART_2"
+  ],
+  "types": [
+    "int64",
+    "int64"
+  ],
+  "rows": [
+    [
+      "0",
+      "7"
+    ]
+  ]
+}
+{
+  "id": "DTM-003",
+  "names": [
+    "DATE_PART",
+    "DATE_PART_2"
+  ],
+  "types": [
+    "int64",
+    "int64"
+  ],
+  "rows": [
+    [
+      "1",
+      "2025"
+    ]
+  ]
+}
+{
+  "id": "DTM-004",
+  "names": [
+    "DATE_PART",
+    "DATE_PART_2"
+  ],
+  "types": [
+    "int64",
+    "int64"
+  ],
+  "rows": [
+    [
+      "366",
+      "4"
+    ]
+  ]
+}
+{
+  "id": "DTM-005",
+  "names": [
+    "DATE_PART"
+  ],
+  "types": [
+    "float64"
+  ],
+  "rows": [
+    [
+      "86401"
+    ]
+  ]
+}
+{
+  "id": "DTM-006",
+  "names": [
+    "DATE_PART",
+    "DATE_PART_2"
+  ],
+  "types": [
+    "int64",
+    "int64"
+  ],
+  "rows": [
+    [
+      "5678",
+      "5678000"
+    ]
+  ]
+}
+{
+  "id": "DTM-007",
+  "names": [
+    "DATE_PART"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "5"
+    ]
+  ]
+}
+{
+  "id": "DTM-008",
+  "error": "invalid",
+  "message": "DATE_PART: a date has no hour"
+}
+{
+  "id": "DTM-009",
+  "names": [
+    "DATE_PART"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "30"
+    ]
+  ]
+}
+{
+  "id": "DTM-010",
+  "names": [
+    "DATE_PART"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "2024"
+    ]
+  ]
+}
+{
+  "id": "DTM-011",
+  "names": [
+    "DATE_PART",
+    "DATE_PART_2"
+  ],
+  "types": [
+    "int64",
+    "int64"
+  ],
+  "rows": [
+    [
+      "3",
+      "1999"
+    ]
+  ]
+}
+{
+  "id": "DTM-012",
+  "error": "invalid",
+  "message": "Unknown part \"fortnight\""
+}
+{
+  "id": "DTM-013",
+  "names": [
+    "DATE_TRUNC"
+  ],
+  "types": [
+    "date"
+  ],
+  "rows": [
+    [
+      "2024-03-01"
+    ]
+  ]
+}
+{
+  "id": "DTM-014",
+  "names": [
+    "DATE_TRUNC"
+  ],
+  "types": [
+    "timestamp"
+  ],
+  "rows": [
+    [
+      "2024-01-01 00:00:00"
+    ]
+  ]
+}
+{
+  "id": "DTM-015",
+  "names": [
+    "DATE_TRUNC"
+  ],
+  "types": [
+    "timestamp"
+  ],
+  "rows": [
+    [
+      "2024-04-01 00:00:00"
+    ]
+  ]
+}
+{
+  "id": "DTM-016",
+  "names": [
+    "DATE_TRUNC"
+  ],
+  "types": [
+    "timestamp"
+  ],
+  "rows": [
+    [
+      "2024-05-15 10:00:00"
+    ]
+  ]
+}
+{
+  "id": "DTM-017",
+  "names": [
+    "DATE_DIFF"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "60"
+    ]
+  ]
+}
+{
+  "id": "DTM-018",
+  "names": [
+    "DATE_DIFF"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "DTM-019",
+  "names": [
+    "DATE_DIFF"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "DTM-020",
+  "names": [
+    "DATE_DIFF"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "DTM-021",
+  "names": [
+    "DATE_DIFF"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "-60"
+    ]
+  ]
+}
+{
+  "id": "DTM-022",
+  "names": [
+    "DATEDIFF"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "DTM-023",
+  "names": [
+    "DATE_ADD"
+  ],
+  "types": [
+    "date"
+  ],
+  "rows": [
+    [
+      "2024-02-29"
+    ]
+  ]
+}
+{
+  "id": "DTM-024",
+  "names": [
+    "DATE_SUB"
+  ],
+  "types": [
+    "timestamp"
+  ],
+  "rows": [
+    [
+      "2024-02-29 10:00:00"
+    ]
+  ]
+}
+{
+  "id": "DTM-025",
+  "names": [
+    "LAST_DAY",
+    "LAST_DAY_2",
+    "LAST_DAY_3"
+  ],
+  "types": [
+    "date",
+    "date",
+    "date"
+  ],
+  "rows": [
+    [
+      "2024-02-29",
+      "2023-02-28",
+      "2024-12-31"
+    ]
+  ]
+}
+{
+  "id": "DTM-026",
+  "names": [
+    "MAKE_DATE"
+  ],
+  "types": [
+    "date"
+  ],
+  "rows": [
+    [
+      "2024-02-29"
+    ]
+  ]
+}
+{
+  "id": "DTM-027",
+  "error": "invalid",
+  "message": "MAKE_DATE(2023, 2, 29) is not a date"
+}
+{
+  "id": "DTM-028",
+  "names": [
+    "MAKE_TIMESTAMP"
+  ],
+  "types": [
+    "timestamp"
+  ],
+  "rows": [
+    [
+      "2024-01-02 03:04:05.5"
+    ]
+  ]
+}
+{
+  "id": "DTM-029",
+  "names": [
+    "MAKE_TIME"
+  ],
+  "types": [
+    "time"
+  ],
+  "rows": [
+    [
+      "01:02:03.5"
+    ]
+  ]
+}
+{
+  "id": "DTM-030",
+  "names": [
+    "EPOCH",
+    "EPOCH_MS"
+  ],
+  "types": [
+    "float64",
+    "int64"
+  ],
+  "rows": [
+    [
+      "86400",
+      "1500"
+    ]
+  ]
+}
+{
+  "id": "DTM-031",
+  "names": [
+    "TO_TIMESTAMP",
+    "TO_TIMESTAMP_2"
+  ],
+  "types": [
+    "timestamp",
+    "timestamp"
+  ],
+  "rows": [
+    [
+      "1970-01-01 00:00:00",
+      "1970-01-02 00:00:00.5"
+    ]
+  ]
+}
+{
+  "id": "DTM-032",
+  "names": [
+    "STRFTIME"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "2024/01/02"
+    ]
+  ]
+}
+{
+  "id": "DTM-033",
+  "names": [
+    "STRFTIME"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "03:04:05.123456"
+    ]
+  ]
+}
+{
+  "id": "DTM-034",
+  "names": [
+    "STRFTIME"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "Tue Tuesday Jan January 002"
+    ]
+  ]
+}
+{
+  "id": "DTM-035",
+  "names": [
+    "STRPTIME"
+  ],
+  "types": [
+    "timestamp"
+  ],
+  "rows": [
+    [
+      "2024-01-02 00:00:00"
+    ]
+  ]
+}
+{
+  "id": "DTM-036",
+  "error": "invalid",
+  "message": "STRPTIME: 'bad' does not match '%Y'"
+}
+{
+  "id": "DTM-037",
+  "names": [
+    "TRY_STRPTIME"
+  ],
+  "types": [
+    "timestamp"
+  ],
+  "rows": [
+    [
+      null
+    ]
+  ]
+}
+{
+  "id": "DTM-038",
+  "names": [
+    "YEAR",
+    "MONTH",
+    "DAY"
+  ],
+  "types": [
+    "int64",
+    "int64",
+    "int64"
+  ],
+  "rows": [
+    [
+      "2024",
+      "5",
+      "6"
+    ]
+  ]
+}
+{
+  "id": "DTM-039",
+  "names": [
+    "DAYOFWEEK",
+    "DAYOFYEAR",
+    "WEEK",
+    "QUARTER"
+  ],
+  "types": [
+    "int64",
+    "int64",
+    "int64",
+    "int64"
+  ],
+  "rows": [
+    [
+      "1",
+      "127",
+      "19",
+      "2"
+    ]
+  ]
+}
+{
+  "id": "DTM-040",
+  "names": [
+    "HOUR",
+    "MINUTE",
+    "SECOND"
+  ],
+  "types": [
+    "int64",
+    "int64",
+    "int64"
+  ],
+  "rows": [
+    [
+      "3",
+      "4",
+      "5"
+    ]
+  ]
+}
+{
+  "id": "DTM-041",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "date"
+  ],
+  "rows": [
+    [
+      "2024-02-29"
+    ]
+  ]
+}
+{
+  "id": "DTM-042",
+  "names": [
+    "expr",
+    "expr_2",
+    "expr_3"
+  ],
+  "types": [
+    "date",
+    "date",
+    "date"
+  ],
+  "rows": [
+    [
+      "2024-02-29",
+      "2024-02-29",
+      "2024-01-02"
+    ]
+  ]
+}
+{
+  "id": "DTM-043",
+  "names": [
+    "expr",
+    "expr_2"
+  ],
+  "types": [
+    "date",
+    "date"
+  ],
+  "rows": [
+    [
+      "1900-03-01",
+      "2000-02-29"
+    ]
+  ]
+}
+{
+  "id": "DTM-044",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "60"
+    ]
+  ]
+}
+{
+  "id": "DTM-045",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "timestamp"
+  ],
+  "rows": [
+    [
+      "2024-02-02 01:30:00"
+    ]
+  ]
+}
+{
+  "id": "DTM-046",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "interval"
+  ],
+  "rows": [
+    [
+      "12:00:00"
+    ]
+  ]
+}
+{
+  "id": "DTM-047",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "time"
+  ],
+  "rows": [
+    [
+      "00:30:00"
+    ]
+  ]
+}
+{
+  "id": "DTM-048",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "timestamp"
+  ],
+  "rows": [
+    [
+      "2024-01-02 10:30:00"
+    ]
+  ]
+}
+{
+  "id": "DTM-049",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "date"
+  ],
+  "rows": [
+    [
+      "2025-03-15"
+    ]
+  ]
+}
+{
+  "id": "DTM-050",
+  "names": [
+    "expr",
+    "expr_2"
+  ],
+  "types": [
+    "date",
+    "date"
+  ],
+  "rows": [
+    [
+      "2024-01-18",
+      "2024-01-18"
+    ]
+  ]
+}
+{
+  "id": "DTM-051",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "date"
+  ],
+  "rows": [
+    [
+      "2024-01-14"
+    ]
+  ]
+}
+{
+  "id": "DTM-052",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "date"
+  ],
+  "rows": [
+    [
+      "2024-01-22"
+    ]
+  ]
+}
+{
+  "id": "DTM-053",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "interval"
+  ],
+  "rows": [
+    [
+      "1 day"
+    ]
+  ]
+}
+{
+  "id": "DTM-054",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "timestamp"
+  ],
+  "rows": [
+    [
+      "2024-01-01 01:30:00"
+    ]
+  ]
+}
+{
+  "id": "DTM-055",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "boolean"
+  ],
+  "rows": [
+    [
+      true
+    ]
+  ]
+}
+{
+  "id": "DTM-056",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "boolean"
+  ],
+  "rows": [
+    [
+      true
+    ]
+  ]
+}
+{
+  "id": "DTM-057",
+  "names": [
+    "DATE_PART",
+    "expr"
+  ],
+  "types": [
+    "int64",
+    "date"
+  ],
+  "rows": [
+    [
+      "1969",
+      "1970-01-01"
+    ]
+  ]
+}
+{
+  "id": "DTM-058",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "date"
+  ],
+  "rows": [
+    [
+      "0000-12-31"
+    ]
+  ]
+}
+{
+  "id": "DTM-059",
+  "names": [
+    "d"
+  ],
+  "types": [
+    "date"
+  ],
+  "rows": [
+    [
+      "2024-06-01"
+    ]
+  ]
+}
+{
+  "id": "DTM-060",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "boolean"
+  ],
+  "rows": [
+    [
+      true
+    ]
+  ]
+}
+{
+  "id": "DTM-061",
+  "names": [
+    "AGE"
+  ],
+  "types": [
+    "interval"
+  ],
+  "rows": [
+    [
+      "1 year 1 day"
+    ]
+  ]
+}
+{
+  "id": "DTM-062",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "timestamp"
+  ],
+  "rows": [
+    [
+      "2024-01-01 08:30:00"
+    ]
+  ]
+}
+{
+  "id": "DTM-063",
+  "names": [
+    "DATE_TRUNC"
+  ],
+  "types": [
+    "time"
+  ],
+  "rows": [
+    [
+      "10:00:00"
+    ]
+  ]
+}
+{
+  "id": "DTM-064",
+  "names": [
+    "DATE_PART"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "3"
+    ]
+  ]
+}
+{
+  "id": "IVL-001",
+  "names": [
+    "expr",
+    "expr_2",
+    "expr_3",
+    "expr_4",
+    "expr_5",
+    "expr_6"
+  ],
+  "types": [
+    "interval",
+    "interval",
+    "interval",
+    "interval",
+    "interval",
+    "interval"
+  ],
+  "rows": [
+    [
+      "1 day 02:30:00",
+      "1 year 2 months",
+      "-01:30:00",
+      "25:00:00",
+      "00:00:00",
+      "00:00:01.5"
+    ]
+  ]
+}
+{
+  "id": "IVL-002",
+  "names": [
+    "expr",
+    "expr_2",
+    "expr_3",
+    "expr_4",
+    "expr_5"
+  ],
+  "types": [
+    "interval",
+    "interval",
+    "interval",
+    "interval",
+    "interval"
+  ],
+  "rows": [
+    [
+      "1 day 02:00:00",
+      "1 day -25:00:00",
+      "3 days",
+      "-1 day",
+      "1 day 12:00:00"
+    ]
+  ]
+}
+{
+  "id": "IVL-003",
+  "names": [
+    "expr",
+    "expr_2",
+    "expr_3",
+    "expr_4",
+    "expr_5"
+  ],
+  "types": [
+    "interval",
+    "interval",
+    "interval",
+    "interval",
+    "interval"
+  ],
+  "rows": [
+    [
+      "1 month 15 days",
+      "15 days 12:00:00",
+      "06:00:00",
+      "1 day 04:48:00",
+      "1 month 15 days"
+    ]
+  ]
+}
+{
+  "id": "IVL-004",
+  "names": [
+    "x",
+    "COUNT"
+  ],
+  "types": [
+    "interval",
+    "int64"
+  ],
+  "rows": [
+    [
+      "1 day",
+      "2"
+    ],
+    [
+      "1 month",
+      "2"
+    ]
+  ]
+}
+{
+  "id": "IVL-005",
+  "names": [
+    "x"
+  ],
+  "types": [
+    "interval"
+  ],
+  "rows": [
+    [
+      "-1 day"
+    ],
+    [
+      "23:00:00"
+    ],
+    [
+      "29 days"
+    ],
+    [
+      "31 days"
+    ],
+    [
+      "1 month 1 day"
+    ]
+  ]
+}
+{
+  "id": "IVL-006",
+  "names": [
+    "id",
+    "expr"
+  ],
+  "types": [
+    "int32",
+    "interval"
+  ],
+  "rows": [
+    [
+      "1",
+      "59 days 12:00:00"
+    ],
+    [
+      "2",
+      "58 days 12:00:00"
+    ],
+    [
+      "3",
+      "57 days 12:00:00"
+    ],
+    [
+      "4",
+      "56 days 12:00:00"
+    ],
+    [
+      "10",
+      "50 days 12:00:00"
+    ]
+  ]
+}
+{
+  "id": "IVL-007",
+  "names": [
+    "AGE",
+    "AGE_2",
+    "AGE_3"
+  ],
+  "types": [
+    "interval",
+    "interval",
+    "interval"
+  ],
+  "rows": [
+    [
+      "-1 month -1 day",
+      "1 month 2 days",
+      "1 year 1 month 2 days"
+    ]
+  ]
+}
+{
+  "id": "IVL-008",
+  "names": [
+    "DATE_PART",
+    "DATE_PART_2",
+    "DATE_PART_3",
+    "DATE_PART_4"
+  ],
+  "types": [
+    "int64",
+    "int64",
+    "int64",
+    "float64"
+  ],
+  "rows": [
+    [
+      "30",
+      "26",
+      "2",
+      "95400"
+    ]
+  ]
+}
+{
+  "id": "IVL-009",
+  "names": [
+    "expr",
+    "expr_2",
+    "expr_3"
+  ],
+  "types": [
+    "interval",
+    "string",
+    "interval"
+  ],
+  "rows": [
+    [
+      "02:00:00",
+      "1 day 02:00:00",
+      null
+    ]
+  ]
+}
+{
+  "id": "IVL-010",
+  "names": [
+    "id",
+    "expr"
+  ],
+  "types": [
+    "int32",
+    "timestamp"
+  ],
+  "rows": [
+    [
+      "1",
+      "2024-01-02 00:00:00"
+    ],
+    [
+      "2",
+      "2024-01-03 00:00:00"
+    ],
+    [
+      "3",
+      "2024-01-04 00:00:00"
+    ],
+    [
+      "4",
+      "2024-01-05 00:00:00"
+    ],
+    [
+      "10",
+      "2024-01-11 00:00:00"
+    ]
+  ]
+}
+{
+  "id": "IVL-011",
+  "names": [
+    "COUNT"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "IVL-012",
+  "error": "invalid",
+  "message": "Cannot CAST an interval to int64: there is no conversion"
+}
+{
+  "id": "DML-001",
+  "names": [
+    "id",
+    "s"
+  ],
+  "types": [
+    "int64",
+    "string"
+  ],
+  "rows": [
+    [
+      "1",
+      "a"
+    ],
+    [
+      "2",
+      "b"
+    ]
+  ]
+}
+{
+  "id": "DML-002",
+  "names": [
+    "id",
+    "s"
+  ],
+  "types": [
+    "int64",
+    "string"
+  ],
+  "rows": [
+    [
+      "1",
+      "a"
+    ],
+    [
+      "3",
+      "c"
+    ]
+  ]
+}
+{
+  "id": "DML-003",
+  "names": [
+    "id",
+    "s"
+  ],
+  "types": [
+    "int64",
+    "string"
+  ],
+  "rows": [
+    [
+      "1",
+      "a"
+    ],
+    [
+      "2",
+      null
+    ]
+  ]
+}
+{
+  "id": "DML-004",
+  "names": [
+    "id",
+    "s"
+  ],
+  "types": [
+    "int64",
+    "string"
+  ],
+  "rows": [
+    [
+      "1",
+      "a"
+    ],
+    [
+      "2",
+      "b"
+    ]
+  ]
+}
+{
+  "id": "DML-005",
+  "names": [
+    "id",
+    "s"
+  ],
+  "types": [
+    "int64",
+    "string"
+  ],
+  "rows": [
+    [
+      "2",
+      "X"
+    ]
+  ]
+}
+{
+  "id": "DML-006",
+  "names": [
+    "id",
+    "s"
+  ],
+  "types": [
+    "int64",
+    "string"
+  ],
+  "rows": [
+    [
+      "1",
+      "a"
+    ],
+    [
+      "2",
+      null
+    ]
+  ]
+}
+{
+  "id": "DML-007",
+  "names": [
+    "id",
+    "s"
+  ],
+  "types": [
+    "int64",
+    "string"
+  ],
+  "rows": [
+    [
+      "1",
+      "a"
+    ],
+    [
+      "2",
+      "Bob"
+    ]
+  ]
+}
+{
+  "id": "DML-008",
+  "error": "schema",
+  "message": "INSERT supplies 2 value(s) for 1 column(s)"
+}
+{
+  "id": "DML-009",
+  "error": "schema",
+  "message": "INSERT names column \"nope\", which is not a column of @DIR/d (id, s)"
+}
+{
+  "id": "DML-010",
+  "error": "schema",
+  "message": "INSERT value abc (string) cannot be stored in column \"id\" of type int64"
+}
+{
+  "id": "DML-011",
+  "error": "schema",
+  "message": "INSERT value 5 (int8) cannot be stored in column \"s\" of type string"
+}
+{
+  "id": "DML-012",
+  "names": [
+    "id",
+    "f"
+  ],
+  "types": [
+    "int64",
+    "float64"
+  ],
+  "rows": [
+    [
+      "1",
+      "1.5"
+    ],
+    [
+      "2",
+      "2"
+    ]
+  ]
+}
+{
+  "id": "DML-013",
+  "error": "schema",
+  "message": "INSERT value 9223372036854775808 (decimal) cannot be stored in column \"id\" of type int64"
+}
+{
+  "id": "DML-014",
+  "names": [
+    "id",
+    "s"
+  ],
+  "types": [
+    "int64",
+    "string"
+  ],
+  "rows": [
+    [
+      "1",
+      "a"
+    ],
+    [
+      "2",
+      "z"
+    ],
+    [
+      "3",
+      "z"
+    ]
+  ]
+}
+{
+  "id": "DML-015",
+  "names": [
+    "id",
+    "s"
+  ],
+  "types": [
+    "int64",
+    "string"
+  ],
+  "rows": [
+    [
+      "10",
+      "a"
+    ],
+    [
+      "20",
+      "b"
+    ]
+  ]
+}
+{
+  "id": "DML-016",
+  "names": [
+    "a",
+    "b"
+  ],
+  "types": [
+    "int64",
+    "int64"
+  ],
+  "rows": [
+    [
+      "2",
+      "1"
+    ]
+  ]
+}
+{
+  "id": "DML-017",
+  "names": [
+    "id",
+    "s"
+  ],
+  "types": [
+    "int64",
+    "string"
+  ],
+  "rows": [
+    [
+      "1",
+      null
+    ]
+  ]
+}
+{
+  "id": "DML-018",
+  "names": [
+    "id",
+    "s"
+  ],
+  "types": [
+    "int64",
+    "string"
+  ],
+  "rows": [
+    [
+      "1",
+      "a"
+    ],
+    [
+      "2",
+      "z"
+    ]
+  ]
+}
+{
+  "id": "DML-019",
+  "names": [
+    "id",
+    "s"
+  ],
+  "types": [
+    "int64",
+    "string"
+  ],
+  "rows": [
+    [
+      "1",
+      "Alice"
+    ],
+    [
+      "2",
+      "Bob"
+    ]
+  ]
+}
+{
+  "id": "DML-020",
+  "error": "invalid",
+  "message": "SET value of type string cannot be stored in column \"id\" of type int64; CAST it explicitly"
+}
+{
+  "id": "DML-021",
+  "error": "invalid",
+  "message": "Update assigns to \"nope\", which is not a column of @DIR/d (id, s)"
+}
+{
+  "id": "DML-022",
+  "names": [
+    "id",
+    "s"
+  ],
+  "types": [
+    "int64",
+    "string"
+  ],
+  "rows": [
+    [
+      "2",
+      "b"
+    ],
+    [
+      "3",
+      null
+    ]
+  ]
+}
+{
+  "id": "DML-023",
+  "names": [
+    "id",
+    "s"
+  ],
+  "types": [
+    "int64",
+    "string"
+  ],
+  "rows": [
+    [
+      "1",
+      "a"
+    ],
+    [
+      "3",
+      null
+    ]
+  ]
+}
+{
+  "id": "DML-024",
+  "names": [
+    "COUNT"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "0"
+    ]
+  ]
+}
+{
+  "id": "DML-025",
+  "names": [
+    "id",
+    "s"
+  ],
+  "types": [
+    "int64",
+    "string"
+  ],
+  "rows": [
+    [
+      "2",
+      "b"
+    ]
+  ]
+}
+{
+  "id": "DML-026",
+  "names": [
+    "id",
+    "s"
+  ],
+  "types": [
+    "int64",
+    "string"
+  ],
+  "rows": [
+    [
+      "1",
+      "a"
+    ],
+    [
+      "2",
+      "B"
+    ],
+    [
+      "3",
+      "C"
+    ]
+  ]
+}
+{
+  "id": "DML-027",
+  "names": [
+    "id",
+    "s"
+  ],
+  "types": [
+    "int64",
+    "string"
+  ],
+  "rows": [
+    [
+      "1",
+      "a"
+    ]
+  ]
+}
+{
+  "id": "DML-028",
+  "names": [
+    "id",
+    "s"
+  ],
+  "types": [
+    "int64",
+    "string"
+  ],
+  "rows": [
+    [
+      "1",
+      "a"
+    ],
+    [
+      "2",
+      "b!"
+    ]
+  ]
+}
+{
+  "id": "DML-029",
+  "names": [
+    "id",
+    "s"
+  ],
+  "types": [
+    "int64",
+    "string"
+  ],
+  "rows": [
+    [
+      "1",
+      "z"
+    ],
+    [
+      "2",
+      "b"
+    ]
+  ]
+}
+{
+  "id": "DML-030",
+  "names": [
+    "id",
+    "s"
+  ],
+  "types": [
+    "int64",
+    "string"
+  ],
+  "rows": [
+    [
+      "1",
+      "a"
+    ],
+    [
+      "5",
+      "e"
+    ]
+  ]
+}
+{
+  "id": "DML-031",
+  "error": "invalid",
+  "message": "Delta MERGE cardinality violation: multiple source rows match the target row with join key 1; dedupe the source before merging"
+}
+{
+  "id": "DML-032",
+  "names": [
+    "id",
+    "s"
+  ],
+  "types": [
+    "int64",
+    "string"
+  ],
+  "rows": [
+    [
+      "1",
+      "a"
+    ],
+    [
+      "7",
+      "n"
+    ]
+  ]
+}
+{
+  "id": "DML-033",
+  "error": "invalid",
+  "message": "SQL Parse Error at line 1, column 103: end of input expected"
+}
+{
+  "id": "DML-034",
+  "error": "invalid",
+  "message": "SQL Parse Error at line 1, column 103: end of input expected"
+}
+{
+  "id": "DML-035",
+  "names": [
+    "COUNT"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "6"
+    ]
+  ]
+}
+{
+  "id": "DML-036",
+  "names": [
+    "COUNT"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "4"
+    ]
+  ]
+}
+{
+  "id": "DML-037",
+  "names": [
+    "age"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "0"
+    ]
+  ]
+}
+{
+  "id": "DML-038",
+  "names": [
+    "id",
+    "d"
+  ],
+  "types": [
+    "int64",
+    "date"
+  ],
+  "rows": [
+    [
+      "1",
+      "2024-01-02"
+    ]
+  ]
+}
+{
+  "id": "DML-039",
+  "names": [
+    "id",
+    "b"
+  ],
+  "types": [
+    "int64",
+    "boolean"
+  ],
+  "rows": [
+    [
+      "1",
+      true
+    ],
+    [
+      "2",
+      false
+    ]
+  ]
+}
+{
+  "id": "DML-040",
+  "error": "missing",
+  "message": "Not a Delta table (no _delta_log): @DIR/d"
+}
+{
+  "id": "DDL-001",
+  "names": [
+    "id",
+    "name"
+  ],
+  "types": [
+    "int32",
+    "string"
+  ],
+  "rows": [
+    [
+      "1",
+      "Alice"
+    ],
+    [
+      "2",
+      "Bob"
+    ]
+  ]
+}
+{
+  "id": "DDL-002",
+  "names": [
+    "x"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "2"
+    ]
+  ]
+}
+{
+  "id": "DDL-003",
+  "names": [
+    "x"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "DDL-004",
+  "error": "invalid",
+  "message": "View already exists: v"
+}
+{
+  "id": "DDL-005",
+  "error": "invalid",
+  "message": "Table with name t already exists; a view cannot take its name"
+}
+{
+  "id": "DDL-006",
+  "error": "missing",
+  "message": "Table not found: v"
+}
+{
+  "id": "DDL-007",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "DDL-008",
+  "error": "missing",
+  "message": "View not found: nope"
+}
+{
+  "id": "DDL-009",
+  "names": [
+    "a",
+    "b"
+  ],
+  "types": [
+    "int32",
+    "string"
+  ],
+  "rows": [
+    [
+      "1",
+      "Alice"
+    ]
+  ]
+}
+{
+  "id": "DDL-010",
+  "names": [
+    "d"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "2"
+    ],
+    [
+      "4"
+    ],
+    [
+      "6"
+    ],
+    [
+      "8"
+    ],
+    [
+      "20"
+    ]
+  ]
+}
+{
+  "id": "DDL-011",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "4"
+    ],
+    [
+      "10"
+    ]
+  ]
+}
+{
+  "id": "DDL-012",
+  "names": [
+    "x"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "DDL-013",
+  "names": [
+    "x"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "DDL-014",
+  "names": [
+    "COUNT"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "5"
+    ]
+  ]
+}
+{
+  "id": "DDL-015",
+  "names": [
+    "COUNT"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "0"
+    ]
+  ]
+}
+{
+  "id": "DDL-016",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "DDL-017",
+  "names": [
+    "COUNT"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "5"
+    ]
+  ]
+}
+{
+  "id": "MSC-001",
+  "names": [
+    "plan",
+    "step"
+  ],
+  "types": [
+    "string",
+    "string"
+  ],
+  "rows": [
+    [
+      "logical",
+      "Projection [expr]"
+    ],
+    [
+      "logical",
+      "  Values 1 rows [column1]"
+    ],
+    [
+      "physical",
+      "Projection 1 AS expr (estimated 1 rows)"
+    ],
+    [
+      "physical",
+      "  Values 1 rows (estimated 1 rows)"
+    ]
+  ]
+}
+{
+  "id": "MSC-002",
+  "error": "invalid",
+  "message": "The statement takes 1 parameter, not 0"
+}
+{
+  "id": "MSC-003",
+  "error": "invalid",
+  "message": "The statement takes 1 parameter, not 0"
+}
+{
+  "id": "MSC-004",
+  "error": "invalid",
+  "message": "SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"
+}
+{
+  "id": "MSC-005",
+  "names": [
+    "id",
+    "name",
+    "age"
+  ],
+  "types": [
+    "int32",
+    "string",
+    "int32"
+  ],
+  "rows": [
+    [
+      "1",
+      "Alice",
+      "30"
+    ]
+  ]
+}
+{
+  "id": "MSC-006",
+  "names": [
+    "id",
+    "name",
+    "age",
+    "salary",
+    "dept"
+  ],
+  "types": [
+    "int32",
+    "string",
+    "int32",
+    "float64",
+    "string"
+  ],
+  "rows": [
+    [
+      "2",
+      "Alice",
+      "30",
+      "70000",
+      "Eng"
+    ]
+  ]
+}
+{
+  "id": "MSC-007",
+  "names": [
+    "age"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "30"
+    ]
+  ]
+}
+{
+  "id": "STA-001",
+  "names": [
+    "id",
+    "name",
+    "age",
+    "salary",
+    "dept",
+    "id_1",
+    "tid"
+  ],
+  "types": [
+    "int32",
+    "string",
+    "int32",
+    "float64",
+    "string",
+    "int64",
+    "int32"
+  ],
+  "rows": [
+    [
+      "1",
+      "Alice",
+      "30",
+      "70000",
+      "Eng",
+      "100",
+      "1"
+    ],
+    [
+      "1",
+      "Alice",
+      "30",
+      "70000",
+      "Eng",
+      "101",
+      "1"
+    ],
+    [
+      "3",
+      "Carol",
+      "100",
+      "600.5",
+      "Sales",
+      "102",
+      "3"
+    ]
+  ]
+}
+{
+  "id": "STA-002",
+  "names": [
+    "id",
+    "tid",
+    "amount",
+    "tag"
+  ],
+  "types": [
+    "int64",
+    "int32",
+    "float64",
+    "string"
+  ],
+  "rows": [
+    [
+      "100",
+      "1",
+      "50",
+      "x"
+    ],
+    [
+      "101",
+      "1",
+      "70",
+      "y"
+    ],
+    [
+      "102",
+      "3",
+      "10",
+      null
+    ],
+    [
+      "103",
+      null,
+      "20",
+      "x"
+    ],
+    [
+      "104",
+      "99",
+      null,
+      "z"
+    ]
+  ]
+}
+{
+  "id": "STA-003",
+  "names": [
+    "name",
+    "age",
+    "salary",
+    "dept",
+    "tag"
+  ],
+  "types": [
+    "string",
+    "int32",
+    "float64",
+    "string",
+    "string"
+  ],
+  "rows": [
+    [
+      "Alice",
+      "30",
+      "70000",
+      "Eng",
+      "x"
+    ],
+    [
+      "Alice",
+      "30",
+      "70000",
+      "Eng",
+      "y"
+    ],
+    [
+      "Carol",
+      "100",
+      "600.5",
+      "Sales",
+      null
+    ]
+  ]
+}
+{
+  "id": "STA-004",
+  "names": [
+    "id",
+    "name",
+    "age",
+    "salary"
+  ],
+  "types": [
+    "int32",
+    "string",
+    "int32",
+    "float64"
+  ],
+  "rows": [
+    [
+      "1",
+      "Alice",
+      "30",
+      "70000"
+    ],
+    [
+      "2",
+      "Bob",
+      "9",
+      "80000"
+    ],
+    [
+      "3",
+      "Carol",
+      "100",
+      "600.5"
+    ],
+    [
+      "4",
+      null,
+      null,
+      null
+    ],
+    [
+      "10",
+      "Eve",
+      "29",
+      "65000"
+    ]
+  ]
+}
+{
+  "id": "STA-005",
+  "names": [
+    "id",
+    "tid",
+    "amount",
+    "tag"
+  ],
+  "types": [
+    "int64",
+    "int32",
+    "float64",
+    "string"
+  ],
+  "rows": [
+    [
+      "100",
+      "1",
+      "5",
+      "x"
+    ],
+    [
+      "101",
+      "1",
+      "7",
+      "y"
+    ],
+    [
+      "102",
+      "3",
+      "1",
+      null
+    ],
+    [
+      "103",
+      null,
+      "2",
+      "x"
+    ],
+    [
+      "104",
+      "99",
+      null,
+      "z"
+    ]
+  ]
+}
+{
+  "id": "STA-006",
+  "names": [
+    "id",
+    "name",
+    "other"
+  ],
+  "types": [
+    "int32",
+    "string",
+    "int32"
+  ],
+  "rows": [
+    [
+      null,
+      null,
+      "3"
+    ],
+    [
+      "1",
+      "Alice",
+      null
+    ],
+    [
+      "2",
+      "Bob",
+      null
+    ],
+    [
+      null,
+      "x",
+      "1"
+    ],
+    [
+      null,
+      "x",
+      null
+    ],
+    [
+      null,
+      "y",
+      "1"
+    ],
+    [
+      null,
+      "z",
+      "99"
+    ]
+  ]
+}
+{
+  "id": "STA-007",
+  "names": [
+    "a",
+    "b"
+  ],
+  "types": [
+    "int32",
+    "int32"
+  ],
+  "rows": [
+    [
+      "1",
+      "2"
+    ],
+    [
+      "1",
+      "3"
+    ]
+  ]
+}
+{
+  "id": "STA-008",
+  "error": "invalid",
+  "message": "Column \"nope\" in EXCLUDE list not found in FROM clause"
+}
+{
+  "id": "MSC-008",
+  "error": "invalid",
+  "message": "SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"
+}
+{
+  "id": "MSC-009",
+  "error": "invalid",
+  "message": "SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"
+}
+{
+  "id": "MSC-010",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": []
+}
+{
+  "id": "MSC-011",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "1"
+    ],
+    [
+      "1"
+    ],
+    [
+      "1"
+    ],
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "MSC-012",
+  "names": [
+    "id",
+    "name",
+    "age",
+    "salary",
+    "dept"
+  ],
+  "types": [
+    "int32",
+    "string",
+    "int32",
+    "float64",
+    "string"
+  ],
+  "rows": [
+    [
+      "1",
+      "Alice",
+      "30",
+      "70000",
+      "Eng"
+    ]
+  ]
+}
+{
+  "id": "MSC-013",
+  "error": "invalid",
+  "message": "Unknown table: u"
+}
+{
+  "id": "MSC-014",
+  "error": "invalid",
+  "message": "SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"
+}
+{
+  "id": "MSC-015",
+  "error": "invalid",
+  "message": "SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"
+}
+{
+  "id": "MSC-016",
+  "error": "invalid",
+  "message": "SQL Parse Error at line 1, column 1: \"SELECT\" (case-insensitive) expected"
+}
+{
+  "id": "MSC-017",
+  "names": [
+    "COUNT"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "5"
+    ]
+  ]
+}
+{
+  "id": "MSC-018",
+  "error": "invalid",
+  "message": "Unknown column: d (for the string 'd', use single quotes)"
+}
+{
+  "id": "MSC-019",
+  "error": "invalid",
+  "message": "Unknown column: a (for the string 'a', use single quotes)"
+}
+{
+  "id": "MSC-020",
+  "error": "invalid",
+  "message": "Unknown column: t.id"
+}
+{
+  "id": "MSC-021",
+  "names": [
+    "id",
+    "name",
+    "age",
+    "salary",
+    "dept",
+    "twice"
+  ],
+  "types": [
+    "int32",
+    "string",
+    "int32",
+    "float64",
+    "string",
+    "int32"
+  ],
+  "rows": [
+    [
+      "1",
+      "Alice",
+      "30",
+      "70000",
+      "Eng",
+      "2"
+    ]
+  ]
+}
+{
+  "id": "MSC-022",
+  "names": [
+    "id",
+    "name",
+    "age",
+    "salary",
+    "dept",
+    "tag"
+  ],
+  "types": [
+    "int32",
+    "string",
+    "int32",
+    "float64",
+    "string",
+    "string"
+  ],
+  "rows": [
+    [
+      "1",
+      "Alice",
+      "30",
+      "70000",
+      "Eng",
+      "x"
+    ]
+  ]
+}
+{
+  "id": "MSC-023",
+  "error": "invalid",
+  "message": "Unknown column: nope (for the string 'nope', use single quotes)"
+}
+{
+  "id": "MSC-024",
+  "error": "missing",
+  "message": "Table not found: nope"
+}
+{
+  "id": "MSC-025",
+  "names": [
+    "COUNT"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "5"
+    ]
+  ]
+}
+{
+  "id": "MSC-026",
+  "names": [
+    "COUNT"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "5"
+    ]
+  ]
+}
+{
+  "id": "MSC-027",
+  "error": "invalid",
+  "message": "SQL Parse Error at line 1, column 11: end of input expected"
+}
+{
+  "id": "MSC-028",
+  "names": [
+    "order"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "MSC-029",
+  "names": [
+    "it's"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "MSC-030",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "MSC-031",
+  "error": "invalid",
+  "message": "Unknown column: z.id"
+}
+{
+  "id": "STR-001",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "boolean"
+  ],
+  "rows": [
+    [
+      false
+    ]
+  ]
+}
+{
+  "id": "STR-002",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "STR-003",
+  "error": "invalid",
+  "message": "SQL nesting too deep: 300 levels"
+}
+{
+  "id": "STR-004",
+  "names": [
+    "COUNT"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "5"
+    ]
+  ]
+}
+{
+  "id": "STR-005",
+  "names": [
+    "COUNT"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "5"
+    ]
+  ]
+}
+{
+  "id": "STR-006",
+  "names": [
+    "COUNT"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "2000"
+    ]
+  ]
+}
+{
+  "id": "STR-007",
+  "error": "invalid",
+  "message": "SQL nesting too deep: 501 levels"
+}
+{
+  "id": "STR-008",
+  "error": "invalid",
+  "message": "SQL Parse Error: SQL nesting too deep: 1000 levels"
+}
+{
+  "id": "STR-009",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "STR-010",
+  "names": [
+    "x"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "STR-011",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "3000"
+    ]
+  ]
+}
+{
+  "id": "FUP-001",
+  "error": "invalid",
+  "message": "SET value of type string cannot be stored in column \"id\" of type int64; CAST it explicitly"
+}
+{
+  "id": "FUP-002",
+  "error": "invalid",
+  "message": "SET value of type string cannot be stored in column \"id\" of type int64; CAST it explicitly"
+}
+{
+  "id": "FUP-003",
+  "error": "invalid",
+  "message": "SET value of type decimal cannot be stored in column \"id\" of type int64; CAST it explicitly"
+}
+{
+  "id": "FUP-004",
+  "error": "invalid",
+  "message": "SET value of type int32 cannot be stored in column \"s\" of type string; CAST it explicitly"
+}
+{
+  "id": "FUP-005",
+  "error": "invalid",
+  "message": "SET value of type decimal cannot be stored in column \"id\" of type int64; CAST it explicitly"
+}
+{
+  "id": "FUP-006",
+  "error": "invalid",
+  "message": "SET value of type boolean cannot be stored in column \"id\" of type int64; CAST it explicitly"
+}
+{
+  "id": "FUP-007",
+  "error": "invalid",
+  "message": "SET value of type string cannot be stored in column \"id\" of type int64; CAST it explicitly"
+}
+{
+  "id": "FUP-008",
+  "names": [
+    "d"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      null
+    ],
+    [
+      "Eng"
+    ],
+    [
+      "HR"
+    ],
+    [
+      "Sales"
+    ]
+  ]
+}
+{
+  "id": "FUP-009",
+  "names": [
+    "UPPER"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "ENG"
+    ],
+    [
+      "HR"
+    ],
+    [
+      "SALES"
+    ],
+    [
+      null
+    ]
+  ]
+}
+{
+  "id": "FUP-010",
+  "names": [
+    "dept"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "Eng"
+    ],
+    [
+      "HR"
+    ],
+    [
+      "Sales"
+    ],
+    [
+      null
+    ]
+  ]
+}
+{
+  "id": "FUP-011",
+  "error": "invalid",
+  "message": "Cannot CAST a int32 to date: there is no conversion; a date or time is made from text or by MAKE_DATE, MAKE_TIMESTAMP and TO_TIMESTAMP"
+}
+{
+  "id": "FUP-012",
+  "error": "invalid",
+  "message": "Cannot CAST a int32 to date: there is no conversion; a date or time is made from text or by MAKE_DATE, MAKE_TIMESTAMP and TO_TIMESTAMP"
+}
+{
+  "id": "FUP-013",
+  "error": "invalid",
+  "message": "Cannot CAST a boolean to date: there is no conversion; a date or time is made from text or by MAKE_DATE, MAKE_TIMESTAMP and TO_TIMESTAMP"
+}
+{
+  "id": "FUP-014",
+  "error": "invalid",
+  "message": "Cannot CAST a decimal to date: there is no conversion; a date or time is made from text or by MAKE_DATE, MAKE_TIMESTAMP and TO_TIMESTAMP"
+}
+{
+  "id": "FUP-015",
+  "error": "invalid",
+  "message": "Cannot CAST a float64 to timestamp: there is no conversion; a date or time is made from text or by MAKE_DATE, MAKE_TIMESTAMP and TO_TIMESTAMP"
+}
+{
+  "id": "FUP-016",
+  "error": "invalid",
+  "message": "Cannot CAST a int32 to time: there is no conversion; a date or time is made from text or by MAKE_DATE, MAKE_TIMESTAMP and TO_TIMESTAMP"
+}
+{
+  "id": "FUP-017",
+  "error": "invalid",
+  "message": "LIKE takes text, not float64; CAST it to VARCHAR"
+}
+{
+  "id": "FUP-018",
+  "error": "invalid",
+  "message": "LIKE takes text, not date; CAST it to VARCHAR"
+}
+{
+  "id": "FUP-019",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "FUP-020",
+  "names": [
+    "COUNT"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "0"
+    ]
+  ]
+}
+{
+  "id": "FUP-021",
+  "names": [
+    "COALESCE"
+  ],
+  "types": [
+    "float64"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "FUP-022",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "float64"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "FUP-023",
+  "names": [
+    "expr",
+    "expr_2"
+  ],
+  "types": [
+    "boolean",
+    "boolean"
+  ],
+  "rows": [
+    [
+      false,
+      true
+    ]
+  ]
+}
+{
+  "id": "FUP-024",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "10"
+    ]
+  ]
+}
+{
+  "id": "FUP-025",
+  "names": [
+    "id",
+    "expr"
+  ],
+  "types": [
+    "int32",
+    "boolean"
+  ],
+  "rows": [
+    [
+      "1",
+      null
+    ],
+    [
+      "2",
+      true
+    ],
+    [
+      "3",
+      null
+    ],
+    [
+      "4",
+      null
+    ],
+    [
+      "10",
+      null
+    ]
+  ]
+}
+{
+  "id": "FUP-026",
+  "error": "invalid",
+  "message": "Table with name t already exists; a view cannot take its name"
+}
+{
+  "id": "FUP-027",
+  "error": "invalid",
+  "message": "Table with name u already exists; a view cannot take its name"
+}
+{
+  "id": "FUP-028",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "104"
+    ],
+    [
+      "103"
+    ]
+  ]
+}
+{
+  "id": "FUP-029",
+  "error": "invalid",
+  "message": "Unknown column: age (for the string 'age', use single quotes)"
+}
+{
+  "id": "FUP-030",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "2"
+    ]
+  ]
+}
+{
+  "id": "FUP-031",
+  "names": [
+    "dept"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "Sales"
+    ],
+    [
+      "Eng"
+    ],
+    [
+      "HR"
+    ],
+    [
+      null
+    ]
+  ]
+}
+{
+  "id": "FUP-032",
+  "names": [
+    "dept"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "Eng"
+    ],
+    [
+      "Sales"
+    ]
+  ]
+}
+{
+  "id": "FUP-033",
+  "names": [
+    "COUNT"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "8"
+    ]
+  ]
+}
+{
+  "id": "FUP-034",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "103"
+    ],
+    [
+      "104"
+    ]
+  ]
+}
+{
+  "id": "FUP-035",
+  "names": [
+    "dept",
+    "id"
+  ],
+  "types": [
+    "string",
+    "int32"
+  ],
+  "rows": [
+    [
+      "Eng",
+      "1"
+    ],
+    [
+      "Eng",
+      "2"
+    ]
+  ]
+}
+{
+  "id": "FUP-036",
+  "names": [
+    "dept",
+    "COUNT"
+  ],
+  "types": [
+    "string",
+    "int64"
+  ],
+  "rows": [
+    [
+      "Eng",
+      "2"
+    ],
+    [
+      "HR",
+      "1"
+    ]
+  ]
+}
+{
+  "id": "FUP-037",
+  "names": [
+    "LENGTH",
+    "LENGTH_2"
+  ],
+  "types": [
+    "int64",
+    "int64"
+  ],
+  "rows": [
+    [
+      "1",
+      "2"
+    ]
+  ]
+}
+{
+  "id": "FUP-038",
+  "names": [
+    "UPPER",
+    "COUNT"
+  ],
+  "types": [
+    "string",
+    "int64"
+  ],
+  "rows": [
+    [
+      null,
+      "1"
+    ],
+    [
+      "ENG",
+      "2"
+    ],
+    [
+      "HR",
+      "1"
+    ],
+    [
+      "SALES",
+      "1"
+    ]
+  ]
+}
+{
+  "id": "FUP-039",
+  "names": [
+    "x"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "2"
+    ]
+  ]
+}
+{
+  "id": "FUP-040",
+  "names": [
+    "x"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "2"
+    ]
+  ]
+}
+{
+  "id": "FUP-041",
+  "names": [
+    "x"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "FUP-042",
+  "names": [
+    "COUNT"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "5"
+    ]
+  ]
+}
+{
+  "id": "FUP-043",
+  "names": [
+    "COUNT"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "0"
+    ]
+  ]
+}
+{
+  "id": "FUP-044",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "2"
+    ],
+    [
+      "3"
+    ],
+    [
+      "4"
+    ]
+  ]
+}
+{
+  "id": "FUP-045",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "2"
+    ],
+    [
+      "3"
+    ],
+    [
+      "4"
+    ]
+  ]
+}
+{
+  "id": "FUP-046",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "102"
+    ],
+    [
+      "103"
+    ],
+    [
+      "104"
+    ]
+  ]
+}
+{
+  "id": "FUP-047",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "3"
+    ]
+  ]
+}
+{
+  "id": "FUP-048",
+  "names": [
+    "SUM"
+  ],
+  "types": [
+    "decimal(38,0)"
+  ],
+  "rows": [
+    [
+      "14"
+    ]
+  ]
+}
+{
+  "id": "FUP-049",
+  "names": [
+    "id",
+    "n"
+  ],
+  "types": [
+    "int32",
+    "int64"
+  ],
+  "rows": [
+    [
+      "1",
+      "5"
+    ],
+    [
+      "2",
+      "5"
+    ],
+    [
+      "3",
+      "5"
+    ],
+    [
+      "4",
+      "5"
+    ],
+    [
+      "10",
+      "5"
+    ]
+  ]
+}
+{
+  "id": "FUP-050",
+  "names": [
+    "x"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "2"
+    ]
+  ]
+}
+{
+  "id": "FUP-051",
+  "names": [
+    "SUM"
+  ],
+  "types": [
+    "decimal(38,0)"
+  ],
+  "rows": [
+    [
+      "9223372036854775808"
+    ]
+  ]
+}
+{
+  "id": "FUP-052",
+  "names": [
+    "AVG"
+  ],
+  "types": [
+    "float64"
+  ],
+  "rows": [
+    [
+      "1.5"
+    ]
+  ]
+}
+{
+  "id": "FUP-053",
+  "names": [
+    "MIN",
+    "MAX"
+  ],
+  "types": [
+    "string",
+    "string"
+  ],
+  "rows": [
+    [
+      "B",
+      "é"
+    ]
+  ]
+}
+{
+  "id": "FUP-054",
+  "names": [
+    "COUNT"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "FUP-055",
+  "names": [
+    "x",
+    "COUNT"
+  ],
+  "types": [
+    "float64",
+    "int64"
+  ],
+  "rows": [
+    [
+      "0",
+      "2"
+    ],
+    [
+      "NaN",
+      "2"
+    ]
+  ]
+}
+{
+  "id": "FUP-056",
+  "names": [
+    "COUNT"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "FUP-057",
+  "names": [
+    "DATE_DIFF",
+    "DATE_DIFF_2"
+  ],
+  "types": [
+    "int64",
+    "int64"
+  ],
+  "rows": [
+    [
+      "1",
+      "1"
+    ]
+  ]
+}
+{
+  "id": "FUP-058",
+  "names": [
+    "DATE_DIFF"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "FUP-059",
+  "names": [
+    "DATE_TRUNC"
+  ],
+  "types": [
+    "timestamp"
+  ],
+  "rows": [
+    [
+      "2024-01-01 00:00:00"
+    ]
+  ]
+}
+{
+  "id": "FUP-060",
+  "names": [
+    "DATE_PART",
+    "DATE_PART_2"
+  ],
+  "types": [
+    "int64",
+    "int64"
+  ],
+  "rows": [
+    [
+      "53",
+      "2020"
+    ]
+  ]
+}
+{
+  "id": "FUP-061",
+  "names": [
+    "STRFTIME"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "2024-366 23:59"
+    ]
+  ]
+}
+{
+  "id": "FUP-062",
+  "names": [
+    "STRPTIME"
+  ],
+  "types": [
+    "timestamp"
+  ],
+  "rows": [
+    [
+      "2024-01-02 03:04:05.25"
+    ]
+  ]
+}
+{
+  "id": "FUP-063",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "timestamp"
+  ],
+  "rows": [
+    [
+      "2025-02-28 12:00:00"
+    ]
+  ]
+}
+{
+  "id": "FUP-064",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "date"
+  ],
+  "rows": [
+    [
+      "2024-02-29"
+    ]
+  ]
+}
+{
+  "id": "FUP-065",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "boolean"
+  ],
+  "rows": [
+    [
+      true
+    ]
+  ]
+}
+{
+  "id": "FUP-066",
+  "names": [
+    "x"
+  ],
+  "types": [
+    "timestamp"
+  ],
+  "rows": [
+    [
+      "2024-01-01 23:00:00"
+    ],
+    [
+      "2024-01-02 00:00:00"
+    ]
+  ]
+}
+{
+  "id": "FUP-067",
+  "names": [
+    "ROUND",
+    "ROUND_2"
+  ],
+  "types": [
+    "decimal(38,2)",
+    "decimal(38,0)"
+  ],
+  "rows": [
+    [
+      "-1.01",
+      "-1"
+    ]
+  ]
+}
+{
+  "id": "FUP-068",
+  "names": [
+    "ROUND",
+    "ROUND_2"
+  ],
+  "types": [
+    "float64",
+    "float64"
+  ],
+  "rows": [
+    [
+      "2.68",
+      "0.28"
+    ]
+  ]
+}
+{
+  "id": "FUP-069",
+  "names": [
+    "FLOOR",
+    "CEIL"
+  ],
+  "types": [
+    "decimal(38,0)",
+    "decimal(38,0)"
+  ],
+  "rows": [
+    [
+      "-2",
+      "-2"
+    ]
+  ]
+}
+{
+  "id": "FUP-070",
+  "names": [
+    "expr",
+    "expr_2"
+  ],
+  "types": [
+    "float64",
+    "float64"
+  ],
+  "rows": [
+    [
+      "1.5",
+      "-1.5"
+    ]
+  ]
+}
+{
+  "id": "FUP-071",
+  "names": [
+    "//",
+    "//_2"
+  ],
+  "types": [
+    "int32",
+    "int32"
+  ],
+  "rows": [
+    [
+      "3",
+      "-3"
+    ]
+  ]
+}
+{
+  "id": "FUP-072",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "boolean"
+  ],
+  "rows": [
+    [
+      true
+    ]
+  ]
+}
+{
+  "id": "FUP-073",
+  "names": [
+    "SQRT"
+  ],
+  "types": [
+    "float64"
+  ],
+  "rows": [
+    [
+      "3037000499.97605"
+    ]
+  ]
+}
+{
+  "id": "FUP-074",
+  "names": [
+    "ABS"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "2147483648"
+    ]
+  ]
+}
+{
+  "id": "FUP-075",
+  "error": "invalid",
+  "message": "integer overflow in negation of -2147483648: the result exceeds the signed 32-bit range (cast the operand to a wider/decimal type)"
+}
+{
+  "id": "FUP-076",
+  "error": "invalid",
+  "message": "integer overflow in \"expr\": 2147483647 + 2147483647 exceeds the signed 32-bit range (cast an operand to a wider/decimal type)"
+}
+{
+  "id": "FUP-077",
+  "error": "invalid",
+  "message": "integer overflow in \"expr\": 100 * 100 exceeds the signed 8-bit range (cast an operand to a wider/decimal type)"
+}
+{
+  "id": "FUP-078",
+  "names": [
+    "SUM"
+  ],
+  "types": [
+    "decimal(38,0)"
+  ],
+  "rows": [
+    [
+      "60000"
+    ]
+  ]
+}
+{
+  "id": "FUP-079",
+  "names": [
+    "||"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "Alice30"
+    ]
+  ]
+}
+{
+  "id": "FUP-080",
+  "names": [
+    "LEFT",
+    "RIGHT"
+  ],
+  "types": [
+    "string",
+    "string"
+  ],
+  "rows": [
+    [
+      "",
+      ""
+    ]
+  ]
+}
+{
+  "id": "FUP-081",
+  "names": [
+    "SUBSTR"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "he"
+    ]
+  ]
+}
+{
+  "id": "FUP-082",
+  "names": [
+    "SUBSTR"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "ello"
+    ]
+  ]
+}
+{
+  "id": "FUP-083",
+  "names": [
+    "TRIM"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      null
+    ]
+  ]
+}
+{
+  "id": "FUP-084",
+  "names": [
+    "CONCAT"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      ""
+    ]
+  ]
+}
+{
+  "id": "FUP-085",
+  "names": [
+    "COUNT"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "0"
+    ]
+  ]
+}
+{
+  "id": "FUP-086",
+  "names": [
+    "id",
+    "id_1"
+  ],
+  "types": [
+    "int32",
+    "int32"
+  ],
+  "rows": [
+    [
+      "1",
+      "1"
+    ]
+  ]
+}
+{
+  "id": "FUP-087",
+  "names": [
+    "id",
+    "id_1"
+  ],
+  "types": [
+    "int32",
+    "int64"
+  ],
+  "rows": [
+    [
+      "1",
+      "100"
+    ],
+    [
+      "1",
+      "101"
+    ],
+    [
+      "3",
+      "102"
+    ]
+  ]
+}
+{
+  "id": "FUP-088",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "1"
+    ],
+    [
+      "3"
+    ]
+  ]
+}
+{
+  "id": "FUP-089",
+  "names": [
+    "k"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "2"
+    ]
+  ]
+}
+{
+  "id": "FUP-090",
+  "names": [
+    "age"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      null
+    ],
+    [
+      "100"
+    ]
+  ]
+}
+{
+  "id": "FUP-091",
+  "names": [
+    "id"
+  ],
+  "types": [
+    "int32"
+  ],
+  "rows": [
+    [
+      "1"
+    ],
+    [
+      "3"
+    ],
+    [
+      "10"
+    ]
+  ]
+}
+{
+  "id": "FUP-092",
+  "names": [
+    "COUNT"
+  ],
+  "types": [
+    "int64"
+  ],
+  "rows": [
+    [
+      "1"
+    ]
+  ]
+}
+{
+  "id": "FUP-093",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "decimal(2,1)"
+  ],
+  "rows": [
+    [
+      "1.5"
+    ],
+    [
+      null
+    ],
+    [
+      null
+    ],
+    [
+      null
+    ],
+    [
+      null
+    ]
+  ]
+}
+{
+  "id": "FUP-094",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "string"
+  ],
+  "rows": [
+    [
+      "other"
+    ],
+    [
+      "two"
+    ],
+    [
+      "other"
+    ],
+    [
+      "other"
+    ],
+    [
+      "other"
+    ]
+  ]
+}
+{
+  "id": "FUP-095",
+  "names": [
+    "expr"
+  ],
+  "types": [
+    "float64"
+  ],
+  "rows": [
+    [
+      "-3.3333333333333335"
+    ],
+    [
+      "-5"
+    ],
+    [
+      "-10"
+    ],
+    [
+      "0"
+    ],
+    [
+      "1.6666666666666667"
+    ]
+  ]
+}

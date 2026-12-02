@@ -1,0 +1,53 @@
+BigData SQL Interactive Mode v3.0.0
+Type ".help" for help, ".quit" to exit
+
+sql> result
+CREATE VIEW v
+sql> No tables loaded
+sql> Table "v" not found
+sql>    > a
+1
+sql> sql> sql> sql>    > x
+1
+sql> y
+2
+sql> Interactive Mode Commands:
+  .help              Show this help
+  .tables            List loaded tables
+  .schema TABLE      Show schema of a table
+  .load csv NAME:PATH    Load CSV file as table
+  .load parquet NAME:PATH Load Parquet file as table
+  .output FORMAT     Set output format (table, json, csv)
+  .timing on/off     Toggle query timing
+  .verbose on/off    Toggle verbose output
+  .quit              Exit
+
+sql> No tables loaded
+sql> Usage: .schema TABLE
+sql> Table "t" not found
+sql> Usage: .load csv|parquet NAME:PATH
+sql> Usage: .load csv|parquet NAME:PATH
+sql> Unknown file type: xls
+sql> Loading CSV file: t.csv as table "T"...
+Successfully loaded CSV file as table "T"
+sql> Tables:
+  t (2 columns)
+sql> Schema for t:
+  a: int64
+  b: int64
+sql> Loading CSV file: nope.csv as table "u"...
+Failed to load file: missing: File not found: nope.csv
+sql> Failed to load file: invalid: t.txt is not a CSV file (expected a .csv extension)
+sql> Failed to load file: invalid: CSV spec must be in format name:path
+sql> Current output format: csv
+sql> Output format set to: json
+sql> Invalid format. Use: table, json, or csv
+sql> Usage: .timing on|off
+sql> Timing enabled
+sql> Timing disabled
+sql> Usage: .verbose on|off
+sql> Verbose output enabled
+sql> Verbose output disabled
+sql> Unknown command: .bogus
+Type .help for available commands
+sql> Goodbye!

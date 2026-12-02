@@ -1,0 +1,95 @@
+# Capabilities
+
+libbigdata is a single JPMS module, `org.libdbm.bigdata`, on JDK 25. Its runtime dependencies are `slf4j-api` and
+`com.libdbm:libcompress`; the command-line tool adds picocli. Every call that can fail returns a
+`Result<T, ErrorDetails>` whose `Kind` names the failure (INVALID, MISSING, CORRUPT, LIMIT, DENIED, TIMEOUT, IO,
+CONFLICT, INDETERMINATE, UNSUPPORTED); no public method declares a checked exception. What remains to be done is in
+[TODO.md](TODO.md).
+
+## Packages
+
+| Package | Responsibility |
+|---|---|
+| `core`, `util` | `Result`, data types, decimals, intervals, schemas, columns and tables (zero-copy slices), row filters, limits |
+| `storage` | `Location`, the `Storage` interface, local and in-memory storage, mounts, the local catalog |
+| `storage.s3` | S3 storage: SigV4 signing, multipart uploads, retries under a budget and a deadline |
+| `scan` | The format registry (`ServiceLoader`), the `Scan` contract, mutations, sources and sinks |
+| `format.csv`, `format.json` | CSV, JSON and JSON Lines readers and writers, whole and in batches |
+| `format.parquet` | Parquet reader and writer, with statistics, bloom filters and page indexes |
+| `format.arrow` | Arrow IPC file and stream reader and writer, and an incremental sink |
+| `format.avro` | Avro object container files, read and written |
+| `format.delta` | Delta Lake tables: log replay, reads, writes, mutations, checkpoints, vacuum |
+| `format.iceberg` | Apache Iceberg tables: metadata, reads, writes, mutations, snapshot expiry, catalogs |
+| `format.dataset` | Directory, glob and Hive-partitioned datasets of any format |
+| `sql.parser` | The SQL grammar and syntax tree, with nesting and size limits |
+| `sql` | `SQLEngine`: planning, optimization and vectorized, spilling execution |
+| `dataframe` | `DataFrame`: lazy operations lowered to the SQL planner, and I/O for every format |
+| `cli` | The `libbigdata` command-line tool |
+
+## SQL
+
+- **Queries**: inner, outer, cross, natural and USING joins; semi and anti joins from IN and EXISTS; LATERAL; scalar,
+  correlated, IN, EXISTS and `ANY`/`ALL` subqueries, also in ON, ORDER BY and GROUP BY; WITH and WITH RECURSIVE;
+  UNION, INTERSECT and EXCEPT, with ALL and BY NAME; window functions with ROWS and RANGE frames, named windows and
+  QUALIFY; GROUPING SETS, ROLLUP, CUBE and GROUP BY ALL; DISTINCT ON; `* EXCLUDE`, `* REPLACE` and `COLUMNS(...)`;
+  LIMIT, OFFSET, FETCH and `LIMIT p%`; TABLESAMPLE; VALUES lists; statement parameters `$n` and `?`.
+- **Statements**: INSERT, UPDATE (with FROM), DELETE and MERGE on registered tables and on Delta and Iceberg tables;
+  CREATE TABLE, CREATE TABLE AS, DROP TABLE, CREATE VIEW; EXPLAIN, which shows the logical and physical plans with
+  row estimates.
+- **Functions**: string, numeric, conditional, date and time, and interval functions; regular expressions in a
+  linear-time engine (no catastrophic backtracking); LIKE, ILIKE, GLOB and SIMILAR TO; statistical, ordered-set and
+  string aggregates, with DISTINCT, FILTER and ORDER BY inside the call.
+- **Types**: integers of 8 to 64 bits, floats, decimals to 38 digits, booleans, strings, binary, dates, times,
+  timestamps, intervals, and lists, structs and maps.
+- **Files in SQL**: `FROM 'path.parquet'` and the other formats, read through the mounted storage; a path outside
+  every mount is refused unless external paths are allowed.
+
+## Execution
+
+- Columnar batches of 8,192 rows, with selection vectors and typed kernels for the common types.
+- Hash joins with runtime filters that narrow the probe side's file scan; cost-based join ordering from HyperLogLog
+  and file-metadata profiles, by dynamic programming up to eight tables.
+- Radix sorting on normalized keys; top-N for ORDER BY with LIMIT; prefix sums, segment trees and monotonic queues for
+  window frames.
+- Sorts, aggregates, joins, windows, set operations and recursive queries spill to disk past a memory threshold, under
+  an optional memory budget and a cap on spilled bytes.
+- Every statement has a deadline and can be cancelled; results are capped in rows and bytes unless streamed.
+- Projection and filter pushdown into every format; `COUNT(*)` answered from file metadata where it can be.
+
+## Formats
+
+| Format | Read | Write | Notes |
+|---|---|---|---|
+| CSV | yes | yes | Delimiters, quoting, comments, ragged rows, locale number grouping, type inference |
+| JSON, JSON Lines | yes | yes | Arrays, one object a line, or objects in sequence; nested values |
+| Parquet | yes | yes | Data page V1 and V2, dictionary and delta encodings, nested types; statistics, bloom filters and page indexes prune row groups and pages |
+| Arrow IPC | yes | yes | File and stream formats, LZ4 and ZSTD bodies, dictionaries |
+| Avro | yes | yes | Object container files: null, deflate, snappy and zstandard codecs |
+| Delta Lake | yes | yes | Deletion vectors, classic and V2 checkpoints, time travel, vacuum, UPDATE, DELETE and MERGE, commit coordinators |
+| Apache Iceberg | v1 to v3 | v2 | Position and equality deletes, v3 deletion vectors, partition transforms, time travel, snapshot expiry, copy-on-write and merge-on-read mutations |
+| Datasets | yes | - | Directories, globs and Hive partitions of any format above, pruned by partition and by statistics |
+
+Compression comes from libcompress: Snappy, ZSTD, GZIP, deflate and LZ4; Brotli and LZO are refused as unsupported.
+
+## Storage
+
+- Local files, with commits made durable and a sandbox of mounts; in-memory storage for tests and staging.
+- S3 and compatible stores: SigV4 signing, virtual-hosted and path-style addressing, multipart uploads, retries under a
+  budget and an overall deadline, and rotating credentials.
+
+## Safety
+
+- Untrusted files are read within caps: decompressed sizes and ratios, page and footer sizes, nesting depths and
+  record sizes are checked before memory is allocated, and a malformed file is CORRUPT, never a crash.
+- Paths in table metadata are confined to the table, through symlinks, unless external paths are allowed.
+- SQL text is bounded in size and nesting; parameters are bound into the syntax tree, never into the text.
+
+## Interoperability
+
+The test suite reads files written by DuckDB, Spark (with Delta and Iceberg), pyarrow, pyiceberg, delta-rs and
+fastavro, and checks that they read the files written here. Those tests skip when their tool is absent.
+
+## The command-line tool
+
+`libbigdata` runs one statement (`-e`), a script (`-f`) or an interactive session, over CSV, Parquet and the other
+formats, with table, CSV or JSON output streamed as it arrives. README.md shows how to build and run it.

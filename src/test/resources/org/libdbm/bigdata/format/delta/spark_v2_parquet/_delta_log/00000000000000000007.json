@@ -1,0 +1,65 @@
+{
+  "commitInfo": {
+    "timestamp": 1796063184006,
+    "operation": "UPDATE",
+    "operationParameters": {
+      "predicate": "[\"((p#4589 = c) AND (id#4588L < 20))\"]"
+    },
+    "readVersion": 6,
+    "isolationLevel": "Serializable",
+    "isBlindAppend": false,
+    "operationMetrics": {
+      "numRemovedFiles": "2",
+      "numRemovedBytes": "960",
+      "numCopiedRows": "0",
+      "numDeletionVectorsAdded": "0",
+      "executionTimeMs": "1142",
+      "numDeletionVectorsUpdated": "0",
+      "scanTimeMs": "1073",
+      "numAddedFiles": "1",
+      "numUpdatedRows": "2",
+      "numDeletionVectorsRemoved": "0",
+      "numAddedChangeFiles": "0",
+      "numAddedBytes": "488",
+      "rewriteTimeMs": "68"
+    },
+    "engineInfo": "Apache-Spark/4.1.1 Delta-Lake/4.1.0",
+    "txnId": "e89e8236-30c7-41d0-ad41-d2431aa9ee3c"
+  }
+}
+{
+  "add": {
+    "path": "p=c/part-00000-729e6ab0-19a5-442f-8fa4-1c1c319ba547.c000.snappy.parquet",
+    "partitionValues": {
+      "p": "c"
+    },
+    "size": 488,
+    "modificationTime": 1796063184004,
+    "dataChange": true,
+    "stats": "{\"numRecords\":2,\"minValues\":{\"id\":1002},\"maxValues\":{\"id\":1012},\"nullCount\":{\"id\":0}}"
+  }
+}
+{
+  "remove": {
+    "path": "p=c/part-00000-2cccf172-c20b-4632-8f1e-a3c647125fe2.c000.snappy.parquet",
+    "deletionTimestamp": 1796063184005,
+    "dataChange": true,
+    "extendedFileMetadata": true,
+    "partitionValues": {
+      "p": "c"
+    },
+    "size": 480
+  }
+}
+{
+  "remove": {
+    "path": "p=c/part-00000-2c73ad8b-545e-4069-aa0e-00c7f3d91b28.c000.snappy.parquet",
+    "deletionTimestamp": 1796063184005,
+    "dataChange": true,
+    "extendedFileMetadata": true,
+    "partitionValues": {
+      "p": "c"
+    },
+    "size": 480
+  }
+}

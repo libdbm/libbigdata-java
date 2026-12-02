@@ -1,0 +1,54 @@
+BigData SQL CLI - A pure Java SQL engine for data analysis
+
+Usage: libbigdata [options] [SQL statement]
+
+Options:
+-h, --[no-]help           Show this help message
+-v, --[no-]version        Show version information
+-i, --[no-]interactive    Start interactive REPL mode
+-f, --file                Execute SQL from file
+-e, --execute             Execute SQL statement directly
+-c, --csv                 Load CSV file as table (format: name:path); repeatable
+-p, --parquet             Load Parquet file as table (format: name:path); repeatable
+    --root                Directory SQL and loaded files may read from, by absolute or relative path (default: the current directory, relative paths only)
+-o, --output              Output format
+                          [table (default), json, csv]
+-t, --[no-]timing         Show query execution time
+    --[no-]verbose        Show each statement and load as it runs
+
+Examples:
+  # Execute a single query
+  libbigdata -e "SELECT * FROM employees WHERE age > 30"
+  
+  # Load CSV and query it
+  libbigdata -c employees:data.csv -e "SELECT COUNT(*) FROM employees"
+  
+  # Load Parquet file
+  libbigdata -p sales:sales.parquet -e "SELECT SUM(amount) FROM sales"
+
+  # Read files under /data by absolute path
+  libbigdata --root /data -e "SELECT COUNT(*) FROM '/data/sales.parquet'"
+  
+  # Execute SQL script
+  libbigdata -f queries.sql
+  
+  # Interactive mode
+  libbigdata -i
+  
+  # With timing and verbose output
+  libbigdata -t --verbose -e "SELECT * FROM employees ORDER BY salary DESC"
+  
+  # Output as JSON
+  libbigdata -o json -e "SELECT * FROM employees"
+
+Interactive Mode Commands:
+  .help              Show this help
+  .tables            List loaded tables
+  .schema TABLE      Show schema of a table
+  .load csv NAME:PATH    Load CSV file as table
+  .load parquet NAME:PATH Load Parquet file as table
+  .output FORMAT     Set output format (table, json, csv)
+  .timing on/off     Toggle query timing
+  .verbose on/off    Toggle verbose output
+  .quit, .exit       Exit
+

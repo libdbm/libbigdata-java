@@ -1,0 +1,725 @@
+booleans_pages.parquet	OK	2	3000	1	2
+booleans_pages.parquet	field	b	boolean	true	null	null	null
+booleans_pages.parquet	field	r	boolean	true	null	null	null
+byte_stream_split_nulls.parquet	OK	2	3000	1	4
+byte_stream_split_nulls.parquet	field	f32	float32	true	null	null	null
+byte_stream_split_nulls.parquet	field	f64	float64	true	null	null	null
+byte_stream_split_nulls.parquet	field	i32	int32	true	null	null	null
+byte_stream_split_nulls.parquet	field	i64	int64	true	null	null	null
+delta/rs_nested/part-00000-f0bbe1b2-5536-49db-9966-992905254677-c000.snappy.parquet	OK	1	3	1	6
+delta/rs_nested/part-00000-f0bbe1b2-5536-49db-9966-992905254677-c000.snappy.parquet	field	id	int64	true	null	null	null
+delta/rs_nested/part-00000-f0bbe1b2-5536-49db-9966-992905254677-c000.snappy.parquet	field	info.a	int32	true	null	null	null
+delta/rs_nested/part-00000-f0bbe1b2-5536-49db-9966-992905254677-c000.snappy.parquet	field	info.b	string	true	null	null	null
+delta/rs_nested/part-00000-f0bbe1b2-5536-49db-9966-992905254677-c000.snappy.parquet	field	tags.list.item	int64	true	null	null	null
+delta/rs_nested/part-00000-f0bbe1b2-5536-49db-9966-992905254677-c000.snappy.parquet	field	props.entries.key	string	true	null	null	null
+delta/rs_nested/part-00000-f0bbe1b2-5536-49db-9966-992905254677-c000.snappy.parquet	field	props.entries.value	float64	true	null	null	null
+dictionary_fallback.parquet	OK	2	5000	1	2
+dictionary_fallback.parquet	field	s	string	true	null	null	null
+dictionary_fallback.parquet	field	n	int64	true	null	null	null
+dictionary_numeric.parquet	OK	1	9000	3	6
+dictionary_numeric.parquet	field	l	int64	true	null	null	null
+dictionary_numeric.parquet	field	d	float64	true	null	null	null
+dictionary_numeric.parquet	field	n	int32	true	null	null	null
+dictionary_numeric.parquet	field	lh	int64	true	null	null	null
+dictionary_numeric.parquet	field	dh	float64	true	null	null	null
+dictionary_numeric.parquet	field	nh	int32	true	null	null	null
+dotted_names.parquet	OK	2	2	1	2
+dotted_names.parquet	field	a.b	int64	true	null	null	null
+dotted_names.parquet	field	a.b	int64	true	null	null	null
+duckdb_interval.parquet	OK	1	3	1	2
+duckdb_interval.parquet	field	id	int64	true	null	null	null
+duckdb_interval.parquet	field	d	binary	true	null	null	null
+duckdb_json.parquet	OK	1	3	1	2
+duckdb_json.parquet	field	id	int64	true	null	null	null
+duckdb_json.parquet	field	j	string	true	null	null	null
+fixed_utf8.parquet	OK	2	40	1	2
+fixed_utf8.parquet	field	code	string	true	null	null	null
+fixed_utf8.parquet	field	n	int32	true	null	null	null
+flights-1m.parquet	OK	1	1000000	1	7
+flights-1m.parquet	field	FL_DATE	date	true	null	null	null
+flights-1m.parquet	field	DEP_DELAY	int16	true	null	null	null
+flights-1m.parquet	field	ARR_DELAY	int16	true	null	null	null
+flights-1m.parquet	field	AIR_TIME	int16	true	null	null	null
+flights-1m.parquet	field	DISTANCE	int16	true	null	null	null
+flights-1m.parquet	field	DEP_TIME	float32	true	null	null	null
+flights-1m.parquet	field	ARR_TIME	float32	true	null	null	null
+hostile/parquet_bad_converted_enum.parquet	ERR	Parquet footer lacks a required field (row_groups)
+hostile/parquet_bad_page_type.parquet	ERR	Parquet column metadata lacks a required field (encodings, path_in_schema, codec, num_values, total_uncompressed_size, total_compressed_size, data_page_offset)
+hostile/parquet_bad_repetition_enum.parquet	ERR	Invalid FieldRepetitionType value: 5
+hostile/parquet_chunk_without_metadata.parquet	ERR	Parquet column chunk lacks a required field (file_offset)
+hostile/parquet_delta_on_strings.parquet	ERR	Parquet row group has 4 column chunks for 3 columns
+hostile/parquet_dictionary_without_header.parquet	OK	1	2	1	11
+hostile/parquet_dictionary_without_header.parquet	field	id	int32	true	null	null	null
+hostile/parquet_dictionary_without_header.parquet	field	bool_col	boolean	true	null	null	null
+hostile/parquet_dictionary_without_header.parquet	field	tinyint_col	int32	true	null	null	null
+hostile/parquet_dictionary_without_header.parquet	field	smallint_col	int32	true	null	null	null
+hostile/parquet_dictionary_without_header.parquet	field	int_col	int32	true	null	null	null
+hostile/parquet_dictionary_without_header.parquet	field	bigint_col	int64	true	null	null	null
+hostile/parquet_dictionary_without_header.parquet	field	float_col	float32	true	null	null	null
+hostile/parquet_dictionary_without_header.parquet	field	double_col	float64	true	null	null	null
+hostile/parquet_dictionary_without_header.parquet	field	date_string_col	binary	true	null	null	null
+hostile/parquet_dictionary_without_header.parquet	field	string_col	binary	true	null	null	null
+hostile/parquet_dictionary_without_header.parquet	field	timestamp_col	timestamp	true	null	null	null
+hostile/parquet_leaf_without_chunk.parquet	ERR	Parquet footer lacks a required field (num_rows, row_groups)
+hostile/parquet_nested_short_leaf.parquet	OK	2	3	1	2
+hostile/parquet_nested_short_leaf.parquet	field	s.a	int64	true	null	null	null
+hostile/parquet_nested_short_leaf.parquet	field	s.b	string	true	null	null	null
+hostile/parquet_page_without_header.parquet	OK	1	7	1	13
+hostile/parquet_page_without_header.parquet	field	id	int64	true	null	null	null
+hostile/parquet_page_without_header.parquet	field	int_array.list.element	int32	true	null	null	null
+hostile/parquet_page_without_header.parquet	field	int_array_Array.list.element.list.element	int32	true	null	null	null
+hostile/parquet_page_without_header.parquet	field	int_map.map.key	string	true	null	null	null
+hostile/parquet_page_without_header.parquet	field	int_map.map.value	int32	true	null	null	null
+hostile/parquet_page_without_header.parquet	field	int_Map_Array.list.element.map.key	string	true	null	null	null
+hostile/parquet_page_without_header.parquet	field	int_Map_Array.list.element.map.value	int32	true	null	null	null
+hostile/parquet_page_without_header.parquet	field	nested_struct.A	int32	true	null	null	null
+hostile/parquet_page_without_header.parquet	field	nested_struct.b.list.element	int32	true	null	null	null
+hostile/parquet_page_without_header.parquet	field	nested_struct.C.d.list.element.list.element.E	int32	true	null	null	null
+hostile/parquet_page_without_header.parquet	field	nested_struct.C.d.list.element.list.element.F	string	true	null	null	null
+hostile/parquet_page_without_header.parquet	field	nested_struct.g.map.key	string	true	null	null	null
+hostile/parquet_page_without_header.parquet	field	nested_struct.g.map.value.H.i.list.element	float64	true	null	null	null
+hostile/parquet_utf8_on_boolean.parquet	OK	1	300	1	4
+hostile/parquet_utf8_on_boolean.parquet	field	i	int64	true	null	null	null
+hostile/parquet_utf8_on_boolean.parquet	field	s	string	true	null	null	null
+hostile/parquet_utf8_on_boolean.parquet	field	d	float64	true	null	null	null
+hostile/parquet_utf8_on_boolean.parquet	field	b	boolean	true	null	null	null
+iris.parquet	OK	1	150	1	5
+iris.parquet	field	sepal.length	float64	true	null	null	null
+iris.parquet	field	sepal.width	float64	true	null	null	null
+iris.parquet	field	petal.length	float64	true	null	null	null
+iris.parquet	field	petal.width	float64	true	null	null	null
+iris.parquet	field	variety	string	true	null	null	null
+map_repeated_keys.parquet	OK	2	2	1	2
+map_repeated_keys.parquet	field	m.key_value.key	string	true	null	null	null
+map_repeated_keys.parquet	field	m.key_value.value	int64	true	null	null	null
+nested_pages.parquet	OK	2	3000	2	6
+nested_pages.parquet	field	id	int64	true	null	null	null
+nested_pages.parquet	field	l.list.element	int64	true	null	null	null
+nested_pages.parquet	field	s.a	int64	true	null	null	null
+nested_pages.parquet	field	s.b	string	true	null	null	null
+nested_pages.parquet	field	m.key_value.key	string	true	null	null	null
+nested_pages.parquet	field	m.key_value.value	int64	true	null	null	null
+parquet-testing/data/alltypes_dictionary.parquet	OK	1	2	1	11
+parquet-testing/data/alltypes_dictionary.parquet	field	id	int32	true	null	null	null
+parquet-testing/data/alltypes_dictionary.parquet	field	bool_col	boolean	true	null	null	null
+parquet-testing/data/alltypes_dictionary.parquet	field	tinyint_col	int32	true	null	null	null
+parquet-testing/data/alltypes_dictionary.parquet	field	smallint_col	int32	true	null	null	null
+parquet-testing/data/alltypes_dictionary.parquet	field	int_col	int32	true	null	null	null
+parquet-testing/data/alltypes_dictionary.parquet	field	bigint_col	int64	true	null	null	null
+parquet-testing/data/alltypes_dictionary.parquet	field	float_col	float32	true	null	null	null
+parquet-testing/data/alltypes_dictionary.parquet	field	double_col	float64	true	null	null	null
+parquet-testing/data/alltypes_dictionary.parquet	field	date_string_col	binary	true	null	null	null
+parquet-testing/data/alltypes_dictionary.parquet	field	string_col	binary	true	null	null	null
+parquet-testing/data/alltypes_dictionary.parquet	field	timestamp_col	timestamp	true	null	null	null
+parquet-testing/data/alltypes_plain.parquet	OK	1	8	1	11
+parquet-testing/data/alltypes_plain.parquet	field	id	int32	true	null	null	null
+parquet-testing/data/alltypes_plain.parquet	field	bool_col	boolean	true	null	null	null
+parquet-testing/data/alltypes_plain.parquet	field	tinyint_col	int32	true	null	null	null
+parquet-testing/data/alltypes_plain.parquet	field	smallint_col	int32	true	null	null	null
+parquet-testing/data/alltypes_plain.parquet	field	int_col	int32	true	null	null	null
+parquet-testing/data/alltypes_plain.parquet	field	bigint_col	int64	true	null	null	null
+parquet-testing/data/alltypes_plain.parquet	field	float_col	float32	true	null	null	null
+parquet-testing/data/alltypes_plain.parquet	field	double_col	float64	true	null	null	null
+parquet-testing/data/alltypes_plain.parquet	field	date_string_col	binary	true	null	null	null
+parquet-testing/data/alltypes_plain.parquet	field	string_col	binary	true	null	null	null
+parquet-testing/data/alltypes_plain.parquet	field	timestamp_col	timestamp	true	null	null	null
+parquet-testing/data/alltypes_plain.snappy.parquet	OK	1	2	1	11
+parquet-testing/data/alltypes_plain.snappy.parquet	field	id	int32	true	null	null	null
+parquet-testing/data/alltypes_plain.snappy.parquet	field	bool_col	boolean	true	null	null	null
+parquet-testing/data/alltypes_plain.snappy.parquet	field	tinyint_col	int32	true	null	null	null
+parquet-testing/data/alltypes_plain.snappy.parquet	field	smallint_col	int32	true	null	null	null
+parquet-testing/data/alltypes_plain.snappy.parquet	field	int_col	int32	true	null	null	null
+parquet-testing/data/alltypes_plain.snappy.parquet	field	bigint_col	int64	true	null	null	null
+parquet-testing/data/alltypes_plain.snappy.parquet	field	float_col	float32	true	null	null	null
+parquet-testing/data/alltypes_plain.snappy.parquet	field	double_col	float64	true	null	null	null
+parquet-testing/data/alltypes_plain.snappy.parquet	field	date_string_col	binary	true	null	null	null
+parquet-testing/data/alltypes_plain.snappy.parquet	field	string_col	binary	true	null	null	null
+parquet-testing/data/alltypes_plain.snappy.parquet	field	timestamp_col	timestamp	true	null	null	null
+parquet-testing/data/alltypes_tiny_pages.parquet	OK	1	7300	1	13
+parquet-testing/data/alltypes_tiny_pages.parquet	field	id	int32	true	null	null	null
+parquet-testing/data/alltypes_tiny_pages.parquet	field	bool_col	boolean	true	null	null	null
+parquet-testing/data/alltypes_tiny_pages.parquet	field	tinyint_col	int8	true	null	null	null
+parquet-testing/data/alltypes_tiny_pages.parquet	field	smallint_col	int16	true	null	null	null
+parquet-testing/data/alltypes_tiny_pages.parquet	field	int_col	int32	true	null	null	null
+parquet-testing/data/alltypes_tiny_pages.parquet	field	bigint_col	int64	true	null	null	null
+parquet-testing/data/alltypes_tiny_pages.parquet	field	float_col	float32	true	null	null	null
+parquet-testing/data/alltypes_tiny_pages.parquet	field	double_col	float64	true	null	null	null
+parquet-testing/data/alltypes_tiny_pages.parquet	field	date_string_col	string	true	null	null	null
+parquet-testing/data/alltypes_tiny_pages.parquet	field	string_col	string	true	null	null	null
+parquet-testing/data/alltypes_tiny_pages.parquet	field	timestamp_col	timestamp	true	null	null	null
+parquet-testing/data/alltypes_tiny_pages.parquet	field	year	int32	true	null	null	null
+parquet-testing/data/alltypes_tiny_pages.parquet	field	month	int32	true	null	null	null
+parquet-testing/data/alltypes_tiny_pages_plain.parquet	OK	1	7300	1	13
+parquet-testing/data/alltypes_tiny_pages_plain.parquet	field	id	int32	true	null	null	null
+parquet-testing/data/alltypes_tiny_pages_plain.parquet	field	bool_col	boolean	true	null	null	null
+parquet-testing/data/alltypes_tiny_pages_plain.parquet	field	tinyint_col	int8	true	null	null	null
+parquet-testing/data/alltypes_tiny_pages_plain.parquet	field	smallint_col	int16	true	null	null	null
+parquet-testing/data/alltypes_tiny_pages_plain.parquet	field	int_col	int32	true	null	null	null
+parquet-testing/data/alltypes_tiny_pages_plain.parquet	field	bigint_col	int64	true	null	null	null
+parquet-testing/data/alltypes_tiny_pages_plain.parquet	field	float_col	float32	true	null	null	null
+parquet-testing/data/alltypes_tiny_pages_plain.parquet	field	double_col	float64	true	null	null	null
+parquet-testing/data/alltypes_tiny_pages_plain.parquet	field	date_string_col	string	true	null	null	null
+parquet-testing/data/alltypes_tiny_pages_plain.parquet	field	string_col	string	true	null	null	null
+parquet-testing/data/alltypes_tiny_pages_plain.parquet	field	timestamp_col	timestamp	true	null	null	null
+parquet-testing/data/alltypes_tiny_pages_plain.parquet	field	year	int32	true	null	null	null
+parquet-testing/data/alltypes_tiny_pages_plain.parquet	field	month	int32	true	null	null	null
+parquet-testing/data/binary.parquet	OK	1	12	1	1
+parquet-testing/data/binary.parquet	field	foo	binary	true	null	null	1
+parquet-testing/data/binary_truncated_min_max.parquet	OK	1	12	1	6
+parquet-testing/data/binary_truncated_min_max.parquet	field	utf8_full_truncation	string	false	null	null	null
+parquet-testing/data/binary_truncated_min_max.parquet	field	binary_full_truncation	binary	false	null	null	null
+parquet-testing/data/binary_truncated_min_max.parquet	field	utf8_partial_truncation	string	false	null	null	null
+parquet-testing/data/binary_truncated_min_max.parquet	field	binary_partial_truncation	binary	false	null	null	null
+parquet-testing/data/binary_truncated_min_max.parquet	field	utf8_no_truncation	string	false	null	null	null
+parquet-testing/data/binary_truncated_min_max.parquet	field	binary_no_truncation	binary	false	null	null	null
+parquet-testing/data/byte_array_decimal.parquet	OK	1	24	1	1
+parquet-testing/data/byte_array_decimal.parquet	field	value	decimal	true	4	2	6
+parquet-testing/data/byte_stream_split.zstd.parquet	OK	2	300	1	2
+parquet-testing/data/byte_stream_split.zstd.parquet	field	f32	float32	true	null	null	null
+parquet-testing/data/byte_stream_split.zstd.parquet	field	f64	float64	true	null	null	null
+parquet-testing/data/float16_nonzeros_and_nans.parquet	OK	2	8	1	1
+parquet-testing/data/float16_nonzeros_and_nans.parquet	field	x	float32	true	null	null	null
+parquet-testing/data/float16_zeros_and_nans.parquet	OK	2	3	1	1
+parquet-testing/data/float16_zeros_and_nans.parquet	field	x	float32	true	null	null	null
+parquet-testing/data/byte_stream_split_extended.gzip.parquet	OK	2	200	1	14
+parquet-testing/data/byte_stream_split_extended.gzip.parquet	field	float16_plain	float32	true	null	null	null
+parquet-testing/data/byte_stream_split_extended.gzip.parquet	field	float16_byte_stream_split	float32	true	null	null	null
+parquet-testing/data/byte_stream_split_extended.gzip.parquet	field	float_plain	float32	true	null	null	null
+parquet-testing/data/byte_stream_split_extended.gzip.parquet	field	float_byte_stream_split	float32	true	null	null	null
+parquet-testing/data/byte_stream_split_extended.gzip.parquet	field	double_plain	float64	true	null	null	null
+parquet-testing/data/byte_stream_split_extended.gzip.parquet	field	double_byte_stream_split	float64	true	null	null	null
+parquet-testing/data/byte_stream_split_extended.gzip.parquet	field	int32_plain	int32	true	null	null	null
+parquet-testing/data/byte_stream_split_extended.gzip.parquet	field	int32_byte_stream_split	int32	true	null	null	null
+parquet-testing/data/byte_stream_split_extended.gzip.parquet	field	int64_plain	int64	true	null	null	null
+parquet-testing/data/byte_stream_split_extended.gzip.parquet	field	int64_byte_stream_split	int64	true	null	null	null
+parquet-testing/data/column_chunk_key_value_metadata.parquet	OK	2	0	1	2
+parquet-testing/data/column_chunk_key_value_metadata.parquet	field	column1	int32	true	null	null	null
+parquet-testing/data/column_chunk_key_value_metadata.parquet	field	column2	int32	true	null	null	null
+parquet-testing/data/concatenated_gzip_members.parquet	OK	2	513	1	1
+parquet-testing/data/concatenated_gzip_members.parquet	field	long_col	decimal	true	20	0	null
+parquet-testing/data/data_index_bloom_encoding_stats.parquet	OK	1	14	1	1
+parquet-testing/data/data_index_bloom_encoding_stats.parquet	field	String	string	true	null	null	null
+parquet-testing/data/data_index_bloom_encoding_with_length.parquet	OK	1	14	1	1
+parquet-testing/data/data_index_bloom_encoding_with_length.parquet	field	String	string	true	null	null	null
+parquet-testing/data/datapage_v1-corrupt-checksum.parquet	OK	1	5120	1	2
+parquet-testing/data/datapage_v1-corrupt-checksum.parquet	field	a	int32	false	null	null	null
+parquet-testing/data/datapage_v1-corrupt-checksum.parquet	field	b	int32	false	null	null	null
+parquet-testing/data/datapage_v1-snappy-compressed-checksum.parquet	OK	1	5120	1	2
+parquet-testing/data/datapage_v1-snappy-compressed-checksum.parquet	field	a	int32	false	null	null	null
+parquet-testing/data/datapage_v1-snappy-compressed-checksum.parquet	field	b	int32	false	null	null	null
+parquet-testing/data/datapage_v1-uncompressed-checksum.parquet	OK	1	5120	1	2
+parquet-testing/data/datapage_v1-uncompressed-checksum.parquet	field	a	int32	false	null	null	null
+parquet-testing/data/datapage_v1-uncompressed-checksum.parquet	field	b	int32	false	null	null	null
+parquet-testing/data/datapage_v2.snappy.parquet	OK	1	5	1	5
+parquet-testing/data/datapage_v2.snappy.parquet	field	a	string	true	null	null	null
+parquet-testing/data/datapage_v2.snappy.parquet	field	b	int32	false	null	null	null
+parquet-testing/data/datapage_v2.snappy.parquet	field	c	float64	false	null	null	null
+parquet-testing/data/datapage_v2.snappy.parquet	field	d	boolean	false	null	null	null
+parquet-testing/data/datapage_v2.snappy.parquet	field	e.list.element	int32	true	null	null	null
+parquet-testing/data/datapage_v2_empty_datapage.snappy.parquet	OK	1	1	1	1
+parquet-testing/data/datapage_v2_empty_datapage.snappy.parquet	field	value	float32	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	OK	1	200	1	66
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth0	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth1	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth2	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth3	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth4	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth5	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth6	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth7	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth8	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth9	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth10	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth11	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth12	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth13	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth14	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth15	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth16	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth17	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth18	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth19	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth20	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth21	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth22	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth23	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth24	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth25	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth26	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth27	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth28	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth29	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth30	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth31	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth32	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth33	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth34	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth35	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth36	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth37	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth38	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth39	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth40	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth41	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth42	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth43	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth44	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth45	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth46	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth47	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth48	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth49	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth50	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth51	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth52	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth53	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth54	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth55	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth56	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth57	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth58	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth59	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth60	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth61	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth62	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth63	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	bitwidth64	int64	true	null	null	null
+parquet-testing/data/delta_binary_packed.parquet	field	int_value	int32	true	null	null	null
+parquet-testing/data/delta_byte_array.parquet	OK	1	1000	1	9
+parquet-testing/data/delta_byte_array.parquet	field	c_customer_id	string	true	null	null	null
+parquet-testing/data/delta_byte_array.parquet	field	c_salutation	string	true	null	null	null
+parquet-testing/data/delta_byte_array.parquet	field	c_first_name	string	true	null	null	null
+parquet-testing/data/delta_byte_array.parquet	field	c_last_name	string	true	null	null	null
+parquet-testing/data/delta_byte_array.parquet	field	c_preferred_cust_flag	string	true	null	null	null
+parquet-testing/data/delta_byte_array.parquet	field	c_birth_country	string	true	null	null	null
+parquet-testing/data/delta_byte_array.parquet	field	c_login	string	true	null	null	null
+parquet-testing/data/delta_byte_array.parquet	field	c_email_address	string	true	null	null	null
+parquet-testing/data/delta_byte_array.parquet	field	c_last_review_date	string	true	null	null	null
+parquet-testing/data/delta_encoding_optional_column.parquet	OK	1	100	1	17
+parquet-testing/data/delta_encoding_optional_column.parquet	field	c_customer_sk	int64	true	null	null	null
+parquet-testing/data/delta_encoding_optional_column.parquet	field	c_current_cdemo_sk	int64	true	null	null	null
+parquet-testing/data/delta_encoding_optional_column.parquet	field	c_current_hdemo_sk	int64	true	null	null	null
+parquet-testing/data/delta_encoding_optional_column.parquet	field	c_current_addr_sk	int64	true	null	null	null
+parquet-testing/data/delta_encoding_optional_column.parquet	field	c_first_shipto_date_sk	int64	true	null	null	null
+parquet-testing/data/delta_encoding_optional_column.parquet	field	c_first_sales_date_sk	int64	true	null	null	null
+parquet-testing/data/delta_encoding_optional_column.parquet	field	c_birth_day	int64	true	null	null	null
+parquet-testing/data/delta_encoding_optional_column.parquet	field	c_birth_month	int64	true	null	null	null
+parquet-testing/data/delta_encoding_optional_column.parquet	field	c_birth_year	int64	true	null	null	null
+parquet-testing/data/delta_encoding_optional_column.parquet	field	c_customer_id	string	true	null	null	null
+parquet-testing/data/delta_encoding_optional_column.parquet	field	c_salutation	string	true	null	null	null
+parquet-testing/data/delta_encoding_optional_column.parquet	field	c_first_name	string	true	null	null	null
+parquet-testing/data/delta_encoding_optional_column.parquet	field	c_last_name	string	true	null	null	null
+parquet-testing/data/delta_encoding_optional_column.parquet	field	c_preferred_cust_flag	string	true	null	null	null
+parquet-testing/data/delta_encoding_optional_column.parquet	field	c_birth_country	string	true	null	null	null
+parquet-testing/data/delta_encoding_optional_column.parquet	field	c_email_address	string	true	null	null	null
+parquet-testing/data/delta_encoding_optional_column.parquet	field	c_last_review_date	string	true	null	null	null
+parquet-testing/data/delta_encoding_required_column.parquet	OK	1	100	1	17
+parquet-testing/data/delta_encoding_required_column.parquet	field	c_customer_sk:	int32	false	null	null	null
+parquet-testing/data/delta_encoding_required_column.parquet	field	c_current_cdemo_sk:	int32	false	null	null	null
+parquet-testing/data/delta_encoding_required_column.parquet	field	c_current_hdemo_sk:	int32	false	null	null	null
+parquet-testing/data/delta_encoding_required_column.parquet	field	c_current_addr_sk:	int32	false	null	null	null
+parquet-testing/data/delta_encoding_required_column.parquet	field	c_first_shipto_date_sk:	int32	false	null	null	null
+parquet-testing/data/delta_encoding_required_column.parquet	field	c_first_sales_date_sk:	int32	false	null	null	null
+parquet-testing/data/delta_encoding_required_column.parquet	field	c_birth_day:	int32	false	null	null	null
+parquet-testing/data/delta_encoding_required_column.parquet	field	c_birth_month:	int32	false	null	null	null
+parquet-testing/data/delta_encoding_required_column.parquet	field	c_birth_year:	int32	false	null	null	null
+parquet-testing/data/delta_encoding_required_column.parquet	field	c_customer_id:	string	false	null	null	null
+parquet-testing/data/delta_encoding_required_column.parquet	field	c_salutation:	string	false	null	null	null
+parquet-testing/data/delta_encoding_required_column.parquet	field	c_first_name:	string	false	null	null	null
+parquet-testing/data/delta_encoding_required_column.parquet	field	c_last_name:	string	false	null	null	null
+parquet-testing/data/delta_encoding_required_column.parquet	field	c_preferred_cust_flag:	string	false	null	null	null
+parquet-testing/data/delta_encoding_required_column.parquet	field	c_birth_country:	string	false	null	null	null
+parquet-testing/data/delta_encoding_required_column.parquet	field	c_email_address:	string	false	null	null	null
+parquet-testing/data/delta_encoding_required_column.parquet	field	c_last_review_date:	string	false	null	null	null
+parquet-testing/data/delta_length_byte_array.parquet	OK	2	1000	1	1
+parquet-testing/data/delta_length_byte_array.parquet	field	FRUIT	string	true	null	null	1
+parquet-testing/data/dict-page-offset-zero.parquet	OK	1	39	1	1
+parquet-testing/data/dict-page-offset-zero.parquet	field	l_partkey	int32	true	null	null	null
+parquet-testing/data/fixed_length_byte_array.parquet	OK	1	1000	1	1
+parquet-testing/data/fixed_length_byte_array.parquet	field	flba_field	binary	false	null	null	null
+parquet-testing/data/fixed_length_decimal.parquet	OK	1	24	1	1
+parquet-testing/data/fixed_length_decimal.parquet	field	value	decimal	true	25	2	null
+parquet-testing/data/fixed_length_decimal_legacy.parquet	OK	1	24	1	1
+parquet-testing/data/fixed_length_decimal_legacy.parquet	field	value	decimal	true	13	2	null
+parquet-testing/data/byte_stream_split_extended.gzip.parquet	field	flba5_plain	binary	true	null	null	null
+parquet-testing/data/byte_stream_split_extended.gzip.parquet	field	flba5_byte_stream_split	binary	true	null	null	null
+parquet-testing/data/byte_stream_split_extended.gzip.parquet	field	decimal_plain	decimal	true	7	3	null
+parquet-testing/data/byte_stream_split_extended.gzip.parquet	field	decimal_byte_stream_split	decimal	true	7	3	null
+parquet-testing/data/hadoop_lz4_compressed.parquet	OK	1	4	1	3
+parquet-testing/data/hadoop_lz4_compressed.parquet	field	c0	int64	false	null	null	null
+parquet-testing/data/hadoop_lz4_compressed.parquet	field	c1	binary	false	null	null	null
+parquet-testing/data/hadoop_lz4_compressed.parquet	field	v11	float64	true	null	null	null
+parquet-testing/data/hadoop_lz4_compressed_larger.parquet	OK	1	10000	1	1
+parquet-testing/data/hadoop_lz4_compressed_larger.parquet	field	a	string	false	null	null	null
+parquet-testing/data/incorrect_map_schema.parquet	OK	1	1	1	2
+parquet-testing/data/incorrect_map_schema.parquet	field	my_map.key_value.key	string	true	null	null	null
+parquet-testing/data/incorrect_map_schema.parquet	field	my_map.key_value.value	string	true	null	null	null
+parquet-testing/data/int32_decimal.parquet	OK	1	24	1	1
+parquet-testing/data/int32_decimal.parquet	field	value	decimal	true	4	2	null
+parquet-testing/data/int32_with_null_pages.parquet	OK	1	1000	1	1
+parquet-testing/data/int32_with_null_pages.parquet	field	int32_field	int32	true	null	null	null
+parquet-testing/data/int64_decimal.parquet	OK	1	24	1	1
+parquet-testing/data/int64_decimal.parquet	field	value	decimal	true	10	2	null
+parquet-testing/data/int96_from_spark.parquet	OK	1	6	1	1
+parquet-testing/data/int96_from_spark.parquet	field	a	timestamp	true	null	null	null
+parquet-testing/data/large_string_map.brotli.parquet	UNSUPPORTED	Unsupported Parquet codec: brotli
+parquet-testing/data/list_columns.parquet	OK	1	3	1	2
+parquet-testing/data/list_columns.parquet	field	int64_list.list.item	int64	true	null	null	null
+parquet-testing/data/list_columns.parquet	field	utf8_list.list.item	string	true	null	null	null
+parquet-testing/data/lz4_raw_compressed.parquet	OK	1	4	1	3
+parquet-testing/data/lz4_raw_compressed.parquet	field	c0	int64	false	null	null	null
+parquet-testing/data/lz4_raw_compressed.parquet	field	c1	binary	false	null	null	null
+parquet-testing/data/lz4_raw_compressed.parquet	field	v11	float64	true	null	null	null
+parquet-testing/data/lz4_raw_compressed_larger.parquet	OK	1	10000	1	1
+parquet-testing/data/lz4_raw_compressed_larger.parquet	field	a	string	false	null	null	null
+parquet-testing/data/map_no_value.parquet	OK	1	3	1	4
+parquet-testing/data/map_no_value.parquet	field	my_map.key_value.key	int32	true	null	null	null
+parquet-testing/data/map_no_value.parquet	field	my_map.key_value.value	int32	true	null	null	null
+parquet-testing/data/map_no_value.parquet	field	my_map_no_v.key_value.key	int32	true	null	null	null
+parquet-testing/data/map_no_value.parquet	field	my_list.list.element	int32	true	null	null	null
+parquet-testing/data/nan_in_stats.parquet	OK	1	2	1	1
+parquet-testing/data/nan_in_stats.parquet	field	x	float64	true	null	null	null
+parquet-testing/data/nation.dict-malformed.parquet	OK	1	25	1	4
+parquet-testing/data/nation.dict-malformed.parquet	field	nation_key	int32	true	null	null	null
+parquet-testing/data/nation.dict-malformed.parquet	field	name	binary	true	null	null	null
+parquet-testing/data/nation.dict-malformed.parquet	field	region_key	int32	true	null	null	null
+parquet-testing/data/nation.dict-malformed.parquet	field	comment_col	binary	true	null	null	null
+parquet-testing/data/nested_lists.snappy.parquet	OK	1	3	1	2
+parquet-testing/data/nested_lists.snappy.parquet	field	a.list.element.list.element.list.element	string	true	null	null	null
+parquet-testing/data/nested_lists.snappy.parquet	field	b	int32	false	null	null	null
+parquet-testing/data/nested_maps.snappy.parquet	OK	1	6	1	5
+parquet-testing/data/nested_maps.snappy.parquet	field	a.key_value.key	string	true	null	null	null
+parquet-testing/data/nested_maps.snappy.parquet	field	a.key_value.value.key_value.key	int32	true	null	null	null
+parquet-testing/data/nested_maps.snappy.parquet	field	a.key_value.value.key_value.value	boolean	true	null	null	null
+parquet-testing/data/nested_maps.snappy.parquet	field	b	int32	false	null	null	null
+parquet-testing/data/nested_maps.snappy.parquet	field	c	float64	false	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	OK	1	1	1	216
+parquet-testing/data/nested_structs.rust.parquet	field	roll_num.min	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	roll_num.max	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	roll_num.mean	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	roll_num.count	decimal	true	20	0	null
+parquet-testing/data/nested_structs.rust.parquet	field	roll_num.sum	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	roll_num.variance	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	PC_CUR.min	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	PC_CUR.max	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	PC_CUR.mean	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	PC_CUR.count	decimal	true	20	0	null
+parquet-testing/data/nested_structs.rust.parquet	field	PC_CUR.sum	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	PC_CUR.variance	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	CVA_2012.min	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	CVA_2012.max	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	CVA_2012.mean	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	CVA_2012.count	decimal	true	20	0	null
+parquet-testing/data/nested_structs.rust.parquet	field	CVA_2012.sum	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	CVA_2012.variance	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	CVA_2016.min	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	CVA_2016.max	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	CVA_2016.mean	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	CVA_2016.count	decimal	true	20	0	null
+parquet-testing/data/nested_structs.rust.parquet	field	CVA_2016.sum	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	CVA_2016.variance	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	BIA_3.min	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	BIA_3.max	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	BIA_3.mean	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	BIA_3.count	decimal	true	20	0	null
+parquet-testing/data/nested_structs.rust.parquet	field	BIA_3.sum	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	BIA_3.variance	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	BIA_4.min	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	BIA_4.max	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	BIA_4.mean	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	BIA_4.count	decimal	true	20	0	null
+parquet-testing/data/nested_structs.rust.parquet	field	BIA_4.sum	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	BIA_4.variance	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	ACTUAL_FRONTAGE.min	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	ACTUAL_FRONTAGE.max	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	ACTUAL_FRONTAGE.mean	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	ACTUAL_FRONTAGE.count	decimal	true	20	0	null
+parquet-testing/data/nested_structs.rust.parquet	field	ACTUAL_FRONTAGE.sum	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	ACTUAL_FRONTAGE.variance	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	ACTUAL_DEPTH.min	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	ACTUAL_DEPTH.max	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	ACTUAL_DEPTH.mean	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	ACTUAL_DEPTH.count	decimal	true	20	0	null
+parquet-testing/data/nested_structs.rust.parquet	field	ACTUAL_DEPTH.sum	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	ACTUAL_DEPTH.variance	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	ACTUAL_LOT_SIZE.min	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	ACTUAL_LOT_SIZE.max	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	ACTUAL_LOT_SIZE.mean	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	ACTUAL_LOT_SIZE.count	decimal	true	20	0	null
+parquet-testing/data/nested_structs.rust.parquet	field	ACTUAL_LOT_SIZE.sum	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	ACTUAL_LOT_SIZE.variance	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	GLA.min	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	GLA.max	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	GLA.mean	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	GLA.count	decimal	true	20	0	null
+parquet-testing/data/nested_structs.rust.parquet	field	GLA.sum	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	GLA.variance	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	SOURCE_GLA.min	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	SOURCE_GLA.max	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	SOURCE_GLA.mean	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	SOURCE_GLA.count	decimal	true	20	0	null
+parquet-testing/data/nested_structs.rust.parquet	field	SOURCE_GLA.sum	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	SOURCE_GLA.variance	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	IPS_GLA.min	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	IPS_GLA.max	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	IPS_GLA.mean	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	IPS_GLA.count	decimal	true	20	0	null
+parquet-testing/data/nested_structs.rust.parquet	field	IPS_GLA.sum	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	IPS_GLA.variance	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	GLA_ALL.min	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	GLA_ALL.max	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	GLA_ALL.mean	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	GLA_ALL.count	decimal	true	20	0	null
+parquet-testing/data/nested_structs.rust.parquet	field	GLA_ALL.sum	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	GLA_ALL.variance	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	bia.min	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	bia.max	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	bia.mean	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	bia.count	decimal	true	20	0	null
+parquet-testing/data/nested_structs.rust.parquet	field	bia.sum	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	bia.variance	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	EFFECTIVE_LOT_SIZE.min	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	EFFECTIVE_LOT_SIZE.max	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	EFFECTIVE_LOT_SIZE.mean	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	EFFECTIVE_LOT_SIZE.count	decimal	true	20	0	null
+parquet-testing/data/nested_structs.rust.parquet	field	EFFECTIVE_LOT_SIZE.sum	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	EFFECTIVE_LOT_SIZE.variance	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	effective_lot_area.min	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	effective_lot_area.max	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	effective_lot_area.mean	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	effective_lot_area.count	decimal	true	20	0	null
+parquet-testing/data/nested_structs.rust.parquet	field	effective_lot_area.sum	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	effective_lot_area.variance	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	EFFECTIVE_FRONTAGE.min	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	EFFECTIVE_FRONTAGE.max	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	EFFECTIVE_FRONTAGE.mean	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	EFFECTIVE_FRONTAGE.count	decimal	true	20	0	null
+parquet-testing/data/nested_structs.rust.parquet	field	EFFECTIVE_FRONTAGE.sum	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	EFFECTIVE_FRONTAGE.variance	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	EFFECTIVE_DEPTH.min	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	EFFECTIVE_DEPTH.max	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	EFFECTIVE_DEPTH.mean	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	EFFECTIVE_DEPTH.count	decimal	true	20	0	null
+parquet-testing/data/nested_structs.rust.parquet	field	EFFECTIVE_DEPTH.sum	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	EFFECTIVE_DEPTH.variance	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	rw_area_tot.min	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	rw_area_tot.max	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	rw_area_tot.mean	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	rw_area_tot.count	decimal	true	20	0	null
+parquet-testing/data/nested_structs.rust.parquet	field	rw_area_tot.sum	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	rw_area_tot.variance	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	effective_lot_sqft.min	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	effective_lot_sqft.max	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	effective_lot_sqft.mean	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	effective_lot_sqft.count	decimal	true	20	0	null
+parquet-testing/data/nested_structs.rust.parquet	field	effective_lot_sqft.sum	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	effective_lot_sqft.variance	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	dup.min	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	dup.max	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	dup.mean	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	dup.count	decimal	true	20	0	null
+parquet-testing/data/nested_structs.rust.parquet	field	dup.sum	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	dup.variance	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	nonCTXT.min	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	nonCTXT.max	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	nonCTXT.mean	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	nonCTXT.count	decimal	true	20	0	null
+parquet-testing/data/nested_structs.rust.parquet	field	nonCTXT.sum	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	nonCTXT.variance	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	vacantland.min	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	vacantland.max	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	vacantland.mean	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	vacantland.count	decimal	true	20	0	null
+parquet-testing/data/nested_structs.rust.parquet	field	vacantland.sum	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	vacantland.variance	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	parkingbillboard.min	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	parkingbillboard.max	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	parkingbillboard.mean	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	parkingbillboard.count	decimal	true	20	0	null
+parquet-testing/data/nested_structs.rust.parquet	field	parkingbillboard.sum	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	parkingbillboard.variance	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	cvalte10.min	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	cvalte10.max	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	cvalte10.mean	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	cvalte10.count	decimal	true	20	0	null
+parquet-testing/data/nested_structs.rust.parquet	field	cvalte10.sum	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	cvalte10.variance	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	condootherhotel.min	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	condootherhotel.max	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	condootherhotel.mean	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	condootherhotel.count	decimal	true	20	0	null
+parquet-testing/data/nested_structs.rust.parquet	field	condootherhotel.sum	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	condootherhotel.variance	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	calculated_lot_size.min	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	calculated_lot_size.max	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	calculated_lot_size.mean	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	calculated_lot_size.count	decimal	true	20	0	null
+parquet-testing/data/nested_structs.rust.parquet	field	calculated_lot_size.sum	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	calculated_lot_size.variance	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	calculated_efflot_size.min	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	calculated_efflot_size.max	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	calculated_efflot_size.mean	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	calculated_efflot_size.count	decimal	true	20	0	null
+parquet-testing/data/nested_structs.rust.parquet	field	calculated_efflot_size.sum	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	calculated_efflot_size.variance	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	missingsite.min	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	missingsite.max	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	missingsite.mean	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	missingsite.count	decimal	true	20	0	null
+parquet-testing/data/nested_structs.rust.parquet	field	missingsite.sum	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	missingsite.variance	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	missinggla.min	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	missinggla.max	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	missinggla.mean	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	missinggla.count	decimal	true	20	0	null
+parquet-testing/data/nested_structs.rust.parquet	field	missinggla.sum	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	missinggla.variance	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	missingsitegla.min	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	missingsitegla.max	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	missingsitegla.mean	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	missingsitegla.count	decimal	true	20	0	null
+parquet-testing/data/nested_structs.rust.parquet	field	missingsitegla.sum	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	missingsitegla.variance	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	actual_lot_size_sqft.min	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	actual_lot_size_sqft.max	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	actual_lot_size_sqft.mean	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	actual_lot_size_sqft.count	decimal	true	20	0	null
+parquet-testing/data/nested_structs.rust.parquet	field	actual_lot_size_sqft.sum	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	actual_lot_size_sqft.variance	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	lotsize_sqft.min	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	lotsize_sqft.max	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	lotsize_sqft.mean	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	lotsize_sqft.count	decimal	true	20	0	null
+parquet-testing/data/nested_structs.rust.parquet	field	lotsize_sqft.sum	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	lotsize_sqft.variance	float64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	count.min	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	count.max	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	count.mean	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	count.count	decimal	true	20	0	null
+parquet-testing/data/nested_structs.rust.parquet	field	count.sum	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	count.variance	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	ul_observation_date.min	timestamp	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	ul_observation_date.max	timestamp	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	ul_observation_date.mean	timestamp	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	ul_observation_date.count	decimal	true	20	0	null
+parquet-testing/data/nested_structs.rust.parquet	field	ul_observation_date.sum	timestamp	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	ul_observation_date.variance	timestamp	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	ul_tz_offset_minutes_ul_observation_date.min	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	ul_tz_offset_minutes_ul_observation_date.max	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	ul_tz_offset_minutes_ul_observation_date.mean	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	ul_tz_offset_minutes_ul_observation_date.count	decimal	true	20	0	null
+parquet-testing/data/nested_structs.rust.parquet	field	ul_tz_offset_minutes_ul_observation_date.sum	int64	true	null	null	null
+parquet-testing/data/nested_structs.rust.parquet	field	ul_tz_offset_minutes_ul_observation_date.variance	int64	true	null	null	null
+parquet-testing/data/non_hadoop_lz4_compressed.parquet	OK	1	4	1	3
+parquet-testing/data/non_hadoop_lz4_compressed.parquet	field	c0	int64	true	null	null	null
+parquet-testing/data/non_hadoop_lz4_compressed.parquet	field	c1	binary	true	null	null	null
+parquet-testing/data/non_hadoop_lz4_compressed.parquet	field	v11	float64	true	null	null	null
+parquet-testing/data/nonnullable.impala.parquet	OK	1	1	1	13
+parquet-testing/data/nonnullable.impala.parquet	field	ID	int64	false	null	null	null
+parquet-testing/data/nonnullable.impala.parquet	field	Int_Array.list.element	int32	true	null	null	null
+parquet-testing/data/nonnullable.impala.parquet	field	int_array_array.list.element.list.element	int32	true	null	null	null
+parquet-testing/data/nonnullable.impala.parquet	field	Int_Map.map.key	string	true	null	null	null
+parquet-testing/data/nonnullable.impala.parquet	field	Int_Map.map.value	int32	true	null	null	null
+parquet-testing/data/nonnullable.impala.parquet	field	int_map_array.list.element.map.key	string	true	null	null	null
+parquet-testing/data/nonnullable.impala.parquet	field	int_map_array.list.element.map.value	int32	true	null	null	null
+parquet-testing/data/nonnullable.impala.parquet	field	nested_Struct.a	int32	true	null	null	null
+parquet-testing/data/nonnullable.impala.parquet	field	nested_Struct.B.list.element	int32	true	null	null	null
+parquet-testing/data/nonnullable.impala.parquet	field	nested_Struct.c.D.list.element.list.element.e	int32	true	null	null	null
+parquet-testing/data/nonnullable.impala.parquet	field	nested_Struct.c.D.list.element.list.element.f	string	true	null	null	null
+parquet-testing/data/nonnullable.impala.parquet	field	nested_Struct.G.map.key	string	true	null	null	null
+parquet-testing/data/nonnullable.impala.parquet	field	nested_Struct.G.map.value.h.i.list.element	float64	true	null	null	null
+parquet-testing/data/null_list.parquet	OK	1	1	1	1
+parquet-testing/data/null_list.parquet	field	emptylist.list.item	int32	true	null	null	null
+parquet-testing/data/nullable.impala.parquet	OK	1	7	1	13
+parquet-testing/data/nullable.impala.parquet	field	id	int64	true	null	null	null
+parquet-testing/data/nullable.impala.parquet	field	int_array.list.element	int32	true	null	null	null
+parquet-testing/data/nullable.impala.parquet	field	int_array_Array.list.element.list.element	int32	true	null	null	null
+parquet-testing/data/nullable.impala.parquet	field	int_map.map.key	string	true	null	null	null
+parquet-testing/data/nullable.impala.parquet	field	int_map.map.value	int32	true	null	null	null
+parquet-testing/data/nullable.impala.parquet	field	int_Map_Array.list.element.map.key	string	true	null	null	null
+parquet-testing/data/nullable.impala.parquet	field	int_Map_Array.list.element.map.value	int32	true	null	null	null
+parquet-testing/data/nullable.impala.parquet	field	nested_struct.A	int32	true	null	null	null
+parquet-testing/data/nullable.impala.parquet	field	nested_struct.b.list.element	int32	true	null	null	null
+parquet-testing/data/nullable.impala.parquet	field	nested_struct.C.d.list.element.list.element.E	int32	true	null	null	null
+parquet-testing/data/nullable.impala.parquet	field	nested_struct.C.d.list.element.list.element.F	string	true	null	null	null
+parquet-testing/data/nullable.impala.parquet	field	nested_struct.g.map.key	string	true	null	null	null
+parquet-testing/data/nullable.impala.parquet	field	nested_struct.g.map.value.H.i.list.element	float64	true	null	null	null
+parquet-testing/data/nulls.snappy.parquet	OK	1	8	1	1
+parquet-testing/data/nulls.snappy.parquet	field	b_struct.b_c_int	int32	true	null	null	null
+parquet-testing/data/old_list_structure.parquet	OK	1	1	1	1
+parquet-testing/data/old_list_structure.parquet	field	a.array.array	int32	true	null	null	null
+parquet-testing/data/overflow_i16_page_cnt.parquet	OK	2	40000	1	1
+parquet-testing/data/overflow_i16_page_cnt.parquet	field	inc	boolean	false	null	null	null
+parquet-testing/data/page_v2_empty_compressed.parquet	OK	2	10	1	1
+parquet-testing/data/page_v2_empty_compressed.parquet	field	integer_column	int32	true	null	null	null
+parquet-testing/data/plain-dict-uncompressed-checksum.parquet	OK	1	1000	1	2
+parquet-testing/data/plain-dict-uncompressed-checksum.parquet	field	long_field	int64	false	null	null	null
+parquet-testing/data/plain-dict-uncompressed-checksum.parquet	field	binary_field	binary	false	null	null	null
+parquet-testing/data/repeated_no_annotation.parquet	OK	1	0	1	3
+parquet-testing/data/repeated_no_annotation.parquet	field	id	int32	false	null	null	null
+parquet-testing/data/repeated_no_annotation.parquet	field	phoneNumbers.phone.number	int64	true	null	null	null
+parquet-testing/data/repeated_no_annotation.parquet	field	phoneNumbers.phone.kind	string	true	null	null	null
+parquet-testing/data/repeated_primitive_no_list.parquet	OK	1	4	1	4
+parquet-testing/data/repeated_primitive_no_list.parquet	field	Int32_list	int32	true	null	null	null
+parquet-testing/data/repeated_primitive_no_list.parquet	field	String_list	string	true	null	null	null
+parquet-testing/data/repeated_primitive_no_list.parquet	field	group_of_lists.Int32_list_in_group	int32	true	null	null	null
+parquet-testing/data/repeated_primitive_no_list.parquet	field	group_of_lists.String_list_in_group	string	true	null	null	null
+parquet-testing/data/rle-dict-snappy-checksum.parquet	OK	1	1000	1	2
+parquet-testing/data/rle-dict-snappy-checksum.parquet	field	long_field	int64	false	null	null	null
+parquet-testing/data/rle-dict-snappy-checksum.parquet	field	binary_field	binary	false	null	null	null
+parquet-testing/data/rle-dict-uncompressed-corrupt-checksum.parquet	OK	1	1000	1	2
+parquet-testing/data/rle-dict-uncompressed-corrupt-checksum.parquet	field	long_field	int64	false	null	null	null
+parquet-testing/data/rle-dict-uncompressed-corrupt-checksum.parquet	field	binary_field	binary	false	null	null	null
+parquet-testing/data/rle_boolean_encoding.parquet	OK	1	68	1	1
+parquet-testing/data/rle_boolean_encoding.parquet	field	datatype_boolean	boolean	true	null	null	1
+parquet-testing/data/single_nan.parquet	OK	1	1	1	1
+parquet-testing/data/single_nan.parquet	field	mycol	float64	true	null	null	null
+parquet-testing/data/sort_columns.parquet	OK	2	6	2	2
+parquet-testing/data/sort_columns.parquet	field	a	int64	true	null	null	null
+parquet-testing/data/sort_columns.parquet	field	b	string	true	null	null	null
+parquet-testing/data/unknown-logical-type.parquet	OK	2	3	1	2
+parquet-testing/data/unknown-logical-type.parquet	field	column with known type	string	true	null	null	null
+parquet-testing/data/unknown-logical-type.parquet	field	column with unknown type	binary	true	null	null	null
+parquet/bss_nullable_pyarrow.parquet	OK	2	5	1	1
+parquet/bss_nullable_pyarrow.parquet	field	h	float32	true	null	null	null
+parquet/duplicate_names.parquet	OK	2	2	1	3
+parquet/duplicate_names.parquet	field	a	int64	true	null	null	null
+parquet/duplicate_names.parquet	field	a_1	string	true	null	null	null
+parquet/duplicate_names.parquet	field	A_2	float64	true	null	null	null
+parquet/time_ns.parquet	OK	2	3	1	1
+parquet/time_ns.parquet	field	t	time	true	null	null	null
+parquet/uint_pyarrow.parquet	OK	2	1	1	4
+parquet/uint_pyarrow.parquet	field	u8	int16	true	null	null	null
+parquet/uint_pyarrow.parquet	field	u16	int32	true	null	null	null
+parquet/uint_pyarrow.parquet	field	u32	int64	true	null	null	null
+parquet/uint_pyarrow.parquet	field	u64	decimal	true	20	0	null
+parquet/uuid_pyarrow.parquet	OK	2	5	3	2
+parquet/uuid_pyarrow.parquet	field	id	int32	true	null	null	null
+parquet/uuid_pyarrow.parquet	field	u	string	true	null	null	null
+streaming_v2.parquet	OK	2	6000	3	6
+streaming_v2.parquet	field	id	int64	true	null	null	null
+streaming_v2.parquet	field	n	int64	true	null	null	null
+streaming_v2.parquet	field	ts	timestamp	true	null	null	null
+streaming_v2.parquet	field	s	string	true	null	null	null
+streaming_v2.parquet	field	d	decimal	true	21	1	null
+streaming_v2.parquet	field	k	int32	true	null	null	null
+strings_pages.parquet	OK	2	3000	1	3
+strings_pages.parquet	field	p	string	true	null	null	null
+strings_pages.parquet	field	d	string	true	null	null	null
+strings_pages.parquet	field	v	int64	true	null	null	null
+strings_v2.parquet	OK	2	5000	3	1
+strings_v2.parquet	field	s	string	true	null	null	null
+text_matrix_v1.parquet	OK	2	1000	1	6
+text_matrix_v1.parquet	field	s_plain	string	true	null	null	null
+text_matrix_v1.parquet	field	s_dict	string	true	null	null	null
+text_matrix_v1.parquet	field	s_delta	string	true	null	null	null
+text_matrix_v1.parquet	field	b_plain	binary	true	null	null	null
+text_matrix_v1.parquet	field	b_dict	binary	true	null	null	null
+text_matrix_v1.parquet	field	b_delta	binary	true	null	null	null
+text_matrix_v2.parquet	OK	2	1000	1	6
+text_matrix_v2.parquet	field	s_plain	string	true	null	null	null
+text_matrix_v2.parquet	field	s_dict	string	true	null	null	null
+text_matrix_v2.parquet	field	s_delta	string	true	null	null	null
+text_matrix_v2.parquet	field	b_plain	binary	true	null	null	null
+text_matrix_v2.parquet	field	b_dict	binary	true	null	null	null
+text_matrix_v2.parquet	field	b_delta	binary	true	null	null	null

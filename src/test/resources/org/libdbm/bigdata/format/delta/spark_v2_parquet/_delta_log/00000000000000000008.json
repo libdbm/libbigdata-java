@@ -1,0 +1,32 @@
+{
+  "commitInfo": {
+    "timestamp": 1796063185031,
+    "operation": "WRITE",
+    "operationParameters": {
+      "mode": "Append",
+      "partitionBy": "[]"
+    },
+    "readVersion": 7,
+    "isolationLevel": "Serializable",
+    "isBlindAppend": true,
+    "operationMetrics": {
+      "numFiles": "1",
+      "numOutputRows": "1",
+      "numOutputBytes": "480"
+    },
+    "engineInfo": "Apache-Spark/4.1.1 Delta-Lake/4.1.0",
+    "txnId": "28bb2286-8ab2-48b1-a467-cdab0a142f59"
+  }
+}
+{
+  "add": {
+    "path": "p=a/part-00000-3c5ccfac-7f83-41c4-8d42-849e12fe1ec8.c000.snappy.parquet",
+    "partitionValues": {
+      "p": "a"
+    },
+    "size": 480,
+    "modificationTime": 1796063185030,
+    "dataChange": true,
+    "stats": "{\"numRecords\":1,\"minValues\":{\"id\":99},\"maxValues\":{\"id\":99},\"nullCount\":{\"id\":0}}"
+  }
+}

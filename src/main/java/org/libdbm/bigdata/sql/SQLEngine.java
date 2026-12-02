@@ -1,0 +1,1175 @@
+package org.libdbm.bigdata.sql;
+
+import org.libdbm.bigdata.core.*;
+import org.libdbm.bigdata.core.internal.Durations;
+import org.libdbm.bigdata.dataframe.DataFrame;
+import org.libdbm.bigdata.dataframe.internal.Views;
+import org.libdbm.bigdata.scan.Caches;
+import org.libdbm.bigdata.scan.ScanOptions;
+import org.libdbm.bigdata.sql.internal.*;
+import org.libdbm.bigdata.sql.internal.planner.Converter;
+import org.libdbm.bigdata.sql.internal.planner.LogicalPlanBuilder;
+import org.libdbm.bigdata.sql.internal.planner.QueryPlanner;
+import org.libdbm.bigdata.sql.internal.spill.Session;
+import org.libdbm.bigdata.sql.internal.spill.SpillBudget;
+import org.libdbm.bigdata.sql.parser.Expression;
+import org.libdbm.bigdata.sql.parser.SQLParser;
+import org.libdbm.bigdata.sql.parser.Statement;
+import org.libdbm.bigdata.storage.Location;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.lang.ref.Cleaner;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Supplier;
+import java.util.stream.Stream;
+import java.util.stream.StreamSupport;
+
+/**
+ * Runs SQL over registered tables. Each engine has its own catalog.
+ *
+ * <p>SQL is untrusted input, so every failure is an Err, none thrown: {@link Kind#INVALID} for SQL that does not
+ * parse or type-check, {@link Kind#UNSUPPORTED} for SQL the engine does not implement, {@link Kind#MISSING} for an
+ * unknown table, {@link Kind#DENIED} for a write on a read-only engine or a path outside the sandbox,
+ * {@link Kind#LIMIT} past a cap, {@link Kind#TIMEOUT} past a deadline, and the writer's kinds for UPDATE, DELETE,
+ * INSERT and MERGE. Only using a disposed engine throws.
+ *
+ * <p>UPDATE, DELETE, INSERT and MERGE write through the {@code scan.Mutations} of the format that holds their target
+ * ({@link EngineOptions#formats}), and each gives a one-row table: its non-null int64 column {@code version} holds the
+ * committed version, or -1 when nothing changed.
+ *
+ * <p>Queries on one engine are serialized: each waits for the one before it, at most the lock timeout, so a single
+ * engine is safe to call from several threads. Use separate engines for isolated catalogs or parallel queries. A
+ * {@link #stream} holds the lock only while it plans, so a stream read slowly, or never, does not hold up later
+ * queries.
+ *
+ * <p>The blocking operators of an engine share one memory budget ({@link EngineOptions#budget}) while spilling is on.
+ * Each engine spills under a session directory of its own, {@code libbigdata-session-<token>} under
+ * {@link EngineOptions#directory}, its spill files sharing one cap ({@link EngineOptions#disk}); {@link #dispose}
+ * removes the directory.
+ */
+public final class SQLEngine implements AutoCloseable {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(SQLEngine.class);
+
+    // Ends the operation of a stream garbage collected without being closed or drained (Cleanup).
+    private static final Cleaner CLEANER = Cleaner.create();
+
+    /**
+     * How long {@link #close} waits for operations in flight by default.
+     */
+    private static final Duration DISPOSE = Duration.ofSeconds(30);
+
+    /**
+     * What using a disposed engine throws.
+     */
+    private static final String DISPOSED = "SQLEngine used after dispose()";
+
+    // The states of a statement's thread in {@link #deep}.
+    private static final int RUNNING = 0;
+    private static final int DONE = 1;
+    private static final int ABANDONED = 2;
+
+    private final EngineOptions options;
+    private final Catalog catalog = new Catalog();
+    private final SQLParser parser = new SQLParser();
+    // A fair lock, so queries run in the order they arrive.
+    private final ReentrantLock lock = new ReentrantLock(true);
+    // The budget every blocking operator of the engine's queries shares, or null for none.
+    private final MemoryManager memory;
+    // The engine's spill directory and the budget of its spill files.
+    private final Session session;
+    // The session and, while spilling is on, the budget every query and stream of the engine runs under.
+    private final Runner.Scope scope;
+    private final Object idle = new Object();
+    // True for the engine of shared(), which lasts as long as the process.
+    private final boolean shared;
+    // The deadlines of the executions in flight, which cancel() ends.
+    private final Set<Deadline> running = ConcurrentHashMap.newKeySet();
+    // The streams read but not closed, which cancel() closes: weakly, so a stream dropped unclosed is still collected.
+    private final Set<Batches> streams = Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
+    private int active;
+    private volatile boolean disposed;
+
+    private SQLEngine(final EngineOptions options, final Session session, final boolean shared) {
+        // What formats keep for this engine's later queries (an Iceberg table's metadata and manifests); another
+        // engine starts empty.
+        this.options = options.toBuilder().context(options.context().with(new Caches())).build();
+        this.session = session;
+        this.shared = shared;
+        final var budget = options.budget();
+        this.memory = budget == null ? null : new MemoryManager(budget, options.strict());
+        this.scope = new Runner.Scope(session, options.spills() ? memory : null, false);
+    }
+
+    /**
+     * Open an engine. Dispose of it when done. The engine's spill session directory is created now, with its live
+     * marker, so a directory that cannot be created fails here rather than in the first query that spills. Sessions
+     * that crashed processes left under the same base are then swept in the background.
+     *
+     * @param options the engine's settings
+     * @return the engine, or an Err of kind IO when the spill session directory cannot be created
+     */
+    public static Result<SQLEngine, ErrorDetails> open(final EngineOptions options) {
+        return open(options, false);
+    }
+
+    /**
+     * The shared convenience engine. It is opened on first use, once, with the default options and a 30-second lock
+     * timeout, so a single abandoned query cannot stall every later one; queries on it are serialized, so it is safe to
+     * use from several threads. It lasts as long as the process: {@link #dispose} and {@link #close} leave it open. For
+     * a service, prefer an engine of its own per request ({@link #open}), with an isolated catalog.
+     *
+     * @return the engine, or the Err opening it gave, kept for every later call
+     */
+    public static Result<SQLEngine, ErrorDetails> shared() {
+        return Shared.ENGINE;
+    }
+
+    private static Result<SQLEngine, ErrorDetails> open(final EngineOptions options, final boolean shared) {
+        Objects.requireNonNull(options, "options");
+        final var base = options.directory() != null ? options.directory() : Session.base();
+        final var disk = options.disk();
+        final var opened = Session.open(base, new SpillBudget(disk == null ? Long.MAX_VALUE : disk));
+        if (!(opened instanceof Ok<Session, ErrorDetails>(var session))) {
+            return opened.cast();
+        }
+        session.sweeper();
+        return Result.ok(new SQLEngine(options, session, shared));
+    }
+
+    /**
+     * An empty table {@code name} of the {@code columns} a CREATE TABLE declares.
+     */
+    private static Result<Table, ErrorDetails> empty(final String name, final List<Statement.Definition> columns) {
+        final var fields = new ArrayList<Field>(columns.size());
+        for (final var definition : columns) {
+            final var field = Converter.field(definition);
+            if (!(field instanceof Ok<Field, ErrorDetails>(var value))) {
+                return field.cast();
+            }
+            fields.add(value);
+        }
+        return Schema.of(fields, Map.of()).map(schema -> Table.empty(name, schema));
+    }
+
+    /**
+     * A one-row table whose non-null text column {@code result} holds {@code message}.
+     */
+    private static Result<Table, ErrorDetails> status(final String message) {
+        return StringColumn.of("result", List.of(message), false).then(column -> Table.of("result",
+                List.of(column), new Schema(List.of(Field.of("result", DataType.STRING, false)))));
+    }
+
+    /**
+     * The budget every blocking operator of the engine's queries shares, for the tests of its reservations.
+     *
+     * @return the budget, or null for none
+     */
+    MemoryManager memory() {
+        return memory;
+    }
+
+    /**
+     * Run {@code sql} and return its whole result, under the library's caps ({@link ScanOptions#defaults}).
+     *
+     * @param sql the statement
+     * @return the result, or an Err as {@link #execute(String, ScanOptions)} gives
+     */
+    public Result<Table, ErrorDetails> execute(final String sql) {
+        return execute(sql, ScanOptions.defaults());
+    }
+
+    /**
+     * Run {@code sql} and return its whole result as one table, under the options' timeout.
+     *
+     * @param sql  the statement
+     * @param caps the result's caps, as {@link #execute(String, ScanOptions, Duration)} takes them
+     * @return the result, or an Err as {@link #execute(String, ScanOptions, Duration)} gives
+     */
+    public Result<Table, ErrorDetails> execute(final String sql, final ScanOptions caps) {
+        return execute(sql, caps, null);
+    }
+
+    /**
+     * Run {@code sql}, which takes no parameters, and return its whole result as one table.
+     *
+     * @param sql     the statement
+     * @param caps    the result's caps, as {@link #execute(String, List, ScanOptions, Duration)} takes them
+     * @param timeout the query's deadline, or null for the options' timeout
+     * @return the result, or an Err as {@link #execute(String, List, ScanOptions, Duration)} gives
+     */
+    public Result<Table, ErrorDetails> execute(final String sql, final ScanOptions caps, final Duration timeout) {
+        return execute(sql, List.of(), caps, timeout);
+    }
+
+    /**
+     * Run {@code sql} and return its whole result as one table. Materialization stops with {@link Kind#LIMIT} once
+     * the result passes {@code caps}' row or byte cap, so an unbounded result is never held whole. The query fails
+     * with {@link Kind#TIMEOUT} once it runs past {@code timeout}, counted from this call, including any wait for an
+     * earlier query. A statement that cannot stop at its deadline (a slow read) is answered then and runs on: it
+     * holds the engine lock until it ends, and {@link #dispose} waits for it. Throws {@link IllegalStateException}
+     * once the engine is disposed.
+     *
+     * <p>{@code parameters} are the values of the statement's {@code $1}, {@code $2}, ... (by number) or {@code ?}
+     * (in the order written), bound as typed literals: they never take part in parsing, so a value cannot change the
+     * statement. A value is a {@link Boolean}, {@link Integer}, {@link Long}, {@link Double}, {@link String},
+     * {@code core.Decimal}, {@link Instant}, {@link Duration} within a day, {@code core.Interval}, {@code byte[]} or
+     * null, each of the SQL type it stands for: BOOLEAN; INTEGER; INTEGER or BIGINT by its
+     * size; DOUBLE; VARCHAR; DECIMAL of its digits and scale; TIMESTAMP; TIME; INTERVAL; BINARY; NULL. A count that
+     * differs from the statement's, a statement mixing the forms, any other value and a parameter in a view are
+     * {@link Kind#INVALID}.
+     *
+     * @param sql        the statement
+     * @param parameters the values of its parameters, nulls allowed ({@code Arrays.asList}); empty for none
+     * @param caps       the result's caps: {@link ScanOptions#maxRows} and {@link ScanOptions#maxBytes}, null for none;
+     *                   the other options are ignored
+     * @param timeout    the query's deadline, or null for the options' timeout
+     * @return the result, its columns named as the SELECT list names them, or an Err (see the class description)
+     */
+    public Result<Table, ErrorDetails> execute(final String sql, final List<?> parameters, final ScanOptions caps,
+                                               final Duration timeout) {
+        Objects.requireNonNull(sql, "sql");
+        Objects.requireNonNull(parameters, "parameters");
+        Objects.requireNonNull(caps, "caps");
+        final var values = Collections.unmodifiableList(new ArrayList<>(parameters));
+        if (!enter()) {
+            throw new IllegalStateException(DISPOSED);
+        }
+        final var worker = new Worker("sql-engine");
+        final var deadline = new Deadline(timeout != null ? timeout : options.timeout());
+        running.add(deadline);
+        try {
+            return deep(worker, deadline, locked -> Runner.report(() -> deadline.run(() -> serialized(locked, () -> {
+                final var at = options.clock().instant();
+                return scoped(at, () -> run(sql, values, caps));
+            }))), null);
+        } finally {
+            running.remove(deadline);
+            worker.end();
+            leave();
+        }
+    }
+
+    /**
+     * Run {@code query} and return a frame over its whole result. The result is materialized as
+     * {@link #execute(String)} materializes it, under the library's caps, and the frame is
+     * {@link DataFrame#of(Table)} over it, so it holds the rows and needs this engine no longer.
+     *
+     * @param query the statement
+     * @return a frame over the result, or an Err as {@link #execute(String)} gives
+     */
+    public Result<DataFrame, ErrorDetails> sql(final String query) {
+        return execute(query).map(DataFrame::of);
+    }
+
+    /**
+     * Run {@code sql} and stream its result, under the options' timeout.
+     *
+     * @param sql the statement
+     * @return the batches, as {@link #stream(String, Duration)} gives them
+     */
+    public Stream<Result<Table, ErrorDetails>> stream(final String sql) {
+        return stream(sql, null);
+    }
+
+    /**
+     * Run {@code sql}, which takes no parameters, and stream its result one table per batch.
+     *
+     * @param sql     the statement
+     * @param timeout the query's deadline, or null for the options' timeout
+     * @return the batches, as {@link #stream(String, List, Duration)} gives them
+     */
+    public Stream<Result<Table, ErrorDetails>> stream(final String sql, final Duration timeout) {
+        return stream(sql, List.of(), timeout);
+    }
+
+    /**
+     * Run {@code sql}, which takes no parameters, and stream its result under the options' timeout, telling
+     * {@code planned} the result's schema once the query is planned, before its first batch: its columns named and
+     * numbered as the batches name them, so a result of no batches still has its columns (a CSV header), as the CLI
+     * needs. A statement that is not a query (DML, a view, EXPLAIN) gives its one table, and {@code planned} is not
+     * called.
+     *
+     * @param sql     the statement
+     * @param planned told the schema of a query's result, on the reading thread, at most once
+     * @return the batches, as {@link #stream(String, List, Duration)} gives them
+     */
+    public Stream<Result<Table, ErrorDetails>> streamed(final String sql, final Consumer<Schema> planned) {
+        Objects.requireNonNull(planned, "planned");
+        return stream(sql, List.of(), null, planned);
+    }
+
+    /**
+     * Run {@code sql} and stream its result one table per batch, without joining the batches. Scan, filter, projection
+     * and limit plans stream with bounded memory, files read lazily; blocking operators (aggregate, sort, join, set
+     * operations) still buffer their input. No result cap applies.
+     *
+     * <p>Nothing runs until the first element is read. Then the statement is parsed, each CTE or view it reads more
+     * than once run, and its plan built under the engine lock; the lock is released before the first batch, so a
+     * stream read slowly, or never, does not hold up later queries. The stream has one thread, with the large stack
+     * {@link #execute} runs on, since evaluating a deeply nested expression recurses as planning does: it plans, reads
+     * each batch and closes the operators in turn, all under the engine's spill session and memory budget, and ends
+     * when the stream ends or is closed. A stream dropped without being closed or drained is ended once it is garbage
+     * collected: its operators close on its thread, so its spill files go and its memory is released, the engine counts
+     * it no longer in flight, so {@link #dispose} does not wait for it, and the thread ends. Until it is collected it
+     * holds them, so close the stream rather than rely on the collector.
+     *
+     * <p>Each batch arrives as an Ok. A failure arrives as one Err, reported as {@link #execute} reports it, and ends
+     * the stream. The stream fails with {@link Kind#TIMEOUT} once it runs past {@code timeout}, counted from this
+     * call and including the reader's time between batches. A batch whose read stalls (a slow store) is answered
+     * with that TIMEOUT at the deadline, as {@link #execute} is, and ends the stream; the read runs on, and the
+     * stream's operators close and it stops counting as in flight once the read returns. Close the stream
+     * (try-with-resources) when done, read whole or not: closing releases its operators, and {@link #dispose} waits
+     * for a stream read but not closed or drained. Throws {@link IllegalStateException} once the engine is disposed;
+     * an engine disposed after this call but before the first element is read gives one Err of kind INVALID.
+     *
+     * <p>{@code parameters} are bound as {@link #execute(String, List, ScanOptions, Duration)} binds them, and a
+     * failure to bind is the stream's one Err.
+     *
+     * @param sql        the statement
+     * @param parameters the values of its parameters, nulls allowed ({@code Arrays.asList}); empty for none
+     * @param timeout    the query's deadline, or null for the options' timeout
+     * @return the batches, each a table named {@code result}, its columns named as the SELECT list names them; a
+     * CREATE or DROP VIEW gives its one status table, and DML its one version table
+     */
+    public Stream<Result<Table, ErrorDetails>> stream(final String sql, final List<?> parameters,
+                                                      final Duration timeout) {
+        return stream(sql, parameters, timeout, null);
+    }
+
+    private Stream<Result<Table, ErrorDetails>> stream(final String sql, final List<?> parameters,
+                                                       final Duration timeout, final Consumer<Schema> planned) {
+        Objects.requireNonNull(sql, "sql");
+        Objects.requireNonNull(parameters, "parameters");
+        // Here, not when first read, so the check and the deadline both count from the call.
+        check();
+        final var batches = new Batches(sql, Collections.unmodifiableList(new ArrayList<>(parameters)),
+                new Deadline(timeout != null ? timeout : options.timeout()), planned);
+        return StreamSupport.stream(batches, false).onClose(batches::close);
+    }
+
+    /**
+     * Register {@code table} as {@code name}, replacing whatever the name held. Names match in any case. It waits for
+     * the statement in flight, as a query and every other registration do: a DML statement reads the table and
+     * registers its result under the name, so a registration made between the two would be lost. Throws
+     * {@link IllegalStateException} once the engine is disposed, as every registration does.
+     *
+     * @param name  the table's name
+     * @param table the table
+     * @return Ok, or TIMEOUT past the lock timeout
+     */
+    public Result<Void, ErrorDetails> register(final String name, final Table table) {
+        Objects.requireNonNull(name, "name");
+        Objects.requireNonNull(table, "table");
+        check();
+        // Under the engine lock, as the other registrations: a statement in flight reads the table and may register
+        // its result under the name (DML), so a change between the two would be lost.
+        // As one change too, so a query copying the catalog meanwhile sees the name's old entry or its new one.
+        return Runner.report(() -> serialized(() -> {
+        }, () -> {
+            synchronized (catalog) {
+                catalog.removeFrame(name);
+                // A file registered lazily under the name would otherwise still be scanned in place of the table.
+                catalog.removeSource(name);
+                catalog.register(name, table);
+            }
+            return Result.ok(null);
+        }));
+    }
+
+    /**
+     * Register the file or table at {@code location} as {@code name}, as DuckDB does, replacing whatever the name held.
+     * The location goes through the engine's sandbox as a path in SQL does (its text resolved against the mounts, a
+     * relative one against the first). A file whose format finds its schema cheaply (CSV, JSON Lines) is registered
+     * lazily, read again by each query that names it; any other is read whole now, under the library's caps. The
+     * registration lasts until replaced. It waits for the query in flight, as a query does, so a query never sees a
+     * table without its source.
+     *
+     * @param name     the table's name
+     * @param location the file, or the root of a table a table format holds
+     * @return Ok, or an Err: DENIED for a location outside the sandbox, MISSING {@code File not found: path} for
+     * one that holds nothing, UNSUPPORTED for a format no installed format reads, the reader's Err for an
+     * unreadable file, and TIMEOUT past the lock timeout
+     */
+    public Result<Void, ErrorDetails> register(final String name, final Location location) {
+        Objects.requireNonNull(name, "name");
+        Objects.requireNonNull(location, "location");
+        check();
+        final var text = location.toString();
+        // Read first: a file that cannot be read leaves the name's entry as it was. Then replaced as one change.
+        return Runner.report(() -> Sources.resolve(text, options)
+                .then(target -> Sources.exists(target, text, options)
+                        .then(_ -> Sources.read(name, target, name, options)))
+                .then(change -> serialized(() -> {
+                }, () -> {
+                    synchronized (catalog) {
+                        catalog.removeFrame(name);
+                        change.accept(catalog);
+                    }
+                    return Result.ok(null);
+                })));
+    }
+
+    /**
+     * Register {@code frame} as {@code name} under the library's caps ({@link ScanOptions#defaults}), as
+     * {@link #register(String, DataFrame, ScanOptions)} does.
+     *
+     * @param name  the name queries read the frame by
+     * @param frame the frame
+     * @return Ok, or an Err as {@link #register(String, DataFrame, ScanOptions)} gives
+     */
+    public Result<Void, ErrorDetails> register(final String name, final DataFrame frame) {
+        return register(name, frame, ScanOptions.defaults());
+    }
+
+    /**
+     * Register {@code frame} as a view named {@code name}, replacing a table or file registered as the name. The frame
+     * is not run here. Each query that reads {@code name} plans the frame's operations with its own, through the same
+     * optimizer, so a query's WHERE and columns narrow the frame's scans, and each such query reads the frame's sources
+     * again. The view's columns are the frame's, named as {@link DataFrame#columns} names them, and a query's alias
+     * qualifies them. The frame's sources are held under names of their own, so they neither take nor hide a name
+     * registered in this engine.
+     *
+     * <p>{@code caps} bound the result of each {@link #execute} that reads {@code name}, as a reader's caps bound a
+     * frame built on it: the tighter of these, the caps of the readers the frame is built on and the query's own
+     * applies, and a result past it fails with {@link Kind#LIMIT}. They bound the result, not the rows read, so
+     * {@code SELECT COUNT(*)} over a larger frame succeeds; {@link #stream} sets no result cap.
+     *
+     * <p>The frame is planned once here, so an invalid expression or an unknown column fails here; what only reading
+     * shows (a source file removed since) fails the query. It waits for the query in flight, as a query does, since
+     * it changes the catalog.
+     *
+     * @param name  the name queries read the frame by
+     * @param frame the frame
+     * @param caps  the caps on a result read from the frame: {@link ScanOptions#maxRows} and
+     *              {@link ScanOptions#maxBytes}, null for none; the other options are ignored
+     * @return Ok, or an Err: the frame's own when it cannot be planned, and TIMEOUT past the lock timeout
+     */
+    public Result<Void, ErrorDetails> register(final String name, final DataFrame frame, final ScanOptions caps) {
+        Objects.requireNonNull(name, "name");
+        Objects.requireNonNull(frame, "frame");
+        Objects.requireNonNull(caps, "caps");
+        check();
+        final var view = Views.frame(frame, caps);
+        // Planned on a large stack, as a query is, in a catalog of the frame's own.
+        final var planned = Runner.deep("sql-engine", () -> {
+            final var roots = new Catalog();
+            return view.plan().apply(roots).then(new QueryPlanner(roots, options)::lower);
+        });
+        if (!planned.ok()) {
+            return planned.cast();
+        }
+        return Runner.report(() -> serialized(() -> {
+        }, () -> {
+            synchronized (catalog) {
+                catalog.removeTable(name);
+                catalog.removeSource(name);
+                catalog.register(name, view);
+            }
+            return Result.ok(null);
+        }));
+    }
+
+    /**
+     * The names of the registered tables. Throws {@link IllegalStateException} once the engine is disposed.
+     *
+     * @return the names, in lower case, in registration order
+     */
+    public List<String> tables() {
+        check();
+        return catalog.names();
+    }
+
+    /**
+     * The schema of the table registered as {@code name}. Throws {@link IllegalStateException} once the engine is
+     * disposed.
+     *
+     * @param name the table's name, in any case
+     * @return the schema, or an Err of kind MISSING when no table has the name
+     */
+    public Result<Schema, ErrorDetails> schema(final String name) {
+        check();
+        return catalog.table(name).map(table -> Result.<Schema, ErrorDetails>ok(table.schema()))
+                .orElseGet(() -> Result.fail(Kind.MISSING, "Table not found: " + name));
+    }
+
+    /**
+     * Dispose of the engine: refuse new queries, wait at most {@code timeout} for those in flight to finish, then
+     * remove the spill session directory. Idempotent. The engine of {@link #shared} is left open.
+     *
+     * @param timeout the longest to wait
+     * @return Ok, or an Err of kind TIMEOUT naming the operations still in flight, a stream read but not closed or
+     * drained among them, or IO when the spill session directory cannot be removed
+     */
+    public Result<Void, ErrorDetails> dispose(final Duration timeout) {
+        Objects.requireNonNull(timeout, "timeout");
+        if (shared) {
+            // The shared engine lasts as long as the process: disposing of it would fail every later
+            // caller of shared().
+            return Result.ok(null);
+        }
+        final var end = System.nanoTime() + Durations.nanos(timeout);
+        synchronized (idle) {
+            // Under the lock an operation is counted under, so none starts once this has seen none in flight.
+            disposed = true;
+            while (active > 0) {
+                final var left = end - System.nanoTime();
+                if (left <= 0) {
+                    return Result.fail(Kind.TIMEOUT, "SQLEngine.dispose() timed out after " + timeout + " with "
+                            + active + " operation(s) still active (likely an undrained stream); drain or close them "
+                            + "before disposing.");
+                }
+                try {
+                    TimeUnit.NANOSECONDS.timedWait(idle, left);
+                } catch (final InterruptedException error) {
+                    Thread.currentThread().interrupt();
+                    return Result.fail(Kind.TIMEOUT, "SQLEngine.dispose() was interrupted with " + active
+                            + " operation(s) still active", error);
+                }
+            }
+        }
+        return session.remove();
+    }
+
+    /**
+     * End the statements and streams in flight, so a {@link #dispose} after it finds nothing running. Each statement
+     * or stream read running now fails with {@link Kind#TIMEOUT} {@code Query was cancelled} at its next deadline
+     * check, as past its deadline, and a spilling operator removes its files as it does then. A stream read but not
+     * closed and not being read now is closed: it gives no more batches. The engine stays open, and a statement or
+     * stream started after the call runs as usual. A wait that checks no deadline (a slow read) ends only when it
+     * returns, as a timeout does.
+     */
+    public void cancel() {
+        running.forEach(Deadline::cancel);
+        final List<Batches> open;
+        synchronized (streams) {
+            open = List.copyOf(streams);
+        }
+        open.forEach(Batches::cancel);
+    }
+
+    /**
+     * Dispose of the engine, waiting at most 30 seconds; a failure is logged.
+     */
+    @Override
+    public void close() {
+        final var disposal = dispose(DISPOSE);
+        if (!disposal.ok()) {
+            LOGGER.warn("Failed to dispose of the engine: {}", disposal.error());
+        }
+    }
+
+    private void check() {
+        if (disposed) {
+            throw new IllegalStateException(DISPOSED);
+        }
+    }
+
+    /**
+     * Count an operation in flight, unless the engine is disposed: checked and counted as one step.
+     */
+    private boolean enter() {
+        synchronized (idle) {
+            if (disposed) {
+                return false;
+            }
+            active++;
+            return true;
+        }
+    }
+
+    /**
+     * Count one more operation in flight, for one already counted, so whether the engine is disposed is moot.
+     */
+    private void hold() {
+        synchronized (idle) {
+            active++;
+        }
+    }
+
+    private void leave() {
+        synchronized (idle) {
+            active--;
+            if (active <= 0) {
+                idle.notifyAll();
+            }
+        }
+    }
+
+    /**
+     * Run {@code body} on {@code worker}'s thread, with its {@link Worker#STACK} stack, and wait for it. When
+     * {@code deadline} is given, the wait after the body has run the action it is passed (once it holds the engine
+     * lock) lasts at most until the deadline. Operators check the deadline themselves, but a
+     * wait that makes no operator progress, such as a slow read, does not; past the deadline the caller is answered
+     * with {@link Kind#TIMEOUT}, and the body, which cannot be stopped, runs on: it keeps the engine lock until it
+     * ends, counts as in flight for {@link #dispose}, and {@code late} disposes of a result it gives after that. An
+     * interrupt of the waiting thread is passed on to the body's thread, whose lock wait then ends, and is kept on
+     * the waiting thread. An {@link Error} the body throws while waited for is rethrown here.
+     */
+    private <T> Result<T, ErrorDetails> deep(final Worker worker, final Deadline deadline,
+                                             final Function<Runnable, Result<T, ErrorDetails>> body, final Consumer<T> late) {
+        return deep(worker, deadline, body, late, "during setup");
+    }
+
+    /**
+     * {@link #deep}, answering past the deadline with TIMEOUT {@code Query exceeded its deadline <stage>}.
+     */
+    private <T> Result<T, ErrorDetails> deep(final Worker worker, final Deadline deadline,
+                                             final Function<Runnable, Result<T, ErrorDetails>> body, final Consumer<T> late, final String stage) {
+        final var result = new AtomicReference<Result<T, ErrorDetails>>();
+        final var failure = new AtomicReference<Throwable>();
+        // RUNNING until the body returns to a waiting caller (DONE) or the caller stops waiting (ABANDONED).
+        final var state = new AtomicInteger(RUNNING);
+        // Counted down once the body holds the lock, or has ended without it: the lock wait has its own bound.
+        final var locked = new CountDownLatch(1);
+        // Counted down once the body, and any disposal of its late result, has ended.
+        final var finished = new CountDownLatch(1);
+        worker.submit(() -> {
+            try {
+                try {
+                    result.set(body.apply(locked::countDown));
+                } catch (final Throwable error) {
+                    failure.set(error);
+                }
+                locked.countDown();
+                if (!state.compareAndSet(RUNNING, DONE)) {
+                    abandoned(result.get(), failure.get(), late);
+                }
+            } finally {
+                finished.countDown();
+            }
+        });
+        var interrupted = false;
+        while (deadline != null && deadline.timeout().isPresent()) {
+            try {
+                locked.await();
+                break;
+            } catch (final InterruptedException error) {
+                interrupted = true;
+                worker.interrupt();
+            }
+        }
+        final var limit = deadline == null ? Optional.<Duration>empty() : deadline.remaining();
+        final var end = System.nanoTime() + limit.map(Durations::nanos).orElse(0L);
+        while (true) {
+            try {
+                if (limit.isEmpty()) {
+                    finished.await();
+                    break;
+                }
+                if (finished.await(Math.max(end - System.nanoTime(), 0), TimeUnit.NANOSECONDS)) {
+                    break;
+                }
+                // The thread ends the operation counted here once it finishes, unless it finished first.
+                hold();
+                if (state.compareAndSet(RUNNING, ABANDONED)) {
+                    if (interrupted) {
+                        Thread.currentThread().interrupt();
+                    }
+                    return Result.fail(Kind.TIMEOUT, "Query exceeded its deadline " + stage);
+                }
+                leave();
+                finished.await();
+                break;
+            } catch (final InterruptedException error) {
+                interrupted = true;
+                worker.interrupt();
+            }
+        }
+        if (interrupted) {
+            Thread.currentThread().interrupt();
+        }
+        switch (failure.get()) {
+            case null -> {
+                return result.get();
+            }
+            case Error error -> throw error;
+            case RuntimeException error -> throw error;
+            default -> throw new IllegalStateException(failure.get());
+        }
+    }
+
+    /**
+     * End an operation whose caller {@link #deep} answered at the deadline, disposing of its late result.
+     */
+    private <T> void abandoned(final Result<T, ErrorDetails> result, final Throwable failure, final Consumer<T> late) {
+        try {
+            if (failure != null) {
+                LOGGER.warn("A statement answered at its deadline failed afterwards", failure);
+            } else if (late != null && result instanceof Ok<T, ErrorDetails>(var value)) {
+                late.accept(value);
+            }
+        } finally {
+            leave();
+        }
+    }
+
+    /**
+     * Run {@code body} as a statement started {@code at}, with the engine's spill session in force, and its memory
+     * budget while spilling is on ({@code options.spills() ? options.memory() : null}).
+     */
+    private <T> T scoped(final Instant at, final Supplier<T> body) {
+        return Started.run(at, () -> scope.run(body));
+    }
+
+    /**
+     * Run {@code body} once every earlier query on this engine has finished, calling {@code locked} first. The wait
+     * is bounded by the query's deadline and by the lock timeout, whichever is sooner.
+     */
+    private <T> Result<T, ErrorDetails> serialized(final Runnable locked,
+                                                   final Supplier<Result<T, ErrorDetails>> body) {
+        final var acquired = acquire();
+        if (!acquired.ok()) {
+            return acquired.cast();
+        }
+        try {
+            locked.run();
+            return body.get();
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private Result<Void, ErrorDetails> acquire() {
+        final var wait = options.lock();
+        final var left = Deadline.current().flatMap(Deadline::remaining);
+        try {
+            if (left.isPresent() && (wait == null || left.get().compareTo(wait) < 0)) {
+                if (!lock.tryLock(Durations.nanos(left.get()), TimeUnit.NANOSECONDS)) {
+                    return Result.fail(Kind.TIMEOUT,
+                            "Query exceeded its deadline waiting for an earlier query on this SQLEngine");
+                }
+                return Result.ok(null);
+            }
+            if (wait == null) {
+                lock.lockInterruptibly();
+                return Result.ok(null);
+            }
+            if (!lock.tryLock(Durations.nanos(wait), TimeUnit.NANOSECONDS)) {
+                return Result.fail(Kind.TIMEOUT, "Timed out waiting for a prior query on this SQLEngine to finish "
+                        + "after " + wait + "; a stream result may not have been drained or closed.");
+            }
+            return Result.ok(null);
+        } catch (final InterruptedException error) {
+            Thread.currentThread().interrupt();
+            return Result.fail(Kind.TIMEOUT, "Interrupted waiting for an earlier query on this SQLEngine", error);
+        }
+    }
+
+    /**
+     * Parse, bind, check, plan and run one statement: the body of {@code execute}.
+     */
+    private Result<Table, ErrorDetails> run(final String sql, final List<?> parameters, final ScanOptions caps) {
+        final var parsed = parser.parse(sql);
+        if (!(parsed instanceof Ok<Statement, ErrorDetails>(var statement))) {
+            return parsed.cast();
+        }
+        final var bound = Bindings.of(statement, parameters);
+        if (!(bound instanceof Ok<Map<Expression.Parameter, Object>, ErrorDetails>(var values))) {
+            return bound.cast();
+        }
+        return Bindings.run(values, () -> run(statement, caps));
+    }
+
+    /**
+     * Check, plan and run one parsed statement, its parameters bound.
+     */
+    private Result<Table, ErrorDetails> run(final Statement statement, final ScanOptions caps) {
+        final var writable = writable(statement);
+        if (!writable.ok()) {
+            return writable.cast();
+        }
+        return switch (statement) {
+            case Statement.Select select -> new Materializer(catalog, options).run(List.of(), select,
+                    caps.maxRows(), caps.maxBytes());
+            case Statement.Query query -> new Materializer(catalog, options).run(query.ctes(),
+                    query.select(), caps.maxRows(), caps.maxBytes());
+            case Statement.Insert _, Statement.Update _, Statement.Delete _, Statement.Merge _ ->
+                    new DML(catalog, options).run(statement);
+            case Statement.CreateView view -> create(view);
+            case Statement.DropView view -> drop(view);
+            case Statement.CreateTable table -> create(table);
+            case Statement.DropTable table -> drop(table);
+            case Statement.Explain explain -> new Materializer(catalog, options).explain(explain.query());
+        };
+    }
+
+    /**
+     * Parse, bind and check one statement, then run it when it is DML or a CREATE or DROP VIEW, or plan it and open
+     * its operators when it is a query: the setup of a stream. The plan is built with the
+     * parameters bound, so its operators hold their values as literals.
+     */
+    private Result<Opened, ErrorDetails> open(final String sql, final List<?> parameters) {
+        final var parsed = parser.parse(sql);
+        if (!(parsed instanceof Ok<Statement, ErrorDetails>(var statement))) {
+            return parsed.cast();
+        }
+        final var bound = Bindings.of(statement, parameters);
+        if (!(bound instanceof Ok<Map<Expression.Parameter, Object>, ErrorDetails>(var values))) {
+            return bound.cast();
+        }
+        return Bindings.run(values, () -> open(statement));
+    }
+
+    /**
+     * Check one parsed statement, its parameters bound, and run it or open its operators, as {@link #open}.
+     */
+    private Result<Opened, ErrorDetails> open(final Statement statement) {
+        final var writable = writable(statement);
+        if (!writable.ok()) {
+            return writable.cast();
+        }
+        return switch (statement) {
+            case Statement.Select select -> new Materializer(catalog, options).open(List.of(), select)
+                    .map(cursor -> new Opened(null, cursor));
+            case Statement.Query query -> new Materializer(catalog, options).open(query.ctes(),
+                    query.select()).map(cursor -> new Opened(null, cursor));
+            case Statement.Insert _, Statement.Update _, Statement.Delete _, Statement.Merge _ ->
+                    new DML(catalog, options).run(statement).map(table -> new Opened(table, null));
+            case Statement.CreateView view -> create(view).map(table -> new Opened(table, null));
+            case Statement.DropView view -> drop(view).map(table -> new Opened(table, null));
+            case Statement.CreateTable table -> create(table).map(created -> new Opened(created, null));
+            case Statement.DropTable table -> drop(table).map(dropped -> new Opened(dropped, null));
+            case Statement.Explain explain -> new Materializer(catalog, options).explain(explain.query())
+                    .map(table -> new Opened(table, null));
+        };
+    }
+
+    /**
+     * {@link Kind#DENIED} when the engine is read-only and {@code statement} writes.
+     */
+    private Result<Void, ErrorDetails> writable(final Statement statement) {
+        if (!options.readOnly()) {
+            return Result.ok(null);
+        }
+        return switch (statement) {
+            case Statement.Insert _, Statement.Update _, Statement.Delete _, Statement.Merge _,
+                 Statement.CreateView _, Statement.DropView _, Statement.CreateTable _, Statement.DropTable _ ->
+                    Result.fail(Kind.DENIED,
+                            "Access denied: " + LogicalPlanBuilder.name(statement) + " on a read-only engine");
+            default -> Result.ok(null);
+        };
+    }
+
+    /**
+     * Run a CREATE or DROP VIEW against the engine's views, giving a one-row status. A view
+     * is checked by planning its body when created ({@link Materializer#check}), stored unplanned, and planned again
+     * each time a query references it.
+     */
+    private Result<Table, ErrorDetails> create(final Statement.CreateView statement) {
+        final var exists = catalog.view(statement.name()).isPresent();
+        if (exists && statement.ifNotExists()) {
+            return status("view exists: " + statement.name());
+        }
+        // A registered table's name, in any case, is not a view's, with OR REPLACE too.
+        if (catalog.table(statement.name()).isPresent()) {
+            return Result.fail(Kind.INVALID, "Table with name " + statement.name() + " already exists; a view "
+                    + "cannot take its name");
+        }
+        if (exists && !statement.orReplace()) {
+            return Result.fail(Kind.INVALID, "View already exists: " + statement.name());
+        }
+        // The body is planned now, over the catalog as it stands: a new view over itself names
+        // an unknown table, and a replacement that makes two views read each other is stored and fails when read.
+        final var checked = new Materializer(catalog, options).check(statement);
+        if (!checked.ok()) {
+            return checked.cast();
+        }
+        catalog.register(statement.name(), statement);
+        return status("CREATE VIEW " + statement.name());
+    }
+
+    /**
+     * As {@link #create}, for DROP VIEW.
+     */
+    private Result<Table, ErrorDetails> drop(final Statement.DropView statement) {
+        if (catalog.view(statement.name()).isEmpty()) {
+            if (statement.ifExists()) {
+                return status("view absent: " + statement.name());
+            }
+            return Result.fail(Kind.MISSING, "View not found: " + statement.name());
+        }
+        catalog.removeView(statement.name());
+        return status("DROP VIEW " + statement.name());
+    }
+
+    /**
+     * {@code CREATE TABLE}: the query's result, held within {@code maxMaterializedRows} and
+     * {@code maxMaterializedBytes} through the {@link Materializer}, or an empty table of the columns, registered as
+     * the statement's name as {@link #register(String, Table)} registers a table. A view's
+     * name is not taken, as in DuckDB; a registered table, file or DataFrame's only with OR REPLACE.
+     */
+    private Result<Table, ErrorDetails> create(final Statement.CreateTable statement) {
+        final var name = statement.name();
+        if (catalog.view(name).isPresent()) {
+            return Result.fail(Kind.INVALID, name + " is a view, not a table");
+        }
+        if (catalog.table(name).isPresent() || catalog.source(name).isPresent() || catalog.frame(name).isPresent()) {
+            if (statement.ifNotExists()) {
+                return status("table exists: " + name);
+            }
+            if (!statement.orReplace()) {
+                return Result.fail(Kind.INVALID, "Table already exists: " + name);
+            }
+        }
+        final Result<Table, ErrorDetails> made;
+        if (statement.query() != null) {
+            made = new Materializer(catalog, options).held(statement.query())
+                    .then(result -> Table.of(name, result.columns(), result.schema()));
+        } else {
+            made = empty(name, statement.columns());
+        }
+        if (!(made instanceof Ok<Table, ErrorDetails>(var table))) {
+            return made.cast();
+        }
+        register(name, table);
+        return status("CREATE TABLE " + name);
+    }
+
+    /**
+     * {@code DROP TABLE}: the name, a registered table, file or DataFrame, is no longer registered.
+     */
+    private Result<Table, ErrorDetails> drop(final Statement.DropTable statement) {
+        final var name = statement.name();
+        if (catalog.view(name).isPresent()) {
+            return Result.fail(Kind.INVALID, name + " is a view: use DROP VIEW");
+        }
+        synchronized (catalog) {
+            if (catalog.table(name).isPresent() || catalog.source(name).isPresent()) {
+                catalog.removeTable(name);
+                catalog.removeSource(name);
+            } else if (catalog.frame(name).isPresent()) {
+                catalog.removeFrame(name);
+            } else if (statement.ifExists()) {
+                return status("table absent: " + name);
+            } else {
+                return Result.fail(Kind.MISSING, "Table not found: " + name);
+            }
+        }
+        return status("DROP TABLE " + name);
+    }
+
+    /**
+     * Holds the engine of {@link #shared}, opened when the class is first used.
+     */
+    private static final class Shared {
+
+        private static final Result<SQLEngine, ErrorDetails> ENGINE = open(
+                EngineOptions.builder().lock(Duration.ofSeconds(30)).build(), true);
+    }
+
+    /**
+     * A stream's setup: the one table of a statement that runs directly, or the open operators of a query.
+     */
+    private record Opened(Table table, Cursor cursor) {
+
+        /**
+         * Close the operators, for a setup that finished after its stream was answered at the deadline.
+         */
+        void close() {
+            if (cursor != null) {
+                cursor.close();
+            }
+        }
+    }
+
+    /**
+     * The batches of one {@link #stream}. Not safe for use from several threads at once, as no {@link Stream} is; only
+     * {@link #cancel} comes from another thread.
+     */
+    private final class Batches extends Spliterators.AbstractSpliterator<Result<Table, ErrorDetails>> {
+
+        private final String sql;
+        private final List<?> parameters;
+        private final Deadline deadline;
+        // Told the planned schema of a query, or null.
+        private final Consumer<Schema> planned;
+        // Held while a read or the close runs, so a cancel closes the stream only between reads.
+        private final ReentrantLock guard = new ReentrantLock();
+        // Set while a pull's read runs on the worker; a pull answered at the deadline leaves it set.
+        private final AtomicBoolean reading = new AtomicBoolean();
+        private Opened opened;
+        // The stream's one thread, from the first read: its setup, each batch and its close run there in turn.
+        private Worker worker;
+        // What a collection of this stream, dropped unclosed, closes: its operators and its count in flight.
+        private Cleanup cleanup;
+        private Cleaner.Cleanable cleanable;
+        private boolean started;
+        private boolean done;
+        // A pull was answered at the deadline while its read ran on: the worker is busy until the read returns.
+        private boolean stalled;
+
+        Batches(final String sql, final List<?> parameters, final Deadline deadline, final Consumer<Schema> planned) {
+            super(Long.MAX_VALUE, Spliterator.ORDERED | Spliterator.NONNULL);
+            this.sql = sql;
+            this.parameters = parameters;
+            this.deadline = deadline;
+            this.planned = planned;
+        }
+
+        @Override
+        public boolean tryAdvance(final Consumer<? super Result<Table, ErrorDetails>> action) {
+            final Result<Table, ErrorDetails> next;
+            guard.lock();
+            try {
+                if (done) {
+                    return false;
+                }
+                final var pulled = pull();
+                if (pulled.isEmpty()) {
+                    close();
+                    return false;
+                }
+                next = pulled.get();
+                // A cancel during the read could not close the stream then: it closes now, the read done.
+                if (!(next instanceof Ok<Table, ErrorDetails>) || opened == null || opened.cursor() == null
+                        || deadline.cancelled()) {
+                    // An Err, the one table of DML or a CREATE or DROP VIEW, or a cancel ends the stream.
+                    close();
+                }
+            } finally {
+                guard.unlock();
+            }
+            // Outside the guard, so a cancel can close the stream while its reader is busy with the batch.
+            action.accept(next);
+            return true;
+        }
+
+        /**
+         * End the stream for {@link SQLEngine#cancel}: it closes now when no read is under way, else when that read
+         * ends, and a later read fails.
+         */
+        void cancel() {
+            deadline.cancel();
+            if (guard.tryLock()) {
+                try {
+                    close();
+                } finally {
+                    guard.unlock();
+                }
+            }
+        }
+
+        /**
+         * The next element, or empty once the operators are exhausted.
+         */
+        private Optional<Result<Table, ErrorDetails>> pull() {
+            if (!started) {
+                started = true;
+                if (!enter()) {
+                    done = true;
+                    return Optional.of(Result.fail(Kind.INVALID,
+                            "SQLEngine was disposed before the stream was read"));
+                }
+                streams.add(this);
+                worker = new Worker("sql-engine-stream");
+                // A stream dropped without being closed or drained ends its operation, once collected: the engine,
+                // not this stream, is what the action refers to, so the stream can be collected.
+                final var engine = SQLEngine.this;
+                cleanup = new Cleanup(worker);
+                cleanup.hold(engine::leave);
+                cleanable = CLEANER.register(this, cleanup);
+                // Planned under the engine lock, released before the first batch. The plan binds its sources when
+                // built and no operator reads the catalog afterwards, so a stream read slowly, or never, cannot hold
+                // up later queries.
+                final var setup = deep(worker, deadline, locked -> Runner.report(() -> deadline.run(() -> serialized(
+                        locked, () -> scoped(options.clock().instant(), () -> open(sql, parameters))))), Opened::close);
+                if (!(setup instanceof Ok<Opened, ErrorDetails>(var value))) {
+                    return Optional.of(setup.cast());
+                }
+                opened = value;
+                cleanup.hold(() -> {
+                    try {
+                        value.close();
+                    } finally {
+                        engine.leave();
+                    }
+                });
+                if (value.cursor() == null) {
+                    return Optional.of(Result.ok(value.table()));
+                }
+                if (planned != null) {
+                    // Numbered as each batch is below, so the names are the batches'.
+                    final var numbered = Kernels.number(Table.empty("result", value.cursor().operator().schema()));
+                    if (!numbered.ok()) {
+                        return Optional.of(numbered);
+                    }
+                    planned.accept(numbered.value().schema());
+                }
+            }
+            final var cursor = opened.cursor();
+            // The deadline is bound, which each operator checks, and the cursor reads under the engine's session and
+            // budget it was opened under; the planner made the current-time functions literals.
+            // Under the hard deadline too, so a read that stalls is answered at it, as execute's is. The engine lock is
+            // not taken, so the wait for it ends at once.
+            reading.set(true);
+            final var pulled = deep(worker, deadline, locked -> {
+                try {
+                    locked.run();
+                    return Runner.report(() -> deadline.run(cursor::next));
+                } finally {
+                    reading.set(false);
+                }
+            }, null, "reading a batch");
+            if (!(pulled instanceof Ok<Optional<Batch>, ErrorDetails>(var next))) {
+                // Still reading: abandoned at the deadline, so the close leaves the operators to the worker.
+                stalled = reading.get();
+                return Optional.of(pulled.cast());
+            }
+            return next.map(batch -> Table.of("result", batch.columns(), batch.schema()).then(Kernels::number));
+        }
+
+        /**
+         * Close the operators and end the operation, once: on the last batch, an Err, or {@link Stream#close}.
+         */
+        void close() {
+            guard.lock();
+            try {
+                if (done) {
+                    return;
+                }
+                done = true;
+                if (!started) {
+                    return;
+                }
+                if (stalled) {
+                    // The worker is still in the abandoned read: the held close (the operators, then the operation's
+                    // count) runs on it once the read returns, and the worker ends then, as a collection would do.
+                    streams.remove(this);
+                    cleanable.clean();
+                    return;
+                }
+                try {
+                    if (opened != null) {
+                        // On a large stack too: closing walks the operator tree as reading it does.
+                        deep(worker, null, _ -> {
+                            opened.close();
+                            return Result.ok(null);
+                        }, null);
+                    }
+                } finally {
+                    // The thread ends once a setup still running past the deadline has ended too; this close has
+                    // done what a collection would.
+                    cleanup.release();
+                    cleanable.clean();
+                    streams.remove(this);
+                    leave();
+                }
+            } finally {
+                guard.unlock();
+            }
+        }
+    }
+}

@@ -1,0 +1,51 @@
+{
+  "commitInfo": {
+    "timestamp": 1796063190346,
+    "operation": "CREATE TABLE",
+    "operationParameters": {
+      "partitionBy": "[\"p\"]",
+      "clusterBy": "[]",
+      "description": null,
+      "isManaged": "false",
+      "properties": "{\"delta.enableDeletionVectors\":\"false\",\"delta.checkpointPolicy\":\"v2\",\"delta.checkpointInterval\":\"3\"}"
+    },
+    "isolationLevel": "Serializable",
+    "isBlindAppend": true,
+    "operationMetrics": {},
+    "engineInfo": "Apache-Spark/4.1.1 Delta-Lake/4.1.0",
+    "txnId": "8b397450-0e78-4aba-a131-2cd621e586ef"
+  }
+}
+{
+  "metaData": {
+    "id": "ce924393-68d0-4343-a41d-e1acd1ec88d3",
+    "format": {
+      "provider": "parquet",
+      "options": {}
+    },
+    "schemaString": "{\"type\":\"struct\",\"fields\":[{\"name\":\"id\",\"type\":\"long\",\"nullable\":true,\"metadata\":{}},{\"name\":\"p\",\"type\":\"string\",\"nullable\":true,\"metadata\":{}}]}",
+    "partitionColumns": [
+      "p"
+    ],
+    "configuration": {
+      "delta.enableDeletionVectors": "false",
+      "delta.checkpointPolicy": "v2",
+      "delta.checkpointInterval": "3"
+    },
+    "createdTime": 1796063190293
+  }
+}
+{
+  "protocol": {
+    "minReaderVersion": 3,
+    "minWriterVersion": 7,
+    "readerFeatures": [
+      "v2Checkpoint"
+    ],
+    "writerFeatures": [
+      "v2Checkpoint",
+      "appendOnly",
+      "invariants"
+    ]
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "commitInfo": {
+    "timestamp": 1796063193484,
+    "operation": "WRITE",
+    "operationParameters": {
+      "mode": "Append",
+      "partitionBy": "[]"
+    },
+    "readVersion": 1,
+    "isolationLevel": "Serializable",
+    "isBlindAppend": true,
+    "operationMetrics": {
+      "numFiles": "3",
+      "numOutputRows": "3",
+      "numOutputBytes": "1439"
+    },
+    "engineInfo": "Apache-Spark/4.1.1 Delta-Lake/4.1.0",
+    "txnId": "b8dd315e-650b-411a-87ce-55246e67ca79"
+  }
+}
+{
+  "add": {
+    "path": "p=a/part-00000-7231bf14-95d7-4aa2-b4f5-2ce607232e2a.c000.snappy.parquet",
+    "partitionValues": {
+      "p": "a"
+    },
+    "size": 479,
+    "modificationTime": 1796063193465,
+    "dataChange": true,
+    "stats": "{\"numRecords\":1,\"minValues\":{\"id\":10},\"maxValues\":{\"id\":10},\"nullCount\":{\"id\":0}}"
+  }
+}
+{
+  "add": {
+    "path": "p=b/part-00000-fd6ca706-8170-4af2-a72d-98fc1117959d.c000.snappy.parquet",
+    "partitionValues": {
+      "p": "b"
+    },
+    "size": 480,
+    "modificationTime": 1796063193473,
+    "dataChange": true,
+    "stats": "{\"numRecords\":1,\"minValues\":{\"id\":11},\"maxValues\":{\"id\":11},\"nullCount\":{\"id\":0}}"
+  }
+}
+{
+  "add": {
+    "path": "p=c/part-00000-57925f88-0d7b-4395-8ce3-e133abc6d4b9.c000.snappy.parquet",
+    "partitionValues": {
+      "p": "c"
+    },
+    "size": 480,
+    "modificationTime": 1796063193481,
+    "dataChange": true,
+    "stats": "{\"numRecords\":1,\"minValues\":{\"id\":12},\"maxValues\":{\"id\":12},\"nullCount\":{\"id\":0}}"
+  }
+}

@@ -1,0 +1,2396 @@
+{
+  "sql": "SELECT 1",
+  "rows": [
+    [
+      "logical",
+      "Projection [expr]"
+    ],
+    [
+      "logical",
+      "  Values 1 rows [column1]"
+    ],
+    [
+      "physical",
+      "Projection 1 AS expr (estimated 1 rows)"
+    ],
+    [
+      "physical",
+      "  Values 1 rows (estimated 1 rows)"
+    ]
+  ]
+}
+{
+  "sql": "SELECT id, g FROM t WHERE id BETWEEN 3 AND 7 OR g IS NULL",
+  "rows": [
+    [
+      "logical",
+      "Projection [id, g]"
+    ],
+    [
+      "logical",
+      "  Filter [id, g]"
+    ],
+    [
+      "logical",
+      "    TableScan t filter ((id >= 3 AND id <= 7) OR g IS NULL) [id, g]"
+    ],
+    [
+      "physical",
+      "Projection t.id AS id, t.g AS g (estimated 30 rows)"
+    ],
+    [
+      "physical",
+      "  Filter (((t.id >= 3) AND (t.id <= 7)) OR (t.g IS NULL)) (estimated 30 rows)"
+    ],
+    [
+      "physical",
+      "    TableScan t [id, g] (estimated 100 rows)"
+    ]
+  ]
+}
+{
+  "sql": "SELECT k, x * 2.0 AS y, s FROM d WHERE x > 1.5 AND s <> 'it''s'",
+  "rows": [
+    [
+      "logical",
+      "Projection [k, y, s]"
+    ],
+    [
+      "logical",
+      "  Filter [k, x, s]"
+    ],
+    [
+      "logical",
+      "    TableScan d filter (x > 1.5 AND s <> 'it's') [k, x, s]"
+    ],
+    [
+      "physical",
+      "Projection d.k AS k, (d.x * 20) AS y, d.s AS s (estimated 2 rows)"
+    ],
+    [
+      "physical",
+      "  Filter ((d.x > 15) AND (d.s <> 'it''s')) (estimated 2 rows)"
+    ],
+    [
+      "physical",
+      "    TableScan d [k, x, s] (estimated 6 rows)"
+    ]
+  ]
+}
+{
+  "sql": "SELECT CASE WHEN g = 0 THEN 'zero' WHEN g = 1 THEN 'one' ELSE NULL END AS c FROM t",
+  "rows": [
+    [
+      "logical",
+      "Projection [c]"
+    ],
+    [
+      "logical",
+      "  TableScan t [g]"
+    ],
+    [
+      "physical",
+      "Projection CASE WHEN (t.g = 0) THEN 'zero' WHEN (t.g = 1) THEN 'one' ELSE NULL END AS c (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "  TableScan t [g] (estimated 100 rows)"
+    ]
+  ]
+}
+{
+  "sql": "SELECT CAST(k AS VARCHAR) AS v, CAST(x AS BIGINT) AS b FROM d WHERE n IS NOT NULL",
+  "rows": [
+    [
+      "logical",
+      "Projection [v, b]"
+    ],
+    [
+      "logical",
+      "  Filter [k, x, n]"
+    ],
+    [
+      "logical",
+      "    TableScan d filter n IS NOT NULL [k, x, n]"
+    ],
+    [
+      "physical",
+      "Projection CAST(d.k AS string) AS v, CAST(d.x AS int64) AS b (estimated 2 rows)"
+    ],
+    [
+      "physical",
+      "  Filter (d.n IS NOT NULL) (estimated 2 rows)"
+    ],
+    [
+      "physical",
+      "    TableScan d [k, x, n] (estimated 6 rows)"
+    ]
+  ]
+}
+{
+  "sql": "SELECT id FROM t WHERE g IN (1, 2) AND id NOT IN (3, 4)",
+  "rows": [
+    [
+      "logical",
+      "Projection [id]"
+    ],
+    [
+      "logical",
+      "  Filter [id, g]"
+    ],
+    [
+      "logical",
+      "    TableScan t filter ((g = 1 OR g = 2) AND (id <> 3 AND id <> 4)) [id, g]"
+    ],
+    [
+      "physical",
+      "Projection t.id AS id (estimated 30 rows)"
+    ],
+    [
+      "physical",
+      "  Filter ((t.g IN (1, 2)) AND (t.id NOT IN (3, 4))) (estimated 30 rows)"
+    ],
+    [
+      "physical",
+      "    TableScan t [id, g] (estimated 100 rows)"
+    ]
+  ]
+}
+{
+  "sql": "SELECT UPPER(w), LENGTH(w) + 1 AS l FROM u WHERE w LIKE '%1'",
+  "rows": [
+    [
+      "logical",
+      "Projection [UPPER, l]"
+    ],
+    [
+      "logical",
+      "  Filter [w]"
+    ],
+    [
+      "logical",
+      "    TableScan u [w]"
+    ],
+    [
+      "physical",
+      "Projection UPPER(u.w) AS UPPER, (LENGTH(u.w) + 1) AS l (estimated 3 rows)"
+    ],
+    [
+      "physical",
+      "  Filter (u.w LIKE '%1') (estimated 3 rows)"
+    ],
+    [
+      "physical",
+      "    TableScan u [w] (estimated 10 rows)"
+    ]
+  ]
+}
+{
+  "sql": "VALUES (1, 'a'), (2, NULL)",
+  "rows": [
+    [
+      "logical",
+      "Values 2 rows [column1, column2]"
+    ],
+    [
+      "physical",
+      "Values 2 rows (estimated 2 rows)"
+    ]
+  ]
+}
+{
+  "sql": "SELECT id FROM t ORDER BY id DESC LIMIT 5",
+  "rows": [
+    [
+      "logical",
+      "Limit 5 [id]"
+    ],
+    [
+      "logical",
+      "  Sort [id]"
+    ],
+    [
+      "logical",
+      "    Projection [id]"
+    ],
+    [
+      "logical",
+      "      TableScan t [id]"
+    ],
+    [
+      "physical",
+      "Limit 5 (estimated 5 rows)"
+    ],
+    [
+      "physical",
+      "  TopN 5 id DESC NULLS LAST (estimated 5 rows)"
+    ],
+    [
+      "physical",
+      "    Projection t.id AS id (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "      TableScan t [id] (estimated 100 rows)"
+    ]
+  ]
+}
+{
+  "sql": "SELECT id FROM t ORDER BY g, id NULLS FIRST LIMIT 3 OFFSET 2",
+  "rows": [
+    [
+      "logical",
+      "Limit 3 offset 2 [id]"
+    ],
+    [
+      "logical",
+      "  Projection [id]"
+    ],
+    [
+      "logical",
+      "    Sort [id, g]"
+    ],
+    [
+      "logical",
+      "      Projection [id, g]"
+    ],
+    [
+      "logical",
+      "        TableScan t [id, g]"
+    ],
+    [
+      "physical",
+      "Limit 3 offset 2 (estimated 3 rows)"
+    ],
+    [
+      "physical",
+      "  Projection id (estimated 5 rows)"
+    ],
+    [
+      "physical",
+      "    TopN 5 g ASC NULLS LAST, id ASC NULLS FIRST (estimated 5 rows)"
+    ],
+    [
+      "physical",
+      "      Projection t.id AS id, t.g AS g (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "        TableScan t [id, g] (estimated 100 rows)"
+    ]
+  ]
+}
+{
+  "sql": "SELECT id FROM t LIMIT 10%",
+  "rows": [
+    [
+      "logical",
+      "Limit 10.0% [id]"
+    ],
+    [
+      "logical",
+      "  Projection [id]"
+    ],
+    [
+      "logical",
+      "    TableScan t [id]"
+    ],
+    [
+      "physical",
+      "Limit all (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "  Projection t.id AS id (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "    TableScan t [id] (estimated 100 rows)"
+    ]
+  ]
+}
+{
+  "sql": "SELECT g, COUNT(*) AS n, SUM(id) FROM t GROUP BY g HAVING COUNT(*) > 1",
+  "rows": [
+    [
+      "logical",
+      "Projection [g, n, SUM]"
+    ],
+    [
+      "logical",
+      "  Filter [g, __agg$0, __agg$1]"
+    ],
+    [
+      "logical",
+      "    Aggregate 1 keys [g, __agg$0, __agg$1]"
+    ],
+    [
+      "logical",
+      "      TableScan t [id, g]"
+    ],
+    [
+      "physical",
+      "Projection t.g AS g, __agg$0 AS n, __agg$1 AS SUM (estimated 3 rows)"
+    ],
+    [
+      "physical",
+      "  Filter (__agg$0 > 1) (estimated 3 rows)"
+    ],
+    [
+      "physical",
+      "    Aggregate by [t.g] COUNT(*) AS __agg$0, SUM(t.id) AS __agg$1 (estimated 10 rows)"
+    ],
+    [
+      "physical",
+      "      TableScan t [id, g] (estimated 100 rows)"
+    ]
+  ]
+}
+{
+  "sql": "SELECT g, id, COUNT(*) AS n FROM t GROUP BY GROUPING SETS ((g), (g, id), ())",
+  "rows": [
+    [
+      "logical",
+      "Projection [g, id, n]"
+    ],
+    [
+      "logical",
+      "  Alias __grouping_sets [__g0, __g1, __a0, __s]"
+    ],
+    [
+      "logical",
+      "    Projection [__g0, __g1, __a0, __s]"
+    ],
+    [
+      "logical",
+      "      Aggregate 2 keys in 3 grouping sets [g, id, __agg$0, __agg$1]"
+    ],
+    [
+      "logical",
+      "        TableScan t [id, g]"
+    ],
+    [
+      "physical",
+      "Projection __grouping_sets.__g0 AS g, __grouping_sets.__g1 AS id, __grouping_sets.__a0 AS n (estimated 10 rows)"
+    ],
+    [
+      "physical",
+      "  Alias __grouping_sets (estimated 10 rows)"
+    ],
+    [
+      "physical",
+      "    Projection t.g AS __g0, t.id AS __g1, __agg$0 AS __a0, __agg$1 AS __s (estimated 10 rows)"
+    ],
+    [
+      "physical",
+      "      Aggregate by [t.g, t.id] in sets (0), (0, 1), () COUNT(*) AS __agg$0, __GROUPING_SET(*) AS __agg$1 (estimated 10 rows)"
+    ],
+    [
+      "physical",
+      "        TableScan t [id, g] (estimated 100 rows)"
+    ]
+  ]
+}
+{
+  "sql": "SELECT DISTINCT g FROM t",
+  "rows": [
+    [
+      "logical",
+      "Distinct [g]"
+    ],
+    [
+      "logical",
+      "  Projection [g]"
+    ],
+    [
+      "logical",
+      "    TableScan t [g]"
+    ],
+    [
+      "physical",
+      "Aggregate by [g]  (estimated 10 rows)"
+    ],
+    [
+      "physical",
+      "  Projection t.g AS g (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "    TableScan t [g] (estimated 100 rows)"
+    ]
+  ]
+}
+{
+  "sql": "SELECT COUNT(DISTINCT g) AS c, AVG(id) FROM t",
+  "rows": [
+    [
+      "logical",
+      "Projection [c, AVG]"
+    ],
+    [
+      "logical",
+      "  Aggregate 0 keys [__agg$0, __agg$1]"
+    ],
+    [
+      "logical",
+      "    Union [__d$0, __d$1]"
+    ],
+    [
+      "logical",
+      "      Projection [__d$0, __d$1]"
+    ],
+    [
+      "logical",
+      "        Aggregate 1 keys [g]"
+    ],
+    [
+      "logical",
+      "          TableScan t [id, g]"
+    ],
+    [
+      "logical",
+      "      Projection [__d$0, __d$1]"
+    ],
+    [
+      "logical",
+      "        TableScan t [id, g]"
+    ],
+    [
+      "physical",
+      "Projection __agg$0 AS c, __agg$1 AS AVG (estimated 1 rows)"
+    ],
+    [
+      "physical",
+      "  Aggregate by [] COUNT(__d$0) AS __agg$0, AVG(__d$1) AS __agg$1 (estimated 1 rows)"
+    ],
+    [
+      "physical",
+      "    Union all"
+    ],
+    [
+      "physical",
+      "      Projection t.g AS __d$0, NULL AS __d$1 (estimated 10 rows)"
+    ],
+    [
+      "physical",
+      "        Aggregate by [t.g]  (estimated 10 rows)"
+    ],
+    [
+      "physical",
+      "          TableScan t [id, g] (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "      Projection NULL AS __d$0, t.id AS __d$1 (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "        TableScan t [id, g] (estimated 100 rows)"
+    ]
+  ]
+}
+{
+  "sql": "SELECT t.id, u.w FROM t LEFT JOIN u ON t.id = u.tid AND u.w <> 'x1'",
+  "rows": [
+    [
+      "logical",
+      "Projection [id, w]"
+    ],
+    [
+      "logical",
+      "  Join left [id, tid, w]"
+    ],
+    [
+      "logical",
+      "    TableScan t [id]"
+    ],
+    [
+      "logical",
+      "    TableScan u [tid, w]"
+    ],
+    [
+      "physical",
+      "Projection t.id AS id, u.w AS w (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "  HashJoin left build right on t.id = u.tid residual (u.w <> 'x1') (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "    TableScan t [id] (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "    TableScan u [tid, w] (estimated 10 rows)"
+    ]
+  ]
+}
+{
+  "sql": "SELECT t.id, u.w FROM t RIGHT JOIN u ON t.id = u.tid",
+  "rows": [
+    [
+      "logical",
+      "Projection [id, w]"
+    ],
+    [
+      "logical",
+      "  Join right [id, tid, w]"
+    ],
+    [
+      "logical",
+      "    TableScan t [id]"
+    ],
+    [
+      "logical",
+      "    TableScan u [tid, w]"
+    ],
+    [
+      "physical",
+      "Projection t.id AS id, u.w AS w (estimated 10 rows)"
+    ],
+    [
+      "physical",
+      "  HashJoin right build right on t.id = u.tid (estimated 10 rows)"
+    ],
+    [
+      "physical",
+      "    TableScan t [id] (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "    TableScan u [tid, w] (estimated 10 rows)"
+    ]
+  ]
+}
+{
+  "sql": "SELECT t.id, u.w FROM t FULL JOIN u ON t.id = u.tid",
+  "rows": [
+    [
+      "logical",
+      "Projection [id, w]"
+    ],
+    [
+      "logical",
+      "  Join full [id, tid, w]"
+    ],
+    [
+      "logical",
+      "    TableScan t [id]"
+    ],
+    [
+      "logical",
+      "    TableScan u [tid, w]"
+    ],
+    [
+      "physical",
+      "Projection t.id AS id, u.w AS w (estimated 110 rows)"
+    ],
+    [
+      "physical",
+      "  HashJoin full build right on t.id = u.tid (estimated 110 rows)"
+    ],
+    [
+      "physical",
+      "    TableScan t [id] (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "    TableScan u [tid, w] (estimated 10 rows)"
+    ]
+  ]
+}
+{
+  "sql": "SELECT COUNT(*) FROM t CROSS JOIN u",
+  "rows": [
+    [
+      "logical",
+      "Projection [COUNT]"
+    ],
+    [
+      "logical",
+      "  Aggregate 0 keys [__agg$0]"
+    ],
+    [
+      "logical",
+      "    Join cross [id, tid]"
+    ],
+    [
+      "logical",
+      "      TableScan t [id]"
+    ],
+    [
+      "logical",
+      "      TableScan u [tid]"
+    ],
+    [
+      "physical",
+      "Projection __agg$0 AS COUNT (estimated 1 rows)"
+    ],
+    [
+      "physical",
+      "  Aggregate by [] COUNT(*) AS __agg$0 (estimated 1 rows)"
+    ],
+    [
+      "physical",
+      "    HashJoin cross build right (estimated 1000 rows)"
+    ],
+    [
+      "physical",
+      "      TableScan t [id] (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "      TableScan u [tid] (estimated 10 rows)"
+    ]
+  ]
+}
+{
+  "sql": "SELECT a.id FROM t a JOIN t b ON a.id IS NOT DISTINCT FROM b.id AND a.g = b.g",
+  "rows": [
+    [
+      "logical",
+      "Projection [id]"
+    ],
+    [
+      "logical",
+      "  Join inner [id, g, id, g]"
+    ],
+    [
+      "logical",
+      "    TableScan t [id, g]"
+    ],
+    [
+      "logical",
+      "    TableScan t [id, g]"
+    ],
+    [
+      "physical",
+      "Projection a.id AS id (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "  HashJoin inner build right on a.id IS NOT DISTINCT FROM b.id AND a.g = b.g (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "    TableScan t [id, g] (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "    TableScan t [id, g] (estimated 100 rows)"
+    ]
+  ]
+}
+{
+  "sql": "SELECT id FROM t WHERE id IN (SELECT tid FROM u)",
+  "rows": [
+    [
+      "logical",
+      "Projection [id]"
+    ],
+    [
+      "logical",
+      "  Join semi [id]"
+    ],
+    [
+      "logical",
+      "    TableScan t [id]"
+    ],
+    [
+      "logical",
+      "    Alias __in_sub0 [__in_key0_0]"
+    ],
+    [
+      "logical",
+      "      Projection [__in_key0_0]"
+    ],
+    [
+      "logical",
+      "        Projection [tid]"
+    ],
+    [
+      "logical",
+      "          TableScan u [tid]"
+    ],
+    [
+      "physical",
+      "Projection t.id AS id (estimated 10 rows)"
+    ],
+    [
+      "physical",
+      "  HashJoin semi build right on t.id = __in_sub0.__in_key0_0 (estimated 10 rows)"
+    ],
+    [
+      "physical",
+      "    TableScan t [id] (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "    Alias __in_sub0 (estimated 10 rows)"
+    ],
+    [
+      "physical",
+      "      Projection tid AS __in_key0_0 (estimated 10 rows)"
+    ],
+    [
+      "physical",
+      "        Projection u.tid AS tid (estimated 10 rows)"
+    ],
+    [
+      "physical",
+      "          TableScan u [tid] (estimated 10 rows)"
+    ]
+  ]
+}
+{
+  "sql": "SELECT id FROM t WHERE NOT EXISTS (SELECT 1 FROM u WHERE u.tid = t.id)",
+  "rows": [
+    [
+      "logical",
+      "Projection [id]"
+    ],
+    [
+      "logical",
+      "  Join anti [id]"
+    ],
+    [
+      "logical",
+      "    TableScan t [id]"
+    ],
+    [
+      "logical",
+      "    Alias __ex_sub0 [__ex_key0_0]"
+    ],
+    [
+      "logical",
+      "      Projection [__ex_key0_0]"
+    ],
+    [
+      "logical",
+      "        Projection [__corr0]"
+    ],
+    [
+      "logical",
+      "          TableScan u [tid]"
+    ],
+    [
+      "physical",
+      "Projection t.id AS id (estimated 90 rows)"
+    ],
+    [
+      "physical",
+      "  HashJoin anti build right on t.id = __ex_sub0.__ex_key0_0 (estimated 90 rows)"
+    ],
+    [
+      "physical",
+      "    TableScan t [id] (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "    Alias __ex_sub0 (estimated 10 rows)"
+    ],
+    [
+      "physical",
+      "      Projection __corr0 AS __ex_key0_0 (estimated 10 rows)"
+    ],
+    [
+      "physical",
+      "        Projection u.tid AS __corr0 (estimated 10 rows)"
+    ],
+    [
+      "physical",
+      "          TableScan u [tid] (estimated 10 rows)"
+    ]
+  ]
+}
+{
+  "sql": "SELECT id FROM t WHERE id NOT IN (SELECT tid FROM u)",
+  "rows": [
+    [
+      "logical",
+      "Projection [id]"
+    ],
+    [
+      "logical",
+      "  Join antiNullAware [id]"
+    ],
+    [
+      "logical",
+      "    TableScan t [id]"
+    ],
+    [
+      "logical",
+      "    Alias __in_sub0 [__in_key0_0]"
+    ],
+    [
+      "logical",
+      "      Projection [__in_key0_0]"
+    ],
+    [
+      "logical",
+      "        Projection [tid]"
+    ],
+    [
+      "logical",
+      "          TableScan u [tid]"
+    ],
+    [
+      "physical",
+      "Projection t.id AS id (estimated 90 rows)"
+    ],
+    [
+      "physical",
+      "  HashJoin antiNullAware build right on t.id = __in_sub0.__in_key0_0 (estimated 90 rows)"
+    ],
+    [
+      "physical",
+      "    TableScan t [id] (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "    Alias __in_sub0 (estimated 10 rows)"
+    ],
+    [
+      "physical",
+      "      Projection tid AS __in_key0_0 (estimated 10 rows)"
+    ],
+    [
+      "physical",
+      "        Projection u.tid AS tid (estimated 10 rows)"
+    ],
+    [
+      "physical",
+      "          TableScan u [tid] (estimated 10 rows)"
+    ]
+  ]
+}
+{
+  "sql": "SELECT id, id IN (SELECT tid FROM u) AS m FROM t",
+  "rows": [
+    [
+      "logical",
+      "Projection [id, m]"
+    ],
+    [
+      "logical",
+      "  MarkJoin __mark1 [id, __mark1]"
+    ],
+    [
+      "logical",
+      "    TableScan t [id]"
+    ],
+    [
+      "logical",
+      "    Alias __mark_sub0 [__mark_key0_0]"
+    ],
+    [
+      "logical",
+      "      Projection [__mark_key0_0]"
+    ],
+    [
+      "logical",
+      "        Projection [tid]"
+    ],
+    [
+      "logical",
+      "          TableScan u [tid]"
+    ],
+    [
+      "physical",
+      "Projection t.id AS id, __mark.__mark1 AS m (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "  MarkJoin __mark1 probe (t.id = __mark_sub0.__mark_key0_0) hashed (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "    TableScan t [id] (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "    Alias __mark_sub0 (estimated 10 rows)"
+    ],
+    [
+      "physical",
+      "      Projection tid AS __mark_key0_0 (estimated 10 rows)"
+    ],
+    [
+      "physical",
+      "        Projection u.tid AS tid (estimated 10 rows)"
+    ],
+    [
+      "physical",
+      "          TableScan u [tid] (estimated 10 rows)"
+    ]
+  ]
+}
+{
+  "sql": "SELECT id FROM t WHERE g = 1 OR EXISTS (SELECT 1 FROM u WHERE u.tid = t.id)",
+  "rows": [
+    [
+      "logical",
+      "Projection [id]"
+    ],
+    [
+      "logical",
+      "  Filter [id, g, __mark1]"
+    ],
+    [
+      "logical",
+      "    MarkJoin __mark1 [id, g, __mark1]"
+    ],
+    [
+      "logical",
+      "      TableScan t [id, g]"
+    ],
+    [
+      "logical",
+      "      Alias __mark_sub0 [__mark_key0_0]"
+    ],
+    [
+      "logical",
+      "        Projection [__mark_key0_0]"
+    ],
+    [
+      "logical",
+      "          Projection [__corr0]"
+    ],
+    [
+      "logical",
+      "            TableScan u [tid]"
+    ],
+    [
+      "physical",
+      "Projection t.id AS id (estimated 30 rows)"
+    ],
+    [
+      "physical",
+      "  Filter ((t.g = 1) OR __mark.__mark1) (estimated 30 rows)"
+    ],
+    [
+      "physical",
+      "    MarkJoin __mark1 on t.id = __mark_sub0.__mark_key0_0 (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "      TableScan t [id, g] (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "      Alias __mark_sub0 (estimated 10 rows)"
+    ],
+    [
+      "physical",
+      "        Projection __corr0 AS __mark_key0_0 (estimated 10 rows)"
+    ],
+    [
+      "physical",
+      "          Projection u.tid AS __corr0 (estimated 10 rows)"
+    ],
+    [
+      "physical",
+      "            TableScan u [tid] (estimated 10 rows)"
+    ]
+  ]
+}
+{
+  "sql": "SELECT id, ROW_NUMBER() OVER (PARTITION BY g ORDER BY id) AS rn, SUM(id) OVER (ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS s FROM t",
+  "rows": [
+    [
+      "logical",
+      "Projection [id, rn, s]"
+    ],
+    [
+      "logical",
+      "  Window partition 1 order 1 ROW_NUMBER RANGE unboundedPreceding current [id, g, __win$1, __win$0]"
+    ],
+    [
+      "logical",
+      "    Window partition 0 order 1 SUM ROWS preceding2 current [id, g, __win$1]"
+    ],
+    [
+      "logical",
+      "      TableScan t [id, g]"
+    ],
+    [
+      "physical",
+      "Projection t.id AS id, __window.__win$0 AS rn, __window.__win$1 AS s (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "  Window by [t.g] order t.id ASC NULLS LAST ROW_NUMBER() RANGE unboundedPreceding current (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "    Sort t.g ASC NULLS LAST, t.id ASC NULLS LAST (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "      Window by [] order t.id ASC NULLS LAST SUM(t.id) ROWS preceding2 current (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "        Sort t.id ASC NULLS LAST (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "          TableScan t [id, g] (estimated 100 rows)"
+    ]
+  ]
+}
+{
+  "sql": "SELECT k, SUM(x) OVER (ORDER BY k RANGE BETWEEN 1 PRECEDING AND CURRENT ROW) AS s, LAG(x, 1) OVER (ORDER BY k) AS p FROM d",
+  "rows": [
+    [
+      "logical",
+      "Projection [k, s, p]"
+    ],
+    [
+      "logical",
+      "  Window partition 0 order 1 LAG RANGE unboundedPreceding current [k, x, __win$0, __win$1]"
+    ],
+    [
+      "logical",
+      "    Window partition 0 order 1 SUM RANGE preceding1 current [k, x, __win$0]"
+    ],
+    [
+      "logical",
+      "      TableScan d [k, x]"
+    ],
+    [
+      "physical",
+      "Projection d.k AS k, __window.__win$0 AS s, __window.__win$1 AS p (estimated 6 rows)"
+    ],
+    [
+      "physical",
+      "  Window by [] order d.k ASC NULLS LAST LAG(d.x, 1) RANGE unboundedPreceding current (estimated 6 rows)"
+    ],
+    [
+      "physical",
+      "    Window by [] order d.k ASC NULLS LAST SUM(d.x) RANGE preceding1 current (estimated 6 rows)"
+    ],
+    [
+      "physical",
+      "      Sort d.k ASC NULLS LAST (estimated 6 rows)"
+    ],
+    [
+      "physical",
+      "        TableScan d [k, x] (estimated 6 rows)"
+    ]
+  ]
+}
+{
+  "sql": "SELECT id FROM t UNION ALL SELECT tid FROM u",
+  "rows": [
+    [
+      "logical",
+      "Union [id]"
+    ],
+    [
+      "logical",
+      "  Projection [id]"
+    ],
+    [
+      "logical",
+      "    TableScan t [id]"
+    ],
+    [
+      "logical",
+      "  Projection [id]"
+    ],
+    [
+      "logical",
+      "    Projection [tid]"
+    ],
+    [
+      "logical",
+      "      TableScan u [tid]"
+    ],
+    [
+      "physical",
+      "Union all"
+    ],
+    [
+      "physical",
+      "  Projection t.id AS id (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "    TableScan t [id] (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "  Projection tid AS id (estimated 10 rows)"
+    ],
+    [
+      "physical",
+      "    Projection u.tid AS tid (estimated 10 rows)"
+    ],
+    [
+      "physical",
+      "      TableScan u [tid] (estimated 10 rows)"
+    ]
+  ]
+}
+{
+  "sql": "SELECT id FROM t UNION SELECT tid FROM u",
+  "rows": [
+    [
+      "logical",
+      "Distinct [id]"
+    ],
+    [
+      "logical",
+      "  Union [id]"
+    ],
+    [
+      "logical",
+      "    Projection [id]"
+    ],
+    [
+      "logical",
+      "      TableScan t [id]"
+    ],
+    [
+      "logical",
+      "    Projection [id]"
+    ],
+    [
+      "logical",
+      "      Projection [tid]"
+    ],
+    [
+      "logical",
+      "        TableScan u [tid]"
+    ],
+    [
+      "physical",
+      "Union all"
+    ],
+    [
+      "physical",
+      "  Aggregate by [#0] "
+    ],
+    [
+      "physical",
+      "    Union all"
+    ],
+    [
+      "physical",
+      "      Projection t.id AS id (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "        TableScan t [id] (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "      Projection tid AS id (estimated 10 rows)"
+    ],
+    [
+      "physical",
+      "        Projection u.tid AS tid (estimated 10 rows)"
+    ],
+    [
+      "physical",
+      "          TableScan u [tid] (estimated 10 rows)"
+    ]
+  ]
+}
+{
+  "sql": "SELECT id FROM t INTERSECT SELECT tid FROM u",
+  "rows": [
+    [
+      "logical",
+      "SetOperation intersect [id]"
+    ],
+    [
+      "logical",
+      "  Projection [id]"
+    ],
+    [
+      "logical",
+      "    TableScan t [id]"
+    ],
+    [
+      "logical",
+      "  Projection [id]"
+    ],
+    [
+      "logical",
+      "    Projection [tid]"
+    ],
+    [
+      "logical",
+      "      TableScan u [tid]"
+    ],
+    [
+      "physical",
+      "Union all"
+    ],
+    [
+      "physical",
+      "  HashJoin semi build right on #0 IS NOT DISTINCT FROM #0"
+    ],
+    [
+      "physical",
+      "    Aggregate by [#0] "
+    ],
+    [
+      "physical",
+      "      Union all"
+    ],
+    [
+      "physical",
+      "        Projection t.id AS id (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "          TableScan t [id] (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "    Union all"
+    ],
+    [
+      "physical",
+      "      Projection tid AS id (estimated 10 rows)"
+    ],
+    [
+      "physical",
+      "        Projection u.tid AS tid (estimated 10 rows)"
+    ],
+    [
+      "physical",
+      "          TableScan u [tid] (estimated 10 rows)"
+    ]
+  ]
+}
+{
+  "sql": "SELECT id FROM t EXCEPT ALL SELECT tid FROM u",
+  "rows": [
+    [
+      "logical",
+      "SetOperation except all [id]"
+    ],
+    [
+      "logical",
+      "  Projection [id]"
+    ],
+    [
+      "logical",
+      "    TableScan t [id]"
+    ],
+    [
+      "logical",
+      "  Projection [id]"
+    ],
+    [
+      "logical",
+      "    Projection [tid]"
+    ],
+    [
+      "logical",
+      "      TableScan u [tid]"
+    ],
+    [
+      "physical",
+      "Union all"
+    ],
+    [
+      "physical",
+      "  HashJoin anti build right on #0 IS NOT DISTINCT FROM #0 AND __window.#copy IS NOT DISTINCT FROM __window.#copy"
+    ],
+    [
+      "physical",
+      "    Window by [#0] order  ROW_NUMBER() RANGE unboundedPreceding current"
+    ],
+    [
+      "physical",
+      "      Sort #0 ASC NULLS LAST"
+    ],
+    [
+      "physical",
+      "        Union all"
+    ],
+    [
+      "physical",
+      "          Projection t.id AS id (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "            TableScan t [id] (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "    Window by [#0] order  ROW_NUMBER() RANGE unboundedPreceding current"
+    ],
+    [
+      "physical",
+      "      Sort #0 ASC NULLS LAST"
+    ],
+    [
+      "physical",
+      "        Union all"
+    ],
+    [
+      "physical",
+      "          Projection tid AS id (estimated 10 rows)"
+    ],
+    [
+      "physical",
+      "            Projection u.tid AS tid (estimated 10 rows)"
+    ],
+    [
+      "physical",
+      "              TableScan u [tid] (estimated 10 rows)"
+    ]
+  ]
+}
+{
+  "sql": "WITH RECURSIVE r(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM r WHERE n < 5) SELECT n FROM r",
+  "rows": [
+    [
+      "logical",
+      "Projection [n]"
+    ],
+    [
+      "logical",
+      "  Alias r [n]"
+    ],
+    [
+      "logical",
+      "    Recursive [n]"
+    ],
+    [
+      "logical",
+      "      Projection [n]"
+    ],
+    [
+      "logical",
+      "        Projection [expr]"
+    ],
+    [
+      "logical",
+      "          Values 1 rows [column1]"
+    ],
+    [
+      "logical",
+      "      Projection [n]"
+    ],
+    [
+      "logical",
+      "        Projection [expr]"
+    ],
+    [
+      "logical",
+      "          Filter [n]"
+    ],
+    [
+      "logical",
+      "            Alias r [n]"
+    ],
+    [
+      "logical",
+      "              WorkingTable [n]"
+    ],
+    [
+      "physical",
+      "Projection r.n AS n"
+    ],
+    [
+      "physical",
+      "  Alias r"
+    ],
+    [
+      "physical",
+      "    Recursive union all"
+    ],
+    [
+      "physical",
+      "      Projection expr AS n (estimated 1 rows)"
+    ],
+    [
+      "physical",
+      "        Projection 1 AS expr (estimated 1 rows)"
+    ],
+    [
+      "physical",
+      "          Values 1 rows (estimated 1 rows)"
+    ],
+    [
+      "physical",
+      "      Projection expr AS n"
+    ],
+    [
+      "physical",
+      "        Projection (r.n + 1) AS expr"
+    ],
+    [
+      "physical",
+      "          Filter (r.n < 5)"
+    ],
+    [
+      "physical",
+      "            Alias r"
+    ],
+    [
+      "physical",
+      "              WorkingTable"
+    ]
+  ]
+}
+{
+  "sql": "WITH RECURSIVE r(n) AS (SELECT 1 UNION SELECT n + 1 FROM r WHERE n < 5) SELECT n FROM r",
+  "rows": [
+    [
+      "logical",
+      "Projection [n]"
+    ],
+    [
+      "logical",
+      "  Alias r [n]"
+    ],
+    [
+      "logical",
+      "    Recursive [n]"
+    ],
+    [
+      "logical",
+      "      Projection [n]"
+    ],
+    [
+      "logical",
+      "        Projection [expr]"
+    ],
+    [
+      "logical",
+      "          Values 1 rows [column1]"
+    ],
+    [
+      "logical",
+      "      Projection [n]"
+    ],
+    [
+      "logical",
+      "        Projection [expr]"
+    ],
+    [
+      "logical",
+      "          Filter [n]"
+    ],
+    [
+      "logical",
+      "            Alias r [n]"
+    ],
+    [
+      "logical",
+      "              WorkingTable [n]"
+    ],
+    [
+      "physical",
+      "Projection r.n AS n"
+    ],
+    [
+      "physical",
+      "  Alias r"
+    ],
+    [
+      "physical",
+      "    Recursive union"
+    ],
+    [
+      "physical",
+      "      Projection expr AS n (estimated 1 rows)"
+    ],
+    [
+      "physical",
+      "        Projection 1 AS expr (estimated 1 rows)"
+    ],
+    [
+      "physical",
+      "          Values 1 rows (estimated 1 rows)"
+    ],
+    [
+      "physical",
+      "      Projection expr AS n"
+    ],
+    [
+      "physical",
+      "        Projection (r.n + 1) AS expr"
+    ],
+    [
+      "physical",
+      "          Filter (r.n < 5)"
+    ],
+    [
+      "physical",
+      "            Alias r"
+    ],
+    [
+      "physical",
+      "              WorkingTable"
+    ]
+  ]
+}
+{
+  "sql": "SELECT id FROM t USING SAMPLE 10%",
+  "rows": [
+    [
+      "logical",
+      "Projection [id]"
+    ],
+    [
+      "logical",
+      "  Sample [id]"
+    ],
+    [
+      "logical",
+      "    TableScan t [id]"
+    ],
+    [
+      "physical",
+      "Projection t.id AS id (estimated 10 rows)"
+    ],
+    [
+      "physical",
+      "  Sample 0.1 (estimated 10 rows)"
+    ],
+    [
+      "physical",
+      "    TableScan t [id] (estimated 100 rows)"
+    ]
+  ]
+}
+{
+  "sql": "SELECT id FROM t TABLESAMPLE 50 PERCENT WHERE g = 2",
+  "rows": [
+    [
+      "logical",
+      "Projection [id]"
+    ],
+    [
+      "logical",
+      "  Filter [id, g]"
+    ],
+    [
+      "logical",
+      "    Sample [id, g]"
+    ],
+    [
+      "logical",
+      "      TableScan t [id, g]"
+    ],
+    [
+      "physical",
+      "Projection t.id AS id (estimated 15 rows)"
+    ],
+    [
+      "physical",
+      "  Filter (t.g = 2) (estimated 15 rows)"
+    ],
+    [
+      "physical",
+      "    Sample 0.5 (estimated 50 rows)"
+    ],
+    [
+      "physical",
+      "      TableScan t [id, g] (estimated 100 rows)"
+    ]
+  ]
+}
+{
+  "sql": "SELECT COUNT(*) AS n FROM '$DIR/t.parquet' WHERE g = 1",
+  "rows": [
+    [
+      "logical",
+      "Projection [n]"
+    ],
+    [
+      "logical",
+      "  Aggregate 0 keys [__agg$0]"
+    ],
+    [
+      "logical",
+      "    Filter [g]"
+    ],
+    [
+      "logical",
+      "      TableScan \u0000$DIR/t.parquet filter g = 1 [g]"
+    ],
+    [
+      "physical",
+      "Projection __agg$0 AS n (estimated 1 rows)"
+    ],
+    [
+      "physical",
+      "  Aggregate by [] COUNT(*) AS __agg$0 (estimated 1 rows)"
+    ],
+    [
+      "physical",
+      "    Filter (t.g = 1) (estimated 30 rows)"
+    ],
+    [
+      "physical",
+      "      FileScan '$DIR/t.parquet' [g] filter g = 1 (estimated 100 rows)"
+    ]
+  ]
+}
+{
+  "sql": "SELECT id FROM '$DIR/t.parquet' WHERE id > 90 AND g <> 1",
+  "rows": [
+    [
+      "logical",
+      "Projection [id]"
+    ],
+    [
+      "logical",
+      "  Filter [id, g]"
+    ],
+    [
+      "logical",
+      "    TableScan \u0000$DIR/t.parquet filter (id > 90 AND g <> 1) [id, g]"
+    ],
+    [
+      "physical",
+      "Projection t.id AS id (estimated 30 rows)"
+    ],
+    [
+      "physical",
+      "  Filter ((t.id > 90) AND (t.g <> 1)) (estimated 30 rows)"
+    ],
+    [
+      "physical",
+      "    FileScan '$DIR/t.parquet' [id, g] filter (id > 90 AND g <> 1) (estimated 100 rows)"
+    ]
+  ]
+}
+{
+  "sql": "SELECT id, (SELECT MAX(tid) FROM u) AS m FROM t WHERE id < 3",
+  "rows": [
+    [
+      "logical",
+      "Projection [id, m]"
+    ],
+    [
+      "logical",
+      "  Filter [id]"
+    ],
+    [
+      "logical",
+      "    TableScan t filter id < 3 [id]"
+    ],
+    [
+      "physical",
+      "Projection t.id AS id, 9 AS m (estimated 30 rows)"
+    ],
+    [
+      "physical",
+      "  Filter (t.id < 3) (estimated 30 rows)"
+    ],
+    [
+      "physical",
+      "    TableScan t [id] (estimated 100 rows)"
+    ]
+  ]
+}
+{
+  "sql": "SELECT id, (SELECT MAX(w) FROM u WHERE u.tid = t.id) AS m FROM t",
+  "rows": [
+    [
+      "logical",
+      "Projection [id, m]"
+    ],
+    [
+      "logical",
+      "  Join left [id, __scalar_key0_0, __scalar_key0_1, __scalar_key0_2]"
+    ],
+    [
+      "logical",
+      "    TableScan t [id]"
+    ],
+    [
+      "logical",
+      "    Alias __scalar_sub0 [__scalar_key0_0, __scalar_key0_1, __scalar_key0_2]"
+    ],
+    [
+      "logical",
+      "      Projection [__scalar_key0_0, __scalar_key0_1, __scalar_key0_2]"
+    ],
+    [
+      "logical",
+      "        Projection [__corr0, __value, __found]"
+    ],
+    [
+      "logical",
+      "          Aggregate 1 keys [tid, __agg$0]"
+    ],
+    [
+      "logical",
+      "            TableScan u [tid, w]"
+    ],
+    [
+      "physical",
+      "Projection t.id AS id, __scalar_sub0.__scalar_key0_1 AS m (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "  HashJoin left build right on t.id = __scalar_sub0.__scalar_key0_0 (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "    TableScan t [id] (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "    Alias __scalar_sub0 (estimated 1 rows)"
+    ],
+    [
+      "physical",
+      "      Projection __corr0 AS __scalar_key0_0, __value AS __scalar_key0_1, __found AS __scalar_key0_2 (estimated 1 rows)"
+    ],
+    [
+      "physical",
+      "        Projection u.tid AS __corr0, __agg$0 AS __value, true AS __found (estimated 1 rows)"
+    ],
+    [
+      "physical",
+      "          Aggregate by [u.tid] MAX(u.w) AS __agg$0 (estimated 1 rows)"
+    ],
+    [
+      "physical",
+      "            TableScan u [tid, w] (estimated 10 rows)"
+    ]
+  ]
+}
+{
+  "sql": "WITH c AS (SELECT g, COUNT(*) AS n FROM t GROUP BY g) SELECT a.g FROM c a JOIN c b ON a.g = b.g",
+  "rows": [
+    [
+      "logical",
+      "Projection [g]"
+    ],
+    [
+      "logical",
+      "  Join inner [g, g]"
+    ],
+    [
+      "logical",
+      "    TableScan \u0000\u00000 [g]"
+    ],
+    [
+      "logical",
+      "    TableScan \u0000\u00000 [g]"
+    ],
+    [
+      "physical",
+      "Projection a.g AS g (estimated 3 rows)"
+    ],
+    [
+      "physical",
+      "  HashJoin inner build right on a.g = b.g (estimated 3 rows)"
+    ],
+    [
+      "physical",
+      "    TableScan \u0000\u00000 [g] (estimated 3 rows)"
+    ],
+    [
+      "physical",
+      "    TableScan \u0000\u00000 [g] (estimated 3 rows)"
+    ]
+  ]
+}
+{
+  "sql": "SELECT NULL AS z, TRUE AND id > 1 AS b, -id AS m, NOT (id = 2) AS q FROM t",
+  "rows": [
+    [
+      "logical",
+      "Projection [z, b, m, q]"
+    ],
+    [
+      "logical",
+      "  TableScan t [id]"
+    ],
+    [
+      "physical",
+      "Projection NULL AS z, (true AND (t.id > 1)) AS b, (0 - t.id) AS m, ((t.id = 2) = false) AS q (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "  TableScan t [id] (estimated 100 rows)"
+    ]
+  ]
+}
+{
+  "sql": "SELECT DATE '2024-01-02' AS dd, 1.25 AS dec, 2.5e0 AS dbl, 'a''b' AS s",
+  "rows": [
+    [
+      "logical",
+      "Projection [dd, dec, dbl, s]"
+    ],
+    [
+      "logical",
+      "  Values 1 rows [column1]"
+    ],
+    [
+      "physical",
+      "Projection 2024-01-02 00:00:00.000Z AS dd, 125 AS dec, 2.5 AS dbl, 'a''b' AS s (estimated 1 rows)"
+    ],
+    [
+      "physical",
+      "  Values 1 rows (estimated 1 rows)"
+    ]
+  ]
+}
+{
+  "sql": "SELECT a.id, b.tid FROM (SELECT id FROM t) a JOIN (SELECT tid FROM u) b ON a.id = b.tid",
+  "rows": [
+    [
+      "logical",
+      "Projection [id, tid]"
+    ],
+    [
+      "logical",
+      "  Join inner [id, tid]"
+    ],
+    [
+      "logical",
+      "    Alias a [id]"
+    ],
+    [
+      "logical",
+      "      Projection [id]"
+    ],
+    [
+      "logical",
+      "        TableScan t [id]"
+    ],
+    [
+      "logical",
+      "    Alias b [tid]"
+    ],
+    [
+      "logical",
+      "      Projection [tid]"
+    ],
+    [
+      "logical",
+      "        TableScan u [tid]"
+    ],
+    [
+      "physical",
+      "Projection a.id AS id, b.tid AS tid (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "  HashJoin inner build right on a.id = b.tid (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "    Alias a (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "      Projection t.id AS id (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "        TableScan t [id] (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "    Alias b (estimated 10 rows)"
+    ],
+    [
+      "physical",
+      "      Projection u.tid AS tid (estimated 10 rows)"
+    ],
+    [
+      "physical",
+      "        TableScan u [tid] (estimated 10 rows)"
+    ]
+  ]
+}
+{
+  "sql": "SELECT x, COALESCE(n, 0) AS c, s || 'z' AS z FROM d ORDER BY x DESC NULLS LAST",
+  "rows": [
+    [
+      "logical",
+      "Sort [x, c, z]"
+    ],
+    [
+      "logical",
+      "  Projection [x, c, z]"
+    ],
+    [
+      "logical",
+      "    TableScan d [x, s, n]"
+    ],
+    [
+      "physical",
+      "Sort x DESC NULLS LAST (estimated 6 rows)"
+    ],
+    [
+      "physical",
+      "  Projection d.x AS x, COALESCE(d.n, 0) AS c, ||(d.s, 'z') AS z (estimated 6 rows)"
+    ],
+    [
+      "physical",
+      "    TableScan d [x, s, n] (estimated 6 rows)"
+    ]
+  ]
+}
+{
+  "sql": "SELECT id FROM t WHERE id IN (SELECT tid FROM u WHERE tid > 2) AND g = 0",
+  "rows": [
+    [
+      "logical",
+      "Projection [id]"
+    ],
+    [
+      "logical",
+      "  Filter [id, g]"
+    ],
+    [
+      "logical",
+      "    Join semi [id, g]"
+    ],
+    [
+      "logical",
+      "      TableScan t filter g = 0 [id, g]"
+    ],
+    [
+      "logical",
+      "      Alias __in_sub0 [__in_key0_0]"
+    ],
+    [
+      "logical",
+      "        Projection [__in_key0_0]"
+    ],
+    [
+      "logical",
+      "          Projection [tid]"
+    ],
+    [
+      "logical",
+      "            Filter [tid]"
+    ],
+    [
+      "logical",
+      "              TableScan u filter tid > 2 [tid]"
+    ],
+    [
+      "physical",
+      "Projection t.id AS id (estimated 3 rows)"
+    ],
+    [
+      "physical",
+      "  HashJoin semi build right on t.id = __in_sub0.__in_key0_0 (estimated 3 rows)"
+    ],
+    [
+      "physical",
+      "    Filter (t.g = 0) (estimated 30 rows)"
+    ],
+    [
+      "physical",
+      "      TableScan t [id, g] (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "    Alias __in_sub0 (estimated 3 rows)"
+    ],
+    [
+      "physical",
+      "      Projection tid AS __in_key0_0 (estimated 3 rows)"
+    ],
+    [
+      "physical",
+      "        Projection u.tid AS tid (estimated 3 rows)"
+    ],
+    [
+      "physical",
+      "          Filter (u.tid > 2) (estimated 3 rows)"
+    ],
+    [
+      "physical",
+      "            TableScan u [tid] (estimated 10 rows)"
+    ]
+  ]
+}
+{
+  "sql": "SELECT id, g, RANK() OVER (PARTITION BY g ORDER BY id DESC) FROM t QUALIFY RANK() OVER (PARTITION BY g ORDER BY id DESC) <= 2",
+  "rows": [
+    [
+      "logical",
+      "Projection [id, g, RANK]"
+    ],
+    [
+      "logical",
+      "  Filter [id, g, __win$0, __win$1]"
+    ],
+    [
+      "logical",
+      "    Window partition 1 order 1 RANK RANGE unboundedPreceding current, RANK RANGE unboundedPreceding current [id, g, __win$0, __win$1]"
+    ],
+    [
+      "logical",
+      "      TableScan t [id, g]"
+    ],
+    [
+      "physical",
+      "Projection t.id AS id, t.g AS g, __window.__win$0 AS RANK (estimated 30 rows)"
+    ],
+    [
+      "physical",
+      "  Filter (__window.__win$1 <= 2) (estimated 30 rows)"
+    ],
+    [
+      "physical",
+      "    Window by [t.g] order t.id DESC NULLS LAST RANK() RANGE unboundedPreceding current, RANK() RANGE unboundedPreceding current (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "      Sort t.g ASC NULLS LAST, t.id DESC NULLS LAST (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "        TableScan t [id, g] (estimated 100 rows)"
+    ]
+  ]
+}
+{
+  "sql": "SELECT k FROM d WHERE n IS DISTINCT FROM k",
+  "rows": [
+    [
+      "logical",
+      "Projection [k]"
+    ],
+    [
+      "logical",
+      "  Filter [k, n]"
+    ],
+    [
+      "logical",
+      "    TableScan d [k, n]"
+    ],
+    [
+      "physical",
+      "Projection d.k AS k (estimated 2 rows)"
+    ],
+    [
+      "physical",
+      "  Filter (d.n null d.k) (estimated 2 rows)"
+    ],
+    [
+      "physical",
+      "    TableScan d [k, n] (estimated 6 rows)"
+    ]
+  ]
+}
+{
+  "sql": "SELECT k, AVG(x) OVER (PARTITION BY n ORDER BY k DESC NULLS FIRST ROWS BETWEEN 1 PRECEDING AND 2 FOLLOWING) AS a FROM d",
+  "rows": [
+    [
+      "logical",
+      "Projection [k, a]"
+    ],
+    [
+      "logical",
+      "  Window partition 1 order 1 AVG ROWS preceding1 following2 [k, x, n, __win$0]"
+    ],
+    [
+      "logical",
+      "    TableScan d [k, x, n]"
+    ],
+    [
+      "physical",
+      "Projection d.k AS k, __window.__win$0 AS a (estimated 6 rows)"
+    ],
+    [
+      "physical",
+      "  Window by [d.n] order d.k DESC NULLS FIRST AVG(d.x) ROWS preceding1 following2 (estimated 6 rows)"
+    ],
+    [
+      "physical",
+      "    Sort d.n ASC NULLS LAST, d.k DESC NULLS FIRST (estimated 6 rows)"
+    ],
+    [
+      "physical",
+      "      TableScan d [k, x, n] (estimated 6 rows)"
+    ]
+  ]
+}
+{
+  "sql": "SELECT id FROM t ORDER BY id % 7, id LIMIT 4",
+  "rows": [
+    [
+      "logical",
+      "Limit 4 [id]"
+    ],
+    [
+      "logical",
+      "  Sort [id]"
+    ],
+    [
+      "logical",
+      "    Projection [id]"
+    ],
+    [
+      "logical",
+      "      TableScan t [id]"
+    ],
+    [
+      "physical",
+      "Limit 4 (estimated 4 rows)"
+    ],
+    [
+      "physical",
+      "  TopN 4 (id % 7) ASC NULLS LAST, id ASC NULLS LAST (estimated 4 rows)"
+    ],
+    [
+      "physical",
+      "    Projection t.id AS id (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "      TableScan t [id] (estimated 100 rows)"
+    ]
+  ]
+}
+{
+  "sql": "SELECT w FROM u WHERE w LIKE 'x%'",
+  "rows": [
+    [
+      "logical",
+      "Projection [w]"
+    ],
+    [
+      "logical",
+      "  Filter [w]"
+    ],
+    [
+      "logical",
+      "    TableScan u filter (w >= 'x' AND w < 'y') [w]"
+    ],
+    [
+      "physical",
+      "Projection u.w AS w (estimated 3 rows)"
+    ],
+    [
+      "physical",
+      "  Filter (u.w LIKE 'x%') (estimated 3 rows)"
+    ],
+    [
+      "physical",
+      "    TableScan u [w] (estimated 10 rows)"
+    ]
+  ]
+}
+{
+  "sql": "SELECT k FROM d WHERE x > CAST(1 AS DOUBLE) AND s <> 'a'",
+  "rows": [
+    [
+      "logical",
+      "Projection [k]"
+    ],
+    [
+      "logical",
+      "  Filter [k, x, s]"
+    ],
+    [
+      "logical",
+      "    TableScan d filter (x > 1.0 AND s <> 'a') [k, x, s]"
+    ],
+    [
+      "physical",
+      "Projection d.k AS k (estimated 2 rows)"
+    ],
+    [
+      "physical",
+      "  Filter ((d.x > 1.0) AND (d.s <> 'a')) (estimated 2 rows)"
+    ],
+    [
+      "physical",
+      "    TableScan d [k, x, s] (estimated 6 rows)"
+    ]
+  ]
+}
+{
+  "sql": "SELECT k FROM d WHERE k IN (1, CAST(2 AS BIGINT)) AND s <> 'a'",
+  "rows": [
+    [
+      "logical",
+      "Projection [k]"
+    ],
+    [
+      "logical",
+      "  Filter [k, s]"
+    ],
+    [
+      "logical",
+      "    TableScan d filter ((k = 1 OR k = 2) AND s <> 'a') [k, s]"
+    ],
+    [
+      "physical",
+      "Projection d.k AS k (estimated 2 rows)"
+    ],
+    [
+      "physical",
+      "  Filter ((d.k IN (1, 2)) AND (d.s <> 'a')) (estimated 2 rows)"
+    ],
+    [
+      "physical",
+      "    TableScan d [k, s] (estimated 6 rows)"
+    ]
+  ]
+}
+{
+  "sql": "SELECT id, SUM(id) OVER (ORDER BY id RANGE BETWEEN 1.5 PRECEDING AND 2 FOLLOWING) AS s FROM t",
+  "rows": [
+    [
+      "logical",
+      "Projection [id, s]"
+    ],
+    [
+      "logical",
+      "  Window partition 0 order 1 SUM RANGE preceding1.5 following2 [id, __win$0]"
+    ],
+    [
+      "logical",
+      "    TableScan t [id]"
+    ],
+    [
+      "physical",
+      "Projection t.id AS id, __window.__win$0 AS s (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "  Window by [] order t.id ASC NULLS LAST SUM(t.id) RANGE preceding1.5 following2 (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "    Sort t.id ASC NULLS LAST (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "      TableScan t [id] (estimated 100 rows)"
+    ]
+  ]
+}
+{
+  "sql": "SELECT k, SUM(k) OVER (ORDER BY x RANGE BETWEEN 1.5 PRECEDING AND 0.25 FOLLOWING) AS s FROM d",
+  "rows": [
+    [
+      "logical",
+      "Projection [k, s]"
+    ],
+    [
+      "logical",
+      "  Window partition 0 order 1 SUM RANGE preceding1.5 following0.25 [k, x, __win$0]"
+    ],
+    [
+      "logical",
+      "    TableScan d [k, x]"
+    ],
+    [
+      "physical",
+      "Projection d.k AS k, __window.__win$0 AS s (estimated 6 rows)"
+    ],
+    [
+      "physical",
+      "  Window by [] order d.x ASC NULLS LAST SUM(d.k) RANGE preceding1.5 following0.25 (estimated 6 rows)"
+    ],
+    [
+      "physical",
+      "    Sort d.x ASC NULLS LAST (estimated 6 rows)"
+    ],
+    [
+      "physical",
+      "      TableScan d [k, x] (estimated 6 rows)"
+    ]
+  ]
+}
+{
+  "sql": "SELECT id, COUNT(*) OVER (ORDER BY d RANGE BETWEEN INTERVAL '1' DAY PRECEDING AND CURRENT ROW) AS s FROM (SELECT id, DATE '2024-01-01' + CAST(id AS INTEGER) AS d FROM t) AS q",
+  "rows": [
+    [
+      "logical",
+      "Projection [id, s]"
+    ],
+    [
+      "logical",
+      "  Window partition 0 order 1 COUNT RANGE preceding current [id, d, __win$0]"
+    ],
+    [
+      "logical",
+      "    Alias q [id, d]"
+    ],
+    [
+      "logical",
+      "      Projection [id, d]"
+    ],
+    [
+      "logical",
+      "        TableScan t [id]"
+    ],
+    [
+      "physical",
+      "Projection q.id AS id, __window.__win$0 AS s (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "  Window by [] order q.d ASC NULLS LAST COUNT() RANGE preceding current (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "    Sort q.d ASC NULLS LAST (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "      Alias q (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "        Projection t.id AS id, add(2024-01-01 00:00:00.000Z, CAST(t.id AS int32)) AS d (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "          TableScan t [id] (estimated 100 rows)"
+    ]
+  ]
+}
+{
+  "sql": "SELECT id, SUM(id) OVER (ORDER BY id ROWS BETWEEN 2.0 PRECEDING AND CURRENT ROW) AS s FROM t",
+  "rows": [
+    [
+      "logical",
+      "Projection [id, s]"
+    ],
+    [
+      "logical",
+      "  Window partition 0 order 1 SUM ROWS preceding2.0 current [id, __win$0]"
+    ],
+    [
+      "logical",
+      "    TableScan t [id]"
+    ],
+    [
+      "physical",
+      "Projection t.id AS id, __window.__win$0 AS s (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "  Window by [] order t.id ASC NULLS LAST SUM(t.id) ROWS preceding2.0 current (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "    Sort t.id ASC NULLS LAST (estimated 100 rows)"
+    ],
+    [
+      "physical",
+      "      TableScan t [id] (estimated 100 rows)"
+    ]
+  ]
+}

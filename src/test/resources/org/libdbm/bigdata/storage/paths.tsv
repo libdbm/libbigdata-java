@@ -1,0 +1,3330 @@
+posix	normalize			.
+posix	isAbsolute			false
+posix	isRootRelative			false
+posix	split			
+posix	basename			
+posix	dirname			.
+posix	stem			
+posix	extension			
+posix	absolute			.
+posix	normalize	.		.
+posix	isAbsolute	.		false
+posix	isRootRelative	.		false
+posix	split	.		.
+posix	basename	.		.
+posix	dirname	.		.
+posix	stem	.		.
+posix	extension	.		
+posix	absolute	.		./.
+posix	normalize	..		..
+posix	isAbsolute	..		false
+posix	isRootRelative	..		false
+posix	split	..		..
+posix	basename	..		..
+posix	dirname	..		.
+posix	stem	..		..
+posix	extension	..		
+posix	absolute	..		./..
+posix	normalize	/		/
+posix	isAbsolute	/		true
+posix	isRootRelative	/		false
+posix	split	/		/
+posix	basename	/		/
+posix	dirname	/		/
+posix	stem	/		
+posix	extension	/		
+posix	absolute	/		/
+posix	normalize	//		/
+posix	isAbsolute	//		true
+posix	isRootRelative	//		false
+posix	split	//		/
+posix	basename	//		/
+posix	dirname	//		/
+posix	stem	//		
+posix	extension	//		
+posix	absolute	//		//
+posix	normalize	a		a
+posix	isAbsolute	a		false
+posix	isRootRelative	a		false
+posix	split	a		a
+posix	basename	a		a
+posix	dirname	a		.
+posix	stem	a		a
+posix	extension	a		
+posix	absolute	a		./a
+posix	normalize	a/		a
+posix	isAbsolute	a/		false
+posix	isRootRelative	a/		false
+posix	split	a/		a
+posix	basename	a/		a
+posix	dirname	a/		.
+posix	stem	a/		a
+posix	extension	a/		
+posix	absolute	a/		./a/
+posix	normalize	a//b		a/b
+posix	isAbsolute	a//b		false
+posix	isRootRelative	a//b		false
+posix	split	a//b		a|b
+posix	basename	a//b		b
+posix	dirname	a//b		a
+posix	stem	a//b		b
+posix	extension	a//b		
+posix	absolute	a//b		./a//b
+posix	normalize	a/./b		a/b
+posix	isAbsolute	a/./b		false
+posix	isRootRelative	a/./b		false
+posix	split	a/./b		a|.|b
+posix	basename	a/./b		b
+posix	dirname	a/./b		a/.
+posix	stem	a/./b		b
+posix	extension	a/./b		
+posix	absolute	a/./b		./a/./b
+posix	normalize	a/../b		b
+posix	isAbsolute	a/../b		false
+posix	isRootRelative	a/../b		false
+posix	split	a/../b		a|..|b
+posix	basename	a/../b		b
+posix	dirname	a/../b		a/..
+posix	stem	a/../b		b
+posix	extension	a/../b		
+posix	absolute	a/../b		./a/../b
+posix	normalize	../a		../a
+posix	isAbsolute	../a		false
+posix	isRootRelative	../a		false
+posix	split	../a		..|a
+posix	basename	../a		a
+posix	dirname	../a		..
+posix	stem	../a		a
+posix	extension	../a		
+posix	absolute	../a		./../a
+posix	normalize	../../a/b		../../a/b
+posix	isAbsolute	../../a/b		false
+posix	isRootRelative	../../a/b		false
+posix	split	../../a/b		..|..|a|b
+posix	basename	../../a/b		b
+posix	dirname	../../a/b		../../a
+posix	stem	../../a/b		b
+posix	extension	../../a/b		
+posix	absolute	../../a/b		./../../a/b
+posix	normalize	/..		/
+posix	isAbsolute	/..		true
+posix	isRootRelative	/..		false
+posix	split	/..		/|..
+posix	basename	/..		..
+posix	dirname	/..		/
+posix	stem	/..		..
+posix	extension	/..		
+posix	absolute	/..		/..
+posix	normalize	/../a		/a
+posix	isAbsolute	/../a		true
+posix	isRootRelative	/../a		false
+posix	split	/../a		/|..|a
+posix	basename	/../a		a
+posix	dirname	/../a		/..
+posix	stem	/../a		a
+posix	extension	/../a		
+posix	absolute	/../a		/../a
+posix	normalize	a/b/..		a
+posix	isAbsolute	a/b/..		false
+posix	isRootRelative	a/b/..		false
+posix	split	a/b/..		a|b|..
+posix	basename	a/b/..		..
+posix	dirname	a/b/..		a/b
+posix	stem	a/b/..		..
+posix	extension	a/b/..		
+posix	absolute	a/b/..		./a/b/..
+posix	normalize	a/b/../..		.
+posix	isAbsolute	a/b/../..		false
+posix	isRootRelative	a/b/../..		false
+posix	split	a/b/../..		a|b|..|..
+posix	basename	a/b/../..		..
+posix	dirname	a/b/../..		a/b/..
+posix	stem	a/b/../..		..
+posix	extension	a/b/../..		
+posix	absolute	a/b/../..		./a/b/../..
+posix	normalize	a/b/../../..		..
+posix	isAbsolute	a/b/../../..		false
+posix	isRootRelative	a/b/../../..		false
+posix	split	a/b/../../..		a|b|..|..|..
+posix	basename	a/b/../../..		..
+posix	dirname	a/b/../../..		a/b/../..
+posix	stem	a/b/../../..		..
+posix	extension	a/b/../../..		
+posix	absolute	a/b/../../..		./a/b/../../..
+posix	normalize	/a/b/		/a/b
+posix	isAbsolute	/a/b/		true
+posix	isRootRelative	/a/b/		false
+posix	split	/a/b/		/|a|b
+posix	basename	/a/b/		b
+posix	dirname	/a/b/		/a
+posix	stem	/a/b/		b
+posix	extension	/a/b/		
+posix	absolute	/a/b/		/a/b/
+posix	normalize	a.b.c		a.b.c
+posix	isAbsolute	a.b.c		false
+posix	isRootRelative	a.b.c		false
+posix	split	a.b.c		a.b.c
+posix	basename	a.b.c		a.b.c
+posix	dirname	a.b.c		.
+posix	stem	a.b.c		a.b
+posix	extension	a.b.c		.c
+posix	absolute	a.b.c		./a.b.c
+posix	normalize	.bashrc		.bashrc
+posix	isAbsolute	.bashrc		false
+posix	isRootRelative	.bashrc		false
+posix	split	.bashrc		.bashrc
+posix	basename	.bashrc		.bashrc
+posix	dirname	.bashrc		.
+posix	stem	.bashrc		.bashrc
+posix	extension	.bashrc		
+posix	absolute	.bashrc		./.bashrc
+posix	normalize	a/b.txt		a/b.txt
+posix	isAbsolute	a/b.txt		false
+posix	isRootRelative	a/b.txt		false
+posix	split	a/b.txt		a|b.txt
+posix	basename	a/b.txt		b.txt
+posix	dirname	a/b.txt		a
+posix	stem	a/b.txt		b
+posix	extension	a/b.txt		.txt
+posix	absolute	a/b.txt		./a/b.txt
+posix	normalize	a/..		.
+posix	isAbsolute	a/..		false
+posix	isRootRelative	a/..		false
+posix	split	a/..		a|..
+posix	basename	a/..		..
+posix	dirname	a/..		a
+posix	stem	a/..		..
+posix	extension	a/..		
+posix	absolute	a/..		./a/..
+posix	normalize	x/../../y		../y
+posix	isAbsolute	x/../../y		false
+posix	isRootRelative	x/../../y		false
+posix	split	x/../../y		x|..|..|y
+posix	basename	x/../../y		y
+posix	dirname	x/../../y		x/../..
+posix	stem	x/../../y		y
+posix	extension	x/../../y		
+posix	absolute	x/../../y		./x/../../y
+posix	normalize	C:\		C:\
+posix	isAbsolute	C:\		false
+posix	isRootRelative	C:\		false
+posix	split	C:\		C:\
+posix	basename	C:\		C:\
+posix	dirname	C:\		.
+posix	stem	C:\		C:\
+posix	extension	C:\		
+posix	absolute	C:\		./C:\
+posix	normalize	C:/a/b		C:/a/b
+posix	isAbsolute	C:/a/b		false
+posix	isRootRelative	C:/a/b		false
+posix	split	C:/a/b		C:|a|b
+posix	basename	C:/a/b		b
+posix	dirname	C:/a/b		C:/a
+posix	stem	C:/a/b		b
+posix	extension	C:/a/b		
+posix	absolute	C:/a/b		./C:/a/b
+posix	normalize	C:\a\..\..\b		C:\a\..\..\b
+posix	isAbsolute	C:\a\..\..\b		false
+posix	isRootRelative	C:\a\..\..\b		false
+posix	split	C:\a\..\..\b		C:\a\..\..\b
+posix	basename	C:\a\..\..\b		C:\a\..\..\b
+posix	dirname	C:\a\..\..\b		.
+posix	stem	C:\a\..\..\b		C:\a\..\.
+posix	extension	C:\a\..\..\b		.\b
+posix	absolute	C:\a\..\..\b		./C:\a\..\..\b
+posix	normalize	c:		c:
+posix	isAbsolute	c:		false
+posix	isRootRelative	c:		false
+posix	split	c:		c:
+posix	basename	c:		c:
+posix	dirname	c:		.
+posix	stem	c:		c:
+posix	extension	c:		
+posix	absolute	c:		./c:
+posix	normalize	C:a		C:a
+posix	isAbsolute	C:a		false
+posix	isRootRelative	C:a		false
+posix	split	C:a		C:a
+posix	basename	C:a		C:a
+posix	dirname	C:a		.
+posix	stem	C:a		C:a
+posix	extension	C:a		
+posix	absolute	C:a		./C:a
+posix	normalize	\\server\share\x		\\server\share\x
+posix	isAbsolute	\\server\share\x		false
+posix	isRootRelative	\\server\share\x		false
+posix	split	\\server\share\x		\\server\share\x
+posix	basename	\\server\share\x		\\server\share\x
+posix	dirname	\\server\share\x		.
+posix	stem	\\server\share\x		\\server\share\x
+posix	extension	\\server\share\x		
+posix	absolute	\\server\share\x		./\\server\share\x
+posix	normalize	\\server\share		\\server\share
+posix	isAbsolute	\\server\share		false
+posix	isRootRelative	\\server\share		false
+posix	split	\\server\share		\\server\share
+posix	basename	\\server\share		\\server\share
+posix	dirname	\\server\share		.
+posix	stem	\\server\share		\\server\share
+posix	extension	\\server\share		
+posix	absolute	\\server\share		./\\server\share
+posix	normalize	//server/share/x		/server/share/x
+posix	isAbsolute	//server/share/x		true
+posix	isRootRelative	//server/share/x		false
+posix	split	//server/share/x		/|server|share|x
+posix	basename	//server/share/x		x
+posix	dirname	//server/share/x		//server/share
+posix	stem	//server/share/x		x
+posix	extension	//server/share/x		
+posix	absolute	//server/share/x		//server/share/x
+posix	normalize	\a\b		\a\b
+posix	isAbsolute	\a\b		false
+posix	isRootRelative	\a\b		false
+posix	split	\a\b		\a\b
+posix	basename	\a\b		\a\b
+posix	dirname	\a\b		.
+posix	stem	\a\b		\a\b
+posix	extension	\a\b		
+posix	absolute	\a\b		./\a\b
+posix	normalize	/a\b		/a\b
+posix	isAbsolute	/a\b		true
+posix	isRootRelative	/a\b		false
+posix	split	/a\b		/|a\b
+posix	basename	/a\b		a\b
+posix	dirname	/a\b		/
+posix	stem	/a\b		a\b
+posix	extension	/a\b		
+posix	absolute	/a\b		/a\b
+posix	normalize	a\b/c		a\b/c
+posix	isAbsolute	a\b/c		false
+posix	isRootRelative	a\b/c		false
+posix	split	a\b/c		a\b|c
+posix	basename	a\b/c		c
+posix	dirname	a\b/c		a\b
+posix	stem	a\b/c		c
+posix	extension	a\b/c		
+posix	absolute	a\b/c		./a\b/c
+posix	normalize	C:\a\b\		C:\a\b\
+posix	isAbsolute	C:\a\b\		false
+posix	isRootRelative	C:\a\b\		false
+posix	split	C:\a\b\		C:\a\b\
+posix	basename	C:\a\b\		C:\a\b\
+posix	dirname	C:\a\b\		.
+posix	stem	C:\a\b\		C:\a\b\
+posix	extension	C:\a\b\		
+posix	absolute	C:\a\b\		./C:\a\b\
+posix	normalize	a b/%20c		a b/%20c
+posix	isAbsolute	a b/%20c		false
+posix	isRootRelative	a b/%20c		false
+posix	split	a b/%20c		a b|%20c
+posix	basename	a b/%20c		%20c
+posix	dirname	a b/%20c		a b
+posix	stem	a b/%20c		%20c
+posix	extension	a b/%20c		
+posix	absolute	a b/%20c		./a b/%20c
+posix	normalize	/data/sales.csv		/data/sales.csv
+posix	isAbsolute	/data/sales.csv		true
+posix	isRootRelative	/data/sales.csv		false
+posix	split	/data/sales.csv		/|data|sales.csv
+posix	basename	/data/sales.csv		sales.csv
+posix	dirname	/data/sales.csv		/data
+posix	stem	/data/sales.csv		sales
+posix	extension	/data/sales.csv		.csv
+posix	absolute	/data/sales.csv		/data/sales.csv
+posix	normalize	a/foo.bar.csv		a/foo.bar.csv
+posix	isAbsolute	a/foo.bar.csv		false
+posix	isRootRelative	a/foo.bar.csv		false
+posix	split	a/foo.bar.csv		a|foo.bar.csv
+posix	basename	a/foo.bar.csv		foo.bar.csv
+posix	dirname	a/foo.bar.csv		a
+posix	stem	a/foo.bar.csv		foo.bar
+posix	extension	a/foo.bar.csv		.csv
+posix	absolute	a/foo.bar.csv		./a/foo.bar.csv
+posix	normalize	/a/b/./c/../d		/a/b/d
+posix	isAbsolute	/a/b/./c/../d		true
+posix	isRootRelative	/a/b/./c/../d		false
+posix	split	/a/b/./c/../d		/|a|b|.|c|..|d
+posix	basename	/a/b/./c/../d		d
+posix	dirname	/a/b/./c/../d		/a/b/./c/..
+posix	stem	/a/b/./c/../d		d
+posix	extension	/a/b/./c/../d		
+posix	absolute	/a/b/./c/../d		/a/b/./c/../d
+posix	normalize	C:/		C:
+posix	isAbsolute	C:/		false
+posix	isRootRelative	C:/		false
+posix	split	C:/		C:
+posix	basename	C:/		C:
+posix	dirname	C:/		.
+posix	stem	C:/		C:
+posix	extension	C:/		
+posix	absolute	C:/		./C:/
+posix	normalize	D:\x		D:\x
+posix	isAbsolute	D:\x		false
+posix	isRootRelative	D:\x		false
+posix	split	D:\x		D:\x
+posix	basename	D:\x		D:\x
+posix	dirname	D:\x		.
+posix	stem	D:\x		D:\x
+posix	extension	D:\x		
+posix	absolute	D:\x		./D:\x
+posix	join			
+posix	isWithin			false
+posix	same			true
+posix	relative			.
+posix	join		.	.
+posix	isWithin		.	false
+posix	same		.	true
+posix	relative		.	.
+posix	join		..	..
+posix	isWithin		..	false
+posix	same		..	false
+posix	relative		..	..
+posix	join		/	/
+posix	isWithin		/	false
+posix	same		/	false
+posix	relative		/	/
+posix	join		a	a
+posix	isWithin		a	true
+posix	same		a	false
+posix	relative		a	a
+posix	join		a/b	a/b
+posix	isWithin		a/b	true
+posix	same		a/b	false
+posix	relative		a/b	a/b
+posix	join		a/b/c	a/b/c
+posix	isWithin		a/b/c	true
+posix	same		a/b/c	false
+posix	relative		a/b/c	a/b/c
+posix	join		../a	../a
+posix	isWithin		../a	false
+posix	same		../a	false
+posix	relative		../a	../a
+posix	join		/a	/a
+posix	isWithin		/a	false
+posix	same		/a	false
+posix	relative		/a	/a
+posix	join		/a/b	/a/b
+posix	isWithin		/a/b	false
+posix	same		/a/b	false
+posix	relative		/a/b	/a/b
+posix	join		/a/bc	/a/bc
+posix	isWithin		/a/bc	false
+posix	same		/a/bc	false
+posix	relative		/a/bc	/a/bc
+posix	join		/a/b/../c	/a/b/../c
+posix	isWithin		/a/b/../c	false
+posix	same		/a/b/../c	false
+posix	relative		/a/b/../c	/a/c
+posix	join		C:\a	C:\a
+posix	isWithin		C:\a	true
+posix	same		C:\a	false
+posix	relative		C:\a	C:\a
+posix	join		C:\a\b	C:\a\b
+posix	isWithin		C:\a\b	true
+posix	same		C:\a\b	false
+posix	relative		C:\a\b	C:\a\b
+posix	join		c:/a/B	c:/a/B
+posix	isWithin		c:/a/B	true
+posix	same		c:/a/B	false
+posix	relative		c:/a/B	c:/a/B
+posix	join		D:\a	D:\a
+posix	isWithin		D:\a	true
+posix	same		D:\a	false
+posix	relative		D:\a	D:\a
+posix	join		\\s\h\a	\\s\h\a
+posix	isWithin		\\s\h\a	true
+posix	same		\\s\h\a	false
+posix	relative		\\s\h\a	\\s\h\a
+posix	join		\a	\a
+posix	isWithin		\a	true
+posix	same		\a	false
+posix	relative		\a	\a
+posix	join	.		.
+posix	isWithin	.		false
+posix	same	.		true
+posix	relative	.		.
+posix	join	.	.	./.
+posix	isWithin	.	.	false
+posix	same	.	.	true
+posix	relative	.	.	.
+posix	join	.	..	./..
+posix	isWithin	.	..	false
+posix	same	.	..	false
+posix	relative	.	..	..
+posix	join	.	/	/
+posix	isWithin	.	/	false
+posix	same	.	/	false
+posix	relative	.	/	/
+posix	join	.	a	./a
+posix	isWithin	.	a	true
+posix	same	.	a	false
+posix	relative	.	a	a
+posix	join	.	a/b	./a/b
+posix	isWithin	.	a/b	true
+posix	same	.	a/b	false
+posix	relative	.	a/b	a/b
+posix	join	.	a/b/c	./a/b/c
+posix	isWithin	.	a/b/c	true
+posix	same	.	a/b/c	false
+posix	relative	.	a/b/c	a/b/c
+posix	join	.	../a	./../a
+posix	isWithin	.	../a	false
+posix	same	.	../a	false
+posix	relative	.	../a	../a
+posix	join	.	/a	/a
+posix	isWithin	.	/a	false
+posix	same	.	/a	false
+posix	relative	.	/a	/a
+posix	join	.	/a/b	/a/b
+posix	isWithin	.	/a/b	false
+posix	same	.	/a/b	false
+posix	relative	.	/a/b	/a/b
+posix	join	.	/a/bc	/a/bc
+posix	isWithin	.	/a/bc	false
+posix	same	.	/a/bc	false
+posix	relative	.	/a/bc	/a/bc
+posix	join	.	/a/b/../c	/a/b/../c
+posix	isWithin	.	/a/b/../c	false
+posix	same	.	/a/b/../c	false
+posix	relative	.	/a/b/../c	/a/c
+posix	join	.	C:\a	./C:\a
+posix	isWithin	.	C:\a	true
+posix	same	.	C:\a	false
+posix	relative	.	C:\a	C:\a
+posix	join	.	C:\a\b	./C:\a\b
+posix	isWithin	.	C:\a\b	true
+posix	same	.	C:\a\b	false
+posix	relative	.	C:\a\b	C:\a\b
+posix	join	.	c:/a/B	./c:/a/B
+posix	isWithin	.	c:/a/B	true
+posix	same	.	c:/a/B	false
+posix	relative	.	c:/a/B	c:/a/B
+posix	join	.	D:\a	./D:\a
+posix	isWithin	.	D:\a	true
+posix	same	.	D:\a	false
+posix	relative	.	D:\a	D:\a
+posix	join	.	\\s\h\a	./\\s\h\a
+posix	isWithin	.	\\s\h\a	true
+posix	same	.	\\s\h\a	false
+posix	relative	.	\\s\h\a	\\s\h\a
+posix	join	.	\a	./\a
+posix	isWithin	.	\a	true
+posix	same	.	\a	false
+posix	relative	.	\a	\a
+posix	join	..		..
+posix	isWithin	..		false
+posix	same	..		false
+posix	relative	..		!error
+posix	join	..	.	../.
+posix	isWithin	..	.	false
+posix	same	..	.	false
+posix	relative	..	.	!error
+posix	join	..	..	../..
+posix	isWithin	..	..	false
+posix	same	..	..	true
+posix	relative	..	..	.
+posix	join	..	/	/
+posix	isWithin	..	/	false
+posix	same	..	/	false
+posix	relative	..	/	/
+posix	join	..	a	../a
+posix	isWithin	..	a	false
+posix	same	..	a	false
+posix	relative	..	a	!error
+posix	join	..	a/b	../a/b
+posix	isWithin	..	a/b	false
+posix	same	..	a/b	false
+posix	relative	..	a/b	!error
+posix	join	..	a/b/c	../a/b/c
+posix	isWithin	..	a/b/c	false
+posix	same	..	a/b/c	false
+posix	relative	..	a/b/c	!error
+posix	join	..	../a	../../a
+posix	isWithin	..	../a	true
+posix	same	..	../a	false
+posix	relative	..	../a	a
+posix	join	..	/a	/a
+posix	isWithin	..	/a	false
+posix	same	..	/a	false
+posix	relative	..	/a	/a
+posix	join	..	/a/b	/a/b
+posix	isWithin	..	/a/b	false
+posix	same	..	/a/b	false
+posix	relative	..	/a/b	/a/b
+posix	join	..	/a/bc	/a/bc
+posix	isWithin	..	/a/bc	false
+posix	same	..	/a/bc	false
+posix	relative	..	/a/bc	/a/bc
+posix	join	..	/a/b/../c	/a/b/../c
+posix	isWithin	..	/a/b/../c	false
+posix	same	..	/a/b/../c	false
+posix	relative	..	/a/b/../c	/a/c
+posix	join	..	C:\a	../C:\a
+posix	isWithin	..	C:\a	false
+posix	same	..	C:\a	false
+posix	relative	..	C:\a	!error
+posix	join	..	C:\a\b	../C:\a\b
+posix	isWithin	..	C:\a\b	false
+posix	same	..	C:\a\b	false
+posix	relative	..	C:\a\b	!error
+posix	join	..	c:/a/B	../c:/a/B
+posix	isWithin	..	c:/a/B	false
+posix	same	..	c:/a/B	false
+posix	relative	..	c:/a/B	!error
+posix	join	..	D:\a	../D:\a
+posix	isWithin	..	D:\a	false
+posix	same	..	D:\a	false
+posix	relative	..	D:\a	!error
+posix	join	..	\\s\h\a	../\\s\h\a
+posix	isWithin	..	\\s\h\a	false
+posix	same	..	\\s\h\a	false
+posix	relative	..	\\s\h\a	!error
+posix	join	..	\a	../\a
+posix	isWithin	..	\a	false
+posix	same	..	\a	false
+posix	relative	..	\a	!error
+posix	join	/		/
+posix	isWithin	/		false
+posix	same	/		false
+posix	relative	/		!error
+posix	join	/	.	/.
+posix	isWithin	/	.	false
+posix	same	/	.	false
+posix	relative	/	.	!error
+posix	join	/	..	/..
+posix	isWithin	/	..	false
+posix	same	/	..	false
+posix	relative	/	..	!error
+posix	join	/	/	/
+posix	isWithin	/	/	false
+posix	same	/	/	true
+posix	relative	/	/	.
+posix	join	/	a	/a
+posix	isWithin	/	a	false
+posix	same	/	a	false
+posix	relative	/	a	!error
+posix	join	/	a/b	/a/b
+posix	isWithin	/	a/b	false
+posix	same	/	a/b	false
+posix	relative	/	a/b	!error
+posix	join	/	a/b/c	/a/b/c
+posix	isWithin	/	a/b/c	false
+posix	same	/	a/b/c	false
+posix	relative	/	a/b/c	!error
+posix	join	/	../a	/../a
+posix	isWithin	/	../a	false
+posix	same	/	../a	false
+posix	relative	/	../a	!error
+posix	join	/	/a	/a
+posix	isWithin	/	/a	true
+posix	same	/	/a	false
+posix	relative	/	/a	a
+posix	join	/	/a/b	/a/b
+posix	isWithin	/	/a/b	true
+posix	same	/	/a/b	false
+posix	relative	/	/a/b	a/b
+posix	join	/	/a/bc	/a/bc
+posix	isWithin	/	/a/bc	true
+posix	same	/	/a/bc	false
+posix	relative	/	/a/bc	a/bc
+posix	join	/	/a/b/../c	/a/b/../c
+posix	isWithin	/	/a/b/../c	true
+posix	same	/	/a/b/../c	false
+posix	relative	/	/a/b/../c	a/c
+posix	join	/	C:\a	/C:\a
+posix	isWithin	/	C:\a	false
+posix	same	/	C:\a	false
+posix	relative	/	C:\a	!error
+posix	join	/	C:\a\b	/C:\a\b
+posix	isWithin	/	C:\a\b	false
+posix	same	/	C:\a\b	false
+posix	relative	/	C:\a\b	!error
+posix	join	/	c:/a/B	/c:/a/B
+posix	isWithin	/	c:/a/B	false
+posix	same	/	c:/a/B	false
+posix	relative	/	c:/a/B	!error
+posix	join	/	D:\a	/D:\a
+posix	isWithin	/	D:\a	false
+posix	same	/	D:\a	false
+posix	relative	/	D:\a	!error
+posix	join	/	\\s\h\a	/\\s\h\a
+posix	isWithin	/	\\s\h\a	false
+posix	same	/	\\s\h\a	false
+posix	relative	/	\\s\h\a	!error
+posix	join	/	\a	/\a
+posix	isWithin	/	\a	false
+posix	same	/	\a	false
+posix	relative	/	\a	!error
+posix	join	a		a
+posix	isWithin	a		false
+posix	same	a		false
+posix	relative	a		..
+posix	join	a	.	a/.
+posix	isWithin	a	.	false
+posix	same	a	.	false
+posix	relative	a	.	..
+posix	join	a	..	a/..
+posix	isWithin	a	..	false
+posix	same	a	..	false
+posix	relative	a	..	../..
+posix	join	a	/	/
+posix	isWithin	a	/	false
+posix	same	a	/	false
+posix	relative	a	/	/
+posix	join	a	a	a/a
+posix	isWithin	a	a	false
+posix	same	a	a	true
+posix	relative	a	a	.
+posix	join	a	a/b	a/a/b
+posix	isWithin	a	a/b	true
+posix	same	a	a/b	false
+posix	relative	a	a/b	b
+posix	join	a	a/b/c	a/a/b/c
+posix	isWithin	a	a/b/c	true
+posix	same	a	a/b/c	false
+posix	relative	a	a/b/c	b/c
+posix	join	a	../a	a/../a
+posix	isWithin	a	../a	false
+posix	same	a	../a	false
+posix	relative	a	../a	../../a
+posix	join	a	/a	/a
+posix	isWithin	a	/a	false
+posix	same	a	/a	false
+posix	relative	a	/a	/a
+posix	join	a	/a/b	/a/b
+posix	isWithin	a	/a/b	false
+posix	same	a	/a/b	false
+posix	relative	a	/a/b	/a/b
+posix	join	a	/a/bc	/a/bc
+posix	isWithin	a	/a/bc	false
+posix	same	a	/a/bc	false
+posix	relative	a	/a/bc	/a/bc
+posix	join	a	/a/b/../c	/a/b/../c
+posix	isWithin	a	/a/b/../c	false
+posix	same	a	/a/b/../c	false
+posix	relative	a	/a/b/../c	/a/c
+posix	join	a	C:\a	a/C:\a
+posix	isWithin	a	C:\a	false
+posix	same	a	C:\a	false
+posix	relative	a	C:\a	../C:\a
+posix	join	a	C:\a\b	a/C:\a\b
+posix	isWithin	a	C:\a\b	false
+posix	same	a	C:\a\b	false
+posix	relative	a	C:\a\b	../C:\a\b
+posix	join	a	c:/a/B	a/c:/a/B
+posix	isWithin	a	c:/a/B	false
+posix	same	a	c:/a/B	false
+posix	relative	a	c:/a/B	../c:/a/B
+posix	join	a	D:\a	a/D:\a
+posix	isWithin	a	D:\a	false
+posix	same	a	D:\a	false
+posix	relative	a	D:\a	../D:\a
+posix	join	a	\\s\h\a	a/\\s\h\a
+posix	isWithin	a	\\s\h\a	false
+posix	same	a	\\s\h\a	false
+posix	relative	a	\\s\h\a	../\\s\h\a
+posix	join	a	\a	a/\a
+posix	isWithin	a	\a	false
+posix	same	a	\a	false
+posix	relative	a	\a	../\a
+posix	join	a/b		a/b
+posix	isWithin	a/b		false
+posix	same	a/b		false
+posix	relative	a/b		../..
+posix	join	a/b	.	a/b/.
+posix	isWithin	a/b	.	false
+posix	same	a/b	.	false
+posix	relative	a/b	.	../..
+posix	join	a/b	..	a/b/..
+posix	isWithin	a/b	..	false
+posix	same	a/b	..	false
+posix	relative	a/b	..	../../..
+posix	join	a/b	/	/
+posix	isWithin	a/b	/	false
+posix	same	a/b	/	false
+posix	relative	a/b	/	/
+posix	join	a/b	a	a/b/a
+posix	isWithin	a/b	a	false
+posix	same	a/b	a	false
+posix	relative	a/b	a	..
+posix	join	a/b	a/b	a/b/a/b
+posix	isWithin	a/b	a/b	false
+posix	same	a/b	a/b	true
+posix	relative	a/b	a/b	.
+posix	join	a/b	a/b/c	a/b/a/b/c
+posix	isWithin	a/b	a/b/c	true
+posix	same	a/b	a/b/c	false
+posix	relative	a/b	a/b/c	c
+posix	join	a/b	../a	a/b/../a
+posix	isWithin	a/b	../a	false
+posix	same	a/b	../a	false
+posix	relative	a/b	../a	../../../a
+posix	join	a/b	/a	/a
+posix	isWithin	a/b	/a	false
+posix	same	a/b	/a	false
+posix	relative	a/b	/a	/a
+posix	join	a/b	/a/b	/a/b
+posix	isWithin	a/b	/a/b	false
+posix	same	a/b	/a/b	false
+posix	relative	a/b	/a/b	/a/b
+posix	join	a/b	/a/bc	/a/bc
+posix	isWithin	a/b	/a/bc	false
+posix	same	a/b	/a/bc	false
+posix	relative	a/b	/a/bc	/a/bc
+posix	join	a/b	/a/b/../c	/a/b/../c
+posix	isWithin	a/b	/a/b/../c	false
+posix	same	a/b	/a/b/../c	false
+posix	relative	a/b	/a/b/../c	/a/c
+posix	join	a/b	C:\a	a/b/C:\a
+posix	isWithin	a/b	C:\a	false
+posix	same	a/b	C:\a	false
+posix	relative	a/b	C:\a	../../C:\a
+posix	join	a/b	C:\a\b	a/b/C:\a\b
+posix	isWithin	a/b	C:\a\b	false
+posix	same	a/b	C:\a\b	false
+posix	relative	a/b	C:\a\b	../../C:\a\b
+posix	join	a/b	c:/a/B	a/b/c:/a/B
+posix	isWithin	a/b	c:/a/B	false
+posix	same	a/b	c:/a/B	false
+posix	relative	a/b	c:/a/B	../../c:/a/B
+posix	join	a/b	D:\a	a/b/D:\a
+posix	isWithin	a/b	D:\a	false
+posix	same	a/b	D:\a	false
+posix	relative	a/b	D:\a	../../D:\a
+posix	join	a/b	\\s\h\a	a/b/\\s\h\a
+posix	isWithin	a/b	\\s\h\a	false
+posix	same	a/b	\\s\h\a	false
+posix	relative	a/b	\\s\h\a	../../\\s\h\a
+posix	join	a/b	\a	a/b/\a
+posix	isWithin	a/b	\a	false
+posix	same	a/b	\a	false
+posix	relative	a/b	\a	../../\a
+posix	join	a/b/c		a/b/c
+posix	isWithin	a/b/c		false
+posix	same	a/b/c		false
+posix	relative	a/b/c		../../..
+posix	join	a/b/c	.	a/b/c/.
+posix	isWithin	a/b/c	.	false
+posix	same	a/b/c	.	false
+posix	relative	a/b/c	.	../../..
+posix	join	a/b/c	..	a/b/c/..
+posix	isWithin	a/b/c	..	false
+posix	same	a/b/c	..	false
+posix	relative	a/b/c	..	../../../..
+posix	join	a/b/c	/	/
+posix	isWithin	a/b/c	/	false
+posix	same	a/b/c	/	false
+posix	relative	a/b/c	/	/
+posix	join	a/b/c	a	a/b/c/a
+posix	isWithin	a/b/c	a	false
+posix	same	a/b/c	a	false
+posix	relative	a/b/c	a	../..
+posix	join	a/b/c	a/b	a/b/c/a/b
+posix	isWithin	a/b/c	a/b	false
+posix	same	a/b/c	a/b	false
+posix	relative	a/b/c	a/b	..
+posix	join	a/b/c	a/b/c	a/b/c/a/b/c
+posix	isWithin	a/b/c	a/b/c	false
+posix	same	a/b/c	a/b/c	true
+posix	relative	a/b/c	a/b/c	.
+posix	join	a/b/c	../a	a/b/c/../a
+posix	isWithin	a/b/c	../a	false
+posix	same	a/b/c	../a	false
+posix	relative	a/b/c	../a	../../../../a
+posix	join	a/b/c	/a	/a
+posix	isWithin	a/b/c	/a	false
+posix	same	a/b/c	/a	false
+posix	relative	a/b/c	/a	/a
+posix	join	a/b/c	/a/b	/a/b
+posix	isWithin	a/b/c	/a/b	false
+posix	same	a/b/c	/a/b	false
+posix	relative	a/b/c	/a/b	/a/b
+posix	join	a/b/c	/a/bc	/a/bc
+posix	isWithin	a/b/c	/a/bc	false
+posix	same	a/b/c	/a/bc	false
+posix	relative	a/b/c	/a/bc	/a/bc
+posix	join	a/b/c	/a/b/../c	/a/b/../c
+posix	isWithin	a/b/c	/a/b/../c	false
+posix	same	a/b/c	/a/b/../c	false
+posix	relative	a/b/c	/a/b/../c	/a/c
+posix	join	a/b/c	C:\a	a/b/c/C:\a
+posix	isWithin	a/b/c	C:\a	false
+posix	same	a/b/c	C:\a	false
+posix	relative	a/b/c	C:\a	../../../C:\a
+posix	join	a/b/c	C:\a\b	a/b/c/C:\a\b
+posix	isWithin	a/b/c	C:\a\b	false
+posix	same	a/b/c	C:\a\b	false
+posix	relative	a/b/c	C:\a\b	../../../C:\a\b
+posix	join	a/b/c	c:/a/B	a/b/c/c:/a/B
+posix	isWithin	a/b/c	c:/a/B	false
+posix	same	a/b/c	c:/a/B	false
+posix	relative	a/b/c	c:/a/B	../../../c:/a/B
+posix	join	a/b/c	D:\a	a/b/c/D:\a
+posix	isWithin	a/b/c	D:\a	false
+posix	same	a/b/c	D:\a	false
+posix	relative	a/b/c	D:\a	../../../D:\a
+posix	join	a/b/c	\\s\h\a	a/b/c/\\s\h\a
+posix	isWithin	a/b/c	\\s\h\a	false
+posix	same	a/b/c	\\s\h\a	false
+posix	relative	a/b/c	\\s\h\a	../../../\\s\h\a
+posix	join	a/b/c	\a	a/b/c/\a
+posix	isWithin	a/b/c	\a	false
+posix	same	a/b/c	\a	false
+posix	relative	a/b/c	\a	../../../\a
+posix	join	../a		../a
+posix	isWithin	../a		false
+posix	same	../a		false
+posix	relative	../a		!error
+posix	join	../a	.	../a/.
+posix	isWithin	../a	.	false
+posix	same	../a	.	false
+posix	relative	../a	.	!error
+posix	join	../a	..	../a/..
+posix	isWithin	../a	..	false
+posix	same	../a	..	false
+posix	relative	../a	..	..
+posix	join	../a	/	/
+posix	isWithin	../a	/	false
+posix	same	../a	/	false
+posix	relative	../a	/	/
+posix	join	../a	a	../a/a
+posix	isWithin	../a	a	false
+posix	same	../a	a	false
+posix	relative	../a	a	!error
+posix	join	../a	a/b	../a/a/b
+posix	isWithin	../a	a/b	false
+posix	same	../a	a/b	false
+posix	relative	../a	a/b	!error
+posix	join	../a	a/b/c	../a/a/b/c
+posix	isWithin	../a	a/b/c	false
+posix	same	../a	a/b/c	false
+posix	relative	../a	a/b/c	!error
+posix	join	../a	../a	../a/../a
+posix	isWithin	../a	../a	false
+posix	same	../a	../a	true
+posix	relative	../a	../a	.
+posix	join	../a	/a	/a
+posix	isWithin	../a	/a	false
+posix	same	../a	/a	false
+posix	relative	../a	/a	/a
+posix	join	../a	/a/b	/a/b
+posix	isWithin	../a	/a/b	false
+posix	same	../a	/a/b	false
+posix	relative	../a	/a/b	/a/b
+posix	join	../a	/a/bc	/a/bc
+posix	isWithin	../a	/a/bc	false
+posix	same	../a	/a/bc	false
+posix	relative	../a	/a/bc	/a/bc
+posix	join	../a	/a/b/../c	/a/b/../c
+posix	isWithin	../a	/a/b/../c	false
+posix	same	../a	/a/b/../c	false
+posix	relative	../a	/a/b/../c	/a/c
+posix	join	../a	C:\a	../a/C:\a
+posix	isWithin	../a	C:\a	false
+posix	same	../a	C:\a	false
+posix	relative	../a	C:\a	!error
+posix	join	../a	C:\a\b	../a/C:\a\b
+posix	isWithin	../a	C:\a\b	false
+posix	same	../a	C:\a\b	false
+posix	relative	../a	C:\a\b	!error
+posix	join	../a	c:/a/B	../a/c:/a/B
+posix	isWithin	../a	c:/a/B	false
+posix	same	../a	c:/a/B	false
+posix	relative	../a	c:/a/B	!error
+posix	join	../a	D:\a	../a/D:\a
+posix	isWithin	../a	D:\a	false
+posix	same	../a	D:\a	false
+posix	relative	../a	D:\a	!error
+posix	join	../a	\\s\h\a	../a/\\s\h\a
+posix	isWithin	../a	\\s\h\a	false
+posix	same	../a	\\s\h\a	false
+posix	relative	../a	\\s\h\a	!error
+posix	join	../a	\a	../a/\a
+posix	isWithin	../a	\a	false
+posix	same	../a	\a	false
+posix	relative	../a	\a	!error
+posix	join	/a		/a
+posix	isWithin	/a		false
+posix	same	/a		false
+posix	relative	/a		!error
+posix	join	/a	.	/a/.
+posix	isWithin	/a	.	false
+posix	same	/a	.	false
+posix	relative	/a	.	!error
+posix	join	/a	..	/a/..
+posix	isWithin	/a	..	false
+posix	same	/a	..	false
+posix	relative	/a	..	!error
+posix	join	/a	/	/
+posix	isWithin	/a	/	false
+posix	same	/a	/	false
+posix	relative	/a	/	..
+posix	join	/a	a	/a/a
+posix	isWithin	/a	a	false
+posix	same	/a	a	false
+posix	relative	/a	a	!error
+posix	join	/a	a/b	/a/a/b
+posix	isWithin	/a	a/b	false
+posix	same	/a	a/b	false
+posix	relative	/a	a/b	!error
+posix	join	/a	a/b/c	/a/a/b/c
+posix	isWithin	/a	a/b/c	false
+posix	same	/a	a/b/c	false
+posix	relative	/a	a/b/c	!error
+posix	join	/a	../a	/a/../a
+posix	isWithin	/a	../a	false
+posix	same	/a	../a	false
+posix	relative	/a	../a	!error
+posix	join	/a	/a	/a
+posix	isWithin	/a	/a	false
+posix	same	/a	/a	true
+posix	relative	/a	/a	.
+posix	join	/a	/a/b	/a/b
+posix	isWithin	/a	/a/b	true
+posix	same	/a	/a/b	false
+posix	relative	/a	/a/b	b
+posix	join	/a	/a/bc	/a/bc
+posix	isWithin	/a	/a/bc	true
+posix	same	/a	/a/bc	false
+posix	relative	/a	/a/bc	bc
+posix	join	/a	/a/b/../c	/a/b/../c
+posix	isWithin	/a	/a/b/../c	true
+posix	same	/a	/a/b/../c	false
+posix	relative	/a	/a/b/../c	c
+posix	join	/a	C:\a	/a/C:\a
+posix	isWithin	/a	C:\a	false
+posix	same	/a	C:\a	false
+posix	relative	/a	C:\a	!error
+posix	join	/a	C:\a\b	/a/C:\a\b
+posix	isWithin	/a	C:\a\b	false
+posix	same	/a	C:\a\b	false
+posix	relative	/a	C:\a\b	!error
+posix	join	/a	c:/a/B	/a/c:/a/B
+posix	isWithin	/a	c:/a/B	false
+posix	same	/a	c:/a/B	false
+posix	relative	/a	c:/a/B	!error
+posix	join	/a	D:\a	/a/D:\a
+posix	isWithin	/a	D:\a	false
+posix	same	/a	D:\a	false
+posix	relative	/a	D:\a	!error
+posix	join	/a	\\s\h\a	/a/\\s\h\a
+posix	isWithin	/a	\\s\h\a	false
+posix	same	/a	\\s\h\a	false
+posix	relative	/a	\\s\h\a	!error
+posix	join	/a	\a	/a/\a
+posix	isWithin	/a	\a	false
+posix	same	/a	\a	false
+posix	relative	/a	\a	!error
+posix	join	/a/b		/a/b
+posix	isWithin	/a/b		false
+posix	same	/a/b		false
+posix	relative	/a/b		!error
+posix	join	/a/b	.	/a/b/.
+posix	isWithin	/a/b	.	false
+posix	same	/a/b	.	false
+posix	relative	/a/b	.	!error
+posix	join	/a/b	..	/a/b/..
+posix	isWithin	/a/b	..	false
+posix	same	/a/b	..	false
+posix	relative	/a/b	..	!error
+posix	join	/a/b	/	/
+posix	isWithin	/a/b	/	false
+posix	same	/a/b	/	false
+posix	relative	/a/b	/	../..
+posix	join	/a/b	a	/a/b/a
+posix	isWithin	/a/b	a	false
+posix	same	/a/b	a	false
+posix	relative	/a/b	a	!error
+posix	join	/a/b	a/b	/a/b/a/b
+posix	isWithin	/a/b	a/b	false
+posix	same	/a/b	a/b	false
+posix	relative	/a/b	a/b	!error
+posix	join	/a/b	a/b/c	/a/b/a/b/c
+posix	isWithin	/a/b	a/b/c	false
+posix	same	/a/b	a/b/c	false
+posix	relative	/a/b	a/b/c	!error
+posix	join	/a/b	../a	/a/b/../a
+posix	isWithin	/a/b	../a	false
+posix	same	/a/b	../a	false
+posix	relative	/a/b	../a	!error
+posix	join	/a/b	/a	/a
+posix	isWithin	/a/b	/a	false
+posix	same	/a/b	/a	false
+posix	relative	/a/b	/a	..
+posix	join	/a/b	/a/b	/a/b
+posix	isWithin	/a/b	/a/b	false
+posix	same	/a/b	/a/b	true
+posix	relative	/a/b	/a/b	.
+posix	join	/a/b	/a/bc	/a/bc
+posix	isWithin	/a/b	/a/bc	false
+posix	same	/a/b	/a/bc	false
+posix	relative	/a/b	/a/bc	../bc
+posix	join	/a/b	/a/b/../c	/a/b/../c
+posix	isWithin	/a/b	/a/b/../c	false
+posix	same	/a/b	/a/b/../c	false
+posix	relative	/a/b	/a/b/../c	../c
+posix	join	/a/b	C:\a	/a/b/C:\a
+posix	isWithin	/a/b	C:\a	false
+posix	same	/a/b	C:\a	false
+posix	relative	/a/b	C:\a	!error
+posix	join	/a/b	C:\a\b	/a/b/C:\a\b
+posix	isWithin	/a/b	C:\a\b	false
+posix	same	/a/b	C:\a\b	false
+posix	relative	/a/b	C:\a\b	!error
+posix	join	/a/b	c:/a/B	/a/b/c:/a/B
+posix	isWithin	/a/b	c:/a/B	false
+posix	same	/a/b	c:/a/B	false
+posix	relative	/a/b	c:/a/B	!error
+posix	join	/a/b	D:\a	/a/b/D:\a
+posix	isWithin	/a/b	D:\a	false
+posix	same	/a/b	D:\a	false
+posix	relative	/a/b	D:\a	!error
+posix	join	/a/b	\\s\h\a	/a/b/\\s\h\a
+posix	isWithin	/a/b	\\s\h\a	false
+posix	same	/a/b	\\s\h\a	false
+posix	relative	/a/b	\\s\h\a	!error
+posix	join	/a/b	\a	/a/b/\a
+posix	isWithin	/a/b	\a	false
+posix	same	/a/b	\a	false
+posix	relative	/a/b	\a	!error
+posix	join	/a/bc		/a/bc
+posix	isWithin	/a/bc		false
+posix	same	/a/bc		false
+posix	relative	/a/bc		!error
+posix	join	/a/bc	.	/a/bc/.
+posix	isWithin	/a/bc	.	false
+posix	same	/a/bc	.	false
+posix	relative	/a/bc	.	!error
+posix	join	/a/bc	..	/a/bc/..
+posix	isWithin	/a/bc	..	false
+posix	same	/a/bc	..	false
+posix	relative	/a/bc	..	!error
+posix	join	/a/bc	/	/
+posix	isWithin	/a/bc	/	false
+posix	same	/a/bc	/	false
+posix	relative	/a/bc	/	../..
+posix	join	/a/bc	a	/a/bc/a
+posix	isWithin	/a/bc	a	false
+posix	same	/a/bc	a	false
+posix	relative	/a/bc	a	!error
+posix	join	/a/bc	a/b	/a/bc/a/b
+posix	isWithin	/a/bc	a/b	false
+posix	same	/a/bc	a/b	false
+posix	relative	/a/bc	a/b	!error
+posix	join	/a/bc	a/b/c	/a/bc/a/b/c
+posix	isWithin	/a/bc	a/b/c	false
+posix	same	/a/bc	a/b/c	false
+posix	relative	/a/bc	a/b/c	!error
+posix	join	/a/bc	../a	/a/bc/../a
+posix	isWithin	/a/bc	../a	false
+posix	same	/a/bc	../a	false
+posix	relative	/a/bc	../a	!error
+posix	join	/a/bc	/a	/a
+posix	isWithin	/a/bc	/a	false
+posix	same	/a/bc	/a	false
+posix	relative	/a/bc	/a	..
+posix	join	/a/bc	/a/b	/a/b
+posix	isWithin	/a/bc	/a/b	false
+posix	same	/a/bc	/a/b	false
+posix	relative	/a/bc	/a/b	../b
+posix	join	/a/bc	/a/bc	/a/bc
+posix	isWithin	/a/bc	/a/bc	false
+posix	same	/a/bc	/a/bc	true
+posix	relative	/a/bc	/a/bc	.
+posix	join	/a/bc	/a/b/../c	/a/b/../c
+posix	isWithin	/a/bc	/a/b/../c	false
+posix	same	/a/bc	/a/b/../c	false
+posix	relative	/a/bc	/a/b/../c	../c
+posix	join	/a/bc	C:\a	/a/bc/C:\a
+posix	isWithin	/a/bc	C:\a	false
+posix	same	/a/bc	C:\a	false
+posix	relative	/a/bc	C:\a	!error
+posix	join	/a/bc	C:\a\b	/a/bc/C:\a\b
+posix	isWithin	/a/bc	C:\a\b	false
+posix	same	/a/bc	C:\a\b	false
+posix	relative	/a/bc	C:\a\b	!error
+posix	join	/a/bc	c:/a/B	/a/bc/c:/a/B
+posix	isWithin	/a/bc	c:/a/B	false
+posix	same	/a/bc	c:/a/B	false
+posix	relative	/a/bc	c:/a/B	!error
+posix	join	/a/bc	D:\a	/a/bc/D:\a
+posix	isWithin	/a/bc	D:\a	false
+posix	same	/a/bc	D:\a	false
+posix	relative	/a/bc	D:\a	!error
+posix	join	/a/bc	\\s\h\a	/a/bc/\\s\h\a
+posix	isWithin	/a/bc	\\s\h\a	false
+posix	same	/a/bc	\\s\h\a	false
+posix	relative	/a/bc	\\s\h\a	!error
+posix	join	/a/bc	\a	/a/bc/\a
+posix	isWithin	/a/bc	\a	false
+posix	same	/a/bc	\a	false
+posix	relative	/a/bc	\a	!error
+posix	join	/a/b/../c		/a/b/../c
+posix	isWithin	/a/b/../c		false
+posix	same	/a/b/../c		false
+posix	relative	/a/b/../c		!error
+posix	join	/a/b/../c	.	/a/b/../c/.
+posix	isWithin	/a/b/../c	.	false
+posix	same	/a/b/../c	.	false
+posix	relative	/a/b/../c	.	!error
+posix	join	/a/b/../c	..	/a/b/../c/..
+posix	isWithin	/a/b/../c	..	false
+posix	same	/a/b/../c	..	false
+posix	relative	/a/b/../c	..	!error
+posix	join	/a/b/../c	/	/
+posix	isWithin	/a/b/../c	/	false
+posix	same	/a/b/../c	/	false
+posix	relative	/a/b/../c	/	../..
+posix	join	/a/b/../c	a	/a/b/../c/a
+posix	isWithin	/a/b/../c	a	false
+posix	same	/a/b/../c	a	false
+posix	relative	/a/b/../c	a	!error
+posix	join	/a/b/../c	a/b	/a/b/../c/a/b
+posix	isWithin	/a/b/../c	a/b	false
+posix	same	/a/b/../c	a/b	false
+posix	relative	/a/b/../c	a/b	!error
+posix	join	/a/b/../c	a/b/c	/a/b/../c/a/b/c
+posix	isWithin	/a/b/../c	a/b/c	false
+posix	same	/a/b/../c	a/b/c	false
+posix	relative	/a/b/../c	a/b/c	!error
+posix	join	/a/b/../c	../a	/a/b/../c/../a
+posix	isWithin	/a/b/../c	../a	false
+posix	same	/a/b/../c	../a	false
+posix	relative	/a/b/../c	../a	!error
+posix	join	/a/b/../c	/a	/a
+posix	isWithin	/a/b/../c	/a	false
+posix	same	/a/b/../c	/a	false
+posix	relative	/a/b/../c	/a	..
+posix	join	/a/b/../c	/a/b	/a/b
+posix	isWithin	/a/b/../c	/a/b	false
+posix	same	/a/b/../c	/a/b	false
+posix	relative	/a/b/../c	/a/b	../b
+posix	join	/a/b/../c	/a/bc	/a/bc
+posix	isWithin	/a/b/../c	/a/bc	false
+posix	same	/a/b/../c	/a/bc	false
+posix	relative	/a/b/../c	/a/bc	../bc
+posix	join	/a/b/../c	/a/b/../c	/a/b/../c
+posix	isWithin	/a/b/../c	/a/b/../c	false
+posix	same	/a/b/../c	/a/b/../c	true
+posix	relative	/a/b/../c	/a/b/../c	.
+posix	join	/a/b/../c	C:\a	/a/b/../c/C:\a
+posix	isWithin	/a/b/../c	C:\a	false
+posix	same	/a/b/../c	C:\a	false
+posix	relative	/a/b/../c	C:\a	!error
+posix	join	/a/b/../c	C:\a\b	/a/b/../c/C:\a\b
+posix	isWithin	/a/b/../c	C:\a\b	false
+posix	same	/a/b/../c	C:\a\b	false
+posix	relative	/a/b/../c	C:\a\b	!error
+posix	join	/a/b/../c	c:/a/B	/a/b/../c/c:/a/B
+posix	isWithin	/a/b/../c	c:/a/B	false
+posix	same	/a/b/../c	c:/a/B	false
+posix	relative	/a/b/../c	c:/a/B	!error
+posix	join	/a/b/../c	D:\a	/a/b/../c/D:\a
+posix	isWithin	/a/b/../c	D:\a	false
+posix	same	/a/b/../c	D:\a	false
+posix	relative	/a/b/../c	D:\a	!error
+posix	join	/a/b/../c	\\s\h\a	/a/b/../c/\\s\h\a
+posix	isWithin	/a/b/../c	\\s\h\a	false
+posix	same	/a/b/../c	\\s\h\a	false
+posix	relative	/a/b/../c	\\s\h\a	!error
+posix	join	/a/b/../c	\a	/a/b/../c/\a
+posix	isWithin	/a/b/../c	\a	false
+posix	same	/a/b/../c	\a	false
+posix	relative	/a/b/../c	\a	!error
+posix	join	C:\a		C:\a
+posix	isWithin	C:\a		false
+posix	same	C:\a		false
+posix	relative	C:\a		..
+posix	join	C:\a	.	C:\a/.
+posix	isWithin	C:\a	.	false
+posix	same	C:\a	.	false
+posix	relative	C:\a	.	..
+posix	join	C:\a	..	C:\a/..
+posix	isWithin	C:\a	..	false
+posix	same	C:\a	..	false
+posix	relative	C:\a	..	../..
+posix	join	C:\a	/	/
+posix	isWithin	C:\a	/	false
+posix	same	C:\a	/	false
+posix	relative	C:\a	/	/
+posix	join	C:\a	a	C:\a/a
+posix	isWithin	C:\a	a	false
+posix	same	C:\a	a	false
+posix	relative	C:\a	a	../a
+posix	join	C:\a	a/b	C:\a/a/b
+posix	isWithin	C:\a	a/b	false
+posix	same	C:\a	a/b	false
+posix	relative	C:\a	a/b	../a/b
+posix	join	C:\a	a/b/c	C:\a/a/b/c
+posix	isWithin	C:\a	a/b/c	false
+posix	same	C:\a	a/b/c	false
+posix	relative	C:\a	a/b/c	../a/b/c
+posix	join	C:\a	../a	C:\a/../a
+posix	isWithin	C:\a	../a	false
+posix	same	C:\a	../a	false
+posix	relative	C:\a	../a	../../a
+posix	join	C:\a	/a	/a
+posix	isWithin	C:\a	/a	false
+posix	same	C:\a	/a	false
+posix	relative	C:\a	/a	/a
+posix	join	C:\a	/a/b	/a/b
+posix	isWithin	C:\a	/a/b	false
+posix	same	C:\a	/a/b	false
+posix	relative	C:\a	/a/b	/a/b
+posix	join	C:\a	/a/bc	/a/bc
+posix	isWithin	C:\a	/a/bc	false
+posix	same	C:\a	/a/bc	false
+posix	relative	C:\a	/a/bc	/a/bc
+posix	join	C:\a	/a/b/../c	/a/b/../c
+posix	isWithin	C:\a	/a/b/../c	false
+posix	same	C:\a	/a/b/../c	false
+posix	relative	C:\a	/a/b/../c	/a/c
+posix	join	C:\a	C:\a	C:\a/C:\a
+posix	isWithin	C:\a	C:\a	false
+posix	same	C:\a	C:\a	true
+posix	relative	C:\a	C:\a	.
+posix	join	C:\a	C:\a\b	C:\a/C:\a\b
+posix	isWithin	C:\a	C:\a\b	false
+posix	same	C:\a	C:\a\b	false
+posix	relative	C:\a	C:\a\b	../C:\a\b
+posix	join	C:\a	c:/a/B	C:\a/c:/a/B
+posix	isWithin	C:\a	c:/a/B	false
+posix	same	C:\a	c:/a/B	false
+posix	relative	C:\a	c:/a/B	../c:/a/B
+posix	join	C:\a	D:\a	C:\a/D:\a
+posix	isWithin	C:\a	D:\a	false
+posix	same	C:\a	D:\a	false
+posix	relative	C:\a	D:\a	../D:\a
+posix	join	C:\a	\\s\h\a	C:\a/\\s\h\a
+posix	isWithin	C:\a	\\s\h\a	false
+posix	same	C:\a	\\s\h\a	false
+posix	relative	C:\a	\\s\h\a	../\\s\h\a
+posix	join	C:\a	\a	C:\a/\a
+posix	isWithin	C:\a	\a	false
+posix	same	C:\a	\a	false
+posix	relative	C:\a	\a	../\a
+posix	join	C:\a\b		C:\a\b
+posix	isWithin	C:\a\b		false
+posix	same	C:\a\b		false
+posix	relative	C:\a\b		..
+posix	join	C:\a\b	.	C:\a\b/.
+posix	isWithin	C:\a\b	.	false
+posix	same	C:\a\b	.	false
+posix	relative	C:\a\b	.	..
+posix	join	C:\a\b	..	C:\a\b/..
+posix	isWithin	C:\a\b	..	false
+posix	same	C:\a\b	..	false
+posix	relative	C:\a\b	..	../..
+posix	join	C:\a\b	/	/
+posix	isWithin	C:\a\b	/	false
+posix	same	C:\a\b	/	false
+posix	relative	C:\a\b	/	/
+posix	join	C:\a\b	a	C:\a\b/a
+posix	isWithin	C:\a\b	a	false
+posix	same	C:\a\b	a	false
+posix	relative	C:\a\b	a	../a
+posix	join	C:\a\b	a/b	C:\a\b/a/b
+posix	isWithin	C:\a\b	a/b	false
+posix	same	C:\a\b	a/b	false
+posix	relative	C:\a\b	a/b	../a/b
+posix	join	C:\a\b	a/b/c	C:\a\b/a/b/c
+posix	isWithin	C:\a\b	a/b/c	false
+posix	same	C:\a\b	a/b/c	false
+posix	relative	C:\a\b	a/b/c	../a/b/c
+posix	join	C:\a\b	../a	C:\a\b/../a
+posix	isWithin	C:\a\b	../a	false
+posix	same	C:\a\b	../a	false
+posix	relative	C:\a\b	../a	../../a
+posix	join	C:\a\b	/a	/a
+posix	isWithin	C:\a\b	/a	false
+posix	same	C:\a\b	/a	false
+posix	relative	C:\a\b	/a	/a
+posix	join	C:\a\b	/a/b	/a/b
+posix	isWithin	C:\a\b	/a/b	false
+posix	same	C:\a\b	/a/b	false
+posix	relative	C:\a\b	/a/b	/a/b
+posix	join	C:\a\b	/a/bc	/a/bc
+posix	isWithin	C:\a\b	/a/bc	false
+posix	same	C:\a\b	/a/bc	false
+posix	relative	C:\a\b	/a/bc	/a/bc
+posix	join	C:\a\b	/a/b/../c	/a/b/../c
+posix	isWithin	C:\a\b	/a/b/../c	false
+posix	same	C:\a\b	/a/b/../c	false
+posix	relative	C:\a\b	/a/b/../c	/a/c
+posix	join	C:\a\b	C:\a	C:\a\b/C:\a
+posix	isWithin	C:\a\b	C:\a	false
+posix	same	C:\a\b	C:\a	false
+posix	relative	C:\a\b	C:\a	../C:\a
+posix	join	C:\a\b	C:\a\b	C:\a\b/C:\a\b
+posix	isWithin	C:\a\b	C:\a\b	false
+posix	same	C:\a\b	C:\a\b	true
+posix	relative	C:\a\b	C:\a\b	.
+posix	join	C:\a\b	c:/a/B	C:\a\b/c:/a/B
+posix	isWithin	C:\a\b	c:/a/B	false
+posix	same	C:\a\b	c:/a/B	false
+posix	relative	C:\a\b	c:/a/B	../c:/a/B
+posix	join	C:\a\b	D:\a	C:\a\b/D:\a
+posix	isWithin	C:\a\b	D:\a	false
+posix	same	C:\a\b	D:\a	false
+posix	relative	C:\a\b	D:\a	../D:\a
+posix	join	C:\a\b	\\s\h\a	C:\a\b/\\s\h\a
+posix	isWithin	C:\a\b	\\s\h\a	false
+posix	same	C:\a\b	\\s\h\a	false
+posix	relative	C:\a\b	\\s\h\a	../\\s\h\a
+posix	join	C:\a\b	\a	C:\a\b/\a
+posix	isWithin	C:\a\b	\a	false
+posix	same	C:\a\b	\a	false
+posix	relative	C:\a\b	\a	../\a
+posix	join	c:/a/B		c:/a/B
+posix	isWithin	c:/a/B		false
+posix	same	c:/a/B		false
+posix	relative	c:/a/B		../../..
+posix	join	c:/a/B	.	c:/a/B/.
+posix	isWithin	c:/a/B	.	false
+posix	same	c:/a/B	.	false
+posix	relative	c:/a/B	.	../../..
+posix	join	c:/a/B	..	c:/a/B/..
+posix	isWithin	c:/a/B	..	false
+posix	same	c:/a/B	..	false
+posix	relative	c:/a/B	..	../../../..
+posix	join	c:/a/B	/	/
+posix	isWithin	c:/a/B	/	false
+posix	same	c:/a/B	/	false
+posix	relative	c:/a/B	/	/
+posix	join	c:/a/B	a	c:/a/B/a
+posix	isWithin	c:/a/B	a	false
+posix	same	c:/a/B	a	false
+posix	relative	c:/a/B	a	../../../a
+posix	join	c:/a/B	a/b	c:/a/B/a/b
+posix	isWithin	c:/a/B	a/b	false
+posix	same	c:/a/B	a/b	false
+posix	relative	c:/a/B	a/b	../../../a/b
+posix	join	c:/a/B	a/b/c	c:/a/B/a/b/c
+posix	isWithin	c:/a/B	a/b/c	false
+posix	same	c:/a/B	a/b/c	false
+posix	relative	c:/a/B	a/b/c	../../../a/b/c
+posix	join	c:/a/B	../a	c:/a/B/../a
+posix	isWithin	c:/a/B	../a	false
+posix	same	c:/a/B	../a	false
+posix	relative	c:/a/B	../a	../../../../a
+posix	join	c:/a/B	/a	/a
+posix	isWithin	c:/a/B	/a	false
+posix	same	c:/a/B	/a	false
+posix	relative	c:/a/B	/a	/a
+posix	join	c:/a/B	/a/b	/a/b
+posix	isWithin	c:/a/B	/a/b	false
+posix	same	c:/a/B	/a/b	false
+posix	relative	c:/a/B	/a/b	/a/b
+posix	join	c:/a/B	/a/bc	/a/bc
+posix	isWithin	c:/a/B	/a/bc	false
+posix	same	c:/a/B	/a/bc	false
+posix	relative	c:/a/B	/a/bc	/a/bc
+posix	join	c:/a/B	/a/b/../c	/a/b/../c
+posix	isWithin	c:/a/B	/a/b/../c	false
+posix	same	c:/a/B	/a/b/../c	false
+posix	relative	c:/a/B	/a/b/../c	/a/c
+posix	join	c:/a/B	C:\a	c:/a/B/C:\a
+posix	isWithin	c:/a/B	C:\a	false
+posix	same	c:/a/B	C:\a	false
+posix	relative	c:/a/B	C:\a	../../../C:\a
+posix	join	c:/a/B	C:\a\b	c:/a/B/C:\a\b
+posix	isWithin	c:/a/B	C:\a\b	false
+posix	same	c:/a/B	C:\a\b	false
+posix	relative	c:/a/B	C:\a\b	../../../C:\a\b
+posix	join	c:/a/B	c:/a/B	c:/a/B/c:/a/B
+posix	isWithin	c:/a/B	c:/a/B	false
+posix	same	c:/a/B	c:/a/B	true
+posix	relative	c:/a/B	c:/a/B	.
+posix	join	c:/a/B	D:\a	c:/a/B/D:\a
+posix	isWithin	c:/a/B	D:\a	false
+posix	same	c:/a/B	D:\a	false
+posix	relative	c:/a/B	D:\a	../../../D:\a
+posix	join	c:/a/B	\\s\h\a	c:/a/B/\\s\h\a
+posix	isWithin	c:/a/B	\\s\h\a	false
+posix	same	c:/a/B	\\s\h\a	false
+posix	relative	c:/a/B	\\s\h\a	../../../\\s\h\a
+posix	join	c:/a/B	\a	c:/a/B/\a
+posix	isWithin	c:/a/B	\a	false
+posix	same	c:/a/B	\a	false
+posix	relative	c:/a/B	\a	../../../\a
+posix	join	D:\a		D:\a
+posix	isWithin	D:\a		false
+posix	same	D:\a		false
+posix	relative	D:\a		..
+posix	join	D:\a	.	D:\a/.
+posix	isWithin	D:\a	.	false
+posix	same	D:\a	.	false
+posix	relative	D:\a	.	..
+posix	join	D:\a	..	D:\a/..
+posix	isWithin	D:\a	..	false
+posix	same	D:\a	..	false
+posix	relative	D:\a	..	../..
+posix	join	D:\a	/	/
+posix	isWithin	D:\a	/	false
+posix	same	D:\a	/	false
+posix	relative	D:\a	/	/
+posix	join	D:\a	a	D:\a/a
+posix	isWithin	D:\a	a	false
+posix	same	D:\a	a	false
+posix	relative	D:\a	a	../a
+posix	join	D:\a	a/b	D:\a/a/b
+posix	isWithin	D:\a	a/b	false
+posix	same	D:\a	a/b	false
+posix	relative	D:\a	a/b	../a/b
+posix	join	D:\a	a/b/c	D:\a/a/b/c
+posix	isWithin	D:\a	a/b/c	false
+posix	same	D:\a	a/b/c	false
+posix	relative	D:\a	a/b/c	../a/b/c
+posix	join	D:\a	../a	D:\a/../a
+posix	isWithin	D:\a	../a	false
+posix	same	D:\a	../a	false
+posix	relative	D:\a	../a	../../a
+posix	join	D:\a	/a	/a
+posix	isWithin	D:\a	/a	false
+posix	same	D:\a	/a	false
+posix	relative	D:\a	/a	/a
+posix	join	D:\a	/a/b	/a/b
+posix	isWithin	D:\a	/a/b	false
+posix	same	D:\a	/a/b	false
+posix	relative	D:\a	/a/b	/a/b
+posix	join	D:\a	/a/bc	/a/bc
+posix	isWithin	D:\a	/a/bc	false
+posix	same	D:\a	/a/bc	false
+posix	relative	D:\a	/a/bc	/a/bc
+posix	join	D:\a	/a/b/../c	/a/b/../c
+posix	isWithin	D:\a	/a/b/../c	false
+posix	same	D:\a	/a/b/../c	false
+posix	relative	D:\a	/a/b/../c	/a/c
+posix	join	D:\a	C:\a	D:\a/C:\a
+posix	isWithin	D:\a	C:\a	false
+posix	same	D:\a	C:\a	false
+posix	relative	D:\a	C:\a	../C:\a
+posix	join	D:\a	C:\a\b	D:\a/C:\a\b
+posix	isWithin	D:\a	C:\a\b	false
+posix	same	D:\a	C:\a\b	false
+posix	relative	D:\a	C:\a\b	../C:\a\b
+posix	join	D:\a	c:/a/B	D:\a/c:/a/B
+posix	isWithin	D:\a	c:/a/B	false
+posix	same	D:\a	c:/a/B	false
+posix	relative	D:\a	c:/a/B	../c:/a/B
+posix	join	D:\a	D:\a	D:\a/D:\a
+posix	isWithin	D:\a	D:\a	false
+posix	same	D:\a	D:\a	true
+posix	relative	D:\a	D:\a	.
+posix	join	D:\a	\\s\h\a	D:\a/\\s\h\a
+posix	isWithin	D:\a	\\s\h\a	false
+posix	same	D:\a	\\s\h\a	false
+posix	relative	D:\a	\\s\h\a	../\\s\h\a
+posix	join	D:\a	\a	D:\a/\a
+posix	isWithin	D:\a	\a	false
+posix	same	D:\a	\a	false
+posix	relative	D:\a	\a	../\a
+posix	join	\\s\h\a		\\s\h\a
+posix	isWithin	\\s\h\a		false
+posix	same	\\s\h\a		false
+posix	relative	\\s\h\a		..
+posix	join	\\s\h\a	.	\\s\h\a/.
+posix	isWithin	\\s\h\a	.	false
+posix	same	\\s\h\a	.	false
+posix	relative	\\s\h\a	.	..
+posix	join	\\s\h\a	..	\\s\h\a/..
+posix	isWithin	\\s\h\a	..	false
+posix	same	\\s\h\a	..	false
+posix	relative	\\s\h\a	..	../..
+posix	join	\\s\h\a	/	/
+posix	isWithin	\\s\h\a	/	false
+posix	same	\\s\h\a	/	false
+posix	relative	\\s\h\a	/	/
+posix	join	\\s\h\a	a	\\s\h\a/a
+posix	isWithin	\\s\h\a	a	false
+posix	same	\\s\h\a	a	false
+posix	relative	\\s\h\a	a	../a
+posix	join	\\s\h\a	a/b	\\s\h\a/a/b
+posix	isWithin	\\s\h\a	a/b	false
+posix	same	\\s\h\a	a/b	false
+posix	relative	\\s\h\a	a/b	../a/b
+posix	join	\\s\h\a	a/b/c	\\s\h\a/a/b/c
+posix	isWithin	\\s\h\a	a/b/c	false
+posix	same	\\s\h\a	a/b/c	false
+posix	relative	\\s\h\a	a/b/c	../a/b/c
+posix	join	\\s\h\a	../a	\\s\h\a/../a
+posix	isWithin	\\s\h\a	../a	false
+posix	same	\\s\h\a	../a	false
+posix	relative	\\s\h\a	../a	../../a
+posix	join	\\s\h\a	/a	/a
+posix	isWithin	\\s\h\a	/a	false
+posix	same	\\s\h\a	/a	false
+posix	relative	\\s\h\a	/a	/a
+posix	join	\\s\h\a	/a/b	/a/b
+posix	isWithin	\\s\h\a	/a/b	false
+posix	same	\\s\h\a	/a/b	false
+posix	relative	\\s\h\a	/a/b	/a/b
+posix	join	\\s\h\a	/a/bc	/a/bc
+posix	isWithin	\\s\h\a	/a/bc	false
+posix	same	\\s\h\a	/a/bc	false
+posix	relative	\\s\h\a	/a/bc	/a/bc
+posix	join	\\s\h\a	/a/b/../c	/a/b/../c
+posix	isWithin	\\s\h\a	/a/b/../c	false
+posix	same	\\s\h\a	/a/b/../c	false
+posix	relative	\\s\h\a	/a/b/../c	/a/c
+posix	join	\\s\h\a	C:\a	\\s\h\a/C:\a
+posix	isWithin	\\s\h\a	C:\a	false
+posix	same	\\s\h\a	C:\a	false
+posix	relative	\\s\h\a	C:\a	../C:\a
+posix	join	\\s\h\a	C:\a\b	\\s\h\a/C:\a\b
+posix	isWithin	\\s\h\a	C:\a\b	false
+posix	same	\\s\h\a	C:\a\b	false
+posix	relative	\\s\h\a	C:\a\b	../C:\a\b
+posix	join	\\s\h\a	c:/a/B	\\s\h\a/c:/a/B
+posix	isWithin	\\s\h\a	c:/a/B	false
+posix	same	\\s\h\a	c:/a/B	false
+posix	relative	\\s\h\a	c:/a/B	../c:/a/B
+posix	join	\\s\h\a	D:\a	\\s\h\a/D:\a
+posix	isWithin	\\s\h\a	D:\a	false
+posix	same	\\s\h\a	D:\a	false
+posix	relative	\\s\h\a	D:\a	../D:\a
+posix	join	\\s\h\a	\\s\h\a	\\s\h\a/\\s\h\a
+posix	isWithin	\\s\h\a	\\s\h\a	false
+posix	same	\\s\h\a	\\s\h\a	true
+posix	relative	\\s\h\a	\\s\h\a	.
+posix	join	\\s\h\a	\a	\\s\h\a/\a
+posix	isWithin	\\s\h\a	\a	false
+posix	same	\\s\h\a	\a	false
+posix	relative	\\s\h\a	\a	../\a
+posix	join	\a		\a
+posix	isWithin	\a		false
+posix	same	\a		false
+posix	relative	\a		..
+posix	join	\a	.	\a/.
+posix	isWithin	\a	.	false
+posix	same	\a	.	false
+posix	relative	\a	.	..
+posix	join	\a	..	\a/..
+posix	isWithin	\a	..	false
+posix	same	\a	..	false
+posix	relative	\a	..	../..
+posix	join	\a	/	/
+posix	isWithin	\a	/	false
+posix	same	\a	/	false
+posix	relative	\a	/	/
+posix	join	\a	a	\a/a
+posix	isWithin	\a	a	false
+posix	same	\a	a	false
+posix	relative	\a	a	../a
+posix	join	\a	a/b	\a/a/b
+posix	isWithin	\a	a/b	false
+posix	same	\a	a/b	false
+posix	relative	\a	a/b	../a/b
+posix	join	\a	a/b/c	\a/a/b/c
+posix	isWithin	\a	a/b/c	false
+posix	same	\a	a/b/c	false
+posix	relative	\a	a/b/c	../a/b/c
+posix	join	\a	../a	\a/../a
+posix	isWithin	\a	../a	false
+posix	same	\a	../a	false
+posix	relative	\a	../a	../../a
+posix	join	\a	/a	/a
+posix	isWithin	\a	/a	false
+posix	same	\a	/a	false
+posix	relative	\a	/a	/a
+posix	join	\a	/a/b	/a/b
+posix	isWithin	\a	/a/b	false
+posix	same	\a	/a/b	false
+posix	relative	\a	/a/b	/a/b
+posix	join	\a	/a/bc	/a/bc
+posix	isWithin	\a	/a/bc	false
+posix	same	\a	/a/bc	false
+posix	relative	\a	/a/bc	/a/bc
+posix	join	\a	/a/b/../c	/a/b/../c
+posix	isWithin	\a	/a/b/../c	false
+posix	same	\a	/a/b/../c	false
+posix	relative	\a	/a/b/../c	/a/c
+posix	join	\a	C:\a	\a/C:\a
+posix	isWithin	\a	C:\a	false
+posix	same	\a	C:\a	false
+posix	relative	\a	C:\a	../C:\a
+posix	join	\a	C:\a\b	\a/C:\a\b
+posix	isWithin	\a	C:\a\b	false
+posix	same	\a	C:\a\b	false
+posix	relative	\a	C:\a\b	../C:\a\b
+posix	join	\a	c:/a/B	\a/c:/a/B
+posix	isWithin	\a	c:/a/B	false
+posix	same	\a	c:/a/B	false
+posix	relative	\a	c:/a/B	../c:/a/B
+posix	join	\a	D:\a	\a/D:\a
+posix	isWithin	\a	D:\a	false
+posix	same	\a	D:\a	false
+posix	relative	\a	D:\a	../D:\a
+posix	join	\a	\\s\h\a	\a/\\s\h\a
+posix	isWithin	\a	\\s\h\a	false
+posix	same	\a	\\s\h\a	false
+posix	relative	\a	\\s\h\a	../\\s\h\a
+posix	join	\a	\a	\a/\a
+posix	isWithin	\a	\a	false
+posix	same	\a	\a	true
+posix	relative	\a	\a	.
+windows	normalize			.
+windows	isAbsolute			false
+windows	isRootRelative			false
+windows	split			
+windows	basename			
+windows	dirname			.
+windows	stem			
+windows	extension			
+windows	absolute			.
+windows	normalize	.		.
+windows	isAbsolute	.		false
+windows	isRootRelative	.		false
+windows	split	.		.
+windows	basename	.		.
+windows	dirname	.		.
+windows	stem	.		.
+windows	extension	.		
+windows	absolute	.		.\.
+windows	normalize	..		..
+windows	isAbsolute	..		false
+windows	isRootRelative	..		false
+windows	split	..		..
+windows	basename	..		..
+windows	dirname	..		.
+windows	stem	..		..
+windows	extension	..		
+windows	absolute	..		.\..
+windows	normalize	/		\
+windows	isAbsolute	/		true
+windows	isRootRelative	/		true
+windows	split	/		/
+windows	basename	/		/
+windows	dirname	/		/
+windows	stem	/		
+windows	extension	/		
+windows	absolute	/		/
+windows	normalize	//		\
+windows	isAbsolute	//		true
+windows	isRootRelative	//		true
+windows	split	//		/
+windows	basename	//		/
+windows	dirname	//		/
+windows	stem	//		
+windows	extension	//		
+windows	absolute	//		//
+windows	normalize	a		a
+windows	isAbsolute	a		false
+windows	isRootRelative	a		false
+windows	split	a		a
+windows	basename	a		a
+windows	dirname	a		.
+windows	stem	a		a
+windows	extension	a		
+windows	absolute	a		.\a
+windows	normalize	a/		a
+windows	isAbsolute	a/		false
+windows	isRootRelative	a/		false
+windows	split	a/		a
+windows	basename	a/		a
+windows	dirname	a/		.
+windows	stem	a/		a
+windows	extension	a/		
+windows	absolute	a/		.\a/
+windows	normalize	a//b		a\b
+windows	isAbsolute	a//b		false
+windows	isRootRelative	a//b		false
+windows	split	a//b		a|b
+windows	basename	a//b		b
+windows	dirname	a//b		a
+windows	stem	a//b		b
+windows	extension	a//b		
+windows	absolute	a//b		.\a//b
+windows	normalize	a/./b		a\b
+windows	isAbsolute	a/./b		false
+windows	isRootRelative	a/./b		false
+windows	split	a/./b		a|.|b
+windows	basename	a/./b		b
+windows	dirname	a/./b		a/.
+windows	stem	a/./b		b
+windows	extension	a/./b		
+windows	absolute	a/./b		.\a/./b
+windows	normalize	a/../b		b
+windows	isAbsolute	a/../b		false
+windows	isRootRelative	a/../b		false
+windows	split	a/../b		a|..|b
+windows	basename	a/../b		b
+windows	dirname	a/../b		a/..
+windows	stem	a/../b		b
+windows	extension	a/../b		
+windows	absolute	a/../b		.\a/../b
+windows	normalize	../a		..\a
+windows	isAbsolute	../a		false
+windows	isRootRelative	../a		false
+windows	split	../a		..|a
+windows	basename	../a		a
+windows	dirname	../a		..
+windows	stem	../a		a
+windows	extension	../a		
+windows	absolute	../a		.\../a
+windows	normalize	../../a/b		..\..\a\b
+windows	isAbsolute	../../a/b		false
+windows	isRootRelative	../../a/b		false
+windows	split	../../a/b		..|..|a|b
+windows	basename	../../a/b		b
+windows	dirname	../../a/b		../../a
+windows	stem	../../a/b		b
+windows	extension	../../a/b		
+windows	absolute	../../a/b		.\../../a/b
+windows	normalize	/..		\
+windows	isAbsolute	/..		true
+windows	isRootRelative	/..		true
+windows	split	/..		/|..
+windows	basename	/..		..
+windows	dirname	/..		/
+windows	stem	/..		..
+windows	extension	/..		
+windows	absolute	/..		/..
+windows	normalize	/../a		\a
+windows	isAbsolute	/../a		true
+windows	isRootRelative	/../a		true
+windows	split	/../a		/|..|a
+windows	basename	/../a		a
+windows	dirname	/../a		/..
+windows	stem	/../a		a
+windows	extension	/../a		
+windows	absolute	/../a		/../a
+windows	normalize	a/b/..		a
+windows	isAbsolute	a/b/..		false
+windows	isRootRelative	a/b/..		false
+windows	split	a/b/..		a|b|..
+windows	basename	a/b/..		..
+windows	dirname	a/b/..		a/b
+windows	stem	a/b/..		..
+windows	extension	a/b/..		
+windows	absolute	a/b/..		.\a/b/..
+windows	normalize	a/b/../..		.
+windows	isAbsolute	a/b/../..		false
+windows	isRootRelative	a/b/../..		false
+windows	split	a/b/../..		a|b|..|..
+windows	basename	a/b/../..		..
+windows	dirname	a/b/../..		a/b/..
+windows	stem	a/b/../..		..
+windows	extension	a/b/../..		
+windows	absolute	a/b/../..		.\a/b/../..
+windows	normalize	a/b/../../..		..
+windows	isAbsolute	a/b/../../..		false
+windows	isRootRelative	a/b/../../..		false
+windows	split	a/b/../../..		a|b|..|..|..
+windows	basename	a/b/../../..		..
+windows	dirname	a/b/../../..		a/b/../..
+windows	stem	a/b/../../..		..
+windows	extension	a/b/../../..		
+windows	absolute	a/b/../../..		.\a/b/../../..
+windows	normalize	/a/b/		\a\b
+windows	isAbsolute	/a/b/		true
+windows	isRootRelative	/a/b/		true
+windows	split	/a/b/		/|a|b
+windows	basename	/a/b/		b
+windows	dirname	/a/b/		/a
+windows	stem	/a/b/		b
+windows	extension	/a/b/		
+windows	absolute	/a/b/		/a/b/
+windows	normalize	a.b.c		a.b.c
+windows	isAbsolute	a.b.c		false
+windows	isRootRelative	a.b.c		false
+windows	split	a.b.c		a.b.c
+windows	basename	a.b.c		a.b.c
+windows	dirname	a.b.c		.
+windows	stem	a.b.c		a.b
+windows	extension	a.b.c		.c
+windows	absolute	a.b.c		.\a.b.c
+windows	normalize	.bashrc		.bashrc
+windows	isAbsolute	.bashrc		false
+windows	isRootRelative	.bashrc		false
+windows	split	.bashrc		.bashrc
+windows	basename	.bashrc		.bashrc
+windows	dirname	.bashrc		.
+windows	stem	.bashrc		.bashrc
+windows	extension	.bashrc		
+windows	absolute	.bashrc		.\.bashrc
+windows	normalize	a/b.txt		a\b.txt
+windows	isAbsolute	a/b.txt		false
+windows	isRootRelative	a/b.txt		false
+windows	split	a/b.txt		a|b.txt
+windows	basename	a/b.txt		b.txt
+windows	dirname	a/b.txt		a
+windows	stem	a/b.txt		b
+windows	extension	a/b.txt		.txt
+windows	absolute	a/b.txt		.\a/b.txt
+windows	normalize	a/..		.
+windows	isAbsolute	a/..		false
+windows	isRootRelative	a/..		false
+windows	split	a/..		a|..
+windows	basename	a/..		..
+windows	dirname	a/..		a
+windows	stem	a/..		..
+windows	extension	a/..		
+windows	absolute	a/..		.\a/..
+windows	normalize	x/../../y		..\y
+windows	isAbsolute	x/../../y		false
+windows	isRootRelative	x/../../y		false
+windows	split	x/../../y		x|..|..|y
+windows	basename	x/../../y		y
+windows	dirname	x/../../y		x/../..
+windows	stem	x/../../y		y
+windows	extension	x/../../y		
+windows	absolute	x/../../y		.\x/../../y
+windows	normalize	C:\		C:\
+windows	isAbsolute	C:\		true
+windows	isRootRelative	C:\		false
+windows	split	C:\		C:\
+windows	basename	C:\		C:\
+windows	dirname	C:\		C:\
+windows	stem	C:\		
+windows	extension	C:\		
+windows	absolute	C:\		C:\
+windows	normalize	C:/a/b		C:\a\b
+windows	isAbsolute	C:/a/b		true
+windows	isRootRelative	C:/a/b		false
+windows	split	C:/a/b		C:/|a|b
+windows	basename	C:/a/b		b
+windows	dirname	C:/a/b		C:/a
+windows	stem	C:/a/b		b
+windows	extension	C:/a/b		
+windows	absolute	C:/a/b		C:/a/b
+windows	normalize	C:\a\..\..\b		C:\b
+windows	isAbsolute	C:\a\..\..\b		true
+windows	isRootRelative	C:\a\..\..\b		false
+windows	split	C:\a\..\..\b		C:\|a|..|..|b
+windows	basename	C:\a\..\..\b		b
+windows	dirname	C:\a\..\..\b		C:\a\..\..
+windows	stem	C:\a\..\..\b		b
+windows	extension	C:\a\..\..\b		
+windows	absolute	C:\a\..\..\b		C:\a\..\..\b
+windows	normalize	c:		c:
+windows	isAbsolute	c:		false
+windows	isRootRelative	c:		false
+windows	split	c:		c:
+windows	basename	c:		c:
+windows	dirname	c:		.
+windows	stem	c:		c:
+windows	extension	c:		
+windows	absolute	c:		.\c:
+windows	normalize	C:a		C:a
+windows	isAbsolute	C:a		false
+windows	isRootRelative	C:a		false
+windows	split	C:a		C:a
+windows	basename	C:a		C:a
+windows	dirname	C:a		.
+windows	stem	C:a		C:a
+windows	extension	C:a		
+windows	absolute	C:a		.\C:a
+windows	normalize	\\server\share\x		\\server\share\x
+windows	isAbsolute	\\server\share\x		true
+windows	isRootRelative	\\server\share\x		false
+windows	split	\\server\share\x		\\server\share|x
+windows	basename	\\server\share\x		x
+windows	dirname	\\server\share\x		\\server\share
+windows	stem	\\server\share\x		x
+windows	extension	\\server\share\x		
+windows	absolute	\\server\share\x		\\server\share\x
+windows	normalize	\\server\share		\\server\share
+windows	isAbsolute	\\server\share		true
+windows	isRootRelative	\\server\share		false
+windows	split	\\server\share		\\server\share
+windows	basename	\\server\share		\\server\share
+windows	dirname	\\server\share		\\server\share
+windows	stem	\\server\share		
+windows	extension	\\server\share		
+windows	absolute	\\server\share		\\server\share
+windows	normalize	//server/share/x		\server\share\x
+windows	isAbsolute	//server/share/x		true
+windows	isRootRelative	//server/share/x		true
+windows	split	//server/share/x		/|server|share|x
+windows	basename	//server/share/x		x
+windows	dirname	//server/share/x		//server/share
+windows	stem	//server/share/x		x
+windows	extension	//server/share/x		
+windows	absolute	//server/share/x		//server/share/x
+windows	normalize	\a\b		\a\b
+windows	isAbsolute	\a\b		true
+windows	isRootRelative	\a\b		true
+windows	split	\a\b		\|a|b
+windows	basename	\a\b		b
+windows	dirname	\a\b		\a
+windows	stem	\a\b		b
+windows	extension	\a\b		
+windows	absolute	\a\b		\a\b
+windows	normalize	/a\b		\a\b
+windows	isAbsolute	/a\b		true
+windows	isRootRelative	/a\b		true
+windows	split	/a\b		/|a|b
+windows	basename	/a\b		b
+windows	dirname	/a\b		/a
+windows	stem	/a\b		b
+windows	extension	/a\b		
+windows	absolute	/a\b		/a\b
+windows	normalize	a\b/c		a\b\c
+windows	isAbsolute	a\b/c		false
+windows	isRootRelative	a\b/c		false
+windows	split	a\b/c		a|b|c
+windows	basename	a\b/c		c
+windows	dirname	a\b/c		a\b
+windows	stem	a\b/c		c
+windows	extension	a\b/c		
+windows	absolute	a\b/c		.\a\b/c
+windows	normalize	C:\a\b\		C:\a\b
+windows	isAbsolute	C:\a\b\		true
+windows	isRootRelative	C:\a\b\		false
+windows	split	C:\a\b\		C:\|a|b
+windows	basename	C:\a\b\		b
+windows	dirname	C:\a\b\		C:\a
+windows	stem	C:\a\b\		b
+windows	extension	C:\a\b\		
+windows	absolute	C:\a\b\		C:\a\b\
+windows	normalize	a b/%20c		a b\%20c
+windows	isAbsolute	a b/%20c		false
+windows	isRootRelative	a b/%20c		false
+windows	split	a b/%20c		a b|%20c
+windows	basename	a b/%20c		%20c
+windows	dirname	a b/%20c		a b
+windows	stem	a b/%20c		%20c
+windows	extension	a b/%20c		
+windows	absolute	a b/%20c		.\a b/%20c
+windows	normalize	/data/sales.csv		\data\sales.csv
+windows	isAbsolute	/data/sales.csv		true
+windows	isRootRelative	/data/sales.csv		true
+windows	split	/data/sales.csv		/|data|sales.csv
+windows	basename	/data/sales.csv		sales.csv
+windows	dirname	/data/sales.csv		/data
+windows	stem	/data/sales.csv		sales
+windows	extension	/data/sales.csv		.csv
+windows	absolute	/data/sales.csv		/data/sales.csv
+windows	normalize	a/foo.bar.csv		a\foo.bar.csv
+windows	isAbsolute	a/foo.bar.csv		false
+windows	isRootRelative	a/foo.bar.csv		false
+windows	split	a/foo.bar.csv		a|foo.bar.csv
+windows	basename	a/foo.bar.csv		foo.bar.csv
+windows	dirname	a/foo.bar.csv		a
+windows	stem	a/foo.bar.csv		foo.bar
+windows	extension	a/foo.bar.csv		.csv
+windows	absolute	a/foo.bar.csv		.\a/foo.bar.csv
+windows	normalize	/a/b/./c/../d		\a\b\d
+windows	isAbsolute	/a/b/./c/../d		true
+windows	isRootRelative	/a/b/./c/../d		true
+windows	split	/a/b/./c/../d		/|a|b|.|c|..|d
+windows	basename	/a/b/./c/../d		d
+windows	dirname	/a/b/./c/../d		/a/b/./c/..
+windows	stem	/a/b/./c/../d		d
+windows	extension	/a/b/./c/../d		
+windows	absolute	/a/b/./c/../d		/a/b/./c/../d
+windows	normalize	C:/		C:\
+windows	isAbsolute	C:/		true
+windows	isRootRelative	C:/		false
+windows	split	C:/		C:/
+windows	basename	C:/		C:/
+windows	dirname	C:/		C:/
+windows	stem	C:/		
+windows	extension	C:/		
+windows	absolute	C:/		C:/
+windows	normalize	D:\x		D:\x
+windows	isAbsolute	D:\x		true
+windows	isRootRelative	D:\x		false
+windows	split	D:\x		D:\|x
+windows	basename	D:\x		x
+windows	dirname	D:\x		D:\
+windows	stem	D:\x		x
+windows	extension	D:\x		
+windows	absolute	D:\x		D:\x
+windows	join			
+windows	isWithin			false
+windows	same			true
+windows	relative			.
+windows	join		.	.
+windows	isWithin		.	false
+windows	same		.	true
+windows	relative		.	.
+windows	join		..	..
+windows	isWithin		..	false
+windows	same		..	false
+windows	relative		..	..
+windows	join		/	/
+windows	isWithin		/	false
+windows	same		/	false
+windows	relative		/	\
+windows	join		a	a
+windows	isWithin		a	true
+windows	same		a	false
+windows	relative		a	a
+windows	join		a/b	a/b
+windows	isWithin		a/b	true
+windows	same		a/b	false
+windows	relative		a/b	a\b
+windows	join		a/b/c	a/b/c
+windows	isWithin		a/b/c	true
+windows	same		a/b/c	false
+windows	relative		a/b/c	a\b\c
+windows	join		../a	../a
+windows	isWithin		../a	false
+windows	same		../a	false
+windows	relative		../a	..\a
+windows	join		/a	/a
+windows	isWithin		/a	false
+windows	same		/a	false
+windows	relative		/a	\a
+windows	join		/a/b	/a/b
+windows	isWithin		/a/b	false
+windows	same		/a/b	false
+windows	relative		/a/b	\a\b
+windows	join		/a/bc	/a/bc
+windows	isWithin		/a/bc	false
+windows	same		/a/bc	false
+windows	relative		/a/bc	\a\bc
+windows	join		/a/b/../c	/a/b/../c
+windows	isWithin		/a/b/../c	false
+windows	same		/a/b/../c	false
+windows	relative		/a/b/../c	\a\c
+windows	join		C:\a	C:\a
+windows	isWithin		C:\a	false
+windows	same		C:\a	false
+windows	relative		C:\a	C:\a
+windows	join		C:\a\b	C:\a\b
+windows	isWithin		C:\a\b	false
+windows	same		C:\a\b	false
+windows	relative		C:\a\b	C:\a\b
+windows	join		c:/a/B	c:/a/B
+windows	isWithin		c:/a/B	false
+windows	same		c:/a/B	false
+windows	relative		c:/a/B	c:\a\B
+windows	join		D:\a	D:\a
+windows	isWithin		D:\a	false
+windows	same		D:\a	false
+windows	relative		D:\a	D:\a
+windows	join		\\s\h\a	\\s\h\a
+windows	isWithin		\\s\h\a	false
+windows	same		\\s\h\a	false
+windows	relative		\\s\h\a	\\s\h\a
+windows	join		\a	\a
+windows	isWithin		\a	false
+windows	same		\a	false
+windows	relative		\a	\a
+windows	join	.		.
+windows	isWithin	.		false
+windows	same	.		true
+windows	relative	.		.
+windows	join	.	.	.\.
+windows	isWithin	.	.	false
+windows	same	.	.	true
+windows	relative	.	.	.
+windows	join	.	..	.\..
+windows	isWithin	.	..	false
+windows	same	.	..	false
+windows	relative	.	..	..
+windows	join	.	/	/
+windows	isWithin	.	/	false
+windows	same	.	/	false
+windows	relative	.	/	\
+windows	join	.	a	.\a
+windows	isWithin	.	a	true
+windows	same	.	a	false
+windows	relative	.	a	a
+windows	join	.	a/b	.\a/b
+windows	isWithin	.	a/b	true
+windows	same	.	a/b	false
+windows	relative	.	a/b	a\b
+windows	join	.	a/b/c	.\a/b/c
+windows	isWithin	.	a/b/c	true
+windows	same	.	a/b/c	false
+windows	relative	.	a/b/c	a\b\c
+windows	join	.	../a	.\../a
+windows	isWithin	.	../a	false
+windows	same	.	../a	false
+windows	relative	.	../a	..\a
+windows	join	.	/a	/a
+windows	isWithin	.	/a	false
+windows	same	.	/a	false
+windows	relative	.	/a	\a
+windows	join	.	/a/b	/a/b
+windows	isWithin	.	/a/b	false
+windows	same	.	/a/b	false
+windows	relative	.	/a/b	\a\b
+windows	join	.	/a/bc	/a/bc
+windows	isWithin	.	/a/bc	false
+windows	same	.	/a/bc	false
+windows	relative	.	/a/bc	\a\bc
+windows	join	.	/a/b/../c	/a/b/../c
+windows	isWithin	.	/a/b/../c	false
+windows	same	.	/a/b/../c	false
+windows	relative	.	/a/b/../c	\a\c
+windows	join	.	C:\a	C:\a
+windows	isWithin	.	C:\a	false
+windows	same	.	C:\a	false
+windows	relative	.	C:\a	C:\a
+windows	join	.	C:\a\b	C:\a\b
+windows	isWithin	.	C:\a\b	false
+windows	same	.	C:\a\b	false
+windows	relative	.	C:\a\b	C:\a\b
+windows	join	.	c:/a/B	c:/a/B
+windows	isWithin	.	c:/a/B	false
+windows	same	.	c:/a/B	false
+windows	relative	.	c:/a/B	c:\a\B
+windows	join	.	D:\a	D:\a
+windows	isWithin	.	D:\a	false
+windows	same	.	D:\a	false
+windows	relative	.	D:\a	D:\a
+windows	join	.	\\s\h\a	\\s\h\a
+windows	isWithin	.	\\s\h\a	false
+windows	same	.	\\s\h\a	false
+windows	relative	.	\\s\h\a	\\s\h\a
+windows	join	.	\a	\a
+windows	isWithin	.	\a	false
+windows	same	.	\a	false
+windows	relative	.	\a	\a
+windows	join	..		..
+windows	isWithin	..		false
+windows	same	..		false
+windows	relative	..		!error
+windows	join	..	.	..\.
+windows	isWithin	..	.	false
+windows	same	..	.	false
+windows	relative	..	.	!error
+windows	join	..	..	..\..
+windows	isWithin	..	..	false
+windows	same	..	..	true
+windows	relative	..	..	.
+windows	join	..	/	/
+windows	isWithin	..	/	false
+windows	same	..	/	false
+windows	relative	..	/	\
+windows	join	..	a	..\a
+windows	isWithin	..	a	false
+windows	same	..	a	false
+windows	relative	..	a	!error
+windows	join	..	a/b	..\a/b
+windows	isWithin	..	a/b	false
+windows	same	..	a/b	false
+windows	relative	..	a/b	!error
+windows	join	..	a/b/c	..\a/b/c
+windows	isWithin	..	a/b/c	false
+windows	same	..	a/b/c	false
+windows	relative	..	a/b/c	!error
+windows	join	..	../a	..\../a
+windows	isWithin	..	../a	true
+windows	same	..	../a	false
+windows	relative	..	../a	a
+windows	join	..	/a	/a
+windows	isWithin	..	/a	false
+windows	same	..	/a	false
+windows	relative	..	/a	\a
+windows	join	..	/a/b	/a/b
+windows	isWithin	..	/a/b	false
+windows	same	..	/a/b	false
+windows	relative	..	/a/b	\a\b
+windows	join	..	/a/bc	/a/bc
+windows	isWithin	..	/a/bc	false
+windows	same	..	/a/bc	false
+windows	relative	..	/a/bc	\a\bc
+windows	join	..	/a/b/../c	/a/b/../c
+windows	isWithin	..	/a/b/../c	false
+windows	same	..	/a/b/../c	false
+windows	relative	..	/a/b/../c	\a\c
+windows	join	..	C:\a	C:\a
+windows	isWithin	..	C:\a	false
+windows	same	..	C:\a	false
+windows	relative	..	C:\a	C:\a
+windows	join	..	C:\a\b	C:\a\b
+windows	isWithin	..	C:\a\b	false
+windows	same	..	C:\a\b	false
+windows	relative	..	C:\a\b	C:\a\b
+windows	join	..	c:/a/B	c:/a/B
+windows	isWithin	..	c:/a/B	false
+windows	same	..	c:/a/B	false
+windows	relative	..	c:/a/B	c:\a\B
+windows	join	..	D:\a	D:\a
+windows	isWithin	..	D:\a	false
+windows	same	..	D:\a	false
+windows	relative	..	D:\a	D:\a
+windows	join	..	\\s\h\a	\\s\h\a
+windows	isWithin	..	\\s\h\a	false
+windows	same	..	\\s\h\a	false
+windows	relative	..	\\s\h\a	\\s\h\a
+windows	join	..	\a	\a
+windows	isWithin	..	\a	false
+windows	same	..	\a	false
+windows	relative	..	\a	\a
+windows	join	/		/
+windows	isWithin	/		false
+windows	same	/		false
+windows	relative	/		!error
+windows	join	/	.	/.
+windows	isWithin	/	.	false
+windows	same	/	.	false
+windows	relative	/	.	!error
+windows	join	/	..	/..
+windows	isWithin	/	..	false
+windows	same	/	..	false
+windows	relative	/	..	!error
+windows	join	/	/	/
+windows	isWithin	/	/	false
+windows	same	/	/	true
+windows	relative	/	/	.
+windows	join	/	a	/a
+windows	isWithin	/	a	false
+windows	same	/	a	false
+windows	relative	/	a	!error
+windows	join	/	a/b	/a/b
+windows	isWithin	/	a/b	false
+windows	same	/	a/b	false
+windows	relative	/	a/b	!error
+windows	join	/	a/b/c	/a/b/c
+windows	isWithin	/	a/b/c	false
+windows	same	/	a/b/c	false
+windows	relative	/	a/b/c	!error
+windows	join	/	../a	/../a
+windows	isWithin	/	../a	false
+windows	same	/	../a	false
+windows	relative	/	../a	!error
+windows	join	/	/a	/a
+windows	isWithin	/	/a	true
+windows	same	/	/a	false
+windows	relative	/	/a	a
+windows	join	/	/a/b	/a/b
+windows	isWithin	/	/a/b	true
+windows	same	/	/a/b	false
+windows	relative	/	/a/b	a\b
+windows	join	/	/a/bc	/a/bc
+windows	isWithin	/	/a/bc	true
+windows	same	/	/a/bc	false
+windows	relative	/	/a/bc	a\bc
+windows	join	/	/a/b/../c	/a/b/../c
+windows	isWithin	/	/a/b/../c	true
+windows	same	/	/a/b/../c	false
+windows	relative	/	/a/b/../c	a\c
+windows	join	/	C:\a	C:\a
+windows	isWithin	/	C:\a	false
+windows	same	/	C:\a	false
+windows	relative	/	C:\a	C:\a
+windows	join	/	C:\a\b	C:\a\b
+windows	isWithin	/	C:\a\b	false
+windows	same	/	C:\a\b	false
+windows	relative	/	C:\a\b	C:\a\b
+windows	join	/	c:/a/B	c:/a/B
+windows	isWithin	/	c:/a/B	false
+windows	same	/	c:/a/B	false
+windows	relative	/	c:/a/B	c:\a\B
+windows	join	/	D:\a	D:\a
+windows	isWithin	/	D:\a	false
+windows	same	/	D:\a	false
+windows	relative	/	D:\a	D:\a
+windows	join	/	\\s\h\a	\\s\h\a
+windows	isWithin	/	\\s\h\a	false
+windows	same	/	\\s\h\a	false
+windows	relative	/	\\s\h\a	\\s\h\a
+windows	join	/	\a	\a
+windows	isWithin	/	\a	true
+windows	same	/	\a	false
+windows	relative	/	\a	a
+windows	join	a		a
+windows	isWithin	a		false
+windows	same	a		false
+windows	relative	a		..
+windows	join	a	.	a\.
+windows	isWithin	a	.	false
+windows	same	a	.	false
+windows	relative	a	.	..
+windows	join	a	..	a\..
+windows	isWithin	a	..	false
+windows	same	a	..	false
+windows	relative	a	..	..\..
+windows	join	a	/	/
+windows	isWithin	a	/	false
+windows	same	a	/	false
+windows	relative	a	/	\
+windows	join	a	a	a\a
+windows	isWithin	a	a	false
+windows	same	a	a	true
+windows	relative	a	a	.
+windows	join	a	a/b	a\a/b
+windows	isWithin	a	a/b	true
+windows	same	a	a/b	false
+windows	relative	a	a/b	b
+windows	join	a	a/b/c	a\a/b/c
+windows	isWithin	a	a/b/c	true
+windows	same	a	a/b/c	false
+windows	relative	a	a/b/c	b\c
+windows	join	a	../a	a\../a
+windows	isWithin	a	../a	false
+windows	same	a	../a	false
+windows	relative	a	../a	..\..\a
+windows	join	a	/a	/a
+windows	isWithin	a	/a	false
+windows	same	a	/a	false
+windows	relative	a	/a	\a
+windows	join	a	/a/b	/a/b
+windows	isWithin	a	/a/b	false
+windows	same	a	/a/b	false
+windows	relative	a	/a/b	\a\b
+windows	join	a	/a/bc	/a/bc
+windows	isWithin	a	/a/bc	false
+windows	same	a	/a/bc	false
+windows	relative	a	/a/bc	\a\bc
+windows	join	a	/a/b/../c	/a/b/../c
+windows	isWithin	a	/a/b/../c	false
+windows	same	a	/a/b/../c	false
+windows	relative	a	/a/b/../c	\a\c
+windows	join	a	C:\a	C:\a
+windows	isWithin	a	C:\a	false
+windows	same	a	C:\a	false
+windows	relative	a	C:\a	C:\a
+windows	join	a	C:\a\b	C:\a\b
+windows	isWithin	a	C:\a\b	false
+windows	same	a	C:\a\b	false
+windows	relative	a	C:\a\b	C:\a\b
+windows	join	a	c:/a/B	c:/a/B
+windows	isWithin	a	c:/a/B	false
+windows	same	a	c:/a/B	false
+windows	relative	a	c:/a/B	c:\a\B
+windows	join	a	D:\a	D:\a
+windows	isWithin	a	D:\a	false
+windows	same	a	D:\a	false
+windows	relative	a	D:\a	D:\a
+windows	join	a	\\s\h\a	\\s\h\a
+windows	isWithin	a	\\s\h\a	false
+windows	same	a	\\s\h\a	false
+windows	relative	a	\\s\h\a	\\s\h\a
+windows	join	a	\a	\a
+windows	isWithin	a	\a	false
+windows	same	a	\a	false
+windows	relative	a	\a	\a
+windows	join	a/b		a/b
+windows	isWithin	a/b		false
+windows	same	a/b		false
+windows	relative	a/b		..\..
+windows	join	a/b	.	a/b\.
+windows	isWithin	a/b	.	false
+windows	same	a/b	.	false
+windows	relative	a/b	.	..\..
+windows	join	a/b	..	a/b\..
+windows	isWithin	a/b	..	false
+windows	same	a/b	..	false
+windows	relative	a/b	..	..\..\..
+windows	join	a/b	/	/
+windows	isWithin	a/b	/	false
+windows	same	a/b	/	false
+windows	relative	a/b	/	\
+windows	join	a/b	a	a/b\a
+windows	isWithin	a/b	a	false
+windows	same	a/b	a	false
+windows	relative	a/b	a	..
+windows	join	a/b	a/b	a/b\a/b
+windows	isWithin	a/b	a/b	false
+windows	same	a/b	a/b	true
+windows	relative	a/b	a/b	.
+windows	join	a/b	a/b/c	a/b\a/b/c
+windows	isWithin	a/b	a/b/c	true
+windows	same	a/b	a/b/c	false
+windows	relative	a/b	a/b/c	c
+windows	join	a/b	../a	a/b\../a
+windows	isWithin	a/b	../a	false
+windows	same	a/b	../a	false
+windows	relative	a/b	../a	..\..\..\a
+windows	join	a/b	/a	/a
+windows	isWithin	a/b	/a	false
+windows	same	a/b	/a	false
+windows	relative	a/b	/a	\a
+windows	join	a/b	/a/b	/a/b
+windows	isWithin	a/b	/a/b	false
+windows	same	a/b	/a/b	false
+windows	relative	a/b	/a/b	\a\b
+windows	join	a/b	/a/bc	/a/bc
+windows	isWithin	a/b	/a/bc	false
+windows	same	a/b	/a/bc	false
+windows	relative	a/b	/a/bc	\a\bc
+windows	join	a/b	/a/b/../c	/a/b/../c
+windows	isWithin	a/b	/a/b/../c	false
+windows	same	a/b	/a/b/../c	false
+windows	relative	a/b	/a/b/../c	\a\c
+windows	join	a/b	C:\a	C:\a
+windows	isWithin	a/b	C:\a	false
+windows	same	a/b	C:\a	false
+windows	relative	a/b	C:\a	C:\a
+windows	join	a/b	C:\a\b	C:\a\b
+windows	isWithin	a/b	C:\a\b	false
+windows	same	a/b	C:\a\b	false
+windows	relative	a/b	C:\a\b	C:\a\b
+windows	join	a/b	c:/a/B	c:/a/B
+windows	isWithin	a/b	c:/a/B	false
+windows	same	a/b	c:/a/B	false
+windows	relative	a/b	c:/a/B	c:\a\B
+windows	join	a/b	D:\a	D:\a
+windows	isWithin	a/b	D:\a	false
+windows	same	a/b	D:\a	false
+windows	relative	a/b	D:\a	D:\a
+windows	join	a/b	\\s\h\a	\\s\h\a
+windows	isWithin	a/b	\\s\h\a	false
+windows	same	a/b	\\s\h\a	false
+windows	relative	a/b	\\s\h\a	\\s\h\a
+windows	join	a/b	\a	\a
+windows	isWithin	a/b	\a	false
+windows	same	a/b	\a	false
+windows	relative	a/b	\a	\a
+windows	join	a/b/c		a/b/c
+windows	isWithin	a/b/c		false
+windows	same	a/b/c		false
+windows	relative	a/b/c		..\..\..
+windows	join	a/b/c	.	a/b/c\.
+windows	isWithin	a/b/c	.	false
+windows	same	a/b/c	.	false
+windows	relative	a/b/c	.	..\..\..
+windows	join	a/b/c	..	a/b/c\..
+windows	isWithin	a/b/c	..	false
+windows	same	a/b/c	..	false
+windows	relative	a/b/c	..	..\..\..\..
+windows	join	a/b/c	/	/
+windows	isWithin	a/b/c	/	false
+windows	same	a/b/c	/	false
+windows	relative	a/b/c	/	\
+windows	join	a/b/c	a	a/b/c\a
+windows	isWithin	a/b/c	a	false
+windows	same	a/b/c	a	false
+windows	relative	a/b/c	a	..\..
+windows	join	a/b/c	a/b	a/b/c\a/b
+windows	isWithin	a/b/c	a/b	false
+windows	same	a/b/c	a/b	false
+windows	relative	a/b/c	a/b	..
+windows	join	a/b/c	a/b/c	a/b/c\a/b/c
+windows	isWithin	a/b/c	a/b/c	false
+windows	same	a/b/c	a/b/c	true
+windows	relative	a/b/c	a/b/c	.
+windows	join	a/b/c	../a	a/b/c\../a
+windows	isWithin	a/b/c	../a	false
+windows	same	a/b/c	../a	false
+windows	relative	a/b/c	../a	..\..\..\..\a
+windows	join	a/b/c	/a	/a
+windows	isWithin	a/b/c	/a	false
+windows	same	a/b/c	/a	false
+windows	relative	a/b/c	/a	\a
+windows	join	a/b/c	/a/b	/a/b
+windows	isWithin	a/b/c	/a/b	false
+windows	same	a/b/c	/a/b	false
+windows	relative	a/b/c	/a/b	\a\b
+windows	join	a/b/c	/a/bc	/a/bc
+windows	isWithin	a/b/c	/a/bc	false
+windows	same	a/b/c	/a/bc	false
+windows	relative	a/b/c	/a/bc	\a\bc
+windows	join	a/b/c	/a/b/../c	/a/b/../c
+windows	isWithin	a/b/c	/a/b/../c	false
+windows	same	a/b/c	/a/b/../c	false
+windows	relative	a/b/c	/a/b/../c	\a\c
+windows	join	a/b/c	C:\a	C:\a
+windows	isWithin	a/b/c	C:\a	false
+windows	same	a/b/c	C:\a	false
+windows	relative	a/b/c	C:\a	C:\a
+windows	join	a/b/c	C:\a\b	C:\a\b
+windows	isWithin	a/b/c	C:\a\b	false
+windows	same	a/b/c	C:\a\b	false
+windows	relative	a/b/c	C:\a\b	C:\a\b
+windows	join	a/b/c	c:/a/B	c:/a/B
+windows	isWithin	a/b/c	c:/a/B	false
+windows	same	a/b/c	c:/a/B	false
+windows	relative	a/b/c	c:/a/B	c:\a\B
+windows	join	a/b/c	D:\a	D:\a
+windows	isWithin	a/b/c	D:\a	false
+windows	same	a/b/c	D:\a	false
+windows	relative	a/b/c	D:\a	D:\a
+windows	join	a/b/c	\\s\h\a	\\s\h\a
+windows	isWithin	a/b/c	\\s\h\a	false
+windows	same	a/b/c	\\s\h\a	false
+windows	relative	a/b/c	\\s\h\a	\\s\h\a
+windows	join	a/b/c	\a	\a
+windows	isWithin	a/b/c	\a	false
+windows	same	a/b/c	\a	false
+windows	relative	a/b/c	\a	\a
+windows	join	../a		../a
+windows	isWithin	../a		false
+windows	same	../a		false
+windows	relative	../a		!error
+windows	join	../a	.	../a\.
+windows	isWithin	../a	.	false
+windows	same	../a	.	false
+windows	relative	../a	.	!error
+windows	join	../a	..	../a\..
+windows	isWithin	../a	..	false
+windows	same	../a	..	false
+windows	relative	../a	..	..
+windows	join	../a	/	/
+windows	isWithin	../a	/	false
+windows	same	../a	/	false
+windows	relative	../a	/	\
+windows	join	../a	a	../a\a
+windows	isWithin	../a	a	false
+windows	same	../a	a	false
+windows	relative	../a	a	!error
+windows	join	../a	a/b	../a\a/b
+windows	isWithin	../a	a/b	false
+windows	same	../a	a/b	false
+windows	relative	../a	a/b	!error
+windows	join	../a	a/b/c	../a\a/b/c
+windows	isWithin	../a	a/b/c	false
+windows	same	../a	a/b/c	false
+windows	relative	../a	a/b/c	!error
+windows	join	../a	../a	../a\../a
+windows	isWithin	../a	../a	false
+windows	same	../a	../a	true
+windows	relative	../a	../a	.
+windows	join	../a	/a	/a
+windows	isWithin	../a	/a	false
+windows	same	../a	/a	false
+windows	relative	../a	/a	\a
+windows	join	../a	/a/b	/a/b
+windows	isWithin	../a	/a/b	false
+windows	same	../a	/a/b	false
+windows	relative	../a	/a/b	\a\b
+windows	join	../a	/a/bc	/a/bc
+windows	isWithin	../a	/a/bc	false
+windows	same	../a	/a/bc	false
+windows	relative	../a	/a/bc	\a\bc
+windows	join	../a	/a/b/../c	/a/b/../c
+windows	isWithin	../a	/a/b/../c	false
+windows	same	../a	/a/b/../c	false
+windows	relative	../a	/a/b/../c	\a\c
+windows	join	../a	C:\a	C:\a
+windows	isWithin	../a	C:\a	false
+windows	same	../a	C:\a	false
+windows	relative	../a	C:\a	C:\a
+windows	join	../a	C:\a\b	C:\a\b
+windows	isWithin	../a	C:\a\b	false
+windows	same	../a	C:\a\b	false
+windows	relative	../a	C:\a\b	C:\a\b
+windows	join	../a	c:/a/B	c:/a/B
+windows	isWithin	../a	c:/a/B	false
+windows	same	../a	c:/a/B	false
+windows	relative	../a	c:/a/B	c:\a\B
+windows	join	../a	D:\a	D:\a
+windows	isWithin	../a	D:\a	false
+windows	same	../a	D:\a	false
+windows	relative	../a	D:\a	D:\a
+windows	join	../a	\\s\h\a	\\s\h\a
+windows	isWithin	../a	\\s\h\a	false
+windows	same	../a	\\s\h\a	false
+windows	relative	../a	\\s\h\a	\\s\h\a
+windows	join	../a	\a	\a
+windows	isWithin	../a	\a	false
+windows	same	../a	\a	false
+windows	relative	../a	\a	\a
+windows	join	/a		/a
+windows	isWithin	/a		false
+windows	same	/a		false
+windows	relative	/a		!error
+windows	join	/a	.	/a\.
+windows	isWithin	/a	.	false
+windows	same	/a	.	false
+windows	relative	/a	.	!error
+windows	join	/a	..	/a\..
+windows	isWithin	/a	..	false
+windows	same	/a	..	false
+windows	relative	/a	..	!error
+windows	join	/a	/	/
+windows	isWithin	/a	/	false
+windows	same	/a	/	false
+windows	relative	/a	/	..
+windows	join	/a	a	/a\a
+windows	isWithin	/a	a	false
+windows	same	/a	a	false
+windows	relative	/a	a	!error
+windows	join	/a	a/b	/a\a/b
+windows	isWithin	/a	a/b	false
+windows	same	/a	a/b	false
+windows	relative	/a	a/b	!error
+windows	join	/a	a/b/c	/a\a/b/c
+windows	isWithin	/a	a/b/c	false
+windows	same	/a	a/b/c	false
+windows	relative	/a	a/b/c	!error
+windows	join	/a	../a	/a\../a
+windows	isWithin	/a	../a	false
+windows	same	/a	../a	false
+windows	relative	/a	../a	!error
+windows	join	/a	/a	/a
+windows	isWithin	/a	/a	false
+windows	same	/a	/a	true
+windows	relative	/a	/a	.
+windows	join	/a	/a/b	/a/b
+windows	isWithin	/a	/a/b	true
+windows	same	/a	/a/b	false
+windows	relative	/a	/a/b	b
+windows	join	/a	/a/bc	/a/bc
+windows	isWithin	/a	/a/bc	true
+windows	same	/a	/a/bc	false
+windows	relative	/a	/a/bc	bc
+windows	join	/a	/a/b/../c	/a/b/../c
+windows	isWithin	/a	/a/b/../c	true
+windows	same	/a	/a/b/../c	false
+windows	relative	/a	/a/b/../c	c
+windows	join	/a	C:\a	C:\a
+windows	isWithin	/a	C:\a	false
+windows	same	/a	C:\a	false
+windows	relative	/a	C:\a	C:\a
+windows	join	/a	C:\a\b	C:\a\b
+windows	isWithin	/a	C:\a\b	false
+windows	same	/a	C:\a\b	false
+windows	relative	/a	C:\a\b	C:\a\b
+windows	join	/a	c:/a/B	c:/a/B
+windows	isWithin	/a	c:/a/B	false
+windows	same	/a	c:/a/B	false
+windows	relative	/a	c:/a/B	c:\a\B
+windows	join	/a	D:\a	D:\a
+windows	isWithin	/a	D:\a	false
+windows	same	/a	D:\a	false
+windows	relative	/a	D:\a	D:\a
+windows	join	/a	\\s\h\a	\\s\h\a
+windows	isWithin	/a	\\s\h\a	false
+windows	same	/a	\\s\h\a	false
+windows	relative	/a	\\s\h\a	\\s\h\a
+windows	join	/a	\a	\a
+windows	isWithin	/a	\a	false
+windows	same	/a	\a	true
+windows	relative	/a	\a	.
+windows	join	/a/b		/a/b
+windows	isWithin	/a/b		false
+windows	same	/a/b		false
+windows	relative	/a/b		!error
+windows	join	/a/b	.	/a/b\.
+windows	isWithin	/a/b	.	false
+windows	same	/a/b	.	false
+windows	relative	/a/b	.	!error
+windows	join	/a/b	..	/a/b\..
+windows	isWithin	/a/b	..	false
+windows	same	/a/b	..	false
+windows	relative	/a/b	..	!error
+windows	join	/a/b	/	/
+windows	isWithin	/a/b	/	false
+windows	same	/a/b	/	false
+windows	relative	/a/b	/	..\..
+windows	join	/a/b	a	/a/b\a
+windows	isWithin	/a/b	a	false
+windows	same	/a/b	a	false
+windows	relative	/a/b	a	!error
+windows	join	/a/b	a/b	/a/b\a/b
+windows	isWithin	/a/b	a/b	false
+windows	same	/a/b	a/b	false
+windows	relative	/a/b	a/b	!error
+windows	join	/a/b	a/b/c	/a/b\a/b/c
+windows	isWithin	/a/b	a/b/c	false
+windows	same	/a/b	a/b/c	false
+windows	relative	/a/b	a/b/c	!error
+windows	join	/a/b	../a	/a/b\../a
+windows	isWithin	/a/b	../a	false
+windows	same	/a/b	../a	false
+windows	relative	/a/b	../a	!error
+windows	join	/a/b	/a	/a
+windows	isWithin	/a/b	/a	false
+windows	same	/a/b	/a	false
+windows	relative	/a/b	/a	..
+windows	join	/a/b	/a/b	/a/b
+windows	isWithin	/a/b	/a/b	false
+windows	same	/a/b	/a/b	true
+windows	relative	/a/b	/a/b	.
+windows	join	/a/b	/a/bc	/a/bc
+windows	isWithin	/a/b	/a/bc	false
+windows	same	/a/b	/a/bc	false
+windows	relative	/a/b	/a/bc	..\bc
+windows	join	/a/b	/a/b/../c	/a/b/../c
+windows	isWithin	/a/b	/a/b/../c	false
+windows	same	/a/b	/a/b/../c	false
+windows	relative	/a/b	/a/b/../c	..\c
+windows	join	/a/b	C:\a	C:\a
+windows	isWithin	/a/b	C:\a	false
+windows	same	/a/b	C:\a	false
+windows	relative	/a/b	C:\a	C:\a
+windows	join	/a/b	C:\a\b	C:\a\b
+windows	isWithin	/a/b	C:\a\b	false
+windows	same	/a/b	C:\a\b	false
+windows	relative	/a/b	C:\a\b	C:\a\b
+windows	join	/a/b	c:/a/B	c:/a/B
+windows	isWithin	/a/b	c:/a/B	false
+windows	same	/a/b	c:/a/B	false
+windows	relative	/a/b	c:/a/B	c:\a\B
+windows	join	/a/b	D:\a	D:\a
+windows	isWithin	/a/b	D:\a	false
+windows	same	/a/b	D:\a	false
+windows	relative	/a/b	D:\a	D:\a
+windows	join	/a/b	\\s\h\a	\\s\h\a
+windows	isWithin	/a/b	\\s\h\a	false
+windows	same	/a/b	\\s\h\a	false
+windows	relative	/a/b	\\s\h\a	\\s\h\a
+windows	join	/a/b	\a	\a
+windows	isWithin	/a/b	\a	false
+windows	same	/a/b	\a	false
+windows	relative	/a/b	\a	..
+windows	join	/a/bc		/a/bc
+windows	isWithin	/a/bc		false
+windows	same	/a/bc		false
+windows	relative	/a/bc		!error
+windows	join	/a/bc	.	/a/bc\.
+windows	isWithin	/a/bc	.	false
+windows	same	/a/bc	.	false
+windows	relative	/a/bc	.	!error
+windows	join	/a/bc	..	/a/bc\..
+windows	isWithin	/a/bc	..	false
+windows	same	/a/bc	..	false
+windows	relative	/a/bc	..	!error
+windows	join	/a/bc	/	/
+windows	isWithin	/a/bc	/	false
+windows	same	/a/bc	/	false
+windows	relative	/a/bc	/	..\..
+windows	join	/a/bc	a	/a/bc\a
+windows	isWithin	/a/bc	a	false
+windows	same	/a/bc	a	false
+windows	relative	/a/bc	a	!error
+windows	join	/a/bc	a/b	/a/bc\a/b
+windows	isWithin	/a/bc	a/b	false
+windows	same	/a/bc	a/b	false
+windows	relative	/a/bc	a/b	!error
+windows	join	/a/bc	a/b/c	/a/bc\a/b/c
+windows	isWithin	/a/bc	a/b/c	false
+windows	same	/a/bc	a/b/c	false
+windows	relative	/a/bc	a/b/c	!error
+windows	join	/a/bc	../a	/a/bc\../a
+windows	isWithin	/a/bc	../a	false
+windows	same	/a/bc	../a	false
+windows	relative	/a/bc	../a	!error
+windows	join	/a/bc	/a	/a
+windows	isWithin	/a/bc	/a	false
+windows	same	/a/bc	/a	false
+windows	relative	/a/bc	/a	..
+windows	join	/a/bc	/a/b	/a/b
+windows	isWithin	/a/bc	/a/b	false
+windows	same	/a/bc	/a/b	false
+windows	relative	/a/bc	/a/b	..\b
+windows	join	/a/bc	/a/bc	/a/bc
+windows	isWithin	/a/bc	/a/bc	false
+windows	same	/a/bc	/a/bc	true
+windows	relative	/a/bc	/a/bc	.
+windows	join	/a/bc	/a/b/../c	/a/b/../c
+windows	isWithin	/a/bc	/a/b/../c	false
+windows	same	/a/bc	/a/b/../c	false
+windows	relative	/a/bc	/a/b/../c	..\c
+windows	join	/a/bc	C:\a	C:\a
+windows	isWithin	/a/bc	C:\a	false
+windows	same	/a/bc	C:\a	false
+windows	relative	/a/bc	C:\a	C:\a
+windows	join	/a/bc	C:\a\b	C:\a\b
+windows	isWithin	/a/bc	C:\a\b	false
+windows	same	/a/bc	C:\a\b	false
+windows	relative	/a/bc	C:\a\b	C:\a\b
+windows	join	/a/bc	c:/a/B	c:/a/B
+windows	isWithin	/a/bc	c:/a/B	false
+windows	same	/a/bc	c:/a/B	false
+windows	relative	/a/bc	c:/a/B	c:\a\B
+windows	join	/a/bc	D:\a	D:\a
+windows	isWithin	/a/bc	D:\a	false
+windows	same	/a/bc	D:\a	false
+windows	relative	/a/bc	D:\a	D:\a
+windows	join	/a/bc	\\s\h\a	\\s\h\a
+windows	isWithin	/a/bc	\\s\h\a	false
+windows	same	/a/bc	\\s\h\a	false
+windows	relative	/a/bc	\\s\h\a	\\s\h\a
+windows	join	/a/bc	\a	\a
+windows	isWithin	/a/bc	\a	false
+windows	same	/a/bc	\a	false
+windows	relative	/a/bc	\a	..
+windows	join	/a/b/../c		/a/b/../c
+windows	isWithin	/a/b/../c		false
+windows	same	/a/b/../c		false
+windows	relative	/a/b/../c		!error
+windows	join	/a/b/../c	.	/a/b/../c\.
+windows	isWithin	/a/b/../c	.	false
+windows	same	/a/b/../c	.	false
+windows	relative	/a/b/../c	.	!error
+windows	join	/a/b/../c	..	/a/b/../c\..
+windows	isWithin	/a/b/../c	..	false
+windows	same	/a/b/../c	..	false
+windows	relative	/a/b/../c	..	!error
+windows	join	/a/b/../c	/	/
+windows	isWithin	/a/b/../c	/	false
+windows	same	/a/b/../c	/	false
+windows	relative	/a/b/../c	/	..\..
+windows	join	/a/b/../c	a	/a/b/../c\a
+windows	isWithin	/a/b/../c	a	false
+windows	same	/a/b/../c	a	false
+windows	relative	/a/b/../c	a	!error
+windows	join	/a/b/../c	a/b	/a/b/../c\a/b
+windows	isWithin	/a/b/../c	a/b	false
+windows	same	/a/b/../c	a/b	false
+windows	relative	/a/b/../c	a/b	!error
+windows	join	/a/b/../c	a/b/c	/a/b/../c\a/b/c
+windows	isWithin	/a/b/../c	a/b/c	false
+windows	same	/a/b/../c	a/b/c	false
+windows	relative	/a/b/../c	a/b/c	!error
+windows	join	/a/b/../c	../a	/a/b/../c\../a
+windows	isWithin	/a/b/../c	../a	false
+windows	same	/a/b/../c	../a	false
+windows	relative	/a/b/../c	../a	!error
+windows	join	/a/b/../c	/a	/a
+windows	isWithin	/a/b/../c	/a	false
+windows	same	/a/b/../c	/a	false
+windows	relative	/a/b/../c	/a	..
+windows	join	/a/b/../c	/a/b	/a/b
+windows	isWithin	/a/b/../c	/a/b	false
+windows	same	/a/b/../c	/a/b	false
+windows	relative	/a/b/../c	/a/b	..\b
+windows	join	/a/b/../c	/a/bc	/a/bc
+windows	isWithin	/a/b/../c	/a/bc	false
+windows	same	/a/b/../c	/a/bc	false
+windows	relative	/a/b/../c	/a/bc	..\bc
+windows	join	/a/b/../c	/a/b/../c	/a/b/../c
+windows	isWithin	/a/b/../c	/a/b/../c	false
+windows	same	/a/b/../c	/a/b/../c	true
+windows	relative	/a/b/../c	/a/b/../c	.
+windows	join	/a/b/../c	C:\a	C:\a
+windows	isWithin	/a/b/../c	C:\a	false
+windows	same	/a/b/../c	C:\a	false
+windows	relative	/a/b/../c	C:\a	C:\a
+windows	join	/a/b/../c	C:\a\b	C:\a\b
+windows	isWithin	/a/b/../c	C:\a\b	false
+windows	same	/a/b/../c	C:\a\b	false
+windows	relative	/a/b/../c	C:\a\b	C:\a\b
+windows	join	/a/b/../c	c:/a/B	c:/a/B
+windows	isWithin	/a/b/../c	c:/a/B	false
+windows	same	/a/b/../c	c:/a/B	false
+windows	relative	/a/b/../c	c:/a/B	c:\a\B
+windows	join	/a/b/../c	D:\a	D:\a
+windows	isWithin	/a/b/../c	D:\a	false
+windows	same	/a/b/../c	D:\a	false
+windows	relative	/a/b/../c	D:\a	D:\a
+windows	join	/a/b/../c	\\s\h\a	\\s\h\a
+windows	isWithin	/a/b/../c	\\s\h\a	false
+windows	same	/a/b/../c	\\s\h\a	false
+windows	relative	/a/b/../c	\\s\h\a	\\s\h\a
+windows	join	/a/b/../c	\a	\a
+windows	isWithin	/a/b/../c	\a	false
+windows	same	/a/b/../c	\a	false
+windows	relative	/a/b/../c	\a	..
+windows	join	C:\a		C:\a
+windows	isWithin	C:\a		false
+windows	same	C:\a		false
+windows	relative	C:\a		!error
+windows	join	C:\a	.	C:\a\.
+windows	isWithin	C:\a	.	false
+windows	same	C:\a	.	false
+windows	relative	C:\a	.	!error
+windows	join	C:\a	..	C:\a\..
+windows	isWithin	C:\a	..	false
+windows	same	C:\a	..	false
+windows	relative	C:\a	..	!error
+windows	join	C:\a	/	C:\
+windows	isWithin	C:\a	/	false
+windows	same	C:\a	/	false
+windows	relative	C:\a	/	\
+windows	join	C:\a	a	C:\a\a
+windows	isWithin	C:\a	a	false
+windows	same	C:\a	a	false
+windows	relative	C:\a	a	!error
+windows	join	C:\a	a/b	C:\a\a/b
+windows	isWithin	C:\a	a/b	false
+windows	same	C:\a	a/b	false
+windows	relative	C:\a	a/b	!error
+windows	join	C:\a	a/b/c	C:\a\a/b/c
+windows	isWithin	C:\a	a/b/c	false
+windows	same	C:\a	a/b/c	false
+windows	relative	C:\a	a/b/c	!error
+windows	join	C:\a	../a	C:\a\../a
+windows	isWithin	C:\a	../a	false
+windows	same	C:\a	../a	false
+windows	relative	C:\a	../a	!error
+windows	join	C:\a	/a	C:\a
+windows	isWithin	C:\a	/a	false
+windows	same	C:\a	/a	false
+windows	relative	C:\a	/a	\a
+windows	join	C:\a	/a/b	C:\a/b
+windows	isWithin	C:\a	/a/b	false
+windows	same	C:\a	/a/b	false
+windows	relative	C:\a	/a/b	\a\b
+windows	join	C:\a	/a/bc	C:\a/bc
+windows	isWithin	C:\a	/a/bc	false
+windows	same	C:\a	/a/bc	false
+windows	relative	C:\a	/a/bc	\a\bc
+windows	join	C:\a	/a/b/../c	C:\a/b/../c
+windows	isWithin	C:\a	/a/b/../c	false
+windows	same	C:\a	/a/b/../c	false
+windows	relative	C:\a	/a/b/../c	\a\c
+windows	join	C:\a	C:\a	C:\a
+windows	isWithin	C:\a	C:\a	false
+windows	same	C:\a	C:\a	true
+windows	relative	C:\a	C:\a	.
+windows	join	C:\a	C:\a\b	C:\a\b
+windows	isWithin	C:\a	C:\a\b	true
+windows	same	C:\a	C:\a\b	false
+windows	relative	C:\a	C:\a\b	b
+windows	join	C:\a	c:/a/B	c:/a/B
+windows	isWithin	C:\a	c:/a/B	true
+windows	same	C:\a	c:/a/B	false
+windows	relative	C:\a	c:/a/B	B
+windows	join	C:\a	D:\a	D:\a
+windows	isWithin	C:\a	D:\a	false
+windows	same	C:\a	D:\a	false
+windows	relative	C:\a	D:\a	D:\a
+windows	join	C:\a	\\s\h\a	\\s\h\a
+windows	isWithin	C:\a	\\s\h\a	false
+windows	same	C:\a	\\s\h\a	false
+windows	relative	C:\a	\\s\h\a	\\s\h\a
+windows	join	C:\a	\a	C:\a
+windows	isWithin	C:\a	\a	false
+windows	same	C:\a	\a	false
+windows	relative	C:\a	\a	\a
+windows	join	C:\a\b		C:\a\b
+windows	isWithin	C:\a\b		false
+windows	same	C:\a\b		false
+windows	relative	C:\a\b		!error
+windows	join	C:\a\b	.	C:\a\b\.
+windows	isWithin	C:\a\b	.	false
+windows	same	C:\a\b	.	false
+windows	relative	C:\a\b	.	!error
+windows	join	C:\a\b	..	C:\a\b\..
+windows	isWithin	C:\a\b	..	false
+windows	same	C:\a\b	..	false
+windows	relative	C:\a\b	..	!error
+windows	join	C:\a\b	/	C:\
+windows	isWithin	C:\a\b	/	false
+windows	same	C:\a\b	/	false
+windows	relative	C:\a\b	/	\
+windows	join	C:\a\b	a	C:\a\b\a
+windows	isWithin	C:\a\b	a	false
+windows	same	C:\a\b	a	false
+windows	relative	C:\a\b	a	!error
+windows	join	C:\a\b	a/b	C:\a\b\a/b
+windows	isWithin	C:\a\b	a/b	false
+windows	same	C:\a\b	a/b	false
+windows	relative	C:\a\b	a/b	!error
+windows	join	C:\a\b	a/b/c	C:\a\b\a/b/c
+windows	isWithin	C:\a\b	a/b/c	false
+windows	same	C:\a\b	a/b/c	false
+windows	relative	C:\a\b	a/b/c	!error
+windows	join	C:\a\b	../a	C:\a\b\../a
+windows	isWithin	C:\a\b	../a	false
+windows	same	C:\a\b	../a	false
+windows	relative	C:\a\b	../a	!error
+windows	join	C:\a\b	/a	C:\a
+windows	isWithin	C:\a\b	/a	false
+windows	same	C:\a\b	/a	false
+windows	relative	C:\a\b	/a	\a
+windows	join	C:\a\b	/a/b	C:\a/b
+windows	isWithin	C:\a\b	/a/b	false
+windows	same	C:\a\b	/a/b	false
+windows	relative	C:\a\b	/a/b	\a\b
+windows	join	C:\a\b	/a/bc	C:\a/bc
+windows	isWithin	C:\a\b	/a/bc	false
+windows	same	C:\a\b	/a/bc	false
+windows	relative	C:\a\b	/a/bc	\a\bc
+windows	join	C:\a\b	/a/b/../c	C:\a/b/../c
+windows	isWithin	C:\a\b	/a/b/../c	false
+windows	same	C:\a\b	/a/b/../c	false
+windows	relative	C:\a\b	/a/b/../c	\a\c
+windows	join	C:\a\b	C:\a	C:\a
+windows	isWithin	C:\a\b	C:\a	false
+windows	same	C:\a\b	C:\a	false
+windows	relative	C:\a\b	C:\a	..
+windows	join	C:\a\b	C:\a\b	C:\a\b
+windows	isWithin	C:\a\b	C:\a\b	false
+windows	same	C:\a\b	C:\a\b	true
+windows	relative	C:\a\b	C:\a\b	.
+windows	join	C:\a\b	c:/a/B	c:/a/B
+windows	isWithin	C:\a\b	c:/a/B	false
+windows	same	C:\a\b	c:/a/B	true
+windows	relative	C:\a\b	c:/a/B	.
+windows	join	C:\a\b	D:\a	D:\a
+windows	isWithin	C:\a\b	D:\a	false
+windows	same	C:\a\b	D:\a	false
+windows	relative	C:\a\b	D:\a	D:\a
+windows	join	C:\a\b	\\s\h\a	\\s\h\a
+windows	isWithin	C:\a\b	\\s\h\a	false
+windows	same	C:\a\b	\\s\h\a	false
+windows	relative	C:\a\b	\\s\h\a	\\s\h\a
+windows	join	C:\a\b	\a	C:\a
+windows	isWithin	C:\a\b	\a	false
+windows	same	C:\a\b	\a	false
+windows	relative	C:\a\b	\a	\a
+windows	join	c:/a/B		c:/a/B
+windows	isWithin	c:/a/B		false
+windows	same	c:/a/B		false
+windows	relative	c:/a/B		!error
+windows	join	c:/a/B	.	c:/a/B\.
+windows	isWithin	c:/a/B	.	false
+windows	same	c:/a/B	.	false
+windows	relative	c:/a/B	.	!error
+windows	join	c:/a/B	..	c:/a/B\..
+windows	isWithin	c:/a/B	..	false
+windows	same	c:/a/B	..	false
+windows	relative	c:/a/B	..	!error
+windows	join	c:/a/B	/	c:/
+windows	isWithin	c:/a/B	/	false
+windows	same	c:/a/B	/	false
+windows	relative	c:/a/B	/	\
+windows	join	c:/a/B	a	c:/a/B\a
+windows	isWithin	c:/a/B	a	false
+windows	same	c:/a/B	a	false
+windows	relative	c:/a/B	a	!error
+windows	join	c:/a/B	a/b	c:/a/B\a/b
+windows	isWithin	c:/a/B	a/b	false
+windows	same	c:/a/B	a/b	false
+windows	relative	c:/a/B	a/b	!error
+windows	join	c:/a/B	a/b/c	c:/a/B\a/b/c
+windows	isWithin	c:/a/B	a/b/c	false
+windows	same	c:/a/B	a/b/c	false
+windows	relative	c:/a/B	a/b/c	!error
+windows	join	c:/a/B	../a	c:/a/B\../a
+windows	isWithin	c:/a/B	../a	false
+windows	same	c:/a/B	../a	false
+windows	relative	c:/a/B	../a	!error
+windows	join	c:/a/B	/a	c:/a
+windows	isWithin	c:/a/B	/a	false
+windows	same	c:/a/B	/a	false
+windows	relative	c:/a/B	/a	\a
+windows	join	c:/a/B	/a/b	c:/a/b
+windows	isWithin	c:/a/B	/a/b	false
+windows	same	c:/a/B	/a/b	false
+windows	relative	c:/a/B	/a/b	\a\b
+windows	join	c:/a/B	/a/bc	c:/a/bc
+windows	isWithin	c:/a/B	/a/bc	false
+windows	same	c:/a/B	/a/bc	false
+windows	relative	c:/a/B	/a/bc	\a\bc
+windows	join	c:/a/B	/a/b/../c	c:/a/b/../c
+windows	isWithin	c:/a/B	/a/b/../c	false
+windows	same	c:/a/B	/a/b/../c	false
+windows	relative	c:/a/B	/a/b/../c	\a\c
+windows	join	c:/a/B	C:\a	C:\a
+windows	isWithin	c:/a/B	C:\a	false
+windows	same	c:/a/B	C:\a	false
+windows	relative	c:/a/B	C:\a	..
+windows	join	c:/a/B	C:\a\b	C:\a\b
+windows	isWithin	c:/a/B	C:\a\b	false
+windows	same	c:/a/B	C:\a\b	true
+windows	relative	c:/a/B	C:\a\b	.
+windows	join	c:/a/B	c:/a/B	c:/a/B
+windows	isWithin	c:/a/B	c:/a/B	false
+windows	same	c:/a/B	c:/a/B	true
+windows	relative	c:/a/B	c:/a/B	.
+windows	join	c:/a/B	D:\a	D:\a
+windows	isWithin	c:/a/B	D:\a	false
+windows	same	c:/a/B	D:\a	false
+windows	relative	c:/a/B	D:\a	D:\a
+windows	join	c:/a/B	\\s\h\a	\\s\h\a
+windows	isWithin	c:/a/B	\\s\h\a	false
+windows	same	c:/a/B	\\s\h\a	false
+windows	relative	c:/a/B	\\s\h\a	\\s\h\a
+windows	join	c:/a/B	\a	c:/a
+windows	isWithin	c:/a/B	\a	false
+windows	same	c:/a/B	\a	false
+windows	relative	c:/a/B	\a	\a
+windows	join	D:\a		D:\a
+windows	isWithin	D:\a		false
+windows	same	D:\a		false
+windows	relative	D:\a		!error
+windows	join	D:\a	.	D:\a\.
+windows	isWithin	D:\a	.	false
+windows	same	D:\a	.	false
+windows	relative	D:\a	.	!error
+windows	join	D:\a	..	D:\a\..
+windows	isWithin	D:\a	..	false
+windows	same	D:\a	..	false
+windows	relative	D:\a	..	!error
+windows	join	D:\a	/	D:\
+windows	isWithin	D:\a	/	false
+windows	same	D:\a	/	false
+windows	relative	D:\a	/	\
+windows	join	D:\a	a	D:\a\a
+windows	isWithin	D:\a	a	false
+windows	same	D:\a	a	false
+windows	relative	D:\a	a	!error
+windows	join	D:\a	a/b	D:\a\a/b
+windows	isWithin	D:\a	a/b	false
+windows	same	D:\a	a/b	false
+windows	relative	D:\a	a/b	!error
+windows	join	D:\a	a/b/c	D:\a\a/b/c
+windows	isWithin	D:\a	a/b/c	false
+windows	same	D:\a	a/b/c	false
+windows	relative	D:\a	a/b/c	!error
+windows	join	D:\a	../a	D:\a\../a
+windows	isWithin	D:\a	../a	false
+windows	same	D:\a	../a	false
+windows	relative	D:\a	../a	!error
+windows	join	D:\a	/a	D:\a
+windows	isWithin	D:\a	/a	false
+windows	same	D:\a	/a	false
+windows	relative	D:\a	/a	\a
+windows	join	D:\a	/a/b	D:\a/b
+windows	isWithin	D:\a	/a/b	false
+windows	same	D:\a	/a/b	false
+windows	relative	D:\a	/a/b	\a\b
+windows	join	D:\a	/a/bc	D:\a/bc
+windows	isWithin	D:\a	/a/bc	false
+windows	same	D:\a	/a/bc	false
+windows	relative	D:\a	/a/bc	\a\bc
+windows	join	D:\a	/a/b/../c	D:\a/b/../c
+windows	isWithin	D:\a	/a/b/../c	false
+windows	same	D:\a	/a/b/../c	false
+windows	relative	D:\a	/a/b/../c	\a\c
+windows	join	D:\a	C:\a	C:\a
+windows	isWithin	D:\a	C:\a	false
+windows	same	D:\a	C:\a	false
+windows	relative	D:\a	C:\a	C:\a
+windows	join	D:\a	C:\a\b	C:\a\b
+windows	isWithin	D:\a	C:\a\b	false
+windows	same	D:\a	C:\a\b	false
+windows	relative	D:\a	C:\a\b	C:\a\b
+windows	join	D:\a	c:/a/B	c:/a/B
+windows	isWithin	D:\a	c:/a/B	false
+windows	same	D:\a	c:/a/B	false
+windows	relative	D:\a	c:/a/B	c:\a\B
+windows	join	D:\a	D:\a	D:\a
+windows	isWithin	D:\a	D:\a	false
+windows	same	D:\a	D:\a	true
+windows	relative	D:\a	D:\a	.
+windows	join	D:\a	\\s\h\a	\\s\h\a
+windows	isWithin	D:\a	\\s\h\a	false
+windows	same	D:\a	\\s\h\a	false
+windows	relative	D:\a	\\s\h\a	\\s\h\a
+windows	join	D:\a	\a	D:\a
+windows	isWithin	D:\a	\a	false
+windows	same	D:\a	\a	false
+windows	relative	D:\a	\a	\a
+windows	join	\\s\h\a		\\s\h\a
+windows	isWithin	\\s\h\a		false
+windows	same	\\s\h\a		false
+windows	relative	\\s\h\a		!error
+windows	join	\\s\h\a	.	\\s\h\a\.
+windows	isWithin	\\s\h\a	.	false
+windows	same	\\s\h\a	.	false
+windows	relative	\\s\h\a	.	!error
+windows	join	\\s\h\a	..	\\s\h\a\..
+windows	isWithin	\\s\h\a	..	false
+windows	same	\\s\h\a	..	false
+windows	relative	\\s\h\a	..	!error
+windows	join	\\s\h\a	/	\\s\h\
+windows	isWithin	\\s\h\a	/	false
+windows	same	\\s\h\a	/	false
+windows	relative	\\s\h\a	/	\
+windows	join	\\s\h\a	a	\\s\h\a\a
+windows	isWithin	\\s\h\a	a	false
+windows	same	\\s\h\a	a	false
+windows	relative	\\s\h\a	a	!error
+windows	join	\\s\h\a	a/b	\\s\h\a\a/b
+windows	isWithin	\\s\h\a	a/b	false
+windows	same	\\s\h\a	a/b	false
+windows	relative	\\s\h\a	a/b	!error
+windows	join	\\s\h\a	a/b/c	\\s\h\a\a/b/c
+windows	isWithin	\\s\h\a	a/b/c	false
+windows	same	\\s\h\a	a/b/c	false
+windows	relative	\\s\h\a	a/b/c	!error
+windows	join	\\s\h\a	../a	\\s\h\a\../a
+windows	isWithin	\\s\h\a	../a	false
+windows	same	\\s\h\a	../a	false
+windows	relative	\\s\h\a	../a	!error
+windows	join	\\s\h\a	/a	\\s\h\a
+windows	isWithin	\\s\h\a	/a	false
+windows	same	\\s\h\a	/a	false
+windows	relative	\\s\h\a	/a	\a
+windows	join	\\s\h\a	/a/b	\\s\h\a/b
+windows	isWithin	\\s\h\a	/a/b	false
+windows	same	\\s\h\a	/a/b	false
+windows	relative	\\s\h\a	/a/b	\a\b
+windows	join	\\s\h\a	/a/bc	\\s\h\a/bc
+windows	isWithin	\\s\h\a	/a/bc	false
+windows	same	\\s\h\a	/a/bc	false
+windows	relative	\\s\h\a	/a/bc	\a\bc
+windows	join	\\s\h\a	/a/b/../c	\\s\h\a/b/../c
+windows	isWithin	\\s\h\a	/a/b/../c	false
+windows	same	\\s\h\a	/a/b/../c	false
+windows	relative	\\s\h\a	/a/b/../c	\a\c
+windows	join	\\s\h\a	C:\a	C:\a
+windows	isWithin	\\s\h\a	C:\a	false
+windows	same	\\s\h\a	C:\a	false
+windows	relative	\\s\h\a	C:\a	C:\a
+windows	join	\\s\h\a	C:\a\b	C:\a\b
+windows	isWithin	\\s\h\a	C:\a\b	false
+windows	same	\\s\h\a	C:\a\b	false
+windows	relative	\\s\h\a	C:\a\b	C:\a\b
+windows	join	\\s\h\a	c:/a/B	c:/a/B
+windows	isWithin	\\s\h\a	c:/a/B	false
+windows	same	\\s\h\a	c:/a/B	false
+windows	relative	\\s\h\a	c:/a/B	c:\a\B
+windows	join	\\s\h\a	D:\a	D:\a
+windows	isWithin	\\s\h\a	D:\a	false
+windows	same	\\s\h\a	D:\a	false
+windows	relative	\\s\h\a	D:\a	D:\a
+windows	join	\\s\h\a	\\s\h\a	\\s\h\a
+windows	isWithin	\\s\h\a	\\s\h\a	false
+windows	same	\\s\h\a	\\s\h\a	true
+windows	relative	\\s\h\a	\\s\h\a	.
+windows	join	\\s\h\a	\a	\\s\h\a
+windows	isWithin	\\s\h\a	\a	false
+windows	same	\\s\h\a	\a	false
+windows	relative	\\s\h\a	\a	\a
+windows	join	\a		\a
+windows	isWithin	\a		false
+windows	same	\a		false
+windows	relative	\a		!error
+windows	join	\a	.	\a\.
+windows	isWithin	\a	.	false
+windows	same	\a	.	false
+windows	relative	\a	.	!error
+windows	join	\a	..	\a\..
+windows	isWithin	\a	..	false
+windows	same	\a	..	false
+windows	relative	\a	..	!error
+windows	join	\a	/	/
+windows	isWithin	\a	/	false
+windows	same	\a	/	false
+windows	relative	\a	/	..
+windows	join	\a	a	\a\a
+windows	isWithin	\a	a	false
+windows	same	\a	a	false
+windows	relative	\a	a	!error
+windows	join	\a	a/b	\a\a/b
+windows	isWithin	\a	a/b	false
+windows	same	\a	a/b	false
+windows	relative	\a	a/b	!error
+windows	join	\a	a/b/c	\a\a/b/c
+windows	isWithin	\a	a/b/c	false
+windows	same	\a	a/b/c	false
+windows	relative	\a	a/b/c	!error
+windows	join	\a	../a	\a\../a
+windows	isWithin	\a	../a	false
+windows	same	\a	../a	false
+windows	relative	\a	../a	!error
+windows	join	\a	/a	/a
+windows	isWithin	\a	/a	false
+windows	same	\a	/a	true
+windows	relative	\a	/a	.
+windows	join	\a	/a/b	/a/b
+windows	isWithin	\a	/a/b	true
+windows	same	\a	/a/b	false
+windows	relative	\a	/a/b	b
+windows	join	\a	/a/bc	/a/bc
+windows	isWithin	\a	/a/bc	true
+windows	same	\a	/a/bc	false
+windows	relative	\a	/a/bc	bc
+windows	join	\a	/a/b/../c	/a/b/../c
+windows	isWithin	\a	/a/b/../c	true
+windows	same	\a	/a/b/../c	false
+windows	relative	\a	/a/b/../c	c
+windows	join	\a	C:\a	C:\a
+windows	isWithin	\a	C:\a	false
+windows	same	\a	C:\a	false
+windows	relative	\a	C:\a	C:\a
+windows	join	\a	C:\a\b	C:\a\b
+windows	isWithin	\a	C:\a\b	false
+windows	same	\a	C:\a\b	false
+windows	relative	\a	C:\a\b	C:\a\b
+windows	join	\a	c:/a/B	c:/a/B
+windows	isWithin	\a	c:/a/B	false
+windows	same	\a	c:/a/B	false
+windows	relative	\a	c:/a/B	c:\a\B
+windows	join	\a	D:\a	D:\a
+windows	isWithin	\a	D:\a	false
+windows	same	\a	D:\a	false
+windows	relative	\a	D:\a	D:\a
+windows	join	\a	\\s\h\a	\\s\h\a
+windows	isWithin	\a	\\s\h\a	false
+windows	same	\a	\\s\h\a	false
+windows	relative	\a	\\s\h\a	\\s\h\a
+windows	join	\a	\a	\a
+windows	isWithin	\a	\a	false
+windows	same	\a	\a	true
+windows	relative	\a	\a	.

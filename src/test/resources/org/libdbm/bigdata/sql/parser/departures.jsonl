@@ -1,0 +1,12 @@
+{
+  "mode": "statement",
+  "sql": "SELECT E'it\\'s -- x' AS s",
+  "tree": "(select false [(item (literal \"it's -- x\") \"s\")] [] _ [] _ [] _ _ [])",
+  "reason": "a comment marker inside an E'...' string after a backslash escape, or inside a dollar string, is text, not a comment"
+}
+{
+  "mode": "statement",
+  "sql": "SELECT $t$a;-- b$t$ AS s",
+  "tree": "(select false [(item (literal \"a;-- b\") \"s\")] [] _ [] _ [] _ _ [])",
+  "reason": "a comment marker inside an E'...' string after a backslash escape, or inside a dollar string, is text, not a comment"
+}

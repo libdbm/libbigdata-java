@@ -1,0 +1,78 @@
+package org.libdbm.bigdata.format.parquet;
+
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.libdbm.bigdata.core.Kind;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.libdbm.bigdata.sql.Results.failsWith;
+import static org.libdbm.bigdata.sql.Results.ok;
+
+/**
+ * {@link ParquetOptions}: the defaults, the builder, and {@link ParquetOptions#check}, which returns INVALID for
+ * invalid writer options and sizes rather than hanging.
+ */
+class ParquetOptionsTests {
+
+    @Test
+    void testTheDefaults() {
+        final var options = ParquetOptions.defaults();
+        assertTrue(options.verify());
+        assertFalse(options.tolerate());
+        assertEquals(256L << 20, options.page());
+        assertEquals(1, options.concurrency());
+        assertEquals(1, options.version());
+        assertEquals(100_000, options.rows());
+        assertEquals(ParquetCompression.SNAPPY, options.compression());
+        assertTrue(options.statistics());
+        assertTrue(options.checksums());
+        assertNull(options.creator());
+        ok(options.check());
+    }
+
+    @Test
+    void testToBuilderKeepsEveryOption() {
+        final var options = ParquetOptions.builder().verify(false).tolerate(true).page(8).concurrency(4).version(2)
+                .rows(10).compression(ParquetCompression.ZSTD).statistics(false).checksums(false).creator("me")
+                .build();
+        assertEquals(options, options.toBuilder().build());
+        assertEquals(ParquetCompression.GZIP, options.toBuilder().compression(ParquetCompression.GZIP).build()
+                .compression());
+    }
+
+    @Test
+    void testAMissingCompressionThrows() {
+        assertThrows(NullPointerException.class, () -> ParquetOptions.builder().compression(null).build());
+    }
+
+    @Test
+    void testAPageCapOrConcurrencyBelowOneIsInvalid() {
+        failsWith(ParquetOptions.builder().page(0).build().check(), Kind.INVALID,
+                "ParquetOptions.page must be at least 1 (got 0)");
+        failsWith(ParquetOptions.builder().concurrency(0).build().check(), Kind.INVALID,
+                "ParquetOptions.concurrency must be at least 1 (got 0)");
+    }
+
+    @Nested
+    class WriterOptionsValidation {
+
+        @Test
+        void testAnUnsupportedMetadataVersionIsRejected() {
+            failsWith(ParquetOptions.builder().version(3).build().check(), Kind.INVALID,
+                    "ParquetOptions.version must be 1 or 2 (got 3)");
+            failsWith(ParquetOptions.builder().version(0).build().check(), Kind.INVALID);
+            ok(ParquetOptions.builder().version(2).build().check());
+        }
+    }
+
+    @Nested
+    class Contracts {
+
+        @Test
+        void testParquetWriterOptionsRowGroupSize0Throws() {
+            failsWith(ParquetOptions.builder().rows(0).build().check(), Kind.INVALID,
+                    "ParquetOptions.rows must be at least 1 (got 0)");
+            failsWith(ParquetOptions.builder().rows(-1).build().check(), Kind.INVALID);
+        }
+    }
+}

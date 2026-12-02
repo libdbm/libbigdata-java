@@ -1,0 +1,43 @@
+{
+  "region": "us-east-1",
+  "bucket": "libbigdata-test",
+  "stores": [
+    {
+      "name": "seaweedfs",
+      "image": "chrislusf/seaweedfs:4.52",
+      "port": 8333,
+      "access": "libbigdata",
+      "secret": "libbigdata-secret",
+      "args": [
+        "server",
+        "-s3",
+        "-s3.config=/etc/seaweedfs/s3.json",
+        "-dir=/data",
+        "-ip.bind=0.0.0.0"
+      ],
+      "env": {},
+      "files": {
+        "/etc/seaweedfs/s3.json": {
+          "identities": [
+            {
+              "name": "libbigdata",
+              "credentials": [
+                {
+                  "accessKey": "libbigdata",
+                  "secretKey": "libbigdata-secret"
+                }
+              ],
+              "actions": [
+                "Admin",
+                "Read",
+                "Write",
+                "List",
+                "Tagging"
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
