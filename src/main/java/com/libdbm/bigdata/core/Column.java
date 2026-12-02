@@ -13,12 +13,14 @@ import java.util.function.Function;
  *
  * <p>A date, timestamp or time column, and a decimal column of at most 18 digits, may be a {@link PrimitiveColumn},
  * one {@code long} a value, whose values are those a {@link ListColumn} of the type
- * gives. A switch over the six permitted classes is exhaustive and needs no {@code default} case.
+ * gives. A BINARY column whose values share one width may be a {@link FixedColumn}, its values end to end in one
+ * buffer, whose values are those a {@link ListColumn} of BINARY gives. A switch over the seven permitted classes is
+ * exhaustive and needs no {@code default} case.
  *
  * <p>Index arguments are preconditions: an index outside the column throws {@link IndexOutOfBoundsException}.
  */
 public sealed interface Column permits IntegerColumn, FloatColumn, StringColumn, BoolColumn, ListColumn,
-        PrimitiveColumn {
+        PrimitiveColumn, FixedColumn {
 
     /**
      * {@code pieces}, which share a name and a type, joined into one column. Integer or float pieces copy into a

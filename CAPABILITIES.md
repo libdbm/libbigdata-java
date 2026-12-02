@@ -15,7 +15,7 @@ CONFLICT, INDETERMINATE, UNSUPPORTED); no public method declares a checked excep
 | `storage.s3` | S3 storage: SigV4 signing, multipart uploads, retries under a budget and a deadline |
 | `scan` | The format registry (`ServiceLoader`), the `Scan` contract, mutations, sources and sinks |
 | `format.csv`, `format.json` | CSV, JSON and JSON Lines readers and writers, whole and in batches |
-| `format.parquet` | Parquet reader and writer, with statistics, bloom filters and page indexes |
+| `format.parquet` | Parquet reader and writer, with statistics, bloom filters and page indexes; `ParquetFile` for random access to row groups |
 | `format.arrow` | Arrow IPC file and stream reader and writer, and an incremental sink |
 | `format.avro` | Avro object container files, read and written |
 | `format.delta` | Delta Lake tables: log replay, reads, writes, mutations, checkpoints, vacuum |
@@ -39,8 +39,9 @@ CONFLICT, INDETERMINATE, UNSUPPORTED); no public method declares a checked excep
 - **Functions**: string, numeric, conditional, date and time, and interval functions; regular expressions in a
   linear-time engine (no catastrophic backtracking); LIKE, ILIKE, GLOB and SIMILAR TO; statistical, ordered-set and
   string aggregates, with DISTINCT, FILTER and ORDER BY inside the call.
-- **Types**: integers of 8 to 64 bits, floats, decimals to 38 digits, booleans, strings, binary, dates, times,
-  timestamps, intervals, and lists, structs and maps.
+- **Types**: integers of 8 to 64 bits, floats, decimals to 38 digits, booleans, strings, binary, UUIDs, dates,
+  times, timestamps, intervals, and lists, structs and maps. A UUID is a `java.util.UUID`, ordered by its 16 bytes
+  unsigned (the order of its canonical text); `CAST(u AS VARCHAR)` gives the text.
 - **Files in SQL**: `FROM 'path.parquet'` and the other formats, read through the mounted storage; a path outside
   every mount is refused unless external paths are allowed.
 
@@ -69,6 +70,38 @@ CONFLICT, INDETERMINATE, UNSUPPORTED); no public method declares a checked excep
 | Apache Iceberg | v1 to v3 | v2 | Position and equality deletes, v3 deletion vectors, partition transforms, time travel, snapshot expiry, copy-on-write and merge-on-read mutations |
 | Datasets | yes | - | Directories, globs and Hive partitions of any format above, pruned by partition and by statistics |
 
+`ParquetFile` opens a Parquet file once and reads its row groups by index: each group's first row, row count and
+column bounds, the groups a `RowFilter` can match, and the named columns of a group, or of chosen rows of it through
+the page index. It is safe to read from many threads. `ParquetOptions.metadata` writes the caller's key/value pairs into the
+footer, after the writer's own; `ParquetFile.metadata()` reads them back.
+
+`IcebergWriter.append` registers Parquet files that already exist in an Iceberg table, where they are: each file's
+footer gives its manifest entry (rows, size, value and NULL counts, bounds). The files' columns must match the table's
+by name and type, and their field ids, when they carry them, must be the table's; a table given files with no ids
+keeps a name mapping. A partitioned table takes each file's identity partition values. `IcebergOptions.summary` adds
+the caller's properties, such as a watermark, to the summary of every snapshot the writer commits.
+
+`DeltaLog.commit` commits `txn` actions (`DeltaLog.Transaction`), which an idempotent writer reads to skip a batch it
+already wrote, and `domainMetadata` actions (`DeltaLog.Domain`), which keep an application's state apart from the
+table's properties. Both read back through `Snapshot` and are kept by checkpoints. A domain needs the
+`domainMetadata` writer feature in the table's protocol (UNSUPPORTED without it), and a domain starting `delta.` is
+INVALID. The writer appends to and mutates a table with that feature, and keeps its domains.
+
+A UUID column is stored as each format has it:
+
+| Format | Written as | Read as UUID from |
+|---|---|---|
+| Parquet | `FIXED_LEN_BYTE_ARRAY(16)` with the UUID logical type, also from a string field marked `ParquetWriter.UUID` | that |
+| Iceberg | `uuid` | `uuid` |
+| Delta | `binary` marked `libbigdata.uuid` in its field metadata | that field; a partition by a UUID is refused |
+| Arrow | `FixedSizeBinary(16)` of the `arrow.uuid` extension type | that |
+| Avro | `fixed` of 16 bytes with `logicalType: uuid` | that, and a `string` with `logicalType: uuid` |
+| CSV | canonical text | text, where the caller's schema says UUID |
+| JSON | canonical text | never: a JSON read infers its schema, and keeps the text as a string |
+
+A fixed-width column (`FixedColumn`) holds UUIDs and other fixed-size binary values in one array, and a `RowFilter`
+on raw bytes (`byte[]`) prunes Parquet row groups through statistics and bloom filters, compared unsigned.
+
 Compression comes from libcompress: Snappy, ZSTD, GZIP, deflate and LZ4; Brotli and LZO are refused as unsupported.
 
 ## Storage
@@ -88,6 +121,10 @@ Compression comes from libcompress: Snappy, ZSTD, GZIP, deflate and LZ4; Brotli 
 
 The test suite reads files written by DuckDB, Spark (with Delta and Iceberg), pyarrow, pyiceberg, delta-rs and
 fastavro, and checks that they read the files written here. Those tests skip when their tool is absent.
+
+Spark 4.1 refuses a Parquet UUID column when it infers the schema (`PARQUET_TYPE_ILLEGAL`); given a schema that
+declares the column `binary`, it reads the 16 bytes. Spark reads the UUID columns of Delta tables written here as
+`binary`, and those of Iceberg tables through the Iceberg runtime as UUIDs.
 
 ## The command-line tool
 

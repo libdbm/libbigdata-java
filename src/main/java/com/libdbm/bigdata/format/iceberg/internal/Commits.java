@@ -535,7 +535,11 @@ public record Commits(Storage storage, Location root, IcebergOptions options) {
         snapshot.put("sequence-number", change.sequence());
         snapshot.put("timestamp-ms", change.now());
         snapshot.put("manifest-list", change.list());
-        snapshot.put("summary", change.summary());
+        // The caller's properties follow the writer's, in key order so the metadata does not vary between runs.
+        final var summary = new LinkedHashMap<>(change.summary());
+        options.summary().entrySet().stream().sorted(Map.Entry.comparingByKey())
+                .forEach(entry -> summary.put(entry.getKey(), entry.getValue()));
+        snapshot.put("summary", summary);
         snapshot.put("schema-id", current);
         // The snapshot this one replaced as current: -1 (no current snapshot) is no parent, since the Iceberg
         // spec's parent is a snapshot id.

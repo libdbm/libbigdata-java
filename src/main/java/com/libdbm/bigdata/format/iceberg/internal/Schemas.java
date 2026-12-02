@@ -209,9 +209,7 @@ public final class Schemas {
             return new Field(name, DataType.BINARY, nullable, Map.of(ParquetWriter.FIXED, width), null, List.of(),
                     null, null, id);
         }
-        // A uuid is held as its text, and stored as its 16 bytes.
-        final Map<String, Object> metadata = "uuid".equals(text) ? Map.of(ParquetWriter.UUID, true) : Map.of();
-        return new Field(name, primitive(text, path), nullable, metadata, null, List.of(), null, null, id);
+        return new Field(name, primitive(text, path), nullable, Map.of(), null, List.of(), null, null, id);
     }
 
     /**
@@ -253,8 +251,8 @@ public final class Schemas {
             case "time" -> DataType.TIME;
             // Both read at UTC; the version 3 nanosecond forms read as TIMESTAMP.
             case "timestamp", "timestamptz", "timestamp_ns", "timestamptz_ns" -> DataType.TIMESTAMP;
-            // Iceberg's uuid reads as STRING.
-            case "string", "uuid" -> DataType.STRING;
+            case "string" -> DataType.STRING;
+            case "uuid" -> DataType.UUID;
             case "binary" -> DataType.BINARY;
             // Variant, geometry, geography, unknown and any other name are refused.
             default -> throw Malformed.unsupported("Unsupported Iceberg type \"" + type + "\" for column \"" + path
@@ -639,8 +637,8 @@ public final class Schemas {
     /**
      * A primitive type as an append compares it, parsed rather than as its text. White space
      * is dropped ({@code decimal(12, 2)} is {@code decimal(12,2)}); a {@code timestamp} column takes
-     * TIMESTAMP data, which this library declares {@code timestamptz}; a {@code uuid} column takes STRING data, as core
-     * holds a uuid; and a {@code fixed[n]} column takes BINARY data, each written as it
+     * TIMESTAMP data, which this library declares {@code timestamptz}; a {@code uuid} column takes UUID data, or STRING
+     * data of UUID text; and a {@code fixed[n]} column takes BINARY data, each written as it
      * declares ({@link #declare}).
      */
     private static String primitive(final String type) {
@@ -709,7 +707,7 @@ public final class Schemas {
 
     /**
      * The ids of the fields an Iceberg schema object declares {@code uuid}, at any depth (a list's element, a map's
-     * key or value included): the columns core holds as STRING that a data file may store as a uuid's 16 bytes.
+     * key or value included): the columns read as UUID, which a data file may store as 16 bytes or as text.
      *
      * @param json the schema object, already parsed ({@link #parse})
      * @return the ids

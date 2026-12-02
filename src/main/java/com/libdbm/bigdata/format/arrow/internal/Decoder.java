@@ -100,10 +100,15 @@ public final class Decoder {
             case Declared.UTF8, Declared.BINARY, Declared.LARGE_UTF8, Declared.LARGE_BINARY ->
                     variable(declared, rows, body, slices, bitmap, access);
             case Declared.FIXED_BINARY -> {
-                // A FixedSizeBinary reads as BINARY, each value its byteWidth bytes.
+                // A FixedSizeBinary reads as BINARY, each value its byteWidth bytes; one of the arrow.uuid extension
+                // type as a UUID, its buffer copied whole.
                 final var width = declared.width();
                 need(slices.get(1), rows, width);
                 final var offset = (int) slices.get(1).offset();
+                if (declared.field().type() == DataType.UUID) {
+                    yield access.fixed(name, DataType.UUID, width, Arrays.copyOfRange(body, offset,
+                            offset + rows * width), bitmap);
+                }
                 final var out = new ArrayList<byte[]>(rows);
                 for (var i = 0; i < rows; i++) {
                     out.add(bitmap != null && missing(bitmap, i) ? null

@@ -201,6 +201,7 @@ class DuckDBTests {
             case TIMESTAMP -> "TIMESTAMP";
             case TIME -> "TIME";
             case INTERVAL -> "INTERVAL";
+            case UUID -> "UUID";
             case DECIMAL -> "DECIMAL(" + field.precision() + "," + field.scale() + ")";
             case NULL -> "NULL";
             case LIST -> duck(field.children().getFirst()) + "[]";

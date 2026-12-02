@@ -301,9 +301,10 @@ class DecoderTests {
         }
 
         @Test
-        void testUUIDAndUnknownLogicalTypesKeepThePhysicalValue() {
+        void testAUUIDReadsAsAUUIDAndAnUnknownLogicalTypeKeepsThePhysicalValue() {
             final var uuid = "123e4567-e89b-12d3-a456-426614174000";
-            assertEquals(uuid, decode(logical("string", "uuid"), encode(sink -> sink.writeString(uuid))));
+            assertEquals(UUID.fromString(uuid), decode(logical("string", "uuid"), encode(sink -> sink.writeString(
+                    uuid))));
             assertEquals(7L, decode(logical("long", "mystery"), encode(sink -> sink.writeLong(7))));
             assertNull(decode("[" + logical("int", "date") + ",\"null\"]", bytes(0x02)));
         }

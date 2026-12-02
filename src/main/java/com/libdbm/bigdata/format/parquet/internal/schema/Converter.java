@@ -171,8 +171,9 @@ public final class Converter {
      * The schema element of a scalar {@code field}: its physical type, both the logical and the legacy converted
      * annotation (so current readers see a UTC timestamp and older ones still read the column), a decimal's
      * precision, scale and byte length, and the field id when it has one. A TIMESTAMP field marked
-     * {@link ParquetWriter#LOCAL} is not adjusted to UTC and has no converted annotation, which implies UTC; a STRING
-     * field marked {@link ParquetWriter#UUID} is the UUID logical type over a 16-byte fixed-length byte array, and a
+     * {@link ParquetWriter#LOCAL} is not adjusted to UTC and has no converted annotation, which implies UTC; a UUID
+     * field, and a STRING field marked {@link ParquetWriter#UUID}, is the UUID logical type over a 16-byte fixed-length
+     * byte array, and a
      * BINARY field marked {@link ParquetWriter#FIXED} a fixed-length byte array of its length.
      *
      * @param field a field of a scalar type
@@ -244,6 +245,7 @@ public final class Converter {
             case DATE -> Conversions.days(cast(value, Instant.class, type));
             case TIMESTAMP -> Conversions.micros(cast(value, Instant.class, type));
             case TIME -> Conversions.micros(cast(value, Duration.class, type));
+            case UUID -> Conversions.bytes(cast(value, UUID.class, type));
             case INTERVAL -> {
                 final var interval = cast(value, Interval.class, type);
                 yield ByteBuffer.allocate(WIDE).order(ByteOrder.LITTLE_ENDIAN).putInt(interval.months())
@@ -282,7 +284,7 @@ public final class Converter {
     /**
      * The type a column reads as: an unsigned integer's widened type, else its logical annotation's, else its
      * converted annotation's, else its physical type's. An unannotated byte array is binary; a half-precision float
-     * ({@link #half(SchemaElement)}) is FLOAT32 and a UUID ({@link #uuid(SchemaElement)}) STRING.
+     * ({@link #half(SchemaElement)}) is FLOAT32 and a UUID ({@link #uuid(SchemaElement)}) UUID.
      *
      * @param element the column's element, which has a physical type
      * @return the type
@@ -299,7 +301,10 @@ public final class Converter {
             return DataType.INTERVAL;
         }
         final var logical = element.logical();
-        if (uuid(element) || logical == Tag.STRING || logical == Tag.JSON || logical == Tag.ENUM) {
+        if (uuid(element)) {
+            return DataType.UUID;
+        }
+        if (logical == Tag.STRING || logical == Tag.JSON || logical == Tag.ENUM) {
             return DataType.STRING;
         }
         if (logical == Tag.DATE) {
@@ -435,13 +440,15 @@ public final class Converter {
     }
 
     /**
-     * Whether {@code field} is a STRING field marked {@link ParquetWriter#UUID}, written as a UUID's 16 bytes.
+     * Whether {@code field} is written as a UUID's 16 bytes: a UUID field, or a STRING field marked
+     * {@link ParquetWriter#UUID}, whose text is converted.
      *
      * @param field the field
      * @return whether it is written as a UUID
      */
     public static boolean uuid(final Field field) {
-        return field.type() == DataType.STRING && Boolean.TRUE.equals(field.metadata().get(ParquetWriter.UUID));
+        return field.type() == DataType.UUID
+                || field.type() == DataType.STRING && Boolean.TRUE.equals(field.metadata().get(ParquetWriter.UUID));
     }
 
     /**
@@ -457,8 +464,8 @@ public final class Converter {
     }
 
     /**
-     * Whether {@code element} is a UUID: a {@code FIXED_LEN_BYTE_ARRAY(16)} of the UUID logical type, which reads as
-     * its canonical text ({@link #canonical}).
+     * Whether {@code element} is a UUID: a {@code FIXED_LEN_BYTE_ARRAY(16)} of the UUID logical type, which reads as a
+     * UUID column.
      *
      * @param element the column's element
      * @return whether it is a UUID
@@ -541,18 +548,6 @@ public final class Converter {
      */
     public static float half(final byte[] bytes) {
         return Float.float16ToFloat((short) (bytes[0] & 0xff | bytes[1] << 8));
-    }
-
-    /**
-     * The canonical text of the UUID whose 16 bytes, most significant first, are {@code bytes}: 8-4-4-4-12 lower-case
-     * hexadecimal digits.
-     *
-     * @param bytes the 16 bytes
-     * @return the text
-     */
-    public static String canonical(final byte[] bytes) {
-        final var buffer = ByteBuffer.wrap(bytes);
-        return new UUID(buffer.getLong(), buffer.getLong()).toString();
     }
 
     /**

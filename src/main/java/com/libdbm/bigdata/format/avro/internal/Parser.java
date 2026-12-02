@@ -126,11 +126,13 @@ public final class Parser {
             }
             case "fixed" -> {
                 final var size = (Long) field(map, "size", INTEGER);
-                // Of the logical types, only a decimal changes how a fixed decodes; any other is ignored, as the
-                // specification has it.
-                final var decimal = "decimal".equals(field(map, "logicalType", OPTIONAL));
-                final var fixed = new Type.Fixed(size, decimal ? "decimal" : null, decimal ? precision(map) : null,
-                        decimal ? (Long) field(map, "scale", NUMBER) : null);
+                // Of the logical types, a decimal and a uuid of 16 bytes change how a fixed decodes; any other is
+                // ignored, as the specification has it.
+                final var logical = field(map, "logicalType", OPTIONAL);
+                final var decimal = "decimal".equals(logical);
+                final var uuid = "uuid".equals(logical) && size == 16;
+                final var fixed = new Type.Fixed(size, decimal ? "decimal" : uuid ? "uuid" : null,
+                        decimal ? precision(map) : null, decimal ? (Long) field(map, "scale", NUMBER) : null);
                 define(named, full((String) field(map, "name", STRING), space), fixed);
                 yield fixed;
             }

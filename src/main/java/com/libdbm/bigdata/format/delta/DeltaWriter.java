@@ -212,7 +212,7 @@ public final class DeltaWriter {
      */
     private Result<Long, ErrorDetails> write(final Commits commits, final Table input, final List<String> staged) {
         every(input.schema());
-        intervals(input.schema());
+        marked(input.schema());
         final var storage = commits.storage();
         final var root = commits.root();
         final var start = start(commits);
@@ -257,7 +257,7 @@ public final class DeltaWriter {
     private Result<Long, ErrorDetails> write(final Commits commits, final Schema schema,
                                              final Stream<Result<Table, ErrorDetails>> batches, final List<String> staged) {
         every(schema);
-        intervals(schema);
+        marked(schema);
         final var start = start(commits);
         final var stored = Times.store(Table.empty("delta", schema), start.existing(), options.time())
                 .schema();
@@ -326,14 +326,15 @@ public final class DeltaWriter {
     }
 
     /**
-     * Refuses partitioning by an INTERVAL column: its partition value would be its text, where the data files
+     * Refuses partitioning by an INTERVAL or UUID column: its partition value would be its text, where the data files
      * and the {@code binary} type another reader sees hold its 16 bytes.
      */
-    private void intervals(final Schema schema) {
+    private void marked(final Schema schema) {
         for (final var column : options.partitions()) {
-            if (schema.field(column).map(field -> field.type() == DataType.INTERVAL).orElse(false)) {
-                throw new Malformed(new ErrorDetails(Kind.UNSUPPORTED, "Delta cannot partition by the interval "
-                        + "column " + column));
+            final var type = schema.field(column).map(Field::type).orElse(null);
+            if (type == DataType.INTERVAL || type == DataType.UUID) {
+                throw new Malformed(new ErrorDetails(Kind.UNSUPPORTED, "Delta cannot partition by the "
+                        + type.label() + " column " + column));
             }
         }
     }

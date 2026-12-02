@@ -1,8 +1,7 @@
 package com.libdbm.bigdata.format.iceberg.internal;
 
+import com.libdbm.bigdata.core.Conversions;
 import com.libdbm.bigdata.core.DataType;
-import com.libdbm.bigdata.core.ErrorDetails;
-import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.format.avro.AvroOptions;
 import com.libdbm.bigdata.format.avro.AvroReader;
@@ -11,7 +10,6 @@ import com.libdbm.bigdata.format.iceberg.internal.Plan.DataFile;
 import com.libdbm.bigdata.format.iceberg.internal.Plan.Entry;
 import com.libdbm.bigdata.format.iceberg.internal.Plan.Manifest;
 import com.libdbm.bigdata.format.iceberg.internal.Plan.Summary;
-import com.libdbm.bigdata.format.parquet.internal.schema.Converter;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Storage;
 import com.libdbm.bigdata.util.JSON;
@@ -20,6 +18,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.stream.Stream;
 
 /**
@@ -413,14 +412,9 @@ public final class Manifests {
         final var partition = new LinkedHashMap<String, Object>();
         for (final var field : spec) {
             final var value = file.partition().get(field.name());
-            if (field.uuid() && value instanceof String text) {
+            if (field.uuid() && value instanceof UUID uuid) {
                 // The Iceberg spec's form of a uuid partition value, its 16 bytes.
-                final var bytes = Converter.uuid(text);
-                if (bytes == null) {
-                    throw new Malformed(new ErrorDetails(Kind.INVALID, "Iceberg uuid partition " + field.name()
-                            + " holds \"" + text + "\", which is not a UUID"));
-                }
-                partition.put(field.name(), bytes);
+                partition.put(field.name(), Conversions.bytes(uuid));
                 continue;
             }
             partition.put(field.name(), field.type() == DataType.FLOAT32 && value instanceof Double number

@@ -26,10 +26,11 @@ import java.util.function.Function;
  * One column chunk's reading, shared by its cursors. It holds the chunk's metadata and
  * schema element, builds its pages and decoder, counts its pages' values against the chunk ({@link #count}), and gives
  * decoded values their column: {@link Cursor} reads a flat or repeated column a window of rows at a time, and
- * {@link Feed} a nested leaf with its levels for {@link Dremel}. A flat column takes three paths: numeric
+ * {@link Feed} a nested leaf with its levels for {@link Dremel}. A flat column takes four paths: numeric
  * and boolean columns decode straight into a primitive buffer; UTF-8 columns copy their bytes into a
- * {@link StringColumn} with no string per value ({@link Strings}, {@link Text}); anything either leaves (another
- * encoding, malformed text, tolerant mode) goes through the boxed decode. Each value is then given its logical form:
+ * {@link StringColumn} with no string per value ({@link Strings}, {@link Text}); fixed-length columns that read as
+ * BINARY copy theirs into a {@code FixedColumn} with no array per value ({@link Fixed}); anything these leave
+ * (another encoding, malformed text, tolerant mode) goes through the boxed decode. Each value is then given its logical form:
  * dates, timestamps (INT96 too) and times as {@code Instant} and {@code Duration}, decimals as unscaled
  * {@link BigInteger}s, unsigned integers widened, and INT8 and INT16 narrowed from INT32. A typed date, timestamp, time
  * or decimal of at most 18 digits keeps its integers in a primitive column, with no value made. Every failure is
@@ -238,6 +239,16 @@ public final class Columns {
      * (unsigned months, days and milliseconds), little endian. Months or days past an interval's 32 bits, as
      * Parquet's unsigned ones can be, have no logical form.
      */
+    /**
+     * The UUID of {@code value}, its 16 bytes; {@link Unrepresentable} for any other value.
+     */
+    private static Object uuid(final Object value) {
+        if (!(value instanceof byte[] bytes) || bytes.length != 16) {
+            throw new Unrepresentable("a UUID value is 16 bytes");
+        }
+        return Conversions.uuid(bytes);
+    }
+
     private static Object interval(final Object value) {
         if (!(value instanceof byte[] bytes) || bytes.length != Converter.WIDE && bytes.length != Converter.NARROW) {
             throw new Unrepresentable("an interval value is " + Converter.WIDE + " or " + Converter.NARROW
@@ -382,19 +393,16 @@ public final class Columns {
 
     /**
      * Boxed values of a UTF-8 column as a {@link StringColumn}. FIXED_LEN_BYTE_ARRAY values
-     * are bytes, decoded as BYTE_ARRAY text is, and a UUID's ({@link Converter#uuid(SchemaElement)}) are its
-     * canonical text; any other value means the annotation is on a numeric or boolean type, which the format does not
-     * allow.
+     * are bytes, decoded as BYTE_ARRAY text is; any other value means the annotation is on a numeric or boolean type,
+     * which the format does not allow.
      */
     Column text(final List<Object> values, final boolean nullable) {
         final var fixed = element.type() == ParquetType.FIXED_LEN_BYTE_ARRAY;
-        final var uuid = Converter.uuid(element);
         final var strings = new ArrayList<String>(values.size());
         for (final var value : values) {
             strings.add(switch (value) {
                 case null -> null;
                 case String string -> string;
-                case byte[] bytes when uuid -> Converter.canonical(bytes);
                 case byte[] bytes when fixed -> (String) Plain.value(bytes, element);
                 default -> throw Malformed.corrupt("Parquet column \"" + name + "\": a UTF8 annotation on "
                         + element.type());
@@ -488,13 +496,10 @@ public final class Columns {
      * Boxed physical values in their logical form, after the boxed path.
      */
     Column finish(final List<Object> values, final boolean nullable) {
-        // A half-precision float reads as FLOAT32, and a UUID as its text; these are mapped first.
+        // A half-precision float reads as FLOAT32; it is mapped first.
         if (Converter.half(element)) {
             return floats(logical(values, DataType.FLOAT32, value -> value instanceof byte[] bytes
                     ? (Object) Converter.half(bytes) : value), DataType.FLOAT32, nullable);
-        }
-        if (Converter.uuid(element)) {
-            return text(values, nullable);
         }
         final var unsigned = Converter.unsigned(element);
         if (unsigned != null) {
@@ -511,6 +516,7 @@ public final class Columns {
             case TIMESTAMP -> listed(logical, logical(values, logical, this::timestamp), nullable);
             case TIME -> listed(logical, logical(values, logical, this::time), nullable);
             case INTERVAL -> listed(logical, logical(values, logical, Columns::interval), nullable);
+            case UUID -> listed(logical, logical(values, logical, Columns::uuid), nullable);
             case DECIMAL -> {
                 // Bounded by the declared precision before conversion.
                 final var precision = precision();

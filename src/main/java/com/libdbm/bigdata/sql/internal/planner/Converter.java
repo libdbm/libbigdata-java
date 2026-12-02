@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Function;
 
 /**
@@ -117,6 +118,7 @@ public final class Converter {
             case "TIMESTAMP", "DATETIME" -> DataType.TIMESTAMP;
             case "TIME" -> DataType.TIME;
             case "INTERVAL" -> DataType.INTERVAL;
+            case "UUID" -> DataType.UUID;
             default -> DataType.STRING;
         };
     }
@@ -154,8 +156,8 @@ public final class Converter {
      * The literal a parameter bound to {@code value} is, of the SQL type the value's type stands for. A {@link Boolean}
      * is a BOOLEAN; an {@link Integer} an INTEGER and a {@link Long} an INTEGER or BIGINT by its size; a {@link Double}
      * a DOUBLE; a {@link String} a VARCHAR; a {@link Decimal} a DECIMAL of its digits and scale; an {@link Instant} a
-     * TIMESTAMP; a {@link Duration} within a day a TIME; an {@link Interval} an INTERVAL; a {@code byte[]} a BINARY;
-     * null a NULL. An instant and a duration are taken to the microsecond, as a column holds them.
+     * TIMESTAMP; a {@link Duration} within a day a TIME; an {@link Interval} an INTERVAL; a {@link UUID} a UUID; a
+     * {@code byte[]} a BINARY; null a NULL. An instant and a duration are taken to the microsecond, as a column holds them.
      *
      * @param value the bound value, or null
      * @return the literal; or INVALID for any other value and for a decimal of more than 38 digits, the types
@@ -181,9 +183,10 @@ public final class Converter {
             case Duration at when !at.isNegative() && at.compareTo(DAY) < 0 ->
                     Result.ok(new LogicalExpression.Literal(at.truncatedTo(ChronoUnit.MICROS), DataType.TIME));
             case byte[] bytes -> Result.ok(new LogicalExpression.Literal(bytes.clone(), DataType.BINARY));
+            case UUID uuid -> Result.ok(new LogicalExpression.Literal(uuid, DataType.UUID));
             default -> Result.fail(Kind.INVALID, "A parameter cannot be a " + value.getClass().getSimpleName()
                     + ": bind a Boolean, Integer, Long, Double, String, Decimal, Instant, Duration within a day, "
-                    + "Interval or byte[]");
+                    + "Interval, UUID or byte[]");
         };
     }
 

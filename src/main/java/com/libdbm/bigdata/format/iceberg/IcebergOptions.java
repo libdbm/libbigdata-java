@@ -12,6 +12,7 @@ import com.libdbm.bigdata.scan.Source;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -50,12 +51,21 @@ import java.util.Objects;
  *                      any other, each with the default retries ({@link IcebergBackend.Retries#DEFAULTS})
  * @param parquet       how the data and delete files are read and written
  * @param avro          how the manifests and manifest lists are read and written
+ * @param summary       properties added to the summary of every snapshot the writer commits (a write, an overwrite or
+ *                      a mutation), after the writer's own, such as the watermark a commit covers; none by default. A
+ *                      key the writer sets ({@code operation}, and the {@code added-}, {@code deleted-},
+ *                      {@code removed-}, {@code changed-} and {@code total-} keys) is INVALID
  */
 public record IcebergOptions(Long snapshot, Instant asOf, boolean external, IcebergWriteMode mode,
                              List<String> partitions, Integer maxPartitions, Long entries, long budget, long ceiling,
                              boolean oversized,
                              IcebergBackend backend, ParquetOptions parquet,
-                             AvroOptions avro) implements Source, Sink<Long> {
+                             AvroOptions avro, Map<String, String> summary) implements Source, Sink<Long> {
+
+    /**
+     * The prefixes of the summary keys the writer sets itself, after {@code operation}.
+     */
+    private static final List<String> PREFIXES = List.of("added-", "deleted-", "removed-", "changed-", "total-");
 
     /**
      * Throws {@link NullPointerException} for a missing mode, partition list, Parquet or Avro options, and copies
@@ -74,12 +84,14 @@ public record IcebergOptions(Long snapshot, Instant asOf, boolean external, Iceb
      * @param backend       the backend, or null for the default per storage
      * @param parquet       how the data and delete files are read and written
      * @param avro          how the manifests and manifest lists are read and written
+     * @param summary       the snapshot summary properties, copied; null for none
      */
     public IcebergOptions {
         Objects.requireNonNull(mode, "mode");
         partitions = List.copyOf(partitions);
         Objects.requireNonNull(parquet, "parquet");
         Objects.requireNonNull(avro, "avro");
+        summary = summary == null ? Map.of() : Map.copyOf(summary);
     }
 
     private static Result<Void, ErrorDetails> least(final String name, final long value) {
@@ -106,7 +118,8 @@ public record IcebergOptions(Long snapshot, Instant asOf, boolean external, Iceb
 
     /**
      * Whether every option is in range: {@link #entries} and {@link #maxPartitions} (when set), {@link #budget} and
-     * {@link #ceiling} at least 1. Both {@link #snapshot} and {@link #asOf} may be set: the snapshot id wins.
+     * {@link #ceiling} at least 1, and no {@link #summary} key the writer sets. Both {@link #snapshot} and
+     * {@link #asOf} may be set: the snapshot id wins.
      *
      * @return Ok, or an Err of kind INVALID naming the first option out of range and its value
      */
@@ -122,6 +135,12 @@ public record IcebergOptions(Long snapshot, Instant asOf, boolean external, Iceb
         }
         if (maxPartitions != null && maxPartitions < 1) {
             return least("maxPartitions", maxPartitions);
+        }
+        for (final var key : summary.keySet()) {
+            if (key.equals("operation") || PREFIXES.stream().anyMatch(key::startsWith)) {
+                return Result.fail(Kind.INVALID, "IcebergOptions.summary cannot set \"" + key
+                        + "\", which the writer sets");
+            }
         }
         return Result.ok(null);
     }
@@ -147,6 +166,7 @@ public record IcebergOptions(Long snapshot, Instant asOf, boolean external, Iceb
         builder.backend = backend;
         builder.parquet = parquet;
         builder.avro = avro;
+        builder.summary = summary;
         return builder;
     }
 
@@ -171,6 +191,7 @@ public record IcebergOptions(Long snapshot, Instant asOf, boolean external, Iceb
         private ParquetOptions parquet = ParquetOptions.defaults();
         // The manifests' codec.
         private AvroOptions avro = AvroOptions.builder().codec(AvroCodec.DEFLATE).build();
+        private Map<String, String> summary = Map.of();
 
         private Builder() {
         }
@@ -319,13 +340,24 @@ public record IcebergOptions(Long snapshot, Instant asOf, boolean external, Iceb
         }
 
         /**
+         * Sets {@link IcebergOptions#summary}.
+         *
+         * @param value the properties added to the summary of every snapshot committed
+         * @return this builder
+         */
+        public Builder summary(final Map<String, String> value) {
+            summary = value;
+            return this;
+        }
+
+        /**
          * The options.
          *
          * @return the options as set
          */
         public IcebergOptions build() {
             return new IcebergOptions(snapshot, asOf, external, mode, partitions, maxPartitions, entries, budget,
-                    ceiling, oversized, backend, parquet, avro);
+                    ceiling, oversized, backend, parquet, avro, summary);
         }
     }
 }

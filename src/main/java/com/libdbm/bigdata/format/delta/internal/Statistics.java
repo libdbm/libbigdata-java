@@ -11,6 +11,7 @@ import java.math.BigInteger;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * A data file's {@code add.stats} ({@code numRecords}, and {@code minValues}, {@code maxValues} and
@@ -79,12 +80,13 @@ public final class Statistics {
     }
 
     /**
-     * {@code value} as a bound of column {@code name} in its logical type, or null when it has none. A boolean, binary
-     * or time-of-day value, which the shared statistics order for Iceberg, is no bound here.
+     * {@code value} as a bound of column {@code name} in its logical type, or null when it has none. A boolean, binary,
+     * UUID or time-of-day value, which the shared statistics order for Iceberg, is no bound here (Delta declares a
+     * UUID binary).
      */
     private Object render(final String name, final Object value) {
         if (value == null || value instanceof Double number && number.isInfinite() || value instanceof Boolean
-                || value instanceof byte[] || value instanceof Duration) {
+                || value instanceof byte[] || value instanceof UUID || value instanceof Duration) {
             return null;
         }
         final var field = fields.get(name);

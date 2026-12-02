@@ -158,6 +158,11 @@ final class Casts {
         if (pieces.stream().allMatch(piece -> piece instanceof BoolColumn)) {
             return Result.ok(BoolColumn.concat(name, pieces.stream().map(BoolColumn.class::cast).toList()));
         }
+        if (pieces.stream().allMatch(piece -> piece instanceof FixedColumn fixed
+                && fixed.width() == ((FixedColumn) pieces.getFirst()).width()
+                && fixed.type() == pieces.getFirst().type())) {
+            return Result.ok(FixedColumn.concat(name, pieces.stream().map(FixedColumn.class::cast).toList()));
+        }
         final var primitives = primitives(name, pieces);
         if (primitives != null) {
             return Result.ok(PrimitiveColumn.concat(name, primitives));

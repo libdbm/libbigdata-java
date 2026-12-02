@@ -46,6 +46,11 @@ public final class Cursor {
      */
     private final Text text;
     private final Strings strings;
+
+    /**
+     * A flat fixed-length column's values end to end, when it reads as BINARY or UUID; null otherwise.
+     */
+    private final Fixed fixed;
     private final List<Object> values = new ArrayList<>();
     /**
      * Whether the column is repeated: its values are held with their levels and taken a record at a time.
@@ -116,6 +121,11 @@ public final class Cursor {
                 && !owner.options.tolerate();
         this.text = textual ? new Text(owner.definition) : null;
         this.strings = textual ? new Strings(owner.definition > 0) : null;
+        final var logical = Converter.type(element);
+        final var sized = !nested && element.type() == ParquetType.FIXED_LEN_BYTE_ARRAY && element.length() != null
+                && element.length() > 0 && (logical == DataType.BINARY || logical == DataType.UUID)
+                && !owner.options.tolerate();
+        this.fixed = sized ? new Fixed(logical, element.length(), owner.definition) : null;
     }
 
     /**
@@ -205,6 +215,14 @@ public final class Cursor {
             text(page);
             return;
         }
+        if (fixed != null && data) {
+            if (start > 0 && start * 2 >= fixed.rows()) {
+                fixed.drop(start);
+                start = 0;
+            }
+            fixed.page(decoder, page);
+            return;
+        }
         final var decoded = decoder.decode(page.header(), page.data());
         if (type == PageType.DICTIONARY_PAGE) {
             return;
@@ -248,6 +266,9 @@ public final class Cursor {
         }
         if (strings != null) {
             return strings.rows() - start;
+        }
+        if (fixed != null) {
+            return fixed.rows() - start;
         }
         if (!nested) {
             return values.size() - start;
@@ -489,6 +510,11 @@ public final class Cursor {
         }
         if (strings != null) {
             final var column = strings.slice(start, rows, owner.name, owner.access);
+            start += rows;
+            return column;
+        }
+        if (fixed != null) {
+            final var column = fixed.slice(start, rows, owner.name, owner.access, owner.definition > 0);
             start += rows;
             return column;
         }

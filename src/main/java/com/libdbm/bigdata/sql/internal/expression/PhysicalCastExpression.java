@@ -77,8 +77,9 @@ public record PhysicalCastExpression(PhysicalExpression expression, DataType typ
      * {@code CAST(expression AS type)}, or an Err of kind INVALID ({@code Cannot CAST time to date}) when the types
      * have no conversion. Every type casts to itself and NULL to any type; numbers, booleans and text to a number or
      * a boolean; any type that is not nested to text; dates, timestamps and text to a date or a timestamp; and
-     * timestamps and text to a time; any type that is neither nested nor an interval to a binary value; and text to
-     * an interval, which converts to and from text alone, as in DuckDB. A TRY_CAST of a pair with no
+     * timestamps and text to a time; any type that is neither nested nor an interval to a binary value (a UUID its 16
+     * bytes); text and 16-byte binary values to a UUID; and text to an interval, which converts to and from text
+     * alone, as in DuckDB. A TRY_CAST of a pair with no
      * conversion is a NULL of the type.
      *
      * @param expression the value cast
@@ -97,6 +98,7 @@ public record PhysicalCastExpression(PhysicalExpression expression, DataType typ
             case STRING -> !from.nested();
             case BINARY -> !from.nested() && from != DataType.INTERVAL;
             case INTERVAL -> from == DataType.STRING;
+            case UUID -> from == DataType.STRING || from == DataType.BINARY;
             case DATE, TIMESTAMP -> from == DataType.DATE || from == DataType.TIMESTAMP || from == DataType.STRING;
             case TIME -> from == DataType.TIMESTAMP || from == DataType.STRING;
             default -> false;
@@ -237,10 +239,11 @@ public record PhysicalCastExpression(PhysicalExpression expression, DataType typ
                 default -> parsed(value, flag(Kernels.text(value).strip()));
             };
             case STRING -> Result.ok(Functions.text(value, expression));
-            // Text is its UTF-8 bytes, as in DuckDB.
+            // Text is its UTF-8 bytes, as in DuckDB; a UUID its 16 bytes.
             case BINARY -> switch (value) {
                 case byte[] bytes -> Result.ok(bytes);
                 case String text -> Result.ok(text.getBytes(StandardCharsets.UTF_8));
+                case UUID uuid -> Result.ok(Conversions.bytes(uuid));
                 default -> unconverted(value);
             };
             case DATE -> value instanceof Instant at ? Result.ok(Conversions.day(at))
@@ -255,6 +258,13 @@ public record PhysicalCastExpression(PhysicalExpression expression, DataType typ
             };
             case INTERVAL -> value instanceof Interval ? Result.ok(value)
                     : parsed(value, Calendar.interval(Kernels.text(value)));
+            // Text in the canonical form, any case, or 16 bytes.
+            case UUID -> switch (value) {
+                case UUID uuid -> Result.ok(uuid);
+                case byte[] bytes when bytes.length == 16 -> Result.ok(Conversions.uuid(bytes));
+                case String text -> parsed(value, Conversions.uuid(text));
+                default -> unconverted(value);
+            };
             default -> Result.ok(value);
         };
     }

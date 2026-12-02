@@ -399,6 +399,7 @@ class InteropTests {
             case TIME -> "time64[us]";
             // Written as 16 bytes.
             case INTERVAL -> "fixed_size_binary[16]";
+            case UUID -> "extension<arrow.uuid>";
             case DECIMAL -> "decimal128(" + field.precision() + ", " + field.scale() + ")";
             case LIST -> "list<" + kind(field.children().getFirst()) + ">";
             case MAP -> {
@@ -428,7 +429,7 @@ class InteropTests {
             case DATE -> "d" + LocalDate.ofInstant((Instant) value, ZoneOffset.UTC);
             case TIMESTAMP -> "ts" + micros((Instant) value);
             case TIME -> "t" + ((Duration) value).toNanos() / 1000;
-            case INTERVAL -> value.toString();
+            case INTERVAL, UUID -> value.toString();
             case DECIMAL -> new BigDecimal((BigInteger) value, field.scale()).toPlainString();
             case LIST -> ((List<?>) value).stream().map(item -> python(item, field.children().getFirst()))
                     .collect(Collectors.joining(", ", "[", "]"));
@@ -507,6 +508,7 @@ class InteropTests {
             case TIMESTAMP -> "TIMESTAMP WITH TIME ZONE";
             case TIME -> "TIME";
             case INTERVAL -> "INTERVAL";
+            case UUID -> "UUID";
             case DECIMAL -> "DECIMAL(" + field.precision() + "," + field.scale() + ")";
             case LIST -> duck(field.children().getFirst()) + "[]";
             case MAP -> {
@@ -543,6 +545,7 @@ class InteropTests {
             case TIMESTAMP -> "'" + value + "'";
             case TIME -> "'" + LocalTime.ofNanoOfDay(((Duration) value).toNanos()).format(TIME) + "'";
             case INTERVAL -> "INTERVAL '" + value + "'";
+            case UUID -> "UUID '" + value + "'";
             case DECIMAL -> "'" + new BigDecimal((BigInteger) value, field.scale()).toPlainString() + "'";
             case LIST -> ((List<?>) value).stream().map(item -> literal(item, field.children().getFirst()))
                     .collect(Collectors.joining(", ", "[", "]"));

@@ -386,7 +386,8 @@ public final class Replay {
 
         /**
          * Applies one action. {@code protocol} and {@code metaData} replace, {@code add}
-         * puts by key, {@code remove} drops by key.
+         * puts by key, {@code remove} drops by key, {@code txn} puts by application and {@code domainMetadata} puts
+         * or drops by domain.
          *
          * @param action the action
          */
@@ -396,6 +397,15 @@ public final class Replay {
                 case Metadata value -> metadata = value;
                 case Add add -> files.put(add.key(), add);
                 case Remove remove -> files.remove(remove.key());
+                case Transaction transaction -> transactions.put(transaction.app(), transaction);
+                case Domain domain -> {
+                    if (domain.removed()) {
+                        domains.remove(domain.domain());
+                    } else {
+                        domains.put(domain.domain(), Actions.domain((Map<?, ?>) Actions.json(domain)
+                                .get("domainMetadata")));
+                    }
+                }
             }
         }
 

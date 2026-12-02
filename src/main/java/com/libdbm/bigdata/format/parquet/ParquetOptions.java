@@ -3,9 +3,11 @@ package com.libdbm.bigdata.format.parquet;
 import com.libdbm.bigdata.core.ErrorDetails;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.format.parquet.internal.schema.Converter;
 import com.libdbm.bigdata.scan.Sink;
 import com.libdbm.bigdata.scan.Source;
 
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
@@ -41,11 +43,20 @@ import java.util.Set;
  *                    false-positive rate from the group's distinct values, at most 1 MiB; none by default
  * @param indexes     whether page indexes (each page's min, max and NULL count, and where each page is) are written
  *                    for every column, after the row groups; on by default
+ * @param metadata    the pairs written into the footer's key/value metadata after the writer's own; none by default.
+ *                    A key the writer sets ({@code writer}, {@code writer.version}, {@code libbigdata.interval}) is
+ *                    INVALID
  */
 public record ParquetOptions(boolean optional, boolean verify, boolean tolerate, long page, int concurrency,
                              int version, int rows, ParquetCompression compression, boolean statistics,
                              boolean checksums, String creator,
-                             Set<String> blooms, boolean indexes) implements Source, Sink<Void> {
+                             Set<String> blooms, boolean indexes, Map<String, String> metadata)
+        implements Source, Sink<Void> {
+
+    /**
+     * The footer keys the writer sets itself.
+     */
+    private static final Set<String> KEYS = Set.of("writer", "writer.version", Converter.INTERVALS);
 
     /**
      * Throws {@link NullPointerException} for a missing compression.
@@ -63,10 +74,12 @@ public record ParquetOptions(boolean optional, boolean verify, boolean tolerate,
      * @param creator     the {@code created_by} text written, or null
      * @param blooms      the columns a bloom filter is written for, copied; null for none
      * @param indexes     whether page indexes are written
+     * @param metadata    the footer pairs written, copied; null for none
      */
     public ParquetOptions {
         Objects.requireNonNull(compression, "compression");
         blooms = blooms == null ? Set.of() : Set.copyOf(blooms);
+        metadata = metadata == null ? Map.of() : Map.copyOf(metadata);
     }
 
     private static Result<Void, ErrorDetails> least(final String name, final long value) {
@@ -92,8 +105,9 @@ public record ParquetOptions(boolean optional, boolean verify, boolean tolerate,
     }
 
     /**
-     * Whether every option is in range: {@link #version} 1 or 2, the versions the reader reads back; and
-     * {@link #rows}, {@link #page} and {@link #concurrency} at least 1.
+     * Whether every option is in range: {@link #version} 1 or 2, the versions the reader reads back;
+     * {@link #rows}, {@link #page} and {@link #concurrency} at least 1; and no {@link #metadata} key the writer
+     * sets.
      *
      * @return Ok, or an Err of kind INVALID naming the first option out of range and its value
      */
@@ -109,6 +123,12 @@ public record ParquetOptions(boolean optional, boolean verify, boolean tolerate,
         }
         if (concurrency < 1) {
             return least("concurrency", concurrency);
+        }
+        for (final var key : metadata.keySet()) {
+            if (KEYS.contains(key)) {
+                return Result.fail(Kind.INVALID, "ParquetOptions.metadata cannot set \"" + key
+                        + "\", which the writer sets");
+            }
         }
         return Result.ok(null);
     }
@@ -134,6 +154,7 @@ public record ParquetOptions(boolean optional, boolean verify, boolean tolerate,
         builder.creator = creator;
         builder.blooms = blooms;
         builder.indexes = indexes;
+        builder.metadata = metadata;
         return builder;
     }
 
@@ -156,6 +177,7 @@ public record ParquetOptions(boolean optional, boolean verify, boolean tolerate,
         private String creator = null;
         private Set<String> blooms = Set.of();
         private boolean indexes = true;
+        private Map<String, String> metadata = Map.of();
 
         private Builder() {
         }
@@ -304,13 +326,24 @@ public record ParquetOptions(boolean optional, boolean verify, boolean tolerate,
         }
 
         /**
+         * Sets {@link ParquetOptions#metadata}.
+         *
+         * @param value the pairs written into the footer after the writer's own
+         * @return this builder
+         */
+        public Builder metadata(final Map<String, String> value) {
+            metadata = value;
+            return this;
+        }
+
+        /**
          * The options.
          *
          * @return the options as set
          */
         public ParquetOptions build() {
             return new ParquetOptions(optional, verify, tolerate, page, concurrency, version, rows, compression,
-                    statistics, checksums, creator, blooms, indexes);
+                    statistics, checksums, creator, blooms, indexes, metadata);
         }
     }
 }

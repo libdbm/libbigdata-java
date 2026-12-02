@@ -446,9 +446,9 @@ class DeleteTests {
             try (var live = com.libdbm.bigdata.format.iceberg.internal.Files.live(STORAGE, scan, Deletes.NONE, file,
                     null, null, DEFAULTS.parquet(), 100)) {
                 for (final var batch : live.toList()) {
-                    for (final var text : batch.rows().column("u").value().orElseThrow().values()) {
-                        assertEquals(bucket.apply(Transform.uuid((String) text), DataType.BINARY), value);
-                        differs |= !value.equals(bucket.apply(text, DataType.STRING));
+                    for (final var uuid : batch.rows().column("u").value().orElseThrow().values()) {
+                        assertEquals(bucket.apply(Conversions.bytes((UUID) uuid), DataType.BINARY), value);
+                        differs |= !value.equals(bucket.apply(uuid.toString(), DataType.STRING));
                         moved++;
                     }
                 }

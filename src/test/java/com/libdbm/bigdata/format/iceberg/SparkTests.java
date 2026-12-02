@@ -293,8 +293,8 @@ class SparkTests {
         assertEquals(List.of("1 " + UUIDTests.text(1), "2 " + UUIDTests.text(2)), lines(table));
         final var metadata = ok(new IcebergReader(DEFAULTS).metadata(LOCAL, table));
         final var scan = Planner.plan(LOCAL, table, metadata, DEFAULTS, null);
-        assertEquals(List.of(UUIDTests.text(1), UUIDTests.text(2)), scan.data().stream().map(file -> (String) file
-                .entry().file().partition().get("u")).sorted().toList());
+        assertEquals(List.of(UUIDTests.text(1), UUIDTests.text(2)), scan.data().stream().map(file -> file
+                .entry().file().partition().get("u").toString()).sorted().toList());
         final var filter = RowFilter.compare("u", FilterOp.EQ, UUIDTests.text(2));
         assertEquals(1, Planner.plan(LOCAL, table, metadata, DEFAULTS, filter).data().size());
         final var root = UUIDTests.lifecycle(directory.resolve("partitioned"), true);

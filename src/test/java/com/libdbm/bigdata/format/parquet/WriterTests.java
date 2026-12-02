@@ -611,7 +611,7 @@ class WriterTests {
         /**
          * For Iceberg's {@code uuid}: a STRING field marked UUID, at the top level or nested, is written as
          * the UUID logical type over a 16-byte fixed-length byte array, from its text in either case, and read back
-         * as its canonical text.
+         * as the UUID.
          */
         @Test
         void testAStringMarkedUUIDIsWrittenAsSixteenBytes() {
@@ -630,11 +630,11 @@ class WriterTests {
                 assertEquals(Tag.UUID, element.logical());
                 assertNull(element.converted());
             }
-            // Read back as the canonical text, lower case.
+            // Read back as the UUID.
             final var table = read(location);
-            assertEquals(text, values(table, "u").getFirst());
+            assertEquals(UUID.fromString(text), values(table, "u").getFirst());
             assertNull(values(table, "u").getLast());
-            assertEquals(text, ((List<?>) values(table, "l").getFirst()).getFirst());
+            assertEquals(UUID.fromString(text), ((List<?>) values(table, "l").getFirst()).getFirst());
         }
 
         @Test

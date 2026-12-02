@@ -1,6 +1,7 @@
 package com.libdbm.bigdata.format.iceberg.internal;
 
 import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.Conversions;
 import com.libdbm.bigdata.core.ErrorDetails;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Table;
@@ -52,25 +53,25 @@ public final class Deletes {
      * The key of row {@code index} of {@code columns}, a null column giving NULL, under the Iceberg spec's
      * equality, under which a NULL delete value matches a NULL row value; {@link Key} compares NULL equal to NULL.
      * An equality delete records which rows a writer deleted, so it is not a SQL comparison, where NULL equals
-     * nothing. A {@code uuid} column's value is compared as its canonical lower-case text, whichever form a file
-     * stores it in (the Iceberg spec's 16 bytes, or text), so a key of one form matches a value of the other.
+     * nothing. A {@code uuid} column's value is compared as a UUID, whichever form a file stores it in (the Iceberg
+     * spec's 16 bytes, or text), so a key of one form matches a value of the other.
      */
     private static Key key(final List<Column> columns, final List<Boolean> uuids, final int index) {
         final var parts = new ArrayList<Object>(columns.size());
         for (var j = 0; j < columns.size(); j++) {
             final var value = columns.get(j) == null ? null : columns.get(j).value(index);
-            parts.add(uuids.get(j) ? text(value) : value);
+            parts.add(uuids.get(j) ? uuid(value) : value);
         }
         return new Key(parts);
     }
 
     /**
-     * A {@code uuid} value as its canonical lower-case text: 16 bytes converted, text lower-cased, NULL kept.
+     * A {@code uuid} value as a UUID: 16 bytes or text converted; NULL, a UUID and text that is not a UUID kept.
      */
-    private static Object text(final Object value) {
+    private static Object uuid(final Object value) {
         return switch (value) {
-            case byte[] bytes when bytes.length == 16 -> Transform.uuid(bytes);
-            case String text -> text.toLowerCase(Locale.ROOT);
+            case byte[] bytes when bytes.length == 16 -> Conversions.uuid(bytes);
+            case String text -> Conversions.uuid(text).<Object>map(uuid -> uuid).orElse(text);
             case null, default -> value;
         };
     }

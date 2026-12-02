@@ -224,7 +224,7 @@ public final class ListColumn implements Column {
                     }
                 }
             }
-            case INTERVAL -> {
+            case INTERVAL, UUID -> {
                 for (final var value : data) {
                     if (value != null) {
                         size += 32;

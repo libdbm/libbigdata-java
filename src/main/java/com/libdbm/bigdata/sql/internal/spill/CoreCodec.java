@@ -66,6 +66,8 @@ public final class CoreCodec implements Codec {
     private static final byte LIST = 14;
     private static final byte MAP = 15;
     private static final byte INTERVAL = 16;
+    // A UUID: its two halves.
+    private static final byte UNIQUE = 17;
 
     // The bytes of frames a writer holds before it writes them.
     private static final int FLUSH = 1 << 20;
@@ -314,6 +316,11 @@ public final class CoreCodec implements Codec {
                     for (final var element : list) {
                         value(element);
                     }
+                }
+                case UUID uuid -> {
+                    output.octet(UNIQUE);
+                    output.wide(uuid.getMostSignificantBits());
+                    output.wide(uuid.getLeastSignificantBits());
                 }
                 case Interval span -> {
                     output.octet(INTERVAL);
@@ -717,6 +724,7 @@ public final class CoreCodec implements Codec {
                 case INSTANT -> Instant.ofEpochSecond(frame.getLong(), frame.getInt());
                 case DURATION -> Duration.ofSeconds(frame.getLong(), frame.getInt());
                 case INTERVAL -> new Interval(frame.getInt(), frame.getInt(), frame.getLong());
+                case UNIQUE -> new UUID(frame.getLong(), frame.getLong());
                 case LIST -> {
                     final var size = count(frame);
                     final var list = new ArrayList<Object>(size);

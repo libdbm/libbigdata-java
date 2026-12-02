@@ -239,6 +239,8 @@ class InteropTests {
             case Float number -> "d" + HexFormat.of().toHexDigits(Double.doubleToRawLongBits(number));
             case Double number -> "d" + HexFormat.of().toHexDigits(Double.doubleToRawLongBits(number));
             case String string -> JSON.write(string);
+            // As fastavro's uuid: its text.
+            case UUID uuid -> JSON.write(uuid.toString());
             case Decimal number -> "n" + new BigDecimal(number.unscaled(), number.scale()).toPlainString();
             case Instant at -> "t" + Conversions.micros(at);
             case Duration at -> "u" + Conversions.micros(at);

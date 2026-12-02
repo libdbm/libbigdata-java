@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.internal.Columns;
 import com.libdbm.bigdata.format.avro.AvroOptions;
 import com.libdbm.bigdata.format.avro.AvroReader;
 import com.libdbm.bigdata.format.iceberg.internal.*;
@@ -32,11 +33,11 @@ import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
 
 /**
- * An Iceberg {@code uuid} column, which core holds as STRING, in the form the Iceberg spec stores it, a 16-byte
- * fixed. A read takes that form (with or without the UUID logical type) and the STRING form a reference writer
- * writes, as the canonical lower-case text; every write of a {@code uuid} column (an append, the streamed
- * write, a mutation's rewrite) stores it as Parquet's UUID logical type over a 16-byte fixed, with 16-byte bounds; a
- * STRING append to a {@code uuid} column is accepted; and the 16-byte bounds prune against a STRING filter.
+ * An Iceberg {@code uuid} column, which core reads as UUID, in the form the Iceberg spec stores it, a 16-byte fixed.
+ * A read takes that form (with or without the UUID logical type) and the STRING form a reference writer writes, as
+ * UUIDs; every write of a {@code uuid} column (an append, the streamed write, a mutation's rewrite) stores it as
+ * Parquet's UUID logical type over a 16-byte fixed, with 16-byte bounds; a UUID append and a STRING append of UUID
+ * text to a {@code uuid} column are accepted; and the 16-byte bounds prune against a filter by a UUID or its text.
  */
 @Timeout(120)
 class UUIDTests {
@@ -45,6 +46,10 @@ class UUIDTests {
     private static final String OTHER = "00000000-0000-0000-0000-000000000002";
     private static final Field ID = Field.of("id", DataType.INT64, false);
     private static final Field U = Field.of("u", DataType.STRING);
+
+    private static UUID uuid(final String text) {
+        return UUID.fromString(text);
+    }
 
     /**
      * The 16 bytes of the UUID {@code text}, most significant first.
@@ -129,7 +134,7 @@ class UUIDTests {
         files.forEach(file -> stored(ok(Footer.read(DeleteTests.STORAGE, file.path())).schema().getLast()));
         final var read = new LinkedHashMap<Object, Object>();
         DeleteTests.read(root).rows().forEach(row -> read.put(row.get("id"), row.get("u")));
-        assertEquals(Map.of(1L, text(1), 3L, text(3), 4L, text(4)), read);
+        assertEquals(Map.of(1L, uuid(text(1)), 3L, uuid(text(3)), 4L, uuid(text(4))), read);
     }
 
     /**
@@ -162,7 +167,7 @@ class UUIDTests {
         }
 
         @Test
-        void testEachFormOfAUUIDColumnReadsAsItsText() {
+        void testEachFormOfAUUIDColumnReadsAsAUUID() {
             final var fixed = file("a.parquet", U.withMetadata(Map.of(ParquetWriter.UUID, true)), List.of(1L, 2L),
                     Arrays.asList(TEXT.toUpperCase(), null));
             // Sixteen bytes with no UUID logical type, as pyiceberg writes a uuid.
@@ -171,13 +176,21 @@ class UUIDTests {
             final var text = file("c.parquet", U, List.of(4L), List.of(TEXT));
             made.commit(FIELDS, "{}", List.of(fixed, plain, text));
             final var expected = new LinkedHashMap<Object, Object>();
-            expected.put(1L, TEXT);
+            expected.put(1L, uuid(TEXT));
             expected.put(2L, null);
-            expected.put(3L, OTHER);
-            expected.put(4L, TEXT);
+            expected.put(3L, uuid(OTHER));
+            expected.put(4L, uuid(TEXT));
             assertEquals(expected, read());
-            assertEquals(DataType.STRING, ok(new IcebergReader(IcebergOptions.defaults()).schema(storage, root))
+            assertEquals(DataType.UUID, ok(new IcebergReader(IcebergOptions.defaults()).schema(storage, root))
                     .field("u").orElseThrow().type());
+        }
+
+        @Test
+        void testAUUIDColumnOfTextThatIsNotAUUIDIsCorrupt() {
+            final var text = file("b.parquet", U, List.of(2L), List.of("nope"));
+            made.commit(FIELDS, "{}", List.of(text));
+            failsWith(new IcebergReader(IcebergOptions.defaults()).read(storage, root, ScanOptions.defaults()),
+                    Kind.CORRUPT, "holds \"nope\" in uuid column \"u\", which is not a UUID");
         }
 
         @Test
@@ -190,7 +203,7 @@ class UUIDTests {
         }
 
         @Test
-        void testANestedUUIDReadsAsItsText() {
+        void testANestedUUIDReadsAsAUUID() {
             final var marked = Map.<String, Object>of(ParquetWriter.UUID, true);
             final var list = Field.nested("l", DataType.LIST, List.of(Field.of("element", DataType.STRING)
                     .withMetadata(marked).withId(4))).withId(3);
@@ -205,14 +218,14 @@ class UUIDTests {
                     "{}", List.of(Handmade.file(location, 1)));
             final var row = ok(new IcebergReader(IcebergOptions.defaults()).read(storage, root,
                     ScanOptions.defaults())).row(0);
-            assertEquals(List.of(TEXT, OTHER), row.get("l"));
-            assertEquals(Map.of("v", TEXT), row.get("s"));
+            assertEquals(List.of(uuid(TEXT), uuid(OTHER)), row.get("l"));
+            assertEquals(Map.of("v", uuid(TEXT)), row.get("s"));
         }
 
         /**
          * An identity partition value over a {@code uuid} column is written as the Iceberg spec's 16-byte
-         * {@code fixed}, and reads as its text in that form and in the text form a manifest may hold; either prunes
-         * a STRING filter.
+         * {@code fixed}, and reads as a UUID in that form and in the text form a manifest may hold; either prunes
+         * a filter by its text.
          */
         @Test
         void testAUUIDIdentityPartitionValueReadsInEitherForm() {
@@ -226,42 +239,46 @@ class UUIDTests {
                     TEXT), "PARQUET", null))));
             final var fixed = made.manifest("m1.avro", List.of(new Specs.Partition("u", 2, 1000, identity,
                     DataType.STRING, null, null, true, false)), List.of(Handmade.added(Handmade.file(Plan.DATA, b, 1,
-                    Map.of("u", OTHER), "PARQUET", null))));
+                    Map.of("u", uuid(OTHER)), "PARQUET", null))));
             made.commit(FIELDS, "{\"name\":\"u\",\"transform\":\"identity\",\"source-id\":2,\"field-id\":1000}", "{}",
                     made.list("snap-1.avro", List.of(Handmade.listed(text, Plan.DATA, 0, null), Handmade.listed(fixed,
                             Plan.DATA, 0, null))));
-            assertArrayEquals(bytes(OTHER), (byte[]) partitions(storage, fixed).getFirst());
+            // The manifest's fixed of the uuid logical type reads as the UUID.
+            assertEquals(uuid(OTHER), partitions(storage, fixed).getFirst());
             assertEquals(List.of(TEXT), partitions(storage, text));
             final var metadata = ok(new IcebergReader(IcebergOptions.defaults()).metadata(storage, root));
             final var scan = Planner.plan(storage, root, metadata, IcebergOptions.defaults(), null);
-            assertEquals(List.of(TEXT, OTHER), scan.data().stream().map(file -> file.entry().file().partition()
-                    .get("u")).toList());
+            assertEquals(List.of(uuid(TEXT), uuid(OTHER)), scan.data().stream().map(file -> file.entry().file()
+                    .partition().get("u")).toList());
             for (final var value : List.of(TEXT, OTHER)) {
                 final var planned = Planner.plan(storage, root, metadata, IcebergOptions.defaults(), compare(
                         FilterOp.EQ, value)).data();
-                assertEquals(List.of(value), planned.stream().map(file -> file.entry().file().partition().get("u"))
+                assertEquals(List.of(uuid(value)), planned.stream().map(file -> file.entry().file().partition().get("u"))
                         .toList());
             }
         }
 
         /**
          * A STRING-form file's bound of a UUID's text, truncated to 16 code points as string bounds are, is 16 bytes,
-         * which are read as that text, not as a uuid's bytes.
+         * which are read as that text, not as a uuid's bytes: the UUID it starts, zeros after. One whose incremented
+         * last character is not hexadecimal is no bound.
          */
         @Test
-        void testATruncatedTextBoundOfAUUIDReadsAsText() {
-            final var u = Field.of("u", DataType.STRING).withId(2);
+        void testATruncatedTextBoundOfAUUIDReadsAsTheUUIDItStarts() {
+            final var u = Field.of("u", DataType.UUID).withId(2);
             final var prefix = TEXT.substring(0, 16);
-            assertEquals(prefix, Pruning.decode(prefix.getBytes(StandardCharsets.UTF_8), u, true, Set.of()));
-            assertEquals(prefix.toUpperCase(Locale.ROOT), Pruning.decode(prefix.toUpperCase(Locale.ROOT).getBytes(
-                    StandardCharsets.UTF_8), u, true, Set.of()));
-            assertEquals(TEXT, Pruning.decode(bytes(TEXT), u, true, Set.of()));
+            final var padded = uuid("f79c3e09-677c-4b00-0000-000000000000");
+            assertEquals(padded, Pruning.decode(prefix.getBytes(StandardCharsets.UTF_8), u, true, Set.of()));
+            assertEquals(padded, Pruning.decode(prefix.toUpperCase(Locale.ROOT).getBytes(StandardCharsets.UTF_8), u,
+                    true, Set.of()));
+            assertNull(Pruning.decode("f79c3e09-677c-4g".getBytes(StandardCharsets.UTF_8), u, true, Set.of()));
+            assertEquals(uuid(TEXT), Pruning.decode(bytes(TEXT), u, true, Set.of()));
+            assertEquals(uuid(TEXT), Pruning.decode(TEXT.getBytes(StandardCharsets.UTF_8), u, true, Set.of()));
         }
 
         /**
-         * A uuid's 16-byte bounds are decoded to its text, whose order (canonical lower-case hexadecimal, hyphens
-         * at fixed places) is the bytes' unsigned order, so they prune a STRING filter exactly; a STRING-form
-         * file's text bounds still prune as text.
+         * A uuid's 16-byte bounds, and a STRING-form file's text bounds, are decoded to UUIDs, ordered as their
+         * bytes unsigned, so they prune a filter by a UUID's text exactly.
          */
         @Test
         void testUUIDBoundsPruneAgainstAStringFilter() {
@@ -270,9 +287,9 @@ class UUIDTests {
             final var uuids = Set.of(2);
             final var low = "10000000-0000-0000-0000-000000000000";
             final var high = "a0000000-0000-0000-0000-000000000000";
-            final var u = Field.of("u", DataType.STRING);
-            assertEquals(low, Pruning.decode(bytes(low), u, true, Set.of()));
-            assertEquals(low, Pruning.decode(low.getBytes(StandardCharsets.UTF_8), u, true, Set.of()));
+            final var u = Field.of("u", DataType.UUID);
+            assertEquals(uuid(low), Pruning.decode(bytes(low), u, true, Set.of()));
+            assertEquals(uuid(low), Pruning.decode(low.getBytes(StandardCharsets.UTF_8), u, true, Set.of()));
             final var none = Set.<Integer>of();
             for (final var bounds : List.of(List.of(bytes(low), bytes(high)), List.of(low.getBytes(
                     StandardCharsets.UTF_8), high.getBytes(StandardCharsets.UTF_8)))) {
@@ -283,8 +300,12 @@ class UUIDTests {
                 assertFalse(Pruning.file(file, List.of(), compare(FilterOp.EQ, TEXT), schema, Map.of(), uuids, none));
                 assertTrue(Pruning.file(file, List.of(), compare(FilterOp.EQ, low), schema, Map.of(), uuids, none));
                 assertFalse(Pruning.file(file, List.of(), compare(FilterOp.EQ, OTHER), schema, Map.of(), uuids, none));
-                assertFalse(Pruning.file(file, List.of(), compare(FilterOp.GT, "b"), schema, Map.of(), uuids, none));
-                assertTrue(Pruning.file(file, List.of(), compare(FilterOp.LT, "2"), schema, Map.of(), uuids, none));
+                assertFalse(Pruning.file(file, List.of(), compare(FilterOp.GT, "b0000000-0000-0000-0000-000000000000"),
+                        schema, Map.of(), uuids, none));
+                assertTrue(Pruning.file(file, List.of(), compare(FilterOp.LT, "20000000-0000-0000-0000-000000000000"),
+                        schema, Map.of(), uuids, none));
+                // Text that is not a UUID compares with nothing, so prunes nothing.
+                assertTrue(Pruning.file(file, List.of(), compare(FilterOp.GT, "b"), schema, Map.of(), uuids, none));
             }
         }
     }
@@ -347,15 +368,29 @@ class UUIDTests {
             assertArrayEquals(bytes(OTHER), file.lower().get(2));
             assertArrayEquals(bytes(TEXT), file.upper().get(2));
             final var expected = new LinkedHashMap<Object, Object>();
-            expected.put(1L, TEXT);
-            expected.put(2L, OTHER);
-            expected.put(3L, TEXT);
+            expected.put(1L, uuid(TEXT));
+            expected.put(2L, uuid(OTHER));
+            expected.put(3L, uuid(TEXT));
             expected.put(4L, null);
             assertEquals(expected, read());
             // The table still declares uuid.
             @SuppressWarnings("unchecked") final var fields = (List<Map<String, Object>>) ((Map<String, Object>) ((List<?>) DeleteTests
                     .metadata(path).get("schemas")).getFirst()).get("fields");
             assertEquals("uuid", fields.getLast().get("type"));
+        }
+
+        @Test
+        void testAUUIDAppendToAUUIDColumnIsStoredAsSixteenBytes() {
+            final var before = files();
+            final var data = new byte[32];
+            System.arraycopy(bytes(OTHER), 0, data, 0, 16);
+            System.arraycopy(bytes(TEXT), 0, data, 16, 16);
+            final var table = ok(Table.of("t", List.of(ok(IntegerColumn.of("id", DataType.INT64, List.of(2L, 3L),
+                    false)), ok(FixedColumn.uuids("u", data, null))), new Schema(List.of(ID, Field.of("u",
+                    DataType.UUID)))));
+            assertEquals(1L, DeleteTests.write(root, table));
+            stored(added(before).getFirst());
+            assertEquals(Map.of(1L, uuid(TEXT), 2L, uuid(OTHER), 3L, uuid(TEXT)), read());
         }
 
         @Test
@@ -366,7 +401,7 @@ class UUIDTests {
             ok(new IcebergWriter(DeleteTests.DEFAULTS).write(DeleteTests.STORAGE, root, new Schema(List.of(ID, U)),
                     batches));
             stored(added(before).getFirst());
-            assertEquals(Map.of(1L, TEXT, 2L, OTHER), read());
+            assertEquals(Map.of(1L, uuid(TEXT), 2L, uuid(OTHER)), read());
         }
 
         @Test
@@ -377,20 +412,19 @@ class UUIDTests {
             final var elements = added(before);
             assertFalse(elements.isEmpty());
             elements.forEach(UUIDTests::stored);
-            assertEquals(Map.of(1L, TEXT, 3L, TEXT), read());
-            // An update rewrites the column too, and a value that is no UUID is INVALID.
-            ok(DeleteTests.mutations(root).update(DeleteTests.ids(id -> id == 3), Map.of("u", DeleteTests.text("u",
-                    (chunk, i) -> OTHER)), null));
-            assertEquals(Map.of(1L, TEXT, 3L, OTHER), read());
+            assertEquals(Map.of(1L, uuid(TEXT), 3L, uuid(TEXT)), read());
+            // An update rewrites the column too, its values UUIDs as the column holds them; text is INVALID.
+            ok(DeleteTests.mutations(root).update(DeleteTests.ids(id -> id == 3), Map.of("u", chunk -> Columns.values(
+                    "u", DataType.UUID, Collections.nCopies(chunk.size(), uuid(OTHER)))), null));
+            assertEquals(Map.of(1L, uuid(TEXT), 3L, uuid(OTHER)), read());
             failsWith(DeleteTests.mutations(root).update(DeleteTests.ids(id -> id == 3), Map.of("u",
-                    DeleteTests.text("u", (chunk, i) -> "nope")), null), Kind.INVALID, "column u holds \"nope\", "
-                    + "which is not a UUID");
+                    DeleteTests.text("u", (chunk, i) -> TEXT)), null), Kind.INVALID);
         }
 
         /**
          * An identity partition over a {@code uuid} column: an append writes each value in the manifest as its 16
          * bytes (one UUID in two cases one partition), the manifest list's summary bounds as 16 bytes, and the
-         * values read back, prune and survive a rewrite as text.
+         * values read back, prune and survive a rewrite as UUIDs.
          */
         @Test
         void testAUUIDIdentityPartitionIsWrittenAsSixteenBytes() {
@@ -398,10 +432,9 @@ class UUIDTests {
             DeleteTests.write(root, rows(List.of(2L, 3L, 4L), List.of(OTHER, TEXT.toUpperCase(), TEXT)));
             final var scan = DeleteTests.plan(root);
             final var added = scan.data().stream().filter(file -> file.spec() == 1).toList();
-            assertEquals(List.of(OTHER, TEXT), added.stream().map(file -> file.entry().file().partition().get("u"))
-                    .toList());
-            assertEquals(List.of(OTHER, TEXT), partitions(DeleteTests.STORAGE, added.getFirst().manifest()).stream()
-                    .map(value -> Transform.uuid((byte[]) value)).toList());
+            assertEquals(List.of(uuid(OTHER), uuid(TEXT)), added.stream().map(file -> file.entry().file().partition()
+                    .get("u")).toList());
+            assertEquals(List.of(uuid(OTHER), uuid(TEXT)), partitions(DeleteTests.STORAGE, added.getFirst().manifest()));
             final var list = (String) ((Map<?, ?>) ((List<?>) DeleteTests.metadata(path).get("snapshots"))
                     .getLast()).get("manifest-list");
             final Plan.Summary summary;
@@ -418,9 +451,9 @@ class UUIDTests {
                     FilterOp.EQ, text(9))).data().size());
             ok(DeleteTests.mutations(root).delete(DeleteTests.ids(id -> id == 3), null));
             final var expected = new LinkedHashMap<Object, Object>();
-            expected.put(1L, TEXT);
-            expected.put(2L, OTHER);
-            expected.put(4L, TEXT);
+            expected.put(1L, uuid(TEXT));
+            expected.put(2L, uuid(OTHER));
+            expected.put(4L, uuid(TEXT));
             assertEquals(expected, read());
         }
 
@@ -433,7 +466,7 @@ class UUIDTests {
             DeleteTests.write(root, rows(List.of(2L, 3L, 4L), Arrays.asList(OTHER, text(3), null)));
             Tables.equality(path, Field.of("u", DataType.BINARY), List.of(bytes(TEXT)));
             Tables.equality(path, U, Arrays.asList(OTHER.toUpperCase(), null));
-            assertEquals(Map.of(3L, text(3)), read());
+            assertEquals(Map.of(3L, uuid(text(3))), read());
         }
 
         @Test
@@ -454,7 +487,7 @@ class UUIDTests {
                         .data().size(), value);
                 final var read = ok(new IcebergReader(DeleteTests.DEFAULTS).read(DeleteTests.STORAGE, root,
                         new ScanOptions(null, null, null, filter, null)));
-                assertEquals(List.of(value), read.column("u").value().orElseThrow().values().stream().distinct().toList());
+                assertEquals(List.of(uuid(value)), read.column("u").value().orElseThrow().values().stream().distinct().toList());
             }
             assertEquals(0, Planner.plan(DeleteTests.STORAGE, root, metadata, DeleteTests.DEFAULTS, compare(
                     FilterOp.EQ, "00000000-0000-0000-0000-000000000001")).data().size());

@@ -11,7 +11,7 @@ import java.util.Optional;
  * The data types the library supports. Each carries the Java type a value of it has: every integer width is a
  * {@link Long}, both floats a {@link Double}, a decimal its unscaled {@link BigInteger} (the scale is on the
  * {@link Field}), {@code date} and {@code timestamp} an {@link Instant} and {@code time} a {@link Duration} since
- * midnight and {@code interval} an {@link Interval}.
+ * midnight, {@code interval} an {@link Interval} and {@code uuid} a {@link java.util.UUID}.
  */
 public enum DataType {
     /**
@@ -66,6 +66,13 @@ public enum DataType {
      * A span of months, days and microseconds, held as an {@link Interval}: a value of SQL's INTERVAL type.
      */
     INTERVAL("interval", Interval.class, 16, false, false, false),
+    /**
+     * A UUID, held as a {@link java.util.UUID} and stored as its 16 bytes, most significant first. UUIDs order as
+     * those bytes compared unsigned, the order of their text ({@link Conversions#compare(java.util.UUID,
+     * java.util.UUID)}), never by {@link java.util.UUID#compareTo}, which compares signed.
+     */
+    // Qualified: the constant's own name hides the class here.
+    UUID("uuid", java.util.UUID.class, 16, false, false, false),
     /**
      * An exact decimal, held as an unscaled {@link BigInteger}; precision and scale are on the {@link Field}.
      */
@@ -142,6 +149,7 @@ public enum DataType {
             case Instant ignored -> TIMESTAMP;
             case Duration ignored -> TIME;
             case Interval ignored -> INTERVAL;
+            case java.util.UUID ignored -> UUID;
             // What Table.row returns for a decimal column, so rows round-trip.
             case Decimal ignored -> DECIMAL;
             case BigInteger ignored -> DECIMAL;

@@ -43,7 +43,8 @@ final class Cells {
      */
     static boolean holds(final DataType type) {
         return switch (type) {
-            case STRING, INT8, INT16, INT32, INT64, FLOAT32, FLOAT64, BOOLEAN, DATE, TIMESTAMP, TIME, DECIMAL -> true;
+            case STRING, INT8, INT16, INT32, INT64, FLOAT32, FLOAT64, BOOLEAN, DATE, TIMESTAMP, TIME, DECIMAL, UUID ->
+                    true;
             default -> false;
         };
     }
@@ -57,7 +58,7 @@ final class Cells {
             case STRING -> new Text(field, options, failure);
             case INT8, INT16, INT32, INT64 -> new Integers(field, options, failure);
             case FLOAT32, FLOAT64 -> new Doubles(field, options, failure);
-            case BOOLEAN, DATE, TIMESTAMP, TIME, DECIMAL -> new Boxed(field, options, failure);
+            case BOOLEAN, DATE, TIMESTAMP, TIME, DECIMAL, UUID -> new Boxed(field, options, failure);
             default -> throw new IllegalArgumentException("A CSV column cannot be " + field.type());
         };
     }
@@ -541,6 +542,7 @@ final class Cells {
                     default -> null;
                 };
                 case TIME -> Calendar.clock(value).orElse(null);
+                case UUID -> Conversions.uuid(value).orElse(null);
                 case DATE, TIMESTAMP -> {
                     final var pattern = field.type() == DataType.DATE ? options.date() : options.timestamp();
                     // A value without a zone is UTC, as everywhere in the library.

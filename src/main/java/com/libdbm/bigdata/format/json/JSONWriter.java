@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Stream;
 
@@ -78,7 +79,7 @@ public final class JSONWriter {
                     new BigDecimal(unscaled, field.scale() == null ? 0 : field.scale());
             case Decimal decimal -> new BigDecimal(decimal.unscaled(), decimal.scale());
             case BigInteger number -> number;
-            case Instant _, Duration _, byte[] _ -> Text.of(value, field);
+            case Instant _, Duration _, byte[] _, UUID _ -> Text.of(value, field);
             // JSON has no interval: its VARCHAR text.
             case Interval _ -> Text.of(value, field);
             case List<?> items when type == DataType.LIST && !children.isEmpty() -> {

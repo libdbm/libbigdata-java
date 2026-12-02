@@ -138,7 +138,7 @@ class PruningTests {
     @Test
     void testABucketOverAUuidHashesItsSixteenBytes() {
         final var text = "f79c3e09-677c-4bbd-a479-3f349cb785e7";
-        final var bytes = Transform.uuid(text);
+        final var bytes = Conversions.bytes(UUID.fromString(text));
         assertEquals(16, bytes.length);
         assertEquals(1488055340, Murmur.hash(bytes));
         final var bucket = new Transform.Bucket(16);
@@ -544,11 +544,11 @@ class PruningTests {
             final var bucket = new Transform.Bucket(16);
             final var part = new Pruning.Part("u_bucket", "u", bucket);
             final var text = "f79c3e09-677c-4bbd-a479-3f349cb785e7";
-            final var file = unbounded(Map.of("u_bucket", bucket.apply(Transform.uuid(text), DataType.BINARY)));
+            final var file = unbounded(Map.of("u_bucket", bucket.apply(Conversions.bytes(UUID.fromString(text)), DataType.BINARY)));
             assertTrue(keeps(file, part, compare("u", FilterOp.EQ, text.toUpperCase(Locale.ROOT))));
             var other = "00000000-0000-0000-0000-000000000000";
-            for (var i = 1; bucket.apply(Transform.uuid(other), DataType.BINARY).equals(bucket.apply(
-                    Transform.uuid(text), DataType.BINARY)); i++) {
+            for (var i = 1; bucket.apply(Conversions.bytes(UUID.fromString(other)), DataType.BINARY).equals(bucket.apply(
+                    Conversions.bytes(UUID.fromString(text)), DataType.BINARY)); i++) {
                 other = String.format("%08d-0000-0000-0000-000000000000", i);
             }
             assertFalse(keeps(file, part, compare("u", FilterOp.EQ, other)));

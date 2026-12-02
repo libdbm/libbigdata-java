@@ -20,9 +20,16 @@ public final class Features {
     public static final Set<String> READER = Set.of("deletionVectors", "columnMapping", "timestampNtz", "v2Checkpoint");
 
     /**
-     * The writer features understood under the table-features protocol (writer version 7).
+     * The writer feature a table lists to hold {@code domainMetadata} actions.
      */
-    public static final Set<String> WRITER = Set.of("appendOnly", "invariants", "deletionVectors", "v2Checkpoint");
+    public static final String DOMAINS = "domainMetadata";
+
+    /**
+     * The writer features understood under the table-features protocol (writer version 7). The writer keeps a
+     * table's domains, which only {@code DeltaLog.commit} changes.
+     */
+    public static final Set<String> WRITER = Set.of("appendOnly", "invariants", "deletionVectors", "v2Checkpoint",
+            DOMAINS);
 
     private Features() {
     }
@@ -70,6 +77,18 @@ public final class Features {
             return unknown("writer", protocol.writerFeatures(), WRITER);
         }
         return Optional.of("unsupported minWriterVersion " + protocol.writer());
+    }
+
+    /**
+     * Whether {@code protocol} lists the writer feature {@code feature}, which only writer version 7 does.
+     *
+     * @param protocol the protocol
+     * @param feature  the writer feature
+     * @return whether it is listed
+     */
+    public static boolean lists(final Protocol protocol, final String feature) {
+        return protocol.writer() == 7 && protocol.writerFeatures() != null
+                && protocol.writerFeatures().contains(feature);
     }
 
     private static Optional<String> unknown(final String role, final List<String> features,

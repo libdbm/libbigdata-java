@@ -238,6 +238,30 @@ class InteropTests {
             """;
 
     /**
+     * delta-spark reads the table argv[1]; prints its schema and its rows, each {@code [id, u]} by id, {@code u} as
+     * hexadecimal.
+     */
+    private static final String UUIDS = """
+            import sys, json, os, glob
+            os.environ["JAVA_HOME"] = sys.argv[2]
+            jars = ",".join(glob.glob(os.path.expanduser(name))[0] for name in json.loads(sys.argv[3]))
+            from pyspark.sql import SparkSession
+            spark = (SparkSession.builder.master("local[1]").config("spark.jars", jars)
+                     .config("spark.ui.enabled", "false")
+                     .config("spark.sql.extensions", "io.delta.sql.DeltaSparkSessionExtension")
+                     .config("spark.sql.catalog.spark_catalog", "org.apache.spark.sql.delta.catalog.DeltaCatalog")
+                     .getOrCreate())
+            spark.sparkContext.setLogLevel("ERROR")
+            try:
+                frame = spark.read.format("delta").load(sys.argv[1])
+                rows = sorted(([r["id"], None if r["u"] is None else bytes(r["u"]).hex()] for r in frame.collect()),
+                              key=lambda r: r[0])
+                print("RESULT " + json.dumps({"schema": frame.schema.simpleString(), "rows": rows}))
+            finally:
+                spark.stop()
+            """;
+
+    /**
      * The type and values of the decimal column of the table argv[1], as delta-rs reads them.
      */
     private static final String DECIMAL = """
@@ -730,6 +754,26 @@ class InteropTests {
         assertEquals(Arrays.asList(List.of(1L, "a"), Arrays.asList(2L, null)), result.get("rows"));
         final var logged = Files.readString(directory.resolve("delta_nulls/_delta_log/" + Replay.name(0)));
         assertTrue(logged.contains("\"partitionValues\":{\"p\":null}"), logged);
+    }
+
+    /**
+     * delta-spark reads a UUID column written here, declared {@code binary} with its mark and stored as the Parquet
+     * UUID logical type over 16 bytes, as binary: it reads a data file by the table's schema, so the logical type,
+     * which Spark's own Parquet schema inference refuses, does not stop it.
+     */
+    @Test
+    void testDeltaSparkReadsAUUIDColumnAsBinary() {
+        final var home = spark();
+        available("python3", "-I", "-c", "import glob, os, sys, json; sys.exit(0 if all(glob.glob(os.path"
+                + ".expanduser(name)) for name in json.loads(sys.argv[1])) else 1)", JSON.write(DELTA));
+        final var uuid = UUID.fromString("f79c3e09-677c-4bbd-a479-3f349cb785e7");
+        final var schema = List.of(field("id", DataType.INT64), Field.of("u", DataType.UUID));
+        ok(WRITER.write(LOCAL, at("delta_uuid"), table(schema, List.of(row("id", 1L, "u", uuid),
+                row("id", 2L, "u", null)))));
+        final var result = json(UUIDS, path("delta_uuid"), home, JSON.write(DELTA));
+        assertEquals("struct<id:bigint,u:binary>", result.get("schema"));
+        assertEquals(Arrays.asList(List.of(1L, uuid.toString().replace("-", "")), Arrays.asList(2L, null)),
+                result.get("rows"));
     }
 
     /**

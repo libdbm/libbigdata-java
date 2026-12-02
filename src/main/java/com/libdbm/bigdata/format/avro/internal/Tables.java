@@ -186,6 +186,9 @@ public final class Tables {
             // An interval has no Avro form.
             case INTERVAL -> throw Malformed.invalid("Column " + field.name() + " is " + field.type()
                     + ", which Avro cannot hold");
+            // A fixed's name must be unique in the schema, so it is the column's and the field's.
+            case UUID -> object("type", "fixed", "name", "uuid_" + column + "_" + owner, "size", 16, "logicalType",
+                    "uuid");
         };
         return field.nullable() && field.type() != DataType.NULL ? List.of("null", type) : type;
     }
@@ -434,6 +437,7 @@ public final class Tables {
                 case "timestamp-millis", "timestamp-micros", "local-timestamp-millis", "local-timestamp-micros" ->
                         DataType.TIMESTAMP;
                 case "time-millis", "time-micros" -> DataType.TIME;
+                case "uuid" -> physical == DataType.STRING ? DataType.UUID : physical;
                 // The decoder makes a decimal of bytes only; on another physical type the value is kept.
                 case "decimal" -> {
                     if (physical == DataType.BINARY) {
@@ -503,7 +507,7 @@ public final class Tables {
                         List.of(Field.of("key", DataType.STRING, false), field(column, "value", mapping.values())))));
                 case Enumeration ignored -> Field.of(name, DataType.STRING, false);
                 case Fixed fixed -> "decimal".equals(fixed.logical()) ? decimal(name, fixed.precision(), fixed.scale())
-                        : Field.of(name, DataType.BINARY, false);
+                        : Field.of(name, "uuid".equals(fixed.logical()) ? DataType.UUID : DataType.BINARY, false);
                 case Primitive primitive -> primitive(name, primitive);
             };
         }

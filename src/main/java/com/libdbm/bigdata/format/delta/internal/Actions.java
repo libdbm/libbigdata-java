@@ -217,22 +217,20 @@ public final class Actions {
                 body.put("dataChange", remove.change());
                 put(body, "deletionVector", vector(remove.vector()));
             }
+            case Transaction transaction -> {
+                name = "txn";
+                body.put("appId", transaction.app());
+                body.put("version", transaction.version());
+                put(body, "lastUpdated", transaction.updated());
+            }
+            case Domain domain -> {
+                name = "domainMetadata";
+                body.put("domain", domain.domain());
+                body.put("configuration", domain.configuration());
+                body.put("removed", domain.removed());
+            }
         }
         return Map.of(name, body);
-    }
-
-    /**
-     * {@code transaction} as a JSON object.
-     *
-     * @param transaction the transaction
-     * @return the JSON object
-     */
-    public static Map<String, Object> json(final Transaction transaction) {
-        final var body = new LinkedHashMap<String, Object>();
-        body.put("appId", transaction.app());
-        body.put("version", transaction.version());
-        put(body, "lastUpdated", transaction.updated());
-        return Map.of("txn", body);
     }
 
     /**

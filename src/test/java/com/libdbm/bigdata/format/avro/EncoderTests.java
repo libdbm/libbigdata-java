@@ -158,8 +158,11 @@ class EncoderTests {
             final var micros = Duration.ofHours(13).plusMinutes(5).plusNanos(7_000);
             assertEquals(micros, back(logical("long", "time-micros"), micros, "8e dc 87 f6 de 02"));
             final var uuid = "123e4567-e89b-12d3-a456-426614174000";
-            assertEquals(uuid, back(logical("string", "uuid"), uuid, "48 31 32 33 65 34 35 36 37 2d 65 38 39 62 2d 31"
-                    + " 32 64 33 2d 61 34 35 36 2d 34 32 36 36 31 34 31 37 34 30 30 30"));
+            // Text or a UUID, it is written as its text and reads back as the UUID.
+            for (final var value : List.<Object>of(uuid, UUID.fromString(uuid))) {
+                assertEquals(UUID.fromString(uuid), back(logical("string", "uuid"), value, "48 31 32 33 65 34 35 36 37"
+                        + " 2d 65 38 39 62 2d 31 32 64 33 2d 61 34 35 36 2d 34 32 36 36 31 34 31 37 34 30 30 30"));
+            }
             assertEquals(new Decimal(BigInteger.valueOf(-12345), 2), back(DECIMAL, BigInteger.valueOf(-12345),
                     "04 cf c7"));
             assertEquals(new Decimal(BigInteger.ZERO, 2), back(DECIMAL, BigInteger.ZERO, "02 00"));

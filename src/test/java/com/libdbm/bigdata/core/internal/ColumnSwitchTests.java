@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.Results.ok;
 
 /**
- * Tests, from outside {@code core}, that a switch over {@link Column} names all six classes with no {@code default},
+ * Tests, from outside {@code core}, that a switch over {@link Column} names all seven classes with no {@code default},
  * and that a {@link PrimitiveColumn} gives the {@code long} it holds.
  */
 class ColumnSwitchTests {
@@ -29,6 +29,7 @@ class ColumnSwitchTests {
             case BoolColumn _ -> "bool";
             case ListColumn _ -> "list";
             case PrimitiveColumn _ -> "primitive";
+            case FixedColumn _ -> "fixed";
         };
     }
 
@@ -39,6 +40,7 @@ class ColumnSwitchTests {
                         Field.of("b", DataType.BOOLEAN)))));
         assertEquals(List.of("integer", "float", "string", "bool"),
                 table.columns().stream().map(ColumnSwitchTests::kind).toList());
+        assertEquals("fixed", kind(ok(FixedColumn.of("x", 2, new byte[]{1, 2}, null))));
     }
 
     @Test

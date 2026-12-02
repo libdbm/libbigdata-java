@@ -4,6 +4,10 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import com.libdbm.bigdata.core.Kind;
 
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
@@ -27,6 +31,7 @@ class ParquetOptionsTests {
         assertTrue(options.statistics());
         assertTrue(options.checksums());
         assertNull(options.creator());
+        assertEquals(Map.of(), options.metadata());
         ok(options.check());
     }
 
@@ -34,10 +39,27 @@ class ParquetOptionsTests {
     void testToBuilderKeepsEveryOption() {
         final var options = ParquetOptions.builder().verify(false).tolerate(true).page(8).concurrency(4).version(2)
                 .rows(10).compression(ParquetCompression.ZSTD).statistics(false).checksums(false).creator("me")
-                .build();
+                .metadata(Map.of("app.version", "1")).build();
         assertEquals(options, options.toBuilder().build());
         assertEquals(ParquetCompression.GZIP, options.toBuilder().compression(ParquetCompression.GZIP).build()
                 .compression());
+    }
+
+    @Test
+    void testAMetadataKeyTheWriterSetsIsInvalid() {
+        for (final var key : List.of("writer", "writer.version", "libbigdata.interval")) {
+            failsWith(ParquetOptions.builder().metadata(Map.of(key, "x")).build().check(), Kind.INVALID,
+                    "ParquetOptions.metadata cannot set \"" + key + "\", which the writer sets");
+        }
+    }
+
+    @Test
+    void testTheMetadataIsCopied() {
+        final var pairs = new HashMap<String, String>();
+        pairs.put("a", "1");
+        final var options = ParquetOptions.builder().metadata(pairs).build();
+        pairs.put("b", "2");
+        assertEquals(Map.of("a", "1"), options.metadata());
     }
 
     @Test

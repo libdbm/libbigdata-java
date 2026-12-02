@@ -746,8 +746,8 @@ public final class PhysicalPlanBuilder {
     }
 
     /**
-     * {@code side} of a comparison, with a string literal read as a date, timestamp, time, interval or boolean when
-     * the other side's {@code type} is one. {@code ts > '2024-06-01'} compares instants, as
+     * {@code side} of a comparison, with a string literal read as a date, timestamp, time, interval, UUID or boolean
+     * when the other side's {@code type} is one. {@code ts > '2024-06-01'} compares instants, as
      * {@code ts > TIMESTAMP '2024-06-01'} does, and {@code flag = 'yes'} booleans, as a CAST to BOOLEAN reads the
      * text; text that is not one is INVALID, never a comparison that silently matches nothing.
      */
@@ -766,6 +766,11 @@ public final class PhysicalPlanBuilder {
             return Calendar.clock(text).<Result<PhysicalExpression, ErrorDetails>>map(at ->
                             Result.ok(new PhysicalLiteralExpression(at, type)))
                     .orElseGet(() -> Result.fail(Kind.INVALID, "Cannot compare a time with '" + text + "'"));
+        }
+        if (type == DataType.UUID) {
+            return Conversions.uuid(text).<Result<PhysicalExpression, ErrorDetails>>map(uuid ->
+                            Result.ok(new PhysicalLiteralExpression(uuid, type)))
+                    .orElseGet(() -> Result.fail(Kind.INVALID, "Cannot compare a uuid with '" + text + "'"));
         }
         if (type == DataType.INTERVAL) {
             return Calendar.interval(text).<Result<PhysicalExpression, ErrorDetails>>map(span ->

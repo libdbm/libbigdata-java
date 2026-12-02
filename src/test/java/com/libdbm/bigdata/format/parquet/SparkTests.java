@@ -16,9 +16,11 @@ import com.libdbm.bigdata.util.JSON;
 import java.math.BigInteger;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -53,6 +55,32 @@ public class SparkTests {
                 frame = spark.read.options(**json.loads(sys.argv[4])).format(sys.argv[2]).load(sys.argv[3])
                 rows = [{k: sstr(v) for k, v in r.asDict(recursive=True).items()} for r in frame.collect()]
                 print("RESULT " + json.dumps({"schema": frame.schema.simpleString(), "rows": rows}))
+            finally:
+                spark.stop()
+            """;
+
+    /**
+     * Spark (under the JDK argv[1]) reads the Parquet file argv[2] twice: inferring its schema, and with the schema
+     * {@code id bigint, u binary}; prints each outcome, an error by its class, and the rows of the second, {@code u}
+     * as hexadecimal.
+     */
+    private static final String UUIDS = """
+            import os, sys, json
+            os.environ["JAVA_HOME"] = sys.argv[1]
+            from pyspark.sql import SparkSession
+            spark = (SparkSession.builder.master("local[1]").appName("validate").config("spark.ui.enabled", "false")
+                     .getOrCreate())
+            spark.sparkContext.setLogLevel("ERROR")
+            try:
+                try:
+                    spark.read.parquet(sys.argv[2]).collect()
+                    inferred = "read"
+                except Exception as error:
+                    inferred = "PARQUET_TYPE_ILLEGAL" if "PARQUET_TYPE_ILLEGAL" in str(error) else str(error)[:200]
+                frame = spark.read.schema("id bigint, u binary").parquet(sys.argv[2])
+                rows = sorted(([r["id"], None if r["u"] is None else bytes(r["u"]).hex()] for r in frame.collect()),
+                              key=lambda r: r[0])
+                print("RESULT " + json.dumps({"inferred": inferred, "rows": rows}))
             finally:
                 spark.stop()
             """;
@@ -165,6 +193,31 @@ public class SparkTests {
         final var read = read("parquet", path, Map.of());
         assertEquals(List.of(100L, 200L, 300L, 400L, 500L, 600L, 700L, 800L), read.rows().stream().map(row ->
                 ((Map<?, ?>) row.get("s")).get("a")).toList());
+    }
+
+    /**
+     * A UUID column written here, the Parquet UUID logical type over 16 bytes: Spark's own reader refuses the
+     * annotation when it infers the file's schema, and reads the column as binary when given a schema, as Spark's
+     * Delta reader does. Spark through Iceberg reads it as a uuid ({@code iceberg/SparkTests}).
+     */
+    @Test
+    void testSparkReadsAUUIDColumnAsBinaryWhenGivenASchema() {
+        final var home = InteropTests.spark();
+        final var uuid = UUID.fromString("f79c3e09-677c-4bbd-a479-3f349cb785e7");
+        final var rows = new ArrayList<Map<String, Object>>();
+        rows.add(Map.of("id", 1L, "u", uuid));
+        final var empty = new HashMap<String, Object>();
+        empty.put("id", 2L);
+        empty.put("u", null);
+        rows.add(empty);
+        final var path = write("uuid.parquet", List.of(required("id", DataType.INT64), Field.of("u", DataType.UUID)),
+                rows);
+        final var line = InteropTests.python(UUIDS, List.of(home, path)).stream()
+                .filter(text -> text.startsWith("RESULT ")).findFirst().orElseThrow();
+        final var result = (Map<?, ?>) ok(JSON.parse(line.substring(7)));
+        assertEquals("PARQUET_TYPE_ILLEGAL", result.get("inferred"));
+        assertEquals(Arrays.asList(List.of(1L, uuid.toString().replace("-", "")), Arrays.asList(2L, null)),
+                result.get("rows"));
     }
 
     /**

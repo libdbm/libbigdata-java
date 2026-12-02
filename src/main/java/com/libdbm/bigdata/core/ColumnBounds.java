@@ -9,6 +9,7 @@ import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.UUID;
 import java.util.regex.Pattern;
 
 /**
@@ -52,16 +53,17 @@ public record ColumnBounds(Object min, Object max, Long nulls, Long nans, long r
     }
 
     /**
-     * Whether bounds of {@code type} are judged by the lake formats: numeric, decimal, string, boolean, date and
-     * timestamp. {@link #typed} reads each from the form a format writes it in, and
+     * Whether bounds of {@code type} are judged by the lake formats: numeric, decimal, string, boolean, date,
+     * timestamp and UUID. {@link #typed} reads each from the form a format writes it in, and
      * a filter on one compares as a value of its type ({@link Instant}, {@link Decimal}).
      *
      * @param type the column type
-     * @return true for integer, float, decimal, string, boolean, date and timestamp types
+     * @return true for integer, float, decimal, string, boolean, date, timestamp and UUID types
      */
     public static boolean judged(final DataType type) {
         return type.integer() || type.floating() || type == DataType.DECIMAL || type == DataType.STRING
-                || type == DataType.BOOLEAN || type == DataType.DATE || type == DataType.TIMESTAMP;
+                || type == DataType.BOOLEAN || type == DataType.DATE || type == DataType.TIMESTAMP
+                || type == DataType.UUID;
     }
 
     /**
@@ -88,8 +90,8 @@ public record ColumnBounds(Object min, Object max, Long nulls, Long nans, long r
      * @param type  the column type to read it as
      * @param scale the scale of a decimal's unscaled {@link BigInteger}
      * @param upper whether {@code value} is an upper bound
-     * @return a Long, Double, Decimal, String, Boolean or Instant, or null when {@code value} does not fit
-     * {@code type}
+     * @return a Long, Double, Decimal, String, Boolean, Instant or UUID (from a UUID or its text), or null when
+     * {@code value} does not fit {@code type}
      */
     public static Object typed(final Object value, final DataType type, final int scale, final boolean upper) {
         return switch (type) {
@@ -105,6 +107,11 @@ public record ColumnBounds(Object min, Object max, Long nulls, Long nans, long r
             case FLOAT32, FLOAT64 -> value instanceof Number number ? number.doubleValue() : null;
             case STRING -> value instanceof String ? value : null;
             case BOOLEAN -> value instanceof Boolean ? value : null;
+            case UUID -> switch (value) {
+                case UUID uuid -> uuid;
+                case String text -> Conversions.uuid(text).orElse(null);
+                case null, default -> null;
+            };
             case DATE -> switch (value) {
                 case Instant at -> at;
                 case String text when DATE.matcher(text).matches() -> Conversions.parse(text).orElse(null);
@@ -154,7 +161,8 @@ public record ColumnBounds(Object min, Object max, Long nulls, Long nans, long r
      *
      * @param bytes the encoded statistic, little-endian for numbers; empty means absent
      * @param type  the column type
-     * @return a Long (also for date and timestamp), Double, String or Boolean, or null when it cannot be decoded
+     * @return a Long (also for date and timestamp), Double, String, Boolean, for a binary column a copy of the
+     * bytes, or for a UUID column the {@link UUID} of its 16 bytes; null when it cannot be decoded
      */
     public static Object decode(final byte[] bytes, final DataType type) {
         if (bytes.length == 0) {
@@ -176,6 +184,8 @@ public record ColumnBounds(Object min, Object max, Long nulls, Long nans, long r
             };
             case STRING -> utf8(bytes);
             case BOOLEAN -> bytes[0] != 0;
+            case BINARY -> bytes.clone();
+            case UUID -> bytes.length == 16 ? Conversions.uuid(bytes) : null;
             default -> null;
         };
     }

@@ -9,11 +9,13 @@ import java.time.*;
 import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.regex.Pattern;
 
 /**
  * Value conversions for temporal and decimal column types, shared by the codecs. Temporal columns hold
- * {@link Instant}; decimal columns hold an unscaled {@link BigInteger} (the scale lives on the {@link Field}).
+ * {@link Instant}; decimal columns hold an unscaled {@link BigInteger} (the scale lives on the {@link Field}); UUID
+ * columns hold {@link UUID}, stored as 16 bytes.
  */
 public final class Conversions {
 
@@ -629,5 +631,77 @@ public final class Conversions {
      * @param scale     the number of fractional digits, from 0 to precision
      */
     public record Meta(int precision, int scale) {
+    }
+
+    /**
+     * The UUID of the text {@code text}, or empty when it is not one: 32 hexadecimal digits, either case, in groups of
+     * 8, 4, 4, 4 and 12 joined by hyphens. Stricter than {@link UUID#fromString}, which takes shorter groups.
+     *
+     * @param text the text
+     * @return the UUID, or empty
+     */
+    public static Optional<UUID> uuid(final String text) {
+        if (text.length() != 36) {
+            return Optional.empty();
+        }
+        var high = 0L;
+        var low = 0L;
+        var at = 0;
+        for (var i = 0; i < 36; i++) {
+            final var c = text.charAt(i);
+            if (i == 8 || i == 13 || i == 18 || i == 23) {
+                if (c != '-') {
+                    return Optional.empty();
+                }
+                continue;
+            }
+            final var digit = c > 'f' ? -1 : Character.digit(c, 16);
+            if (digit < 0) {
+                return Optional.empty();
+            }
+            if (at < 16) {
+                high = high << 4 | digit;
+            } else {
+                low = low << 4 | digit;
+            }
+            at++;
+        }
+        return Optional.of(new UUID(high, low));
+    }
+
+    /**
+     * The UUID of the 16 bytes {@code bytes}, most significant first. A precondition: {@code bytes} holds 16 bytes.
+     *
+     * @param bytes the bytes
+     * @return the UUID
+     */
+    public static UUID uuid(final byte[] bytes) {
+        final var buffer = ByteBuffer.wrap(bytes, 0, 16);
+        return new UUID(buffer.getLong(), buffer.getLong());
+    }
+
+    /**
+     * The 16 bytes of {@code value}, most significant first: the form every format stores a UUID in.
+     *
+     * @param value the UUID
+     * @return its bytes
+     */
+    public static byte[] bytes(final UUID value) {
+        return ByteBuffer.allocate(16).putLong(value.getMostSignificantBits())
+                .putLong(value.getLeastSignificantBits()).array();
+    }
+
+    /**
+     * The order of two UUIDs: their 16 bytes compared unsigned, which is the order of their text and the order Parquet
+     * and Iceberg give UUID bounds. {@link UUID#compareTo} compares each half signed and disagrees for UUIDs whose
+     * halves differ in their top bit.
+     *
+     * @param a the first UUID
+     * @param b the second UUID
+     * @return a negative number, zero or a positive number as {@code a} is before, equal to or after {@code b}
+     */
+    public static int compare(final UUID a, final UUID b) {
+        final var high = Long.compareUnsigned(a.getMostSignificantBits(), b.getMostSignificantBits());
+        return high != 0 ? high : Long.compareUnsigned(a.getLeastSignificantBits(), b.getLeastSignificantBits());
     }
 }

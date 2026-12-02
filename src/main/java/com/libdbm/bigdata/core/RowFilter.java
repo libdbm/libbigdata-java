@@ -17,11 +17,12 @@ public sealed interface RowFilter permits RowFilter.Compare, RowFilter.Nulls, Ro
 
     /**
      * A single {@code column OP value} comparison; {@code value} is a number, a {@link Decimal}, an {@link Instant}
-     * (a date or timestamp), a string or a boolean.
+     * (a date or timestamp), a string, a boolean, or a {@code byte[]}, which is copied and compared with a binary
+     * column's values as unsigned bytes.
      *
      * @param column    the name of the column compared
      * @param operation the comparison operator, with the column on the left
-     * @param value     the literal on the right: a number, decimal, instant, string or boolean
+     * @param value     the literal on the right: a number, decimal, instant, string, boolean or byte array
      * @return a {@link Compare} filter
      */
     static RowFilter compare(final String column, final FilterOp operation, final Object value) {
@@ -105,8 +106,30 @@ public sealed interface RowFilter permits RowFilter.Compare, RowFilter.Nulls, Ro
                     && single.isNaN());
         }
 
+        /**
+         * {@code value}, text, as the UUID it writes when {@code other} is a UUID, so UUID text filters a UUID
+         * column; {@code value} itself otherwise, and for text that is not a UUID, which then compares with nothing.
+         */
+        private static Object uuid(final Object value, final Object other) {
+            if (other instanceof UUID && value instanceof String text) {
+                final var parsed = Conversions.uuid(text);
+                if (parsed.isPresent()) {
+                    return parsed.get();
+                }
+            }
+            return value;
+        }
+
+        /**
+         * Copies a {@code byte[]} {@code value}, so the filter does not change with the caller's array.
+         */
+        public Compare {
+            value = value instanceof byte[] bytes ? bytes.clone() : value;
+        }
+
         private static boolean comparable(final Object a, final Object b) {
-            return (a instanceof Number && b instanceof Number)
+            return (a instanceof Number && b instanceof Number) || (a instanceof byte[] && b instanceof byte[])
+                    || (a instanceof UUID && b instanceof UUID)
                     || (a instanceof Decimal && (b instanceof Decimal || (b instanceof Number && !nan(b))))
                     || (b instanceof Decimal && a instanceof Number && !nan(a))
                     || (a instanceof String && b instanceof String) || (a instanceof Boolean && b instanceof Boolean)
@@ -139,9 +162,17 @@ public sealed interface RowFilter permits RowFilter.Compare, RowFilter.Nulls, Ro
          * The order of two comparable values: numbers exactly across
          * integers and doubles, -0.0 equal to 0.0, NaN equal to NaN and above every number, a decimal exactly against
          * a decimal or a number, instants by time, strings by code point,
-         * which is UTF-8 byte order and the order Parquet string statistics are written in, and false below true.
+         * which is UTF-8 byte order and the order Parquet string statistics are written in, false below true,
+         * byte arrays as unsigned bytes, the order Parquet binary statistics are written in, and UUIDs as their 16
+         * bytes unsigned ({@link Conversions#compare(UUID, UUID)}).
          */
         private static int order(final Object a, final Object b) {
+            if (a instanceof byte[] x && b instanceof byte[] y) {
+                return Arrays.compareUnsigned(x, y);
+            }
+            if (a instanceof UUID x && b instanceof UUID y) {
+                return Conversions.compare(x, y);
+            }
             if (a instanceof Number x && b instanceof Number y) {
                 return Stats.compare(x, y);
             }
@@ -177,6 +208,7 @@ public sealed interface RowFilter permits RowFilter.Compare, RowFilter.Nulls, Ro
             }
             final var low = range.min();
             final var high = range.max();
+            final var value = uuid(this.value, low);
             // A writer that left NaN in a bound gives no order to prune by.
             if (low == null || high == null || nan(low) || nan(high) || !comparable(value, low)) {
                 return true;
@@ -207,9 +239,41 @@ public sealed interface RowFilter permits RowFilter.Compare, RowFilter.Nulls, Ro
             };
         }
 
+        /**
+         * The literal; a {@code byte[]} is a copy.
+         *
+         * @return the literal
+         */
+        @Override
+        public Object value() {
+            return value instanceof byte[] bytes ? bytes.clone() : value;
+        }
+
+        /**
+         * Equal to a comparison of the same column, operation and literal, a {@code byte[]} by its contents.
+         */
+        @Override
+        public boolean equals(final Object other) {
+            return other instanceof Compare that && column.equals(that.column) && operation == that.operation
+                    && Objects.deepEquals(value, that.value);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(column, operation, value instanceof byte[] bytes ? Arrays.hashCode(bytes)
+                    : Objects.hashCode(value));
+        }
+
+        @Override
+        public String toString() {
+            return "Compare[column=" + column + ", operation=" + operation + ", value="
+                    + (value instanceof byte[] bytes ? HexFormat.of().formatHex(bytes) : value) + "]";
+        }
+
         @Override
         public boolean matches(final Map<String, ?> row) {
             final var cell = typed(row.get(column));
+            final var value = uuid(this.value, cell);
             if (cell == null || !comparable(cell, value)) {
                 return false;
             }
@@ -226,7 +290,7 @@ public sealed interface RowFilter permits RowFilter.Compare, RowFilter.Nulls, Ro
 
         /**
          * {@code cell} in the literal's type when it is text: an integer first (a double rounds), then a double, a
-         * decimal, an instant, or {@code true} and {@code false}.
+         * decimal, an instant, a UUID, or {@code true} and {@code false}.
          */
         private Object typed(final Object cell) {
             if (!(cell instanceof String text)) {
@@ -245,6 +309,9 @@ public sealed interface RowFilter permits RowFilter.Compare, RowFilter.Nulls, Ro
                     return integer.get();
                 }
                 return Conversions.floating(text).orElse(null);
+            }
+            if (value instanceof UUID) {
+                return Conversions.uuid(text).orElse(null);
             }
             if (value instanceof Boolean) {
                 final var lower = text.toLowerCase(Locale.ROOT);

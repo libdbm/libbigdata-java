@@ -261,9 +261,8 @@ public final class Files {
      * the file's column of its id in a file that carries ids, else of its name, renamed to the field; a field the
      * file lacks is NULL. An integer or float column narrower than its field (a file written before an {@code int}
      * was promoted to {@code long}, or a {@code float} to {@code double}) is widened to it. A {@code uuid} field's
-     * value, at any depth, stored as its 16 bytes (the Iceberg spec's form, a fixed with or without the UUID logical
-     * type) reads as its canonical lower-case text; one stored as text reads as it
-     * is.
+     * value, at any depth, reads as a UUID from each of its three stored forms: a fixed of the UUID logical type (the
+     * Iceberg spec's form), a 16-byte fixed or binary without it, and its text.
      *
      * @param table  the batch, after {@link #mapped}
      * @param schema the bound schema, or the projected part of it
@@ -271,7 +270,7 @@ public final class Files {
      * @param path   the data file, for the message
      * @return the batch in {@code schema}, named {@value #NAME}
      * @throws Malformed CORRUPT for a column of a type its field cannot take, or a {@code uuid} stored as bytes
-     *                   that are not 16
+     *                   that are not 16 or as text that is not a UUID
      */
     public static Table shape(final Table table, final Schema schema, final Set<Integer> uuids,
                               final Location path) {
@@ -289,24 +288,26 @@ public final class Files {
             columns.add(found == null
                     ? Malformed.unwrap(Columns.values(field.name(), field.type(),
                     Collections.nCopies(table.size(), null)))
-                    : widen(text(found, field, uuids, path).withName(field.name()), field, path));
+                    : widen(uuid(found, field, uuids, path).withName(field.name()), field, path));
         }
         return Malformed.unwrap(Table.of(NAME, columns, schema));
     }
 
     /**
-     * {@code column} with each {@code uuid} value of {@code field}, at any depth, as its text: itself when none.
+     * {@code column} with each {@code uuid} value of {@code field}, at any depth, as a UUID: itself when none.
      */
-    private static Column text(final Column column, final Field field, final Set<Integer> uuids,
+    private static Column uuid(final Column column, final Field field, final Set<Integer> uuids,
                                final Location path) {
-        // A STRING column is the text form; a column of another type than the stored form is widen's to judge.
-        final var stored = field.type() == DataType.STRING ? DataType.BINARY : field.type();
-        if (!declares(field, uuids) || column.type() != stored) {
+        // A UUID column needs nothing; a column of another type than a stored form is widen's to judge.
+        final var stored = field.type() == DataType.UUID
+                ? column.type() == DataType.BINARY || column.type() == DataType.STRING
+                : column.type() == field.type();
+        if (!declares(field, uuids) || !stored) {
             return column;
         }
         final var values = new ArrayList<Object>(column.size());
         for (var i = 0; i < column.size(); i++) {
-            values.add(text(column.value(i), field, uuids, path));
+            values.add(uuid(column.value(i), field, uuids, path));
         }
         return Malformed.unwrap(Columns.values(column.name(), field.type(), values));
     }
@@ -320,9 +321,9 @@ public final class Files {
     }
 
     /**
-     * {@code value} of {@code field} with each {@code uuid} in it as its text, a 16-byte one converted.
+     * {@code value} of {@code field} with each {@code uuid} in it as a UUID, from its 16 bytes or its text.
      */
-    private static Object text(final Object value, final Field field, final Set<Integer> uuids,
+    private static Object uuid(final Object value, final Field field, final Set<Integer> uuids,
                                final Location path) {
         switch (value) {
             case null -> {
@@ -332,7 +333,7 @@ public final class Files {
                 final var out = new LinkedHashMap<Object, Object>(map);
                 for (final var child : field.children()) {
                     if (map.containsKey(child.name())) {
-                        out.put(child.name(), text(map.get(child.name()), child, uuids, path));
+                        out.put(child.name(), uuid(map.get(child.name()), child, uuids, path));
                     }
                 }
                 return out;
@@ -340,14 +341,14 @@ public final class Files {
             case Map<?, ?> map when field.type() == DataType.MAP -> {
                 final var entries = field.children().getFirst().children();
                 final var out = new LinkedHashMap<Object, Object>();
-                map.forEach((key, item) -> out.put(text(key, entries.getFirst(), uuids, path),
-                        text(item, entries.get(1), uuids, path)));
+                map.forEach((key, item) -> out.put(uuid(key, entries.getFirst(), uuids, path),
+                        uuid(item, entries.get(1), uuids, path)));
                 return out;
             }
             case List<?> list when field.type() == DataType.LIST -> {
                 final var out = new ArrayList<Object>(list.size());
                 for (final var item : list) {
-                    out.add(text(item, field.children().getFirst(), uuids, path));
+                    out.add(uuid(item, field.children().getFirst(), uuids, path));
                 }
                 return out;
             }
@@ -356,7 +357,11 @@ public final class Files {
                     throw Malformed.corrupt("Iceberg data file " + path + " holds a uuid of " + bytes.length
                             + " bytes in column \"" + field.name() + "\", where a uuid is 16");
                 }
-                return Transform.uuid(bytes);
+                return Conversions.uuid(bytes);
+            }
+            case String text when field.id() != null && uuids.contains(field.id()) -> {
+                return Conversions.uuid(text).orElseThrow(() -> Malformed.corrupt("Iceberg data file " + path
+                        + " holds \"" + text + "\" in uuid column \"" + field.name() + "\", which is not a UUID"));
             }
             default -> {
                 return value;

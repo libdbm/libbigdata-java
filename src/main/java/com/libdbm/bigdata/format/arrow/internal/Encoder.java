@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * Writes core columns as a record batch's Arrow nodes and buffers. A typed column's primitive array is copied into its
@@ -70,6 +71,7 @@ public final class Encoder {
             case LIST, MAP -> nested(column, field, node.getFirst(), validity);
             case STRUCT -> struct(column, field, node.getFirst(), validity);
             case INTERVAL -> new Encoded(node, List.of(validity, intervals(column, field)));
+            case UUID -> new Encoded(node, List.of(validity, uuids(column, field)));
         };
     }
 
@@ -308,6 +310,19 @@ public final class Encoder {
             out.putLong(i * 16 + 8, interval.micros() * 1_000);
         }
         return out.array();
+    }
+
+    // Each UUID's 16 bytes, most significant first, as the arrow.uuid extension type holds them. A null row is 0.
+    private static byte[] uuids(final Column column, final Field field) {
+        final var out = new byte[column.size() * 16];
+        for (var i = 0; i < column.size(); i++) {
+            final var value = column.value(i);
+            if (value != null) {
+                System.arraycopy(Conversions.bytes(cast(field.name(), DataType.UUID, value, UUID.class)), 0, out,
+                        i * 16, 16);
+            }
+        }
+        return out;
     }
 
     // Unscaled decimals as little-endian two's complement: 16 bytes, or 32 above precision 38 (the schema's 256-bit

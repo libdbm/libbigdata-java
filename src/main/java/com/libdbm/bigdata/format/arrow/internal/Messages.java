@@ -42,6 +42,16 @@ public final class Messages {
     // Decimals above this precision do not fit in 128 bits, so they are written in 256.
     private static final int NARROW = 38;
 
+    /**
+     * The custom metadata key naming a field's extension type.
+     */
+    private static final String EXTENSION = "ARROW:extension:name";
+
+    /**
+     * The name of Arrow's canonical UUID extension type, over fixed_size_binary[16].
+     */
+    private static final String UUID = "arrow.uuid";
+
     private Messages() {
     }
 
@@ -144,6 +154,7 @@ public final class Messages {
         final var children = field.children().isEmpty() ? 0
                 : builder.offsets(field.children().stream().mapToInt(child -> field(builder, child)).toArray());
         final var type = type(builder, field);
+        final var metadata = field.type() == DataType.UUID ? extension(builder) : 0;
         builder.start(7);
         builder.offset(0, name);
         builder.bool(1, field.nullable(), false);
@@ -151,12 +162,43 @@ public final class Messages {
         builder.offset(3, type.tail());
         // Field 4 is the dictionary encoding, never written.
         builder.offset(5, children);
-        // Field 6 is the custom metadata, never written.
+        // Field 6 is the custom metadata, written only to name a UUID's extension type.
+        if (metadata != 0) {
+            builder.offset(6, metadata);
+        }
         return builder.end();
     }
 
+    // The custom metadata naming the canonical arrow.uuid extension type, its metadata empty.
+    private static int extension(final Builder builder) {
+        final var pairs = new int[2];
+        final var keys = List.of(EXTENSION, "ARROW:extension:metadata");
+        final var values = List.of(UUID, "");
+        for (var i = 0; i < 2; i++) {
+            final var key = builder.string(keys.get(i));
+            final var value = builder.string(values.get(i));
+            builder.start(2);
+            builder.offset(0, key);
+            builder.offset(1, value);
+            pairs[i] = builder.end();
+        }
+        return builder.offsets(pairs);
+    }
+
+    // The extension type a field's custom metadata names, or null.
+    private static String extension(final Flat flat, final long table) {
+        for (var i = 0; i < flat.length(table, 6); i++) {
+            final var pair = flat.element(table, 6, i);
+            if (EXTENSION.equals(flat.string(pair, 0))) {
+                return flat.string(pair, 1);
+            }
+        }
+        return null;
+    }
+
     // The Arrow type of field: a date is written in days, a timestamp in microseconds with no zone, a time as
-    // time64[us], an interval as interval[month_day_nano].
+    // time64[us], an interval as interval[month_day_nano], a UUID as fixed_size_binary[16], the storage of the
+    // arrow.uuid extension its field's metadata names.
     private static Typed type(final Builder builder, final Field field) {
         return switch (field.type()) {
             case INT8 -> integer(builder, 8);
@@ -169,6 +211,11 @@ public final class Messages {
             case STRING -> empty(builder, Declared.UTF8);
             case BINARY -> empty(builder, Declared.BINARY);
             case NULL -> empty(builder, Declared.NULL);
+            case UUID -> {
+                builder.start(1);
+                builder.i32(0, 16, 0);
+                yield new Typed(Declared.FIXED_BINARY, builder.end());
+            }
             case INTERVAL -> {
                 // interval[month_day_nano]; the unit's default is YEAR_MONTH (0), so it is always written.
                 builder.start(1);
@@ -414,7 +461,9 @@ public final class Messages {
             throw Malformed.corrupt("Arrow " + parsed.type().label() + " field " + name + " has " + children.size()
                     + " children");
         }
-        final var field = new Field(name, parsed.type(), nullable, null, null,
+        // A fixed_size_binary[16] of the arrow.uuid extension type is a UUID.
+        final var uuid = code == Declared.FIXED_BINARY && parsed.width() == 16 && UUID.equals(extension(flat, table));
+        final var field = new Field(name, uuid ? DataType.UUID : parsed.type(), nullable, null, null,
                 children.stream().map(Declared::field).toList(), parsed.precision(), parsed.scale(), null);
         return new Declared(field, code, parsed.width(), parsed.unit(), parsed.signed(), children, encoding);
     }

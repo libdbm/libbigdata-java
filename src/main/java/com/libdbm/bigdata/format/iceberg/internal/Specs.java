@@ -187,7 +187,7 @@ public final class Specs {
         final var columns = new ArrayList<>(table.columns());
         final var fields = new ArrayList<>(table.schema().fields());
         for (final var source : sources) {
-            // A uuid identity is keyed by the canonical text apply gives, so one UUID in two cases is one partition.
+            // A uuid identity is keyed by the UUID apply gives, so a UUID and its text in either case are one partition.
             if (source.transform() instanceof Transform.Identity && !source.uuid()) {
                 keys.add(source.column());
                 continue;
@@ -467,7 +467,7 @@ public final class Specs {
      * @param type      the type of its values (the transform's result type)
      * @param precision the source column's decimal precision, or null
      * @param scale     the source column's decimal scale, or null
-     * @param uuid      whether the source column is an Iceberg {@code uuid}, which core holds as its text
+     * @param uuid      whether the source column is an Iceberg {@code uuid}, its values UUIDs or their text
      * @param local     whether the source column is an Iceberg {@code timestamp}, not adjusted to UTC
      */
     public record Source(String name, String column, int source, Transform transform, DataType type,
@@ -490,9 +490,10 @@ public final class Specs {
         }
 
         /**
-         * This field's value for the source column's {@code value} of core type {@code type}, NULL staying NULL. A
-         * bucket over an Iceberg {@code uuid} hashes the value's 16 bytes, as the Iceberg spec does (core holds a
-         * uuid as text, and hashing the text would place rows in other buckets than other engines do).
+         * This field's value for the source column's {@code value} of core type {@code type}, NULL staying NULL. An
+         * Iceberg {@code uuid}'s value, a UUID or its text, is taken as the UUID: an identity gives it, and a bucket
+         * hashes its 16 bytes, as the Iceberg spec does (hashing the text would place rows in other buckets than
+         * other engines do).
          *
          * @param value the source column's value, in core's form
          * @param type  the source column's core type
@@ -500,26 +501,12 @@ public final class Specs {
          * @throws Malformed INVALID for a {@code uuid} column's value that is not a UUID
          */
         public Object apply(final Object value, final DataType type) {
-            // An identity value is the UUID's canonical text, so one UUID in two cases is one partition.
-            if (uuid && value instanceof String text && transform instanceof Transform.Identity) {
-                try {
-                    return Transform.uuid(Transform.uuid(text));
-                } catch (final IllegalArgumentException error) {
-                    throw new Malformed(new ErrorDetails(Kind.INVALID, "Iceberg uuid column " + column + " holds \""
-                            + text + "\", which is not a UUID"));
-                }
+            if (uuid && value instanceof String text) {
+                final var parsed = Conversions.uuid(text).orElseThrow(() -> new Malformed(new ErrorDetails(
+                        Kind.INVALID, "Iceberg uuid column " + column + " holds \"" + text + "\", which is not a UUID")));
+                return transform.apply(parsed, DataType.UUID);
             }
-            if (uuid && value instanceof String text && transform instanceof Transform.Bucket) {
-                final byte[] bytes;
-                try {
-                    bytes = Transform.uuid(text);
-                } catch (final IllegalArgumentException error) {
-                    throw new Malformed(new ErrorDetails(Kind.INVALID, "Iceberg uuid column " + column + " holds \""
-                            + text + "\", which is not a UUID"));
-                }
-                return transform.apply(bytes, DataType.BINARY);
-            }
-            return transform.apply(value, type);
+            return transform.apply(value, uuid ? DataType.UUID : type);
         }
     }
 
@@ -533,8 +520,8 @@ public final class Specs {
      * @param type      the type of its values (the transform's result type)
      * @param precision the source column's decimal precision, or null
      * @param scale     the source column's decimal scale, or null
-     * @param uuid      whether its values are an Iceberg {@code uuid}'s (an identity over a {@code uuid} column), core's
-     *                  text written in the manifest as the Iceberg spec's 16-byte {@code fixed} of logical type {@code uuid}
+     * @param uuid      whether its values are an Iceberg {@code uuid}'s (an identity over a {@code uuid} column), UUIDs
+     *                  written in the manifest as the Iceberg spec's 16-byte {@code fixed} of logical type {@code uuid}
      * @param local     whether its values are a {@code timestamp}'s (an identity over a {@code timestamp} column), written
      *                  in the manifest {@code "adjust-to-utc": false}, as the Iceberg spec's Avro mapping has it (a
      *                  {@code timestamptz}'s are {@code true})

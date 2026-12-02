@@ -338,7 +338,7 @@ class InteropTests {
             case DATE, TIMESTAMP -> "t" + Conversions.micros((Instant) value);
             case TIME -> "u" + Conversions.micros((Duration) value);
             // Not in every(): the interval tests print their own form.
-            case INTERVAL -> value.toString();
+            case INTERVAL, UUID -> value.toString();
             case DECIMAL -> "n" + new BigDecimal((BigInteger) value, field.scale()).toPlainString();
             case LIST -> "[" + ((List<?>) value).stream().map(item -> text(item, field.children().getFirst()))
                     .collect(Collectors.joining(",")) + "]";
@@ -487,6 +487,45 @@ class InteropTests {
                         for v in table.column('x').to_pylist():
                             print('null' if v is None else '%d,%d,%d' % (v.months, v.days, v.nanoseconds))
                         """, file, stream ? "stream" : "file"));
+    }
+
+    /**
+     * A UUID column written here pyarrow reads as its {@code arrow.uuid} extension type; one pyarrow writes, with
+     * {@code pa.uuid()}, reads here as UUID.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void testPyarrowReadsAndWritesAUUIDColumn(final boolean stream) {
+        pyarrow();
+        final var file = path("uuid.arrow");
+        final var uuid = UUID.fromString("f79c3e09-677c-4bbd-a479-3f349cb785e7");
+        final var table = ok(Table.of("t", List.of(column("u", DataType.UUID, uuid, null)), new Schema(List.of(
+                Field.of("u", DataType.UUID, true)))));
+        ok(new ArrowWriter(ArrowOptions.builder().stream(stream).build()).write(LOCAL, Location.file(file), table));
+        assertEquals(List.of("extension<arrow.uuid>", uuid.toString(), "null"), python("""
+                import sys, pyarrow as pa, pyarrow.ipc as ipc
+                source = pa.memory_map(sys.argv[1])
+                reader = ipc.open_stream(source) if sys.argv[2] == 'stream' else ipc.open_file(source)
+                table = reader.read_all()
+                print(table.schema.field('u').type)
+                for v in table.column('u').to_pylist():
+                    print('null' if v is None else str(v))
+                """, file, stream ? "stream" : "file"));
+        final var written = path("pyarrow-uuid.arrow");
+        python("""
+                import sys, uuid, pyarrow as pa, pyarrow.ipc as ipc
+                table = pa.table({"u": pa.array([uuid.UUID("f79c3e09-677c-4bbd-a479-3f349cb785e7").bytes, None],
+                                                type=pa.uuid())})
+                with pa.OSFile(sys.argv[1], "wb") as sink:
+                    writer = ipc.new_stream(sink, table.schema) if sys.argv[2] == 'stream' \
+                        else ipc.new_file(sink, table.schema)
+                    writer.write_table(table)
+                    writer.close()
+                """, written, stream ? "stream" : "file");
+        final var read = ok(new ArrowReader(ArrowOptions.builder().stream(stream).build()).read(LOCAL,
+                Location.file(written), ScanOptions.defaults()));
+        assertEquals(DataType.UUID, read.schema().fields().getFirst().type());
+        assertEquals(Arrays.asList(uuid, null), read.column(0).values());
     }
 
     /**

@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.UUID;
 
 /**
  * Mergeable per-column statistics: the total {@code count} (nulls and NaN included), {@code nulls}, {@code nans}, and
@@ -91,6 +92,9 @@ public record Stats(long count, long nulls, long nans, Object min, Object max) {
         }
         if (a instanceof byte[] x && b instanceof byte[] y) {
             return Arrays.compareUnsigned(x, y);
+        }
+        if (a instanceof UUID x && b instanceof UUID y) {
+            return Conversions.compare(x, y);
         }
         return ((Comparable) a).compareTo(b);
     }

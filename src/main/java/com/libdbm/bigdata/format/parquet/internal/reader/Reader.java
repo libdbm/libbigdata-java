@@ -109,12 +109,27 @@ public final class Reader {
     private final Boolean[] verdicts;
 
     /**
+     * The rows of a group a read of chosen rows keeps ({@link #group}), which the page indexes then map to the pages
+     * read in place of a filter's; null for any other read.
+     */
+    private final Ranges chosen;
+
+    /**
      * Reads the footer from {@code input}, unless {@code parsed} gives it, and lays out its schema. A footer read here
      * is read from the file's tail ({@link Tail}), which then serves the chunks inside it; a given footer brings its
      * tail, which serves them the same way. A null {@code budget} is one of this read alone.
      */
     private Reader(final Input input, final Parsed parsed, final ParquetOptions options,
                    final ScanOptions scan, final Budget budget) {
+        this(input, parsed, options, scan, budget, null);
+    }
+
+    /**
+     * As the other constructor, a read of the rows {@code chosen} keeps of a group, or of every row for null.
+     */
+    private Reader(final Input input, final Parsed parsed, final ParquetOptions options,
+                   final ScanOptions scan, final Budget budget, final Ranges chosen) {
+        this.chosen = chosen;
         this.input = input == null ? null : parsed != null ? parsed.tail().on(input) : Tail.of(input);
         this.footer = parsed != null ? parsed.footer() : parse(this.input);
         this.leaves = Converter.leaves(this.footer.schema());
@@ -333,6 +348,106 @@ public final class Reader {
     }
 
     /**
+     * The statistics of each flat top-level column of {@code parsed}'s row group {@code index}, by name, decoded as a
+     * filter judges them; a column in a sort order this reader does not know has none.
+     *
+     * @param parsed the parsed footer
+     * @param index  the row group's index, a precondition
+     * @return the bounds, in file order
+     */
+    public static Map<String, ColumnBounds> bounds(final Parsed parsed, final int index) {
+        final var footer = parsed.footer();
+        final var group = footer.groups().get(index);
+        final var orders = footer.orders();
+        final var columns = Groups.columns(footer.schema(), group, Layout.of(footer.schema()));
+        final var out = new LinkedHashMap<String, ColumnBounds>();
+        for (var i = 0; i < columns.size(); i++) {
+            final var info = columns.get(i);
+            final var element = info.element();
+            if (info.name().contains(".") || element.repetition() == Repetition.REPEATED) {
+                continue;
+            }
+            final var typed = orders == null || i >= orders.size() || orders.get(i).typed();
+            final var metadata = info.chunk().metadata();
+            final var unsigned = Converter.unsigned(element);
+            out.put(info.name(), !typed ? new ColumnBounds(null, null, null, null, group.rows(), false)
+                    : Bounds.of(metadata == null ? null : metadata.statistics(), Converter.type(element),
+                    group.rows(), unsigned == null ? null : unsigned.bits(), element));
+        }
+        return out;
+    }
+
+    /**
+     * The indexes of {@code parsed}'s row groups that {@code filter} keeps, judged as a read judges them: by their
+     * statistics and their bloom filters, read from {@code input}, which stays open. Throws {@link Malformed}: INVALID
+     * for a filtered column the file lacks, IO or CORRUPT for a bloom filter that cannot be read.
+     *
+     * @param input   the open file
+     * @param parsed  its parsed footer and tail
+     * @param options how the file is read
+     * @param filter  the filter
+     * @param budget  the bytes the reads' whole-chunk buffers may hold at once
+     * @return the kept indexes, ascending
+     */
+    public static List<Integer> kept(final Input input, final Parsed parsed, final ParquetOptions options,
+                                     final RowFilter filter, final Budget budget) {
+        final var reader = new Reader(input, parsed, options, ScanOptions.builder().filter(filter).build(), budget);
+        reader.known();
+        final var out = new ArrayList<Integer>();
+        for (var index = 0; index < parsed.footer().groups().size(); index++) {
+            if (!reader.skip(index)) {
+                out.add(index);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * The top-level {@code columns} of {@code parsed}'s row group {@code index}, in file order, from {@code input},
+     * which stays open; with {@code rows}, only the rows at those places in the group. A selection is mapped to the
+     * pages that hold it when every projected column has an offset index, and those pages alone are read; otherwise
+     * the group is read whole and the rows taken. Throws {@link Malformed}: INVALID for a column the file lacks or a
+     * dotted leaf name, and as a read fails.
+     *
+     * @param input   the open file
+     * @param parsed  its parsed footer and tail
+     * @param options how the file is read
+     * @param columns the top-level columns to read
+     * @param index   the row group's index, a precondition
+     * @param rows    the places of the rows to keep, ascending and distinct within the group, or null for every row
+     * @param budget  the bytes the reads' whole-chunk buffers may hold at once
+     * @return the rows
+     */
+    public static Table group(final Input input, final Parsed parsed, final ParquetOptions options,
+                              final List<String> columns, final int index, final int[] rows, final Budget budget) {
+        final var chosen = rows == null ? null : ranges(rows);
+        final var reader = new Reader(input, parsed, options, ScanOptions.builder().projection(columns).build(),
+                budget, chosen);
+        final var spans = reader.new Part(index, Integer.MAX_VALUE).all();
+        final var table = spans.isEmpty() ? Table.empty(NAME, reader.schema())
+                : joined(spans.stream().map(Span::rows).toList());
+        return rows == null || table.size() == rows.length ? table : table.filter(rows);
+    }
+
+    /**
+     * {@code rows}, ascending and distinct, as the ranges of their consecutive runs.
+     */
+    private static Ranges ranges(final int[] rows) {
+        final var starts = new long[rows.length];
+        final var ends = new long[rows.length];
+        var count = 0;
+        for (final var row : rows) {
+            if (count > 0 && ends[count - 1] == row) {
+                ends[count - 1] = row + 1L;
+            } else {
+                starts[count] = row;
+                ends[count++] = row + 1L;
+            }
+        }
+        return new Ranges(Arrays.copyOf(starts, count), Arrays.copyOf(ends, count));
+    }
+
+    /**
      * What {@code parsed}'s footer says of the top-level column {@code column}: its distinct count,
      * the sum of every row group's statistics' {@code distinct_count} (at most the file's rows) when each gives one,
      * and its least and greatest value across the groups when each states them in a known order. Nothing for a
@@ -376,7 +491,7 @@ public final class Reader {
             }
             final var unsigned = Converter.unsigned(info.element());
             final var bounds = Bounds.of(stats, Converter.type(info.element()), group.rows(),
-                    unsigned == null ? null : unsigned.bits(), Converter.uuid(info.element()), info.element());
+                    unsigned == null ? null : unsigned.bits(), info.element());
             final var typed = orders == null || index >= orders.size() || orders.get(index).typed();
             if (!typed || !(bounds.min() instanceof Long || bounds.min() instanceof Double
                     || bounds.min() instanceof String) || bounds.max() == null
@@ -756,7 +871,7 @@ public final class Reader {
             final var unsigned = Converter.unsigned(info.element());
             final var metadata = info.chunk().metadata();
             bounds.put(name, Bounds.of(metadata == null ? null : metadata.statistics(), type, group.rows(),
-                    unsigned == null ? null : unsigned.bits(), Converter.uuid(info.element()), info.element()));
+                    unsigned == null ? null : unsigned.bits(), info.element()));
         }
         return !filter.keep(bounds) || absent(filter, columns, positions, new HashMap<>());
     }
@@ -793,13 +908,13 @@ public final class Reader {
     }
 
     /**
-     * What the page indexes leave of {@code group}: null to read it whole, when there is no
-     * filter, a column is nested or reads tolerantly, a projected column has no offset index, or the indexes keep
+     * What the page indexes leave of {@code group}, the rows kept those {@link #chosen} names or else those the filter's
+     * pages may match: null to read it whole, when there is neither chosen rows nor a filter, a column is nested or reads tolerantly, a projected column has no offset index, or the indexes keep
      * every row. A filtered column's pages are judged by their min, max and NULL count as {@link #judge} judges a
      * group's; one without a column index keeps every row.
      */
     private Pruned pages(final RowGroup group) {
-        if (filter == null || options.tolerate()) {
+        if (filter == null && chosen == null || options.tolerate()) {
             return null;
         }
         final var columns = Groups.columns(footer.schema(), group, layout);
@@ -821,7 +936,7 @@ public final class Reader {
         if (offsets.isEmpty()) {
             return null;
         }
-        final var kept = ranges(filter, columns, positions, offsets, group.rows());
+        final var kept = chosen != null ? chosen : ranges(filter, columns, positions, offsets, group.rows());
         if (kept.count() == group.rows()) {
             return null;
         }
@@ -917,7 +1032,7 @@ public final class Reader {
             final var stats = new Statistics(null, null, count, null, empty ? null : values.maxes().get(i),
                     empty ? null : values.mins().get(i));
             final var bounds = Bounds.of(stats, type, to - from, unsigned == null ? null : unsigned.bits(),
-                    Converter.uuid(info.element()), info.element());
+                    info.element());
             if (part.keep(Map.of(name, bounds))) {
                 out = out.or(new Ranges(new long[]{from}, new long[]{to}));
             }

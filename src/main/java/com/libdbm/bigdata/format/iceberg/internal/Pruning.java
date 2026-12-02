@@ -4,7 +4,6 @@ import com.libdbm.bigdata.core.*;
 import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.format.iceberg.internal.Plan.DataFile;
 import com.libdbm.bigdata.format.iceberg.internal.Plan.Summary;
-import com.libdbm.bigdata.format.parquet.internal.schema.Converter;
 
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
@@ -20,9 +19,15 @@ import java.util.regex.Pattern;
 public final class Pruning {
 
     /**
-     * The first 16 characters of a UUID's text, which a truncated STRING-form bound of one holds.
+     * The first 16 characters of a UUID's text, which a truncated STRING-form bound of one holds; an upper bound's
+     * last character is incremented, so may be the character after a hexadecimal digit.
      */
-    private static final Pattern PREFIX = Pattern.compile("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{2}$");
+    private static final Pattern PREFIX = Pattern.compile("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F][0-9a-gA-G:]$");
+
+    /**
+     * The zero UUID's text, whose tail completes a truncated bound's.
+     */
+    private static final String ZERO = "00000000-0000-0000-0000-000000000000";
 
     private Pruning() {
     }
@@ -230,8 +235,8 @@ public final class Pruning {
      * Whether a bucket partition field {@code part} over {@code field}, whose units hold buckets {@code low} to
      * {@code high}, may hold a row {@code filter} matches: one of the filter's equality values on the column must hash
      * into that range. A decimal with digits past the column's scale equals no row, so it
-     * names no bucket; one that fits hashes at the column's scale; a {@code uuid}, held as its text, hashes as its
-     * 16 bytes; a value the column's type does not hold keeps the unit.
+     * names no bucket; one that fits hashes at the column's scale; a {@code uuid}, given as a UUID or its text, hashes
+     * as its 16 bytes; a value the column's type does not hold keeps the unit.
      */
     private static boolean bucketed(final Part part, final Field field, final RowFilter filter, final Object low,
                                     final Object high, final Set<Integer> uuids) {
@@ -252,8 +257,12 @@ public final class Pruning {
                     continue;
                 }
                 column = fitted;
-            } else if (value instanceof String text && uuid) {
-                column = Converter.uuid(text);
+            } else if (uuid) {
+                column = switch (value) {
+                    case UUID literal -> Conversions.bytes(literal);
+                    case String text -> Conversions.uuid(text).map(Conversions::bytes).orElse(null);
+                    default -> null;
+                };
                 if (column == null) {
                     return true;
                 }
@@ -341,11 +350,11 @@ public final class Pruning {
      * toward zero as its values are read), and a decimal is its unscaled big-endian value at the field's scale; other
      * types are the Parquet statistics form, which {@link ColumnBounds#decode} reads (a long or double column may
      * hold a 4-byte bound written before the column was widened). A {@code uuid} column's 16-byte bound, the Iceberg
-     * spec's form, is its canonical lower-case text, whose order is the bytes' unsigned order, so it prunes a STRING
-     * filter as the rows compare; a {@code uuid} column's other bound is the UTF-8 text the STRING form wrote. Since
-     * string bounds are truncated to 16 code points, the STRING form's bound of a UUID's text is 16
-     * bytes too: 16 bytes that read as the start of a UUID's text are taken as that text, as the STRING form's
-     * other bounds are.
+     * spec's form, is the UUID it holds; a bound the text form wrote is the UUID its text holds. Since string bounds
+     * are truncated to 16 code points, the text form's bound is often 16 bytes too: 16 bytes that read as the start of
+     * a UUID's text are taken as text. A truncated text is the UUID it starts, zeros after: a lower bound so read is
+     * at most the values it bounds, and an upper bound, whose last character the Iceberg spec increments when it
+     * truncates, is above them; text that is not then a UUID is no bound.
      *
      * @param bytes the bound, or null
      * @param field the field, its type that of the bound
@@ -357,9 +366,13 @@ public final class Pruning {
         if (bytes == null) {
             return null;
         }
-        if (uuid && bytes.length == 16) {
-            final var text = new String(bytes, StandardCharsets.ISO_8859_1);
-            return PREFIX.matcher(text).matches() ? text : Transform.uuid(bytes);
+        if (uuid) {
+            if (bytes.length == 16 && !PREFIX.matcher(new String(bytes, StandardCharsets.ISO_8859_1)).matches()) {
+                return Conversions.uuid(bytes);
+            }
+            final var text = new String(bytes, StandardCharsets.UTF_8);
+            return Conversions.uuid(text.length() < ZERO.length() ? text + ZERO.substring(text.length()) : text)
+                    .orElse(null);
         }
         return switch (field.type()) {
             case DATE -> ColumnBounds.decode(bytes, DataType.INT32) instanceof Long days

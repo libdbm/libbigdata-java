@@ -315,7 +315,8 @@ class WriterTests {
             assertEquals(1L, json.get("last-sequence-number"));
             final var snapshot = list(metadata, "snapshots").getFirst();
             // The summary, with the totals a planner reads.
-            assertEquals(Map.of("operation", "append", "total-records", "1", "total-data-files", "1"),
+            assertEquals(Map.of("operation", "append", "added-data-files", "1", "added-records", "1",
+                    "total-records", "1", "total-data-files", "1"),
                     snapshot.get("summary"));
             assertFalse(snapshot.containsKey("parent-snapshot-id"));
             assertEquals(Map.of("main", Map.of("snapshot-id", snapshot.get("snapshot-id"), "type", "branch")),
@@ -382,7 +383,8 @@ class WriterTests {
             assertEquals(3L, metadata.json().get("last-column-id"));
             assertEquals(2, list(metadata, "snapshots").size());
             // The overwrite's totals are its own file's alone.
-            assertEquals(Map.of("operation", "overwrite", "total-records", "1", "total-data-files", "1"),
+            assertEquals(Map.of("operation", "overwrite", "added-data-files", "1", "added-records", "1",
+                    "total-records", "1", "total-data-files", "1"),
                     list(metadata, "snapshots").getLast().get("summary"));
             assertEquals(1, manifests(storage, root).size());
             assertEquals(1L, list(metadata, "snapshots").getLast().get("schema-id"));

@@ -32,6 +32,12 @@ public final class Schemas {
      */
     public static final String INTERVAL = "libbigdata.interval";
 
+    /**
+     * The field metadata key marking a {@code binary} field a UUID: its data files hold a UUID's 16 bytes, of the
+     * Parquet UUID logical type, which another reader reads as binary.
+     */
+    public static final String UUID = "libbigdata.uuid";
+
     private Schemas() {
     }
 
@@ -185,13 +191,13 @@ public final class Schemas {
         final var list = new ArrayList<Object>(fields.size());
         for (final var field : fields) {
             final var json = new LinkedHashMap<String, Object>();
-            final var interval = field.type() == DataType.INTERVAL;
+            final var mark = field.type() == DataType.INTERVAL ? INTERVAL : field.type() == DataType.UUID ? UUID : null;
             final var metadata = new LinkedHashMap<String, Object>(field.metadata());
-            if (interval) {
-                metadata.put(INTERVAL, true);
+            if (mark != null) {
+                metadata.put(mark, true);
             }
             json.put("name", field.name());
-            json.put("type", interval ? "binary" : type(field));
+            json.put("type", mark != null ? "binary" : type(field));
             json.put("nullable", field.nullable());
             json.put("metadata", metadata);
             list.add(json);
@@ -203,13 +209,14 @@ public final class Schemas {
     }
 
     /**
-     * The Spark type of {@code field}: a name, or an object for a struct, an array or a map. An interval here is a
-     * list's element or a map's key or value, which has no metadata to mark it, so it is refused.
+     * The Spark type of {@code field}: a name, or an object for a struct, an array or a map. An interval or a UUID
+     * here is a list's element or a map's key or value, which has no metadata to mark it, so it is refused.
      */
     private static Object type(final Field field) {
         return switch (field.type()) {
-            case INTERVAL -> throw new Malformed(new ErrorDetails(Kind.UNSUPPORTED, "Delta marks an interval only "
-                    + "on a field, not on the " + field.name() + " of a list or map"));
+            case INTERVAL, UUID -> throw new Malformed(new ErrorDetails(Kind.UNSUPPORTED, "Delta marks "
+                    + (field.type() == DataType.INTERVAL ? "an interval" : "a uuid") + " only on a field, not on the "
+                    + field.name() + " of a list or map"));
             case STRUCT -> struct(field.children());
             case LIST -> {
                 final var element = field.children().getFirst();
@@ -342,10 +349,13 @@ public final class Schemas {
             return new Field(name, kind, nullable, metadata, null, List.of(), decimal.precision(), decimal.scale(),
                     null);
         }
-        if (kind == DataType.BINARY && Boolean.TRUE.equals(metadata.get(INTERVAL))) {
-            final var unmarked = new LinkedHashMap<>(metadata);
-            unmarked.remove(INTERVAL);
-            return new Field(name, DataType.INTERVAL, nullable, unmarked, null, List.of(), null, null, null);
+        for (final var mark : List.of(INTERVAL, UUID)) {
+            if (kind == DataType.BINARY && Boolean.TRUE.equals(metadata.get(mark))) {
+                final var unmarked = new LinkedHashMap<>(metadata);
+                unmarked.remove(mark);
+                return new Field(name, mark.equals(INTERVAL) ? DataType.INTERVAL : DataType.UUID, nullable, unmarked,
+                        null, List.of(), null, null, null);
+            }
         }
         return new Field(name, kind, nullable, metadata, null, List.of(), null, null, null);
     }
@@ -473,9 +483,11 @@ public final class Schemas {
         for (final var field : objects(root)) {
             final var old = prior.get(field.get("name"));
             final var own = field.get("metadata");
-            // An interval's own mark is no metadata of its own: the old field, of the same structure, holds it too.
+            // An interval's or a UUID's own mark is no metadata of its own: the old field, of the same structure,
+            // holds it too.
             if (old != null && (own == null || own instanceof Map<?, ?> map && (map.isEmpty()
-                    || map.size() == 1 && Boolean.TRUE.equals(map.get(INTERVAL))))
+                    || map.size() == 1 && (Boolean.TRUE.equals(map.get(INTERVAL))
+                    || Boolean.TRUE.equals(map.get(UUID)))))
                     && same(parsed(old), parsed(field))) {
                 final var carried = new LinkedHashMap<Object, Object>(field);
                 carried.put("metadata", old.get("metadata"));

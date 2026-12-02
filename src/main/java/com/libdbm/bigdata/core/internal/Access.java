@@ -47,6 +47,14 @@ public interface Access {
     Column primitives(String name, DataType type, long[] data, byte[] bitmap);
 
     /**
+     * A column of {@code type}, BINARY or UUID, of values {@code width} bytes each, end to end in {@code data}, and an
+     * optional null bitmap, without copying. Throws {@link IllegalArgumentException} for another type, a UUID width
+     * other than 16, a width below 1, a {@code data} length that is not a multiple of it, or a bitmap of the wrong
+     * length.
+     */
+    FixedColumn fixed(String name, DataType type, int width, byte[] data, byte[] bitmap);
+
+    /**
      * A {@link #primitives} column of {@code type} from boxed {@code values}, or empty when {@code type} is not a date,
      * timestamp, time or decimal or a value has no integer that gives it back (a date that is not a UTC midnight, an
      * instant or a duration finer than a microsecond, an unscaled value past 64 bits, a null in a column that is not
@@ -61,8 +69,8 @@ public interface Access {
 
     /**
      * The backing buffer of a column: the primitive array of a numeric column, the UTF-8 bytes of a string column,
-     * the value bits of a boolean column, the {@code long[]} of a {@link #primitive} column, the unmodifiable value
-     * list of a boxed column. The caller must not change it.
+     * the value bits of a boolean column, the {@code long[]} of a {@link #primitive} column, the values end to end of a
+     * {@link FixedColumn}, the unmodifiable value list of a boxed column. The caller must not change it.
      */
     Object buffer(Column column);
 
@@ -81,7 +89,8 @@ public interface Access {
      * else a copy of its range. For a reader that hands the buffer on to code indexing it from 0;
      * a reader that loops over the buffer itself reads {@link #buffer} from {@link #start}.
      *
-     * @param column an integer, float, primitive or boolean column (a boolean's packed bits realigned to bit 0)
+     * @param column an integer, float, primitive, fixed-width or boolean column (a boolean's packed bits realigned to
+     *               bit 0; a fixed-width column's rows, width bytes each)
      * @return its values, as {@link #buffer} types them
      */
     Object range(Column column);

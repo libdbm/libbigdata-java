@@ -210,8 +210,11 @@ class SchemaTests {
             }
             assertEquals(new Fixed(2, null, null, null),
                     parse("{\"type\":\"fixed\",\"name\":\"f\",\"size\":2,\"logicalType\":\"date\"}").root());
-            assertEquals(new Fixed(16, null, null, null), parse("""
+            // A uuid annotates a fixed of 16 bytes only.
+            assertEquals(new Fixed(16, "uuid", null, null), parse("""
                     {"type":"fixed","name":"u","size":16,"logicalType":"uuid","precision":3}""").root());
+            assertEquals(new Fixed(8, null, null, null), parse("""
+                    {"type":"fixed","name":"u","size":8,"logicalType":"uuid"}""").root());
         }
     }
 

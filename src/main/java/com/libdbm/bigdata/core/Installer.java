@@ -39,6 +39,12 @@ final class Installer implements Access {
     }
 
     @Override
+    public FixedColumn fixed(final String name, final DataType type, final int width, final byte[] data,
+                             final byte[] bitmap) {
+        return FixedColumn.adopt(name, type, width, data, bitmap);
+    }
+
+    @Override
     public Optional<Column> encode(final String name, final DataType type, final List<?> values,
                                    final boolean nullable) {
         return Optional.ofNullable(PrimitiveColumn.encode(name, type, values, nullable));
@@ -57,6 +63,7 @@ final class Installer implements Access {
             case StringColumn strings -> strings.bytes();
             case BoolColumn booleans -> booleans.bits();
             case PrimitiveColumn primitives -> primitives.data();
+            case FixedColumn fixed -> fixed.data();
             case ListColumn list -> list.data();
         };
     }
@@ -69,6 +76,7 @@ final class Installer implements Access {
             case StringColumn strings -> strings.bitmap();
             case BoolColumn booleans -> booleans.bitmap();
             case PrimitiveColumn primitives -> primitives.bitmap();
+            case FixedColumn fixed -> fixed.bitmap();
             case ListColumn ignored -> null;
         };
     }
@@ -81,6 +89,7 @@ final class Installer implements Access {
             case PrimitiveColumn primitives -> primitives.start();
             case StringColumn strings -> strings.start();
             case BoolColumn booleans -> booleans.start();
+            case FixedColumn fixed -> fixed.start();
             case ListColumn ignored -> 0;
         };
     }
@@ -94,6 +103,13 @@ final class Installer implements Access {
             // Packed bits: realigned to bit 0, an eighth of a byte a row.
             final var bits = (byte[]) buffer;
             return start == 0 && bits.length == Bitmap.bytes(size) ? bits : Bitmap.slice(bits, start, size);
+        }
+        if (column instanceof FixedColumn fixed) {
+            // Values end to end: the view's rows, width bytes each.
+            final var bytes = (byte[]) buffer;
+            final var width = fixed.width();
+            return start == 0 && bytes.length == size * width ? bytes
+                    : Arrays.copyOfRange(bytes, start * width, (start + size) * width);
         }
         if (start == 0 && Array.getLength(buffer) == size) {
             return buffer;

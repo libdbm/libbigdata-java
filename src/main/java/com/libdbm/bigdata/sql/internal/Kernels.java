@@ -70,7 +70,7 @@ public final class Kernels {
     /**
      * The order of two non-null values of the same kind: booleans as false before true, binary as unsigned bytes with
      * a shorter prefix first, numbers by value (-0.0 equal to 0.0, NaN equal to NaN and after every number), text by
-     * code point ({@code Stats.compare}), lists element by element and structs and maps entry by entry as
+     * code point ({@code Stats.compare}), UUIDs as their bytes unsigned ({@link Conversions#compare(UUID, UUID)}), lists element by element and structs and maps entry by entry as
      * DuckDB orders them ({@link #nested}), anything else by {@link Comparable#compareTo}. Shared by comparisons, MIN
      * and MAX, and sorting. Throws {@link ClassCastException} for values that do not compare.
      *
@@ -88,6 +88,9 @@ public final class Kernels {
         }
         if (a instanceof String x && b instanceof String y) {
             return Stats.compare(x, y);
+        }
+        if (a instanceof UUID x && b instanceof UUID y) {
+            return Conversions.compare(x, y);
         }
         if (number(a) && number(b)) {
             // An integer against a double exactly, -0.0 equal to 0.0, and NaN equal to NaN and above every other
@@ -1313,6 +1316,18 @@ public final class Kernels {
                 }
                 yield ListColumn.of(list.name(), list.type(), data, true).value();
             }
+            // Fixed-width values stay end to end, nullable when the source is or a row is padding.
+            case FixedColumn fixed -> {
+                final var width = fixed.width();
+                final var out = new byte[indices.length * width];
+                for (var i = 0; i < indices.length; i++) {
+                    if (indices[i] >= 0) {
+                        fixed.read(indices[i], out, i * width);
+                    }
+                }
+                yield ACCESS.fixed(fixed.name(), fixed.type(), width, out,
+                        padded || fixed.nullable() ? nulls(fixed, indices) : null);
+            }
             // A date, timestamp, time or decimal held as integers stays so, nullable when its source is or a row is
             // padding.
             default -> ACCESS.primitives(column.name(), column.type(), (long[]) pick(column, indices),
@@ -1832,6 +1847,7 @@ public final class Kernels {
             case String ignored -> "VARCHAR";
             case byte[] ignored -> "BLOB";
             case Instant ignored -> "TIMESTAMP";
+            case UUID ignored -> "UUID";
             default -> value.getClass().getSimpleName();
         };
     }

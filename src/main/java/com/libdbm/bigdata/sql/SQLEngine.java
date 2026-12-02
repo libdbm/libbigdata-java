@@ -225,9 +225,10 @@ public final class SQLEngine implements AutoCloseable {
      * <p>{@code parameters} are the values of the statement's {@code $1}, {@code $2}, ... (by number) or {@code ?}
      * (in the order written), bound as typed literals: they never take part in parsing, so a value cannot change the
      * statement. A value is a {@link Boolean}, {@link Integer}, {@link Long}, {@link Double}, {@link String},
-     * {@code core.Decimal}, {@link Instant}, {@link Duration} within a day, {@code core.Interval}, {@code byte[]} or
-     * null, each of the SQL type it stands for: BOOLEAN; INTEGER; INTEGER or BIGINT by its
-     * size; DOUBLE; VARCHAR; DECIMAL of its digits and scale; TIMESTAMP; TIME; INTERVAL; BINARY; NULL. A count that
+     * {@code core.Decimal}, {@link Instant}, {@link Duration} within a day, {@code core.Interval},
+     * {@code java.util.UUID}, {@code byte[]} or null, each of the SQL type it stands for: BOOLEAN; INTEGER; INTEGER or
+     * BIGINT by its size; DOUBLE; VARCHAR; DECIMAL of its digits and scale; TIMESTAMP; TIME; INTERVAL; UUID; BINARY;
+     * NULL. A count that
      * differs from the statement's, a statement mixing the forms, any other value and a parameter in a view are
      * {@link Kind#INVALID}.
      *

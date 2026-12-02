@@ -163,7 +163,7 @@ class ParametersTests {
     @Test
     void testMessagesForAValueNoSQLTypeTakes() {
         final var message = "A parameter cannot be a Duration: bind a Boolean, Integer, Long, Double, String, "
-                + "Decimal, Instant, Duration within a day, Interval or byte[]";
+                + "Decimal, Instant, Duration within a day, Interval, UUID or byte[]";
         assertEquals(message, failsWith(engine.execute("SELECT $1", List.of(Duration.ofDays(1)),
                 ScanOptions.defaults(), null), Kind.INVALID).message());
         failsWith(engine.execute("SELECT $1", List.of(Duration.ofHours(-1)), ScanOptions.defaults(), null),

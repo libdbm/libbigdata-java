@@ -4,6 +4,7 @@ import com.libdbm.bigdata.core.*;
 import com.libdbm.bigdata.core.internal.Columns;
 import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.core.internal.Stats;
+import com.libdbm.bigdata.format.parquet.ParquetFile;
 import com.libdbm.bigdata.format.parquet.ParquetWriter;
 import com.libdbm.bigdata.format.parquet.internal.schema.Converter;
 
@@ -34,8 +35,8 @@ public final class Statistics {
     }
 
     /**
-     * The 16 bytes of each UUID in {@code column}, a field marked {@link ParquetWriter#UUID}: the form its bounds
-     * take, ordered as unsigned bytes.
+     * The 16 bytes of each UUID in {@code column}, of a UUID field or a field marked {@link ParquetWriter#UUID}, its
+     * values UUIDs or their text: the form its bounds take, ordered as unsigned bytes.
      *
      * @throws Malformed INVALID for a value that is not a UUID, naming the column
      */
@@ -43,7 +44,11 @@ public final class Statistics {
         final var values = new ArrayList<Object>(column.size());
         for (var i = 0; i < column.size(); i++) {
             final var value = column.value(i);
-            final var bytes = value instanceof String text ? Converter.uuid(text) : null;
+            final var bytes = switch (value) {
+                case UUID uuid -> Conversions.bytes(uuid);
+                case String text -> Conversions.uuid(text).map(Conversions::bytes).orElse(null);
+                case null, default -> null;
+            };
             if (value != null && bytes == null) {
                 throw new Malformed(new ErrorDetails(Kind.INVALID, "Iceberg uuid column " + field.name() + " holds \""
                         + value + "\", which is not a UUID"));
@@ -100,7 +105,7 @@ public final class Statistics {
      * 16 bytes, the Iceberg spec's form of a uuid's bounds.
      *
      * @param field  the partition field
-     * @param values each file's value, in core's form (a uuid's canonical text)
+     * @param values each file's value, in core's form (a uuid's a UUID)
      * @return the summary
      * @throws Malformed INVALID for a value not of the field's type
      */
@@ -110,7 +115,7 @@ public final class Statistics {
         }
         final var bytes = new ArrayList<Object>(values.size());
         for (final var value : values) {
-            bytes.add(value instanceof String text ? Converter.uuid(text) : value);
+            bytes.add(value instanceof UUID uuid ? Conversions.bytes(uuid) : value);
         }
         return summary(DataType.BINARY, bytes);
     }
@@ -171,23 +176,103 @@ public final class Statistics {
             if (type.floating()) {
                 nans.put(id, found.nans());
             }
-            var least = found.min();
-            var most = found.max();
-            if (type == DataType.STRING && least instanceof String low && most instanceof String high) {
-                final var range = truncated(low, high);
-                least = range.lower();
-                most = range.upper();
-            }
-            final var low = least == null ? null : Stats.bound(least, type);
-            if (low != null) {
-                lower.put(id, low);
-            }
-            final var high = most == null ? null : Stats.bound(most, type);
-            if (high != null) {
-                upper.put(id, high);
-            }
+            bounds(lower, upper, id, found.min(), found.max(), type);
         });
         return new Counts(empty(values), empty(nulls), empty(nans), empty(lower), empty(upper));
+    }
+
+    /**
+     * Puts the bounds {@code least} and {@code most} of the column {@code id} of {@code type} in Iceberg's
+     * single-value form, a string's truncated as {@link #truncated} gives them; a null one is left out.
+     */
+    private static void bounds(final Map<Integer, byte[]> lower, final Map<Integer, byte[]> upper, final int id,
+                               final Object least, final Object most, final DataType type) {
+        var low = least;
+        var high = most;
+        if (type == DataType.STRING && low instanceof String first && high instanceof String last) {
+            final var range = truncated(first, last);
+            low = range.lower();
+            high = range.upper();
+        }
+        final var start = low == null ? null : Stats.bound(low, type);
+        if (start != null) {
+            lower.put(id, start);
+        }
+        final var end = high == null ? null : Stats.bound(high, type);
+        if (end != null) {
+            upper.put(id, end);
+        }
+    }
+
+    /**
+     * The counts and bounds of a Parquet file of {@code schema} from its row groups' statistics, as {@link #counts}
+     * gives them for the rows written here: each top-level column that is not nested, by its field id. A value
+     * count is the column's rows. A NULL or NaN count is the sum over the groups, left out when a group lacks it. The
+     * bounds are the least and greatest of the groups' bounds, left out when a group holding a value lacks them;
+     * a uuid's are its 16 bytes.
+     *
+     * @param schema the file's schema, each field carrying the table's id for it
+     * @param groups the file's row groups
+     * @return the counts and bounds
+     * @throws Malformed INVALID for a bound not of its column's type
+     */
+    public static Counts of(final Schema schema, final List<ParquetFile.Group> groups) {
+        final var values = new LinkedHashMap<Integer, Long>();
+        final var nulls = new LinkedHashMap<Integer, Long>();
+        final var nans = new LinkedHashMap<Integer, Long>();
+        final var lower = new LinkedHashMap<Integer, byte[]>();
+        final var upper = new LinkedHashMap<Integer, byte[]>();
+        for (final var field : schema.fields()) {
+            if (field.id() == null || nested(field.type()) || !field.children().isEmpty()) {
+                continue;
+            }
+            final var id = field.id();
+            final var uuid = Converter.uuid(field);
+            final var type = uuid ? DataType.BINARY : field.type();
+            var rows = 0L;
+            Long nulled = 0L;
+            Long nan = type.floating() ? 0L : null;
+            var bounded = true;
+            final var ends = new ArrayList<Object>();
+            for (final var group : groups) {
+                rows += group.rows();
+                final var found = group.bounds().get(field.name());
+                if (found == null || !found.stats()) {
+                    nulled = null;
+                    nan = null;
+                    bounded = false;
+                    continue;
+                }
+                nulled = nulled == null || found.nulls() == null ? null : nulled + found.nulls();
+                nan = nan == null || found.nans() == null ? null : nan + found.nans();
+                if (found.min() == null || found.max() == null) {
+                    // A group of only NULLs has no bounds; any other has unknown ones.
+                    bounded &= found.nulls() != null && found.nulls() == found.rows();
+                    continue;
+                }
+                ends.add(uuid ? stored(found.min()) : found.min());
+                ends.add(uuid ? stored(found.max()) : found.max());
+            }
+            values.put(id, rows);
+            if (nulled != null) {
+                nulls.put(id, nulled);
+            }
+            if (nan != null) {
+                nans.put(id, nan);
+            }
+            if (bounded && !ends.isEmpty()) {
+                final var found = Stats.EMPTY.add(Malformed.unwrap(Columns.values(field.name(), type, ends)));
+                bounds(lower, upper, id, found.min(), found.max(), type);
+            }
+        }
+        return new Counts(empty(values), empty(nulls), empty(nans), empty(lower), empty(upper));
+    }
+
+    /**
+     * The 16 bytes of a uuid bound, a {@link UUID} as Parquet's bounds give it.
+     */
+    private static Object stored(final Object value) {
+        return value instanceof UUID uuid ? Conversions.bytes(uuid) : value;
     }
 
     /**

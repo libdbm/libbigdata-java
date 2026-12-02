@@ -2,7 +2,6 @@ package com.libdbm.bigdata.format.iceberg.internal;
 
 import com.libdbm.bigdata.core.Conversions;
 import com.libdbm.bigdata.core.DataType;
-import com.libdbm.bigdata.format.parquet.internal.schema.Converter;
 
 import java.math.BigInteger;
 import java.nio.ByteBuffer;
@@ -102,39 +101,10 @@ public sealed interface Transform {
             case DECIMAL -> ((BigInteger) value).toByteArray();
             case STRING -> ((String) value).getBytes(StandardCharsets.UTF_8);
             case BINARY -> (byte[]) value;
+            case UUID -> Conversions.bytes((UUID) value);
             default -> throw new IllegalArgumentException("cannot bucket a " + type.label());
         };
         return Murmur.hash(bytes);
-    }
-
-    /**
-     * The 16 bytes of the UUID {@code text}, most significant first: the single-value form the Iceberg spec hashes
-     * a {@code uuid} column's value by. Core holds a {@code uuid} as text ({@link Schemas#parse}), so a bucket over
-     * a {@code uuid} column applies to these bytes as BINARY, never to the text, as Iceberg's other engines
-     * compute it.
-     *
-     * @param text the UUID's text, {@code 8-4-4-4-12} hexadecimal digits in either case ({@link Converter#uuid})
-     * @return the bytes
-     * @throws IllegalArgumentException for text that is not a UUID
-     */
-    static byte[] uuid(final String text) {
-        final var bytes = Converter.uuid(text);
-        if (bytes == null) {
-            throw new IllegalArgumentException("not a UUID: " + text);
-        }
-        return bytes;
-    }
-
-    /**
-     * The canonical lower-case text of the UUID whose 16 bytes, most significant first, are {@code bytes}: how a
-     * {@code uuid} column stored in the Iceberg spec's form reads into core's STRING.
-     *
-     * @param bytes the 16 bytes
-     * @return the text
-     */
-    static String uuid(final byte[] bytes) {
-        final var buffer = ByteBuffer.wrap(bytes);
-        return new UUID(buffer.getLong(), buffer.getLong()).toString();
     }
 
     /**
@@ -273,7 +243,7 @@ public sealed interface Transform {
         @Override
         public Optional<DataType> result(final DataType source) {
             return switch (source) {
-                case INT8, INT16, INT32, INT64, DECIMAL, DATE, TIME, TIMESTAMP, STRING, BINARY ->
+                case INT8, INT16, INT32, INT64, DECIMAL, DATE, TIME, TIMESTAMP, STRING, BINARY, UUID ->
                         Optional.of(DataType.INT32);
                 default -> Optional.empty();
             };

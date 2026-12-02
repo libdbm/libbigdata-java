@@ -1,6 +1,7 @@
 package com.libdbm.bigdata.format.parquet.internal.reader;
 
 import com.libdbm.compress.hash.XXH64;
+import com.libdbm.bigdata.core.Conversions;
 import com.libdbm.bigdata.core.DataType;
 import com.libdbm.bigdata.core.internal.Bloom;
 import com.libdbm.bigdata.core.internal.Malformed;
@@ -14,6 +15,7 @@ import com.libdbm.bigdata.storage.Input;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
+import java.util.UUID;
 
 /**
  * A column chunk's bloom filter, and a filter's literal in the form it is probed with: the
@@ -52,9 +54,24 @@ final class Blooms {
                 case byte[] bytes when type == DataType.BINARY -> bytes;
                 default -> null;
             };
+            case FIXED_LEN_BYTE_ARRAY -> type == DataType.UUID ? uuid(value)
+                    : value instanceof byte[] bytes && element.length() != null && bytes.length == element.length()
+                    && type == DataType.BINARY ? bytes : null;
             default -> null;
         };
         return plain == null ? null : XXH64.hash(plain, 0, plain.length, 0);
+    }
+
+    /**
+     * The 16 bytes of a UUID literal: a {@link UUID}, its text, or the bytes themselves; null for anything else.
+     */
+    private static byte[] uuid(final Object value) {
+        return switch (value) {
+            case UUID uuid -> Conversions.bytes(uuid);
+            case String text -> Conversions.uuid(text).map(Conversions::bytes).orElse(null);
+            case byte[] bytes when bytes.length == 16 -> bytes;
+            default -> null;
+        };
     }
 
     /**

@@ -11,6 +11,9 @@ import com.libdbm.bigdata.core.DataType;
 import com.libdbm.bigdata.core.Field;
 import com.libdbm.bigdata.core.Schema;
 import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.format.delta.DeltaLog.Domain;
+import com.libdbm.bigdata.format.delta.DeltaLog.Protocol;
+import com.libdbm.bigdata.format.delta.DeltaLog.Transaction;
 import com.libdbm.bigdata.format.delta.internal.Checkpoints;
 import com.libdbm.bigdata.format.delta.internal.Replay;
 import com.libdbm.bigdata.util.JSON;
@@ -298,5 +301,29 @@ class CheckpointInteropTests {
         }
         assertTrue(Files.exists(root.resolve("_delta_log").resolve(Checkpoints.name(10))));
         assertEquals(Map.of("txn", 42L, "description", "hello table", "rows", 11L), result(KEPT, root.toString()));
+    }
+
+    /**
+     * A table holding a {@code txn} and a {@code domainMetadata} committed here, read by Spark from its commits and
+     * then from a checkpoint after a later append, with the commits before it deleted.
+     */
+    @Test
+    void testSparkReadsATableWithATransactionAndADomain() {
+        final var root = directory.resolve("domain");
+        final var schema = new Schema(List.of(Field.of("id", DataType.INT64)));
+        ok(new DeltaWriter(DeltaOptions.defaults()).write(LOCAL, location(root), ok(Table.rows("t",
+                List.of(Map.of("id", 0L)), schema))));
+        final var log = new DeltaLog(LOCAL, location(root));
+        ok(log.commit(1, List.of(new Protocol(1, 7, null, List.of("appendOnly", "invariants", "domainMetadata")),
+                new Transaction("app", 3, 100L), new Domain("app.index", "{\"files\":[]}", false))));
+        final var spark = spark();
+        assertEquals(List.of(0L), result(SPARK, root.toString(), spark, JSON.write(DELTA)));
+        ok(new DeltaWriter(DeltaOptions.defaults()).write(LOCAL, location(root), ok(Table.rows("t",
+                List.of(Map.of("id", 1L)), schema))));
+        ok(log.checkpoint(2));
+        for (var v = 0L; v < 2; v++) {
+            ok(LOCAL.delete(location(root.resolve("_delta_log").resolve(Replay.name(v)))));
+        }
+        assertEquals(List.of(0L, 1L), result(SPARK, root.toString(), spark, JSON.write(DELTA)));
     }
 }

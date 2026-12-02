@@ -79,7 +79,7 @@ class TypesInteropTests {
     private static Table row(final Table existing, final long id, final long cents, final byte[] fixed,
                              final String uuid) {
         return ok(Table.rows("t", List.of(Map.of("id", id, "d", new Decimal(BigInteger.valueOf(
-                cents), 2), "f", fixed, "u", uuid)), existing.schema()));
+                cents), 2), "f", fixed, "u", UUID.fromString(uuid))), existing.schema()));
     }
 
     @Test

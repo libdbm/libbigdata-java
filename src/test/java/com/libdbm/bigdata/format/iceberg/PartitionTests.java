@@ -747,8 +747,8 @@ class PartitionTests {
             // The Iceberg spec's vector: this UUID hashes to 1488055340, so bucket 1488055340 % 16 = 12.
             assertEquals(List.of(12L), scan.data().stream().filter(file -> file.spec() == 1).map(file -> file.entry()
                     .file().partition().get("u_bucket")).toList());
-            assertEquals(List.of(TEXT, TEXT), ok(READER.read(STORAGE, root, WHOLE)).column("u").value().orElseThrow()
-                    .values());
+            assertEquals(List.of(UUID.fromString(TEXT), UUID.fromString(TEXT)), ok(READER.read(STORAGE, root, WHOLE))
+                    .column("u").value().orElseThrow().values());
         }
     }
 }

@@ -20,6 +20,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Writes one Parquet file through a {@link Storage#create} output: the body of the public {@code ParquetWriter}, with
@@ -364,7 +365,7 @@ public final class Writer {
      * The file's metadata. Every leaf's statistics follow its type's defined order,
      * an interval column's path is listed under {@link Converter#INTERVALS}, and the writer is named in the key-value
      * metadata and {@code created_by} with this library's {@link Version},
-     * in the form parquet-mr parses.
+     * in the form parquet-mr parses; the caller's {@link ParquetOptions#metadata} pairs follow the writer's own.
      */
     private FileMetaData metadata() {
         final var orders = new ArrayList<ColumnOrder>();
@@ -380,6 +381,9 @@ public final class Writer {
         if (!intervals.isEmpty()) {
             metadata.add(new KeyValue(Converter.INTERVALS, JSON.write(intervals)));
         }
+        // The caller's pairs, in key order so the footer does not vary between runs.
+        options.metadata().entrySet().stream().sorted(Map.Entry.comparingByKey())
+                .forEach(entry -> metadata.add(new KeyValue(entry.getKey(), entry.getValue())));
         // parquet-mr's VersionParser reads `<application> version <version>`, and trusts binary statistics only from
         // a writer it can parse.
         return new FileMetaData(options.version(), elements, rows, List.copyOf(groups), List.copyOf(metadata),

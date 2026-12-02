@@ -286,13 +286,22 @@ public final class DeltaLog {
      * library's or another engine's, racing for the same version. The memoized listing is dropped whatever the
      * outcome.
      *
+     * <p>A {@link Domain} needs the {@code domainMetadata} writer feature in the commit's own {@link Protocol}, else in
+     * the table's at the version before.
+     *
      * @param version the version to commit
      * @param actions the commit's actions
-     * @return the version; CONFLICT when another writer committed it ("Delta commit N already claimed by a concurrent
+     * @return the version; INVALID for a {@link Domain} starting {@code delta.} ("Delta domain \"X\" is reserved for
+     * the protocol"); UNSUPPORTED for a {@link Domain} on a table without the {@code domainMetadata} writer feature
+     * ("Delta commit N writes a domainMetadata action, but the table's protocol does not list the domainMetadata
+     * writer feature"), nothing written; CONFLICT when another writer committed it ("Delta commit N already claimed by a concurrent
      * writer (...)"); INDETERMINATE when the commit may have landed ("Delta commit N outcome indeterminate: ...",
      * the storage's failure as its cause), so a writer keeps its staged files; or the storage's failure
      */
     public Result<Long, ErrorDetails> commit(final long version, final List<Action> actions) {
+        if (Malformed.capture(() -> domains(version, actions)) instanceof Err<Void, ErrorDetails> failure) {
+            return failure.cast();
+        }
         final var text = new StringBuilder();
         text.append(JSON.write(Map.of("commitInfo", Map.of("timestamp", System.currentTimeMillis())))).append('\n');
         for (final var action : actions) {
@@ -311,6 +320,39 @@ public final class DeltaLog {
                             error));
             case Err<Void, ErrorDetails> failure -> failure.cast();
         };
+    }
+
+    /**
+     * Throws INVALID for a reserved domain among {@code actions}, and UNSUPPORTED for a domain when the protocol of
+     * the commit, or else of the table at the version before, does not list the {@code domainMetadata} writer
+     * feature.
+     */
+    private Void domains(final long version, final List<Action> actions) {
+        Protocol protocol = null;
+        var any = false;
+        for (final var action : actions) {
+            if (action instanceof Protocol value) {
+                protocol = value;
+            } else if (action instanceof Domain value) {
+                if (value.domain().toLowerCase(Locale.ROOT).startsWith("delta.")) {
+                    throw new Malformed(new ErrorDetails(Kind.INVALID, "Delta domain \"" + value.domain()
+                            + "\" is reserved for the protocol"));
+                }
+                any = true;
+            }
+        }
+        if (!any) {
+            return null;
+        }
+        if (protocol == null && version > 0) {
+            protocol = fold(version - 1, null).protocol().orElse(null);
+        }
+        if (protocol == null || !Features.lists(protocol, Features.DOMAINS)) {
+            throw new Malformed(new ErrorDetails(Kind.UNSUPPORTED, "Delta commit " + version + " writes a "
+                    + "domainMetadata action, but the table's protocol does not list the domainMetadata writer "
+                    + "feature"));
+        }
+        return null;
     }
 
     /**
@@ -406,9 +448,9 @@ public final class DeltaLog {
     }
 
     /**
-     * One action of a commit: the actions this library folds; the others are read and ignored.
+     * One action of a commit: the actions this library folds or commits; the others are read and ignored.
      */
-    public sealed interface Action permits Protocol, Metadata, Add, Remove {
+    public sealed interface Action permits Protocol, Metadata, Add, Remove, Transaction, Domain {
     }
 
     /**
@@ -738,7 +780,7 @@ public final class DeltaLog {
      * @param version {@code version}
      * @param updated {@code lastUpdated} in milliseconds since the epoch, or null when absent
      */
-    public record Transaction(String app, long version, Long updated) {
+    public record Transaction(String app, long version, Long updated) implements Action {
 
         /**
          * Throws {@link NullPointerException} for a missing application id.
@@ -749,6 +791,29 @@ public final class DeltaLog {
          */
         public Transaction {
             Objects.requireNonNull(app, "app");
+        }
+    }
+
+    /**
+     * The {@code domainMetadata} action: an application's or a table feature's configuration, by domain, kept apart
+     * from the table's properties. A table must list the {@code domainMetadata} writer feature to hold one.
+     *
+     * @param domain        {@code domain}; one starting {@code delta.} is reserved for the protocol
+     * @param configuration {@code configuration}, the domain's own text, often JSON
+     * @param removed       {@code removed}: whether the action drops the domain
+     */
+    public record Domain(String domain, String configuration, boolean removed) implements Action {
+
+        /**
+         * Throws {@link NullPointerException} for a missing domain or configuration.
+         *
+         * @param domain        the domain
+         * @param configuration the configuration
+         * @param removed       whether the domain is dropped
+         */
+        public Domain {
+            Objects.requireNonNull(domain, "domain");
+            Objects.requireNonNull(configuration, "configuration");
         }
     }
 

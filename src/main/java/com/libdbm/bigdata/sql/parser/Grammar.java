@@ -77,7 +77,7 @@ final class Grammar {
     private static final List<String> TYPES = List.of("INTEGER", "INT", "INT4", "BIGINT", "INT8", "SMALLINT", "INT2",
             "TINYINT", "INT1", "STRING", "FLOAT8", "FLOAT4", "BLOB", "BYTEA", "VARBINARY", "FLOAT", "DOUBLE", "REAL",
             "DECIMAL", "NUMERIC", "VARCHAR", "TEXT", "BOOLEAN", "BOOL", "DATETIME", "DATE", "TIMESTAMP", "TIME",
-            "INTERVAL");
+            "INTERVAL", "UUID");
 
     /**
      * The comparison operators two of which do not chain.

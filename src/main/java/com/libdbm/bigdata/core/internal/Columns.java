@@ -361,6 +361,7 @@ public final class Columns {
             case DATE, TIMESTAMP -> value instanceof Instant;
             case TIME -> value instanceof Duration;
             case INTERVAL -> value instanceof Interval;
+            case UUID -> value instanceof UUID;
             case LIST -> value instanceof List;
             case MAP, STRUCT -> value instanceof Map;
         };

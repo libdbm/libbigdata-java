@@ -378,7 +378,7 @@ public final class Planner {
             final var spec = listed.manifest().spec();
             try (var entries = entries(storage, home, listed, options)) {
                 for (final var iterator = entries.iterator(); iterator.hasNext(); ) {
-                    final var entry = text(iterator.next(), keyed.getOrDefault(spec, Set.of()), listed.location());
+                    final var entry = uuid(iterator.next(), keyed.getOrDefault(spec, Set.of()), listed.location());
                     if (entry.status() == Plan.DELETED) {
                         continue;
                     }
@@ -580,7 +580,7 @@ public final class Planner {
 
     /**
      * The names of each spec's identity fields over a {@code uuid} column of {@code uuids}, by spec id: the
-     * partition values a manifest may hold as the Iceberg spec's 16 bytes.
+     * partition values a manifest holds as the Iceberg spec's 16 bytes, or as the text older manifests hold.
      */
     private static Map<Integer, Set<String>> keyed(final Map<String, Object> json, final Set<Integer> uuids,
                                                    final String table) {
@@ -596,25 +596,33 @@ public final class Planner {
     }
 
     /**
-     * {@code entry} with each partition value of {@code names}, a {@code uuid}'s, as its canonical lower-case text:
-     * the Iceberg spec's 16-byte form converted, the text form older manifests hold kept, so every reader of
-     * partition values (keys, pruning, a mutation's decision) sees core's form.
+     * {@code entry} with each partition value of {@code names}, a {@code uuid}'s, as a UUID: from the Iceberg spec's
+     * 16-byte form or the text form older manifests hold, so every reader of partition values (keys, pruning, a
+     * mutation's decision) sees core's form.
      *
-     * @throws Malformed CORRUPT for a value of another length than 16 bytes
+     * @throws Malformed CORRUPT for a value of another length than 16 bytes, or text that is not a UUID
      */
-    private static Entry text(final Entry entry, final Set<String> names, final Location manifest) {
+    private static Entry uuid(final Entry entry, final Set<String> names, final Location manifest) {
         final var file = entry.file();
-        if (names.stream().noneMatch(name -> file.partition().get(name) instanceof byte[])) {
+        if (names.stream().noneMatch(name -> file.partition().get(name) instanceof byte[]
+                || file.partition().get(name) instanceof String)) {
             return entry;
         }
         final var partition = new LinkedHashMap<String, Object>(file.partition());
         for (final var name : names) {
-            if (partition.get(name) instanceof byte[] bytes) {
-                if (bytes.length != 16) {
-                    throw Malformed.corrupt("Iceberg manifest " + manifest + " holds a uuid partition value of "
-                            + bytes.length + " bytes in \"" + name + "\", where a uuid is 16");
+            switch (partition.get(name)) {
+                case byte[] bytes -> {
+                    if (bytes.length != 16) {
+                        throw Malformed.corrupt("Iceberg manifest " + manifest + " holds a uuid partition value of "
+                                + bytes.length + " bytes in \"" + name + "\", where a uuid is 16");
+                    }
+                    partition.put(name, Conversions.uuid(bytes));
                 }
-                partition.put(name, Transform.uuid(bytes));
+                case String text -> partition.put(name, Conversions.uuid(text).orElseThrow(() -> Malformed.corrupt(
+                        "Iceberg manifest " + manifest + " holds \"" + text + "\" in uuid partition \"" + name
+                                + "\", which is not a UUID")));
+                case null, default -> {
+                }
             }
         }
         final var copy = new Plan.DataFile(file.content(), file.path(), file.format(), partition, file.records(),

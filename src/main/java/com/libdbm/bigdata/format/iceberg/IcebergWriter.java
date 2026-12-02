@@ -1,11 +1,14 @@
 package com.libdbm.bigdata.format.iceberg;
 
 import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.internal.Columns;
 import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.format.iceberg.internal.*;
+import com.libdbm.bigdata.format.iceberg.internal.Plan.DataFile;
 import com.libdbm.bigdata.format.iceberg.internal.Plan.Entry;
 import com.libdbm.bigdata.format.iceberg.internal.Plan.Manifest;
 import com.libdbm.bigdata.format.iceberg.internal.Plan.Summary;
+import com.libdbm.bigdata.format.parquet.ParquetFile;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Storage;
 import org.slf4j.Logger;
@@ -14,6 +17,9 @@ import org.slf4j.LoggerFactory;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -146,14 +152,15 @@ public final class IcebergWriter {
      * Stages the data files and manifest, then commits, recording each staged file in {@code staged}.
      */
     private Result<Long, ErrorDetails> write(final Commits commits, final Table table, final List<Location> staged) {
-        final var start = start(commits, table.schema());
+        final var start = start(commits, table.schema(), options.mode() == IcebergWriteMode.APPEND);
         if (start.append() && start.committed() != null) {
             commits.required(start.committed(), table);
         }
         // The cap is met as the partitions are found, before any file is written.
         final var output = output(commits, start);
         final var entries = stage(output, staged, () -> output.add(table));
-        return commit(commits, start, output, entries, staged, prior -> commits.required(prior, table));
+        return commit(commits, start, output, entries, output.values(), staged,
+                prior -> commits.required(prior, table));
     }
 
     /**
@@ -163,7 +170,7 @@ public final class IcebergWriter {
     private Result<Long, ErrorDetails> write(final Commits commits, final Schema schema,
                                              final Stream<Result<Table, ErrorDetails>> batches, final List<Location> staged) {
         final var widened = Commits.widen(Table.empty("iceberg", schema)).schema();
-        final var start = start(commits, widened);
+        final var start = start(commits, widened, options.mode() == IcebergWriteMode.APPEND);
         final var checks = start.append() && start.committed() != null;
         // The rows are checked for NULLs as they pass, against the required columns the write began with; the commit
         // refuses a version whose required columns differ.
@@ -188,7 +195,7 @@ public final class IcebergWriter {
             }
         });
         final var root = commits.root();
-        return commit(commits, start, output, entries, staged, prior -> {
+        return commit(commits, start, output, entries, output.values(), staged, prior -> {
             if (!Commits.required(prior).equals(required)) {
                 throw new Malformed(new ErrorDetails(Kind.CONFLICT, "Iceberg write aborted on " + root + ": a "
                         + "concurrent commit changed the table's required columns since this write checked its rows "
@@ -198,13 +205,13 @@ public final class IcebergWriter {
     }
 
     /**
-     * Reads the current metadata and checks a write of {@code schema} against it. An incompatible append is refused
-     * before anything is written: it would rebind the old data files to a new schema.
+     * Reads the current metadata and checks a write of {@code schema} against it, as an append when {@code append}.
+     * An incompatible append is refused before anything is written: it would rebind the old data files to a new
+     * schema.
      */
-    private Start start(final Commits commits, final Schema schema) {
+    private Start start(final Commits commits, final Schema schema, final boolean append) {
         final var root = commits.root();
         final var name = root.toString();
-        final var append = options.mode() == IcebergWriteMode.APPEND;
         // The current metadata gives the ids an append reuses and an overwrite keeps.
         final var json = commits.head().map(IcebergMetadata::json).orElse(null);
         Map<String, Integer> reuse = Map.of();
@@ -240,11 +247,15 @@ public final class IcebergWriter {
     }
 
     /**
-     * Writes the manifest of {@code entries} and commits it through the backend, {@code verify} run against the
-     * schema object of each attempt's metadata when the write appends.
+     * Writes the manifest of {@code entries}, whose partition values are {@code values}, and commits it through the
+     * backend, {@code verify} run against the schema object of each attempt's metadata when the write appends. The
+     * snapshot's summary is its {@code operation}, then the data files and records it adds, as Iceberg's own writes
+     * record them, then the totals.
      */
     private Result<Long, ErrorDetails> commit(final Commits commits, final Start start, final Output output,
-                                              final List<Entry> entries, final List<Location> staged, final Consumer<Map<String, Object>> verify) {
+                                              final List<Entry> entries, final List<Map<String, Object>> values,
+                                              final List<Location> staged,
+                                              final Consumer<Map<String, Object>> verify) {
         final var storage = commits.storage();
         final var root = commits.root();
         final var name = root.toString();
@@ -254,7 +265,6 @@ public final class IcebergWriter {
         final var resolved = output.resolved();
         final var snapshot = output.snapshot();
         final var commit = output.commit();
-        final var values = output.values();
         // The manifest list summarizes each partition field over the manifest's files, so a reader can skip the
         // manifest without opening it.
         final List<Summary> summaries = resolved.fields().isEmpty() ? null : resolved.fields().stream()
@@ -313,11 +323,168 @@ public final class IcebergWriter {
                 staged.add(list);
             }
             Manifests.write(storage, list, options.avro(), manifests);
-            final var summary = Commits.totals(Map.of("operation", append ? "append" : "overwrite"), manifests);
+            final var head = new LinkedHashMap<String, String>();
+            head.put("operation", append ? "append" : "overwrite");
+            head.put("added-data-files", String.valueOf(entries.size()));
+            head.put("added-records", String.valueOf(total));
+            final var summary = Commits.totals(head, manifests);
             return commits.publish(commits.metadata(previous.orElse(null), new Commits.Change(schema, snapshot,
                     sequence, now, Paths.reference(list), append, claimed, start.reuse(), start.last(), summary)));
         });
         return Backends.of(options, storage).commit(storage, root, build, false);
+    }
+
+    /**
+     * Registers the Parquet {@code files} in the table at {@code root} as a new snapshot, where they are: nothing is
+     * copied or rewritten. Each file's footer gives its manifest entry: its rows, size, and per-column value and NULL
+     * counts and bounds, merged over its row groups. Each file's top-level columns must match the table's current
+     * schema by name and Iceberg type, and the field ids it carries must be the table's. A file outside the root is
+     * refused unless {@link IcebergOptions#external}. The commit goes through the options' backend with its retries,
+     * the schema and spec checked again against each attempt's metadata, and carries
+     * {@link IcebergOptions#summary}. Only a file listed twice in one call is caught: a file already live in the table
+     * is registered again, and its rows are then counted twice.
+     *
+     * @param storage where the table is
+     * @param root    the table's root
+     * @param files   the files, at least one
+     * @return the committed version, or an Err of kind INVALID for options out of range, no files or a file listed
+     * twice, MISSING for no table or a missing file, SCHEMA for a column whose name, type or field id differs from
+     * the table's, DENIED for a file outside the root, CORRUPT for a file that is not Parquet, or CONFLICT when a
+     * concurrent commit changed the schema or spec
+     */
+    public Result<Long, ErrorDetails> append(final Storage storage, final Location root,
+                                             final List<IcebergFile> files) {
+        Objects.requireNonNull(storage, "storage");
+        Objects.requireNonNull(root, "root");
+        Objects.requireNonNull(files, "files");
+        final var checked = options.check();
+        if (!checked.ok()) {
+            return checked.cast();
+        }
+        if (files.isEmpty()) {
+            return Result.fail(Kind.INVALID, "An Iceberg append needs at least one file");
+        }
+        final var seen = new HashSet<Location>();
+        for (final var file : files) {
+            if (!seen.add(file.location())) {
+                return Result.fail(Kind.INVALID, "Iceberg append lists " + file.location() + " twice");
+            }
+        }
+        final var commits = new Commits(storage, Paths.absolute(root), options);
+        final var staged = new ArrayList<Location>();
+        return commits.run(staged, () -> append(commits, files, staged));
+    }
+
+    /**
+     * Builds the entry of each of {@code files} from its footer, then commits them, recording each staged file in
+     * {@code staged}.
+     */
+    private Result<Long, ErrorDetails> append(final Commits commits, final List<IcebergFile> files,
+                                              final List<Location> staged) {
+        final var storage = commits.storage();
+        final var root = commits.root();
+        final var name = root.toString();
+        final var json = commits.head().map(IcebergMetadata::json).orElseThrow(() -> new Malformed(
+                new ErrorDetails(Kind.MISSING, "No Iceberg table at " + root + " to append to")));
+        final var committed = Metadata.schema(json, name);
+        final var schema = Schemas.marked(Schemas.parse(committed), Schemas.listed(json));
+        final var begun = start(commits, schema, true);
+        // The files are registered under the current spec, whatever partitions the options name.
+        final var start = new Start(true, begun.json(), begun.committed(), begun.schema(), begun.stamped(),
+                Specs.current(begun.json(), begun.stamped(), name, null), begun.reuse(), begun.last());
+        final var ids = Schemas.ids(committed);
+        final var output = output(commits, start);
+        final var entries = new ArrayList<Entry>(files.size());
+        final var values = new ArrayList<Map<String, Object>>(files.size());
+        for (final var file : files) {
+            final var location = Malformed.unwrap(Storage.confined(storage, root, file.location(),
+                    file.location().toString(), options.external()));
+            final var partition = partition(file, location, start.sources());
+            try (var parquet = Malformed.unwrap(ParquetFile.open(storage, location, options.parquet()))) {
+                final var found = parquet.schema();
+                if (!Schemas.same(committed, Schemas.listed(json), found)) {
+                    throw new Malformed(new ErrorDetails(Kind.SCHEMA, "Iceberg append of " + location + " to " + root
+                            + ": its columns differ from the table's by name or type:\n  table: " + schema
+                            + "\n  file:  " + found));
+                }
+                identified(found.fields(), "", ids, location);
+                // The file's columns carry the table's ids, by name.
+                final var stamped = new ArrayList<Field>(found.fields().size());
+                for (final var field : found.fields()) {
+                    stamped.add(field.withId(ids.get(field.name())));
+                }
+                final var counts = Statistics.of(new Schema(stamped), parquet.groups());
+                final var data = new DataFile(Plan.DATA, Paths.reference(location), "PARQUET", partition,
+                        parquet.rows(), Output.size(storage, location), null, counts.values(), counts.nulls(),
+                        counts.nans(), counts.lower(), counts.upper(), null, null, null, null, null, null, null,
+                        null);
+                entries.add(new Entry(Plan.ADDED, output.snapshot(), null, null, data));
+                values.add(partition);
+            }
+        }
+        return commit(commits, start, output, entries, values, staged, prior -> {
+        });
+    }
+
+    /**
+     * The partition record of {@code file} under {@code sources}, the current spec: its value of each field's source
+     * column, by the field's name.
+     *
+     * @throws Malformed INVALID for a value of a column that is not a source of the spec, a source column given no
+     *                   value, a spec field that is not an identity, or a value not of its column's type
+     */
+    private static Map<String, Object> partition(final IcebergFile file, final Location location,
+                                                 final List<Specs.Source> sources) {
+        final var given = file.partition();
+        final var columns = new HashSet<String>();
+        sources.forEach(source -> columns.add(source.column()));
+        for (final var key : given.keySet()) {
+            if (!columns.contains(key)) {
+                throw new Malformed(new ErrorDetails(Kind.INVALID, "Iceberg append of " + location + " gives a "
+                        + "partition value for " + key + ", which is not a partition column of the table's spec"));
+            }
+        }
+        final var out = new LinkedHashMap<String, Object>();
+        for (final var source : sources) {
+            if (!(source.transform() instanceof Transform.Identity)) {
+                throw new Malformed(new ErrorDetails(Kind.INVALID, "Iceberg append of " + location + ": the table "
+                        + "is partitioned by " + source.transform().name() + " of " + source.column()
+                        + ", and an append of files takes identity partitions only"));
+            }
+            if (!given.containsKey(source.column())) {
+                throw new Malformed(new ErrorDetails(Kind.INVALID, "Iceberg append of " + location + " gives no "
+                        + "value for the partition column " + source.column()));
+            }
+            final var value = source.apply(given.get(source.column()), source.type());
+            final var typed = Columns.of(new Schema(List.of(Field.of(source.column(), source.type()))),
+                    Map.of(source.column(), Arrays.asList(value)), 1, true);
+            if (!typed.ok()) {
+                throw new Malformed(new ErrorDetails(Kind.INVALID, "Iceberg append of " + location + " gives "
+                        + given.get(source.column()) + " for the partition column " + source.column()
+                        + ", which is " + source.type().label()));
+            }
+            out.put(source.name(), value);
+        }
+        return out;
+    }
+
+    /**
+     * Checks that each of {@code fields}, at the dotted {@code prefix}, carries the field id {@code ids} gives its
+     * path, when it carries one.
+     *
+     * @throws Malformed SCHEMA naming the column and both ids
+     */
+    private static void identified(final List<Field> fields, final String prefix, final Map<String, Integer> ids,
+                                   final Location location) {
+        for (final var field : fields) {
+            final var path = prefix + field.name();
+            final var id = ids.get(path);
+            if (field.id() != null && !field.id().equals(id)) {
+                throw new Malformed(new ErrorDetails(Kind.SCHEMA, "Iceberg append of " + location + ": column "
+                        + path + " has field id " + field.id() + ", where the table's is " + id));
+            }
+            identified(field.children(), path + ".", ids, location);
+        }
     }
 
     /**

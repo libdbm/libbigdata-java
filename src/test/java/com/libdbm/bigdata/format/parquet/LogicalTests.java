@@ -21,8 +21,7 @@ import static com.libdbm.bigdata.sql.Results.ok;
 /**
  * Parquet logical types: FLOAT16 reads as FLOAT, as DuckDB reads it; a codec this library
  * does not decode is UNSUPPORTED; nanosecond times and timestamps are truncated toward zero; and a
- * FIXED_LEN_BYTE_ARRAY(16) of the UUID logical type read as its canonical text on every path, its statistics judged as
- * that text. {@code parquet/uuid_pyarrow.parquet} is pyarrow 24's: an int32 {@code id} 1 to 5 and a {@code uuid}
+ * FIXED_LEN_BYTE_ARRAY(16) of the UUID logical type reads as a UUID on every path, its statistics judged as UUIDs. {@code parquet/uuid_pyarrow.parquet} is pyarrow 24's: an int32 {@code id} 1 to 5 and a {@code uuid}
  * {@code u} in row groups of two rows, with min and max statistics.
  */
 class LogicalTests {
@@ -129,32 +128,34 @@ class LogicalTests {
     }
 
     /**
-     * A UUID column reads as its canonical text, lower case, on every path.
+     * A UUID column reads as UUIDs on every path.
      */
     @Nested
     class UUIDs {
 
         private final Location fixture = Chunks.fixture("parquet/uuid_pyarrow.parquet");
 
-        private final List<Object> texts = Arrays.asList("00000000-0000-0000-0000-000000000001",
-                "0fffffff-ffff-ffff-ffff-ffffffffffff", SPEC, "ffffffff-ffff-ffff-ffff-fffffffffffe", null);
+        private final List<Object> uuids = Arrays.asList(UUID.fromString("00000000-0000-0000-0000-000000000001"),
+                UUID.fromString("0fffffff-ffff-ffff-ffff-ffffffffffff"), UUID.fromString(SPEC),
+                UUID.fromString("ffffffff-ffff-ffff-ffff-fffffffffffe"), null);
 
         @Test
-        void testAUUIDColumnReadsAsItsTextInTheSchemaAReadAndBatches() {
+        void testAUUIDColumnReadsAsUUIDsInTheSchemaAReadAndBatches() {
             final var schema = ok(new ParquetReader(ParquetOptions.defaults()).schema(LOCAL, fixture,
                     ScanOptions.defaults()));
-            assertEquals(DataType.STRING, schema.field("u").orElseThrow().type());
+            assertEquals(DataType.UUID, schema.field("u").orElseThrow().type());
             final var table = read(fixture);
-            assertEquals(DataType.STRING, table.schema().field("u").orElseThrow().type());
-            assertEquals(texts, values(table, "u"));
-            assertEquals(texts, batched(fixture, "u", 3, ScanOptions.defaults()));
+            assertEquals(DataType.UUID, table.schema().field("u").orElseThrow().type());
+            assertEquals(uuids, values(table, "u"));
+            assertEquals(uuids, batched(fixture, "u", 3, ScanOptions.defaults()));
         }
 
         /**
-         * A written UUID, flat and in a list, reads back as its text in lower case, whole and in batches.
+         * UUID text written into a field marked {@link ParquetWriter#UUID}, flat and in a list, reads back as the UUID,
+         * whole and in batches.
          */
         @Test
-        void testAWrittenUUIDReadsBackAsItsText() {
+        void testWrittenUUIDTextReadsBackAsAUUID() {
             final var location = Location.file(directory.resolve("u.parquet").toString());
             final var marked = Map.<String, Object>of(ParquetWriter.UUID, true);
             final var u = Field.of("u", DataType.STRING).withMetadata(marked);
@@ -165,17 +166,18 @@ class LogicalTests {
                     ok(Schema.of(List.of(u, list)))));
             ok(new ParquetWriter(ParquetOptions.defaults()).write(LOCAL, location, table));
             final var back = read(location);
-            assertEquals(Arrays.asList(SPEC, null), values(back, "u"));
-            assertEquals(List.of(List.of(SPEC), List.of()), values(back, "l"));
-            assertEquals(Arrays.asList(SPEC, null), batched(location, "u", 1, ScanOptions.defaults()));
-            assertEquals(List.of(List.of(SPEC), List.of()), batched(location, "l", 1, ScanOptions.defaults()));
+            final var spec = UUID.fromString(SPEC);
+            assertEquals(Arrays.asList(spec, null), values(back, "u"));
+            assertEquals(List.of(List.of(spec), List.of()), values(back, "l"));
+            assertEquals(Arrays.asList(spec, null), batched(location, "u", 1, ScanOptions.defaults()));
+            assertEquals(List.of(List.of(spec), List.of()), batched(location, "l", 1, ScanOptions.defaults()));
         }
 
         /**
-         * The row groups whose 16-byte bounds, read as text, can hold the value are kept.
+         * The row groups whose 16-byte bounds, read as UUIDs, can hold the value, given as text, are kept.
          */
         @Test
-        void testAFilterOnAUUIDColumnJudgesItsStatisticsAsText() {
+        void testAFilterOnAUUIDColumnJudgesItsStatisticsAsUUIDs() {
             assertEquals(List.of(3L, 4L), batched(fixture, "id", 100, ScanOptions.builder()
                     .filter(RowFilter.compare("u", FilterOp.EQ, SPEC)).build()));
             assertEquals(List.of(1L, 2L), batched(fixture, "id", 100, ScanOptions.builder()
@@ -183,15 +185,15 @@ class LogicalTests {
         }
 
         @Test
-        void testAUUIDStatisticIsItsTextAndAnyOtherLengthIsNoBound() {
+        void testAUUIDStatisticIsItsUUIDAndAnyOtherLengthIsNoBound() {
             final var hex = HexFormat.of();
             final var bounds = Bounds.of(new Statistics(null, null, 0L, null,
                             hex.parseHex("ffffffffffffffffffffffffffffffff"), hex.parseHex("f79c3e09677c4bbda4793f349cb785e7")),
-                    DataType.STRING, 2, null, true);
-            assertEquals(SPEC, bounds.min());
-            assertEquals("ffffffff-ffff-ffff-ffff-ffffffffffff", bounds.max());
+                    DataType.UUID, 2, null);
+            assertEquals(UUID.fromString(SPEC), bounds.min());
+            assertEquals(UUID.fromString("ffffffff-ffff-ffff-ffff-ffffffffffff"), bounds.max());
             final var other = Bounds.of(new Statistics(null, null, 0L, null, hex.parseHex("ff"), hex.parseHex("00")),
-                    DataType.STRING, 2, null, true);
+                    DataType.UUID, 2, null);
             assertNull(other.min());
             assertNull(other.max());
         }

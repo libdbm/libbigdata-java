@@ -33,6 +33,39 @@ full.
   crash, globs and SQL text are matched and parsed in linear time, and paths in table metadata are confined to the
   table.
 
+## Since 1.0.0
+
+- **`ParquetFile`**: random access to a Parquet file's row groups. Open it once, list its groups with their first
+  row, row count and column bounds, find the groups a filter can match, and read a group's columns, or chosen rows of
+  it through the page index, from many threads.
+- **`FixedColumn`**: fixed-width binary values in one array, for UUIDs and other fixed-size keys, filtered, joined and
+  grouped as other columns are.
+- **Raw-byte filters**: a `RowFilter` on a `byte[]` prunes Parquet row groups by statistics and bloom filters,
+  compared as unsigned bytes.
+- **A UUID type**: UUID columns are `java.util.UUID`, written in each format's UUID form (CAPABILITIES.md has the
+  table).
+- **Parquet footer metadata**: `ParquetOptions.metadata` writes key/value pairs into the footer; a key the writer
+  sets itself is INVALID.
+- **Iceberg `append` of existing files**: `IcebergWriter.append` registers Parquet files in a table without copying
+  them, with their statistics from the footer, identity partition values, and a name mapping for files with no field
+  ids. A file outside the table needs `external`; a file already in the table is not detected, and its rows would be
+  counted twice.
+- **Iceberg snapshot summary properties**: `IcebergOptions.summary` adds properties to every snapshot committed by a
+  write, an append or a mutation.
+- **Iceberg write summaries**: a write's snapshot summary now records `added-data-files` and `added-records`, as an
+  append and a mutation do.
+- **Delta `txn` and `domainMetadata` actions**: `DeltaLog.commit` takes a `DeltaLog.Transaction` and a new
+  `DeltaLog.Domain`, read back through `Snapshot` and kept by checkpoints. A domain needs the `domainMetadata` writer
+  feature; a table with that feature is no longer refused by the writer.
+
+### Changed behaviour
+
+- A UUID column of Parquet, Iceberg, Arrow or Avro now reads as `java.util.UUID`, where it read as its canonical
+  text. `CAST(u AS VARCHAR)` in SQL, or `UUID.toString()`, gives the text back. A UUID value of an Iceberg column must
+  be a UUID: text is INVALID on a mutation and CORRUPT in a data file.
+- Spark 4.1 refuses a Parquet UUID column written here when it infers the schema; pass a schema declaring the column
+  `binary`.
+
 ## Known limits
 
 - One thread per query, and one statement at a time per engine: operators run in turn, not in parallel (R-5, R-53).

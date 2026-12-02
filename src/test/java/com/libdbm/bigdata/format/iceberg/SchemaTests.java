@@ -110,7 +110,7 @@ class SchemaTests {
         expected.put("\"timestamp_ns\"", DataType.TIMESTAMP);
         expected.put("\"timestamptz_ns\"", DataType.TIMESTAMP);
         expected.put("\"string\"", DataType.STRING);
-        expected.put("\"uuid\"", DataType.STRING);
+        expected.put("\"uuid\"", DataType.UUID);
         expected.put("\"binary\"", DataType.BINARY);
         expected.put("\"fixed[16]\"", DataType.BINARY);
         expected.forEach((type, core) -> assertEquals(core, ok(typed(type)).fields().getFirst().type(), type));

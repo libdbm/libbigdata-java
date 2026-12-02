@@ -27,7 +27,8 @@ public final class Bounds {
     }
 
     /**
-     * The bounds {@code stats} give a column of {@code type} in a row group of {@code rows} rows.
+     * The bounds {@code stats} give a column of {@code type} in a row group of {@code rows} rows. A UUID column's
+     * statistic is its 16 bytes, read as the UUID they hold, whose order is theirs; any other length is no bound.
      *
      * @param stats    the chunk's statistics, or null when it has none
      * @param type     the type the column reads as
@@ -37,28 +38,8 @@ public final class Bounds {
      */
     public static ColumnBounds of(final Statistics stats, final DataType type, final long rows,
                                   final Integer unsigned) {
-        return of(stats, type, rows, unsigned, false);
-    }
-
-    /**
-     * The bounds {@code stats} give a column of {@code type} in a row group of {@code rows} rows. A {@code uuid}
-     * column's statistic is its 16 bytes, read as the canonical text the column reads as, whose order is theirs; any
-     * other length is no bound.
-     *
-     * @param stats    the chunk's statistics, or null when it has none
-     * @param type     the type the column reads as
-     * @param rows     the row group's row count
-     * @param unsigned the width of an unsigned integer column (8, 16, 32 or 64), or null for any other column
-     * @param uuid     whether the column is a UUID ({@link Converter#uuid(SchemaElement)})
-     * @return the bounds, without statistics when {@code stats} is null; a min or max that cannot be decoded is null
-     */
-    public static ColumnBounds of(final Statistics stats, final DataType type, final long rows,
-                                  final Integer unsigned, final boolean uuid) {
         if (stats == null) {
             return new ColumnBounds(null, null, null, null, rows, false);
-        }
-        if (uuid) {
-            return new ColumnBounds(text(stats.minValue()), text(stats.maxValue()), stats.nulls(), null, rows, true);
         }
         final var signed = unsigned == null && (type.integer() || type.floating() || type == DataType.BOOLEAN
                 || type == DataType.DATE || type == DataType.TIMESTAMP);
@@ -66,13 +47,6 @@ public final class Bounds {
         final var high = stats.maxValue() != null ? stats.maxValue() : signed ? stats.max() : null;
         return new ColumnBounds(low == null ? null : decode(low, type, unsigned),
                 high == null ? null : decode(high, type, unsigned), stats.nulls(), null, rows, true);
-    }
-
-    /**
-     * The canonical text of a 16-byte UUID statistic, or null for any other.
-     */
-    private static String text(final byte[] bytes) {
-        return bytes != null && bytes.length == 16 ? Converter.canonical(bytes) : null;
     }
 
     /**
@@ -102,13 +76,12 @@ public final class Bounds {
      * @param type     the type the column reads as
      * @param rows     the rows they cover
      * @param unsigned the width of an unsigned integer column, or null
-     * @param uuid     whether the column is a UUID
      * @param element  the column's schema element
      * @return the bounds
      */
     public static ColumnBounds of(final Statistics stats, final DataType type, final long rows,
-                                  final Integer unsigned, final boolean uuid, final SchemaElement element) {
-        final var bounds = of(stats, type, rows, unsigned, uuid);
+                                  final Integer unsigned, final SchemaElement element) {
+        final var bounds = of(stats, type, rows, unsigned);
         if (type == DataType.DECIMAL && bounds.stats()) {
             return new ColumnBounds(decimal(stats.minValue(), element), decimal(stats.maxValue(), element),
                     bounds.nulls(), bounds.nans(), bounds.rows(), true);

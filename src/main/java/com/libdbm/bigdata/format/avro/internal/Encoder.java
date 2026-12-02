@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * The binary encoder of values under a schema, the mirror of {@link Decoder}. It holds
@@ -62,6 +63,7 @@ public final class Encoder {
                 case "time-millis" -> value instanceof Duration time ? time.toMillis() : value;
                 case "time-micros" -> value instanceof Duration time ? Conversions.micros(time) : value;
                 case "decimal" -> decimal(value, primitive.precision(), primitive.scale(), null);
+                case "uuid" -> value instanceof UUID uuid ? uuid.toString() : value;
                 default -> value;
             };
         } catch (final ArithmeticException error) {
@@ -259,7 +261,7 @@ public final class Encoder {
             }
             case Fixed fixed -> {
                 final var raw = "decimal".equals(fixed.logical()) ? decimal(value, fixed.precision(), fixed.scale(),
-                        fixed.size()) : value;
+                        fixed.size()) : value instanceof UUID uuid ? Conversions.bytes(uuid) : value;
                 if (!(raw instanceof byte[] bytes)) {
                     throw wrong(type, value);
                 }
@@ -285,12 +287,14 @@ public final class Encoder {
                                 value instanceof Duration || plain(primitive.name(), value);
                         case "decimal" -> value instanceof Decimal || value instanceof BigInteger
                                 || plain(primitive.name(), value);
+                        case "uuid" -> value instanceof UUID || plain(primitive.name(), value);
                         default -> plain(primitive.name(), value);
                     };
             case Primitive primitive -> plain(primitive.name(), value);
             case Enumeration _ -> value instanceof String;
             case Fixed fixed -> value instanceof byte[]
-                    || "decimal".equals(fixed.logical()) && (value instanceof Decimal || value instanceof BigInteger);
+                    || "decimal".equals(fixed.logical()) && (value instanceof Decimal || value instanceof BigInteger)
+                    || "uuid".equals(fixed.logical()) && value instanceof UUID;
             case Array _ -> value instanceof List;
             case Mapping _ -> value instanceof Map;
             case Struct _ -> value instanceof Map;

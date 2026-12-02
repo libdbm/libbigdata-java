@@ -695,7 +695,7 @@ parquet/uint_pyarrow.parquet	field	u32	int64	true	null	null	null
 parquet/uint_pyarrow.parquet	field	u64	decimal	true	20	0	null
 parquet/uuid_pyarrow.parquet	OK	2	5	3	2
 parquet/uuid_pyarrow.parquet	field	id	int32	true	null	null	null
-parquet/uuid_pyarrow.parquet	field	u	string	true	null	null	null
+parquet/uuid_pyarrow.parquet	field	u	uuid	true	null	null	null
 streaming_v2.parquet	OK	2	6000	3	6
 streaming_v2.parquet	field	id	int64	true	null	null	null
 streaming_v2.parquet	field	n	int64	true	null	null	null

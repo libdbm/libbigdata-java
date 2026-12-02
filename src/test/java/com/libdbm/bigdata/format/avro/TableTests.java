@@ -313,7 +313,7 @@ class TableTests {
                 field("l", DataType.INT64, false), field("f", DataType.FLOAT32, false),
                 field("d", DataType.FLOAT64, false), field("by", DataType.BINARY, false),
                 field("fx", DataType.BINARY, false), field("s", DataType.STRING, false),
-                field("e", DataType.STRING, false), field("u", DataType.STRING, false),
+                field("e", DataType.STRING, false), field("u", DataType.UUID, false),
                 field("dt", DataType.DATE, false), field("tsm", DataType.TIMESTAMP, false),
                 field("tsu", DataType.TIMESTAMP, false), field("ltm", DataType.TIMESTAMP, false),
                 field("ltu", DataType.TIMESTAMP, false), field("tm", DataType.TIME, false),
@@ -398,7 +398,7 @@ class TableTests {
         assertArrayEquals(new byte[]{1, 2}, (byte[]) row.get("by"));
         assertArrayEquals(new byte[]{9, 8, 7, 6}, (byte[]) row.get("fx"));
         assertEquals("GREEN", row.get("e"));
-        assertEquals("00000000-0000-0000-0000-000000000001", row.get("u"));
+        assertEquals(UUID.fromString("00000000-0000-0000-0000-000000000001"), row.get("u"));
         assertEquals(DAY, row.get("dt"));
         assertEquals(MOMENT, row.get("tsm"));
         assertEquals(MICROS, row.get("tsu"));

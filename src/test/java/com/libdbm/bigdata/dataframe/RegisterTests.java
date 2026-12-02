@@ -239,14 +239,24 @@ class RegisterTests {
             failsWith(DataFrame.of(people()).filter("missing > 1").sql("SELECT * FROM df"), Kind.INVALID);
         }
 
+        /**
+         * The spill base is moved under the test's own directory while it runs: the default base is shared by every
+         * JVM on the machine, so a session another run opened meanwhile would read as one left open here.
+         */
         @Test
         void testDfSqlClosesItsEngine() throws IOException {
-            final var before = sessions();
-            ok(DataFrame.of(people()).sql("SELECT * FROM df"));
-            failsWith(DataFrame.of(people()).sql("SELECT * FROM nowhere"), Kind.MISSING);
-            final var after = sessions();
-            after.removeAll(before);
-            assertEquals(Set.of(), after);
+            final var temporary = System.getProperty("java.io.tmpdir");
+            System.setProperty("java.io.tmpdir", directory.toString());
+            try {
+                final var before = sessions();
+                ok(DataFrame.of(people()).sql("SELECT * FROM df"));
+                failsWith(DataFrame.of(people()).sql("SELECT * FROM nowhere"), Kind.MISSING);
+                final var after = sessions();
+                after.removeAll(before);
+                assertEquals(Set.of(), after);
+            } finally {
+                System.setProperty("java.io.tmpdir", temporary);
+            }
         }
     }
 

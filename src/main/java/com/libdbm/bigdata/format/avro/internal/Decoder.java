@@ -70,7 +70,8 @@ public final class Decoder {
         };
     }
 
-    // A scalar logical type applied to a physical value; uuid and unknown types leave it as is.
+    // A scalar logical type applied to a physical value; unknown types leave it as is. A uuid's text that is not a
+    // UUID is CORRUPT.
     private static Object logical(final Primitive primitive, final Object raw) {
         final var logical = primitive.logical();
         if (raw == null || logical == null) {
@@ -84,6 +85,8 @@ public final class Decoder {
             case "time-micros" -> Conversions.time(within(primitive, raw));
             case "decimal" -> raw instanceof byte[] bytes ? decimal(bytes, primitive.precision(), primitive.scale())
                     : raw;
+            case "uuid" -> raw instanceof String text ? Conversions.uuid(text).orElseThrow(() -> Malformed.corrupt(
+                    "Avro uuid value \"" + text + "\" is not a UUID")) : raw;
             default -> raw;
         };
     }
@@ -298,7 +301,11 @@ public final class Decoder {
             }
             case Fixed fixed -> {
                 final var bytes = cursor.readFixed(fixed.size());
-                yield "decimal".equals(fixed.logical()) ? decimal(bytes, fixed.precision(), fixed.scale()) : bytes;
+                yield switch (fixed.logical()) {
+                    case "decimal" -> decimal(bytes, fixed.precision(), fixed.scale());
+                    case "uuid" -> Conversions.uuid(bytes);
+                    case null, default -> bytes;
+                };
             }
             case Reference reference -> {
                 final var resolved = definition.named().get(reference.name());
