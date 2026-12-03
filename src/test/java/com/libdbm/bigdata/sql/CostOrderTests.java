@@ -1,15 +1,15 @@
 package com.libdbm.bigdata.sql;
 
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 import com.libdbm.bigdata.core.DataType;
 import com.libdbm.bigdata.core.Field;
 import com.libdbm.bigdata.core.Schema;
 import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.sql.internal.physical.Choice;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -17,9 +17,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import static com.libdbm.bigdata.sql.Results.ok;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static com.libdbm.bigdata.sql.Results.ok;
 
 /**
  * A run of inner joins is joined in the order of least estimated intermediate rows. A query written badly runs in the
@@ -35,15 +35,15 @@ class CostOrderTests {
      */
     private static final List<Map.Entry<String, String>> QUERIES = List.of(
             Map.entry("SELECT COUNT(*) AS c, SUM(b.id) AS s FROM big b JOIN mid m ON b.r = m.id JOIN tiny t "
-                            + "ON m.r = t.id WHERE t.f = 1",
+                    + "ON m.r = t.id WHERE t.f = 1",
                     "SELECT COUNT(*) AS c, SUM(x.id) AS s FROM (SELECT b.id, m.r FROM big b JOIN mid m ON b.r = m.id) "
                             + "x JOIN tiny t ON x.r = t.id WHERE t.f = 1"),
             Map.entry("SELECT COUNT(*) AS c, SUM(b.id) AS s FROM big b, mid m, tiny t WHERE b.r = m.id "
-                            + "AND m.r = t.id AND t.f = 1 AND b.id > m.id",
+                    + "AND m.r = t.id AND t.f = 1 AND b.id > m.id",
                     "SELECT COUNT(*) AS c, SUM(x.id) AS s FROM (SELECT b.id, m.r, m.id AS mid FROM big b JOIN mid m "
                             + "ON b.r = m.id) x JOIN tiny t ON x.r = t.id WHERE t.f = 1 AND x.id > x.mid"),
             Map.entry("SELECT b.id, m.id AS mid, t.id AS tid FROM big b JOIN mid m ON b.r = m.id JOIN tiny t "
-                            + "ON m.r = t.id AND t.f = 1 ORDER BY b.id, m.id",
+                    + "ON m.r = t.id AND t.f = 1 ORDER BY b.id, m.id",
                     "SELECT x.id, x.mid, t.id AS tid FROM (SELECT b.id, m.id AS mid, m.r FROM big b JOIN mid m "
                             + "ON b.r = m.id) x JOIN tiny t ON x.r = t.id AND t.f = 1 ORDER BY x.id, x.mid"));
     /**
@@ -53,15 +53,15 @@ class CostOrderTests {
             Map.entry("SELECT t.id, t.f, b.id AS bid FROM tiny t LEFT JOIN big b ON t.id = b.r ORDER BY t.id, bid",
                     "SELECT t.id, t.f, b.id AS bid FROM big b RIGHT JOIN tiny t ON t.id = b.r ORDER BY t.id, bid"),
             Map.entry("SELECT t.id, m.id AS mid FROM tiny t FULL JOIN mid m ON t.id = m.r AND m.f = 1 "
-                            + "ORDER BY t.id, mid",
+                    + "ORDER BY t.id, mid",
                     "SELECT t.id, m.id AS mid FROM mid m FULL JOIN tiny t ON t.id = m.r AND m.f = 1 "
                             + "ORDER BY t.id, mid"),
             Map.entry("SELECT t.id, b.id AS bid FROM big b RIGHT JOIN tiny t ON t.id = b.r AND b.id < 1000 "
-                            + "ORDER BY t.id, bid",
+                    + "ORDER BY t.id, bid",
                     "SELECT t.id, b.id AS bid FROM tiny t LEFT JOIN big b ON t.id = b.r AND b.id < 1000 "
                             + "ORDER BY t.id, bid"),
             Map.entry("SELECT COUNT(*) AS c, SUM(b.id - t.id) AS s FROM tiny t JOIN big b ON t.id = b.r "
-                            + "AND b.id > t.id * 100",
+                    + "AND b.id > t.id * 100",
                     "SELECT COUNT(*) AS c, SUM(b.id - t.id) AS s FROM big b JOIN tiny t ON t.id = b.r "
                             + "AND b.id > t.id * 100"));
     private SQLEngine engine;

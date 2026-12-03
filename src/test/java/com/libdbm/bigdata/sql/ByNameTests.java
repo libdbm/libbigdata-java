@@ -1,17 +1,17 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.Kind;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import com.libdbm.bigdata.core.Kind;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * {@code UNION [ALL] BY NAME}, as DuckDB gives it: the chains it folds into, BY NAME as a derived table and a CTE, and
@@ -85,8 +85,9 @@ class ByNameTests {
     void testOverTablesAndAsAQuery() {
         assertEquals(answer(List.of("id", "dept", "other"), values(null, "x", 10L), values(null, "x", 30L),
                 values(null, "y", 20L), values(null, "y", 40L), values(1L, "Eng", null), values(2L, "Eng", null),
-                values(3L, "HR", null), values(4L, null, null)), run("SELECT id, dept FROM t UNION ALL BY NAME SELECT "
-                + "tag AS dept, id * 10 AS other FROM t ORDER BY id NULLS FIRST, dept"));
+                values(3L, "HR", null), values(4L, null, null)),
+                run("SELECT id, dept FROM t UNION ALL BY NAME SELECT "
+                        + "tag AS dept, id * 10 AS other FROM t ORDER BY id NULLS FIRST, dept"));
         assertEquals(answer(List.of("a", "b"), values(1L, null), values(null, 2L)),
                 run("SELECT * FROM (SELECT 1 AS a UNION BY NAME SELECT 2 AS b) s ORDER BY a"));
         assertEquals(answer(List.of("COUNT"), values(2L)),

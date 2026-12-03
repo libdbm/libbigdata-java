@@ -1,9 +1,11 @@
 package com.libdbm.bigdata.dataframe;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FilterOp;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.format.delta.DeltaOptions;
 import com.libdbm.bigdata.format.delta.DeltaWriteMode;
 import com.libdbm.bigdata.format.delta.DeltaWriter;
@@ -17,6 +19,9 @@ import com.libdbm.bigdata.sql.EngineOptions;
 import com.libdbm.bigdata.sql.SQLEngine;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -31,9 +36,9 @@ import java.util.Map;
 import java.util.stream.LongStream;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.Results.err;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * A file frame's {@link DataFrame#count()} from the source's metadata: a frame the SQL engine's {@code COUNT(*)} rule

@@ -1,11 +1,23 @@
 package com.libdbm.bigdata.format.iceberg.internal;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Conversions;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Columns;
 import com.libdbm.bigdata.core.internal.Malformed;
 
 import java.math.BigInteger;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.stream.StreamSupport;
 
 /**
@@ -84,7 +96,7 @@ public final class Specs {
      *                   or for a transform the source column's type does not take, naming both; CORRUPT as {@link #specs}
      */
     public static List<Source> current(final Map<String, Object> json, final Schema schema, final String table,
-                                       final Integer chosen) {
+            final Integer chosen) {
         final int id;
         if (chosen != null) {
             id = chosen;
@@ -234,7 +246,7 @@ public final class Specs {
      * @throws Malformed CORRUPT as {@link #specs}
      */
     public static Resolved resolve(final Map<String, Object> previous, final List<Source> sources,
-                                   final String table) {
+            final String table) {
         final var specs = new ArrayList<Map<String, Object>>();
         final var declared = new ArrayList<Spec>();
         if (previous != null) {
@@ -328,7 +340,7 @@ public final class Specs {
      * @return the Avro type, {@code ["null", type]}
      */
     public static List<Object> avro(final DataType type, final Integer precision, final Integer scale,
-                                    final String name) {
+            final String name) {
         return avro(type, precision, scale, name, false);
     }
 
@@ -344,7 +356,7 @@ public final class Specs {
      * @return the Avro type, {@code ["null", type]}
      */
     public static List<Object> avro(final DataType type, final Integer precision, final Integer scale,
-                                    final String name, final boolean local) {
+            final String name, final boolean local) {
         final Object avro = switch (type) {
             case DECIMAL -> {
                 final var digits = precision == null ? 38 : precision;
@@ -471,7 +483,7 @@ public final class Specs {
      * @param local     whether the source column is an Iceberg {@code timestamp}, not adjusted to UTC
      */
     public record Source(String name, String column, int source, Transform transform, DataType type,
-                         Integer precision, Integer scale, boolean uuid, boolean local) {
+            Integer precision, Integer scale, boolean uuid, boolean local) {
 
         /**
          * A field whose source column is neither an Iceberg {@code uuid} nor a {@code timestamp}.
@@ -485,7 +497,7 @@ public final class Specs {
          * @param scale     the source column's decimal scale, or null
          */
         public Source(final String name, final String column, final int source, final Transform transform,
-                      final DataType type, final Integer precision, final Integer scale) {
+                final DataType type, final Integer precision, final Integer scale) {
             this(name, column, source, transform, type, precision, scale, false, false);
         }
 
@@ -503,7 +515,8 @@ public final class Specs {
         public Object apply(final Object value, final DataType type) {
             if (uuid && value instanceof String text) {
                 final var parsed = Conversions.uuid(text).orElseThrow(() -> new Malformed(new ErrorDetails(
-                        Kind.INVALID, "Iceberg uuid column " + column + " holds \"" + text + "\", which is not a UUID")));
+                        Kind.INVALID,
+                        "Iceberg uuid column " + column + " holds \"" + text + "\", which is not a UUID")));
                 return transform.apply(parsed, DataType.UUID);
             }
             return transform.apply(value, uuid ? DataType.UUID : type);
@@ -527,7 +540,7 @@ public final class Specs {
      *                  {@code timestamptz}'s are {@code true})
      */
     public record Partition(String name, int source, int id, Transform transform, DataType type, Integer precision,
-                            Integer scale, boolean uuid, boolean local) {
+            Integer scale, boolean uuid, boolean local) {
 
         /**
          * A field whose values are neither a {@code uuid}'s nor a {@code timestamp}'s.
@@ -541,7 +554,7 @@ public final class Specs {
          * @param scale     the source column's decimal scale, or null
          */
         public Partition(final String name, final int source, final int id, final Transform transform,
-                         final DataType type, final Integer precision, final Integer scale) {
+                final DataType type, final Integer precision, final Integer scale) {
             this(name, source, id, transform, type, precision, scale, false, false);
         }
     }

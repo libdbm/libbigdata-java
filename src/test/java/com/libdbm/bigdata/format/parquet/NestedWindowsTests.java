@@ -1,9 +1,5 @@
 package com.libdbm.bigdata.format.parquet;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import com.libdbm.bigdata.format.parquet.internal.thrift.CompactReader;
 import com.libdbm.bigdata.format.parquet.internal.thrift.CompactWriter;
 import com.libdbm.bigdata.format.parquet.internal.thrift.FileMetaData;
@@ -11,6 +7,10 @@ import com.libdbm.bigdata.format.parquet.internal.thrift.RowGroup;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -18,10 +18,17 @@ import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Nested records are assembled in windows from leaf cursors that pull a page window

@@ -10,7 +10,13 @@ import com.libdbm.bigdata.sql.parser.Expression.Unary;
 import com.libdbm.bigdata.sql.parser.Statement.Select;
 
 import java.math.BigInteger;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.function.Supplier;
 
 /**
@@ -566,7 +572,7 @@ final class Grammar {
             // or the target's last.
             final var swapped = Objects.equals(pair.left().qualifier(), named)
                     || (Objects.equals(pair.right().qualifier(), target)
-                    && !Objects.equals(pair.left().qualifier(), target));
+                            && !Objects.equals(pair.left().qualifier(), target));
             keys.add(swapped ? pair.right().column() : pair.left().column());
             sourceKeys.add(swapped ? pair.left().column() : pair.right().column());
         }
@@ -880,9 +886,9 @@ final class Grammar {
         }
         final var core = parenthesized
                 ? new Select(false, List.of(new Statement.Item(new Expression.Star(), null)),
-                List.of(new Relation.Derived(first, UNNAMED, List.of(), false)), null, List.of(), null,
-                List.of(),
-                null, null, false, List.of(), List.of(), Map.of(), null)
+                        List.of(new Relation.Derived(first, UNNAMED, List.of(), false)), null, List.of(), null,
+                        List.of(),
+                        null, null, false, List.of(), List.of(), Map.of(), null)
                 : first;
         return new Select(core.distinct(), core.items(), core.from(), core.where(), core.groups(), core.having(),
                 orders == null ? List.of() : orders, limits == null ? null : limits.limit(),
@@ -1798,9 +1804,9 @@ final class Grammar {
         }
         return negated
                 ? new Binary(new Binary(left, Binary.Operator.LESS, low), Binary.Operator.OR,
-                new Binary(left, Binary.Operator.GREATER, high))
+                        new Binary(left, Binary.Operator.GREATER, high))
                 : new Binary(new Binary(left, Binary.Operator.GREATEREQUAL, low), Binary.Operator.AND,
-                new Binary(left, Binary.Operator.LESSEQUAL, high));
+                        new Binary(left, Binary.Operator.LESSEQUAL, high));
     }
 
     /**
@@ -2029,10 +2035,10 @@ final class Grammar {
             // `-9223372036854775808` is the int64 minimum.
             operand = sign == '-' && lowest(operand) ? new Expression.Literal(Long.MIN_VALUE)
                     : new Unary(switch (sign) {
-                case '-' -> Unary.Operator.MINUS;
-                case '~' -> Unary.Operator.COMPLEMENT;
-                default -> Unary.Operator.PLUS;
-            }, operand);
+                        case '-' -> Unary.Operator.MINUS;
+                        case '~' -> Unary.Operator.COMPLEMENT;
+                        default -> Unary.Operator.PLUS;
+                    }, operand);
         }
         return operand;
     }
@@ -3361,7 +3367,7 @@ final class Grammar {
      * {@code INSERT} columns and values, the values null for {@code INSERT *}.
      */
     private record Clause(boolean matched, Expression condition, Action action, List<String> columns,
-                          List<Expression> values) {
+            List<Expression> values) {
     }
 
     /**

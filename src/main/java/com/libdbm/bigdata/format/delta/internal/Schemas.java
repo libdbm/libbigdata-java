@@ -1,12 +1,25 @@
 package com.libdbm.bigdata.format.delta.internal;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Conversions;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Err;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Schema;
 import com.libdbm.bigdata.core.internal.Limits;
 import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.util.JSON;
 
 import java.util.AbstractMap.SimpleEntry;
-import java.util.*;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * The mapping between core types and Delta (Spark) type names, and the Delta {@code schemaString} (a Spark
@@ -330,7 +343,7 @@ public final class Schemas {
      * A field, with its decimal precision and scale, or its children for a struct, an array or a map.
      */
     private static Field field(final String path, final String name, final Object type, final boolean nullable,
-                               final Map<String, Object> metadata) {
+            final Map<String, Object> metadata) {
         final var kind = parse(type, path);
         if (type instanceof Map<?, ?> object) {
             final var children = switch (kind) {
@@ -340,7 +353,8 @@ public final class Schemas {
                 default -> List.of(new Field("key_value", DataType.STRUCT, false, Map.of(), null, List.of(
                         field(path + ".key", "key", object.get("keyType"), false, Map.of()),
                         field(path + ".value", "value", object.get("valueType"), flag(object, "valueContainsNull"),
-                                Map.of())), null, null, null));
+                                Map.of())),
+                        null, null, null));
             };
             return new Field(name, kind, nullable, metadata, null, children, null, null, null);
         }
@@ -403,49 +417,6 @@ public final class Schemas {
     }
 
     /**
-     * The dotted path of the first place in {@code value} (a value of {@code field}, named by {@code path}) holding a
-     * null where {@code field} or a field nested in it is not nullable: a struct's child, a list's element or a map's
-     * value.
-     *
-     * @param field the committed field
-     * @param value the value
-     * @param path  the field's dotted path
-     * @return the path, or null when there is none
-     */
-    public static String hole(final Field field, final Object value, final String path) {
-        if (value == null) {
-            return field.nullable() ? null : path;
-        }
-        final var found = new ArrayList<String>();
-        switch (field.type()) {
-            case STRUCT -> {
-                if (value instanceof Map<?, ?> map) {
-                    for (final var child : field.children()) {
-                        found.add(hole(child, map.get(child.name()), path + "." + child.name()));
-                    }
-                }
-            }
-            case LIST -> {
-                if (value instanceof List<?> list) {
-                    for (final var item : list) {
-                        found.add(hole(field.children().getFirst(), item, path + ".element"));
-                    }
-                }
-            }
-            case MAP -> {
-                if (value instanceof Map<?, ?> map) {
-                    for (final var item : map.values()) {
-                        found.add(hole(field.children().getFirst().children().get(1), item, path + ".value"));
-                    }
-                }
-            }
-            default -> {
-            }
-        }
-        return found.stream().filter(item -> item != null).findFirst().orElse(null);
-    }
-
-    /**
      * The dotted paths of {@code fields}' non-nullable fields, at any depth, in order.
      *
      * @param fields the fields
@@ -487,7 +458,7 @@ public final class Schemas {
             // holds it too.
             if (old != null && (own == null || own instanceof Map<?, ?> map && (map.isEmpty()
                     || map.size() == 1 && (Boolean.TRUE.equals(map.get(INTERVAL))
-                    || Boolean.TRUE.equals(map.get(UUID)))))
+                            || Boolean.TRUE.equals(map.get(UUID)))))
                     && same(parsed(old), parsed(field))) {
                 final var carried = new LinkedHashMap<Object, Object>(field);
                 carried.put("metadata", old.get("metadata"));

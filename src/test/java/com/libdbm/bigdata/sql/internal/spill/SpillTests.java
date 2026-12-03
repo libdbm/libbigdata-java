@@ -1,10 +1,21 @@
 package com.libdbm.bigdata.sql.internal.spill;
 
+import com.libdbm.bigdata.core.BoolColumn;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FloatColumn;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Interval;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.StringColumn;
+import com.libdbm.bigdata.core.internal.Internals;
+import com.libdbm.bigdata.core.internal.Malformed;
+import com.libdbm.bigdata.sql.internal.Batch;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.core.internal.Internals;
-import com.libdbm.bigdata.sql.internal.Batch;
 
 import java.io.IOException;
 import java.io.RandomAccessFile;
@@ -14,12 +25,20 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.stream.LongStream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Tests {@link Spill}, {@link Run} and {@link CoreCodec}: writing, reading and deleting spill files, their budget,
@@ -446,7 +465,7 @@ class SpillTests {
                 schema, 1);
         // Held, then encoded when written, at the finish.
         ok(spill.add(batch));
-        failsWith(spill.finish(), Kind.UNSUPPORTED, "A spilled column cannot hold a value of type "
+        failsWith(Malformed.caught(spill::finish), Kind.UNSUPPORTED, "A spilled column cannot hold a value of type "
                 + "java.lang.Object");
         assertEquals(List.of(), files(directory));
         assertEquals(0, budget.used());
@@ -475,7 +494,7 @@ class SpillTests {
         final var budget = new SpillBudget(batch.memory());
         final var spill = Spill.open(directory, batch.schema(), budget);
         ok(spill.add(batch));
-        failsWith(spill.finish(), Kind.LIMIT);
+        failsWith(Malformed.caught(spill::finish), Kind.LIMIT);
         assertFalse(Files.exists(spill.path()));
         assertEquals(0, budget.used());
     }

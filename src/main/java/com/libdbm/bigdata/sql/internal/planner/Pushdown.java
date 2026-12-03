@@ -7,7 +7,15 @@ import com.libdbm.bigdata.sql.internal.BinaryOperator;
 import com.libdbm.bigdata.sql.internal.logical.LogicalExpression;
 import com.libdbm.bigdata.sql.internal.logical.LogicalPlan;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * The optimizer rules: filter and projection pushdown into the table scans. The plan is immutable, so each
@@ -61,7 +69,7 @@ public final class Pushdown {
             final var filter = pushed.get(scan);
             final LogicalPlan narrowed = filter == null ? scan : new LogicalPlan.Scan(scan.table(), scan.alias(),
                     scan.source(), scan.projection(), scan.filter() == null ? filter
-                    : RowFilter.and(List.of(scan.filter(), filter)));
+                            : RowFilter.and(List.of(scan.filter(), filter)));
             final var tests = exact.get(scan);
             replaced.put(scan, tests == null ? narrowed : new LogicalPlan.Filter(narrowed, and(tests)));
         }
@@ -69,8 +77,8 @@ public final class Pushdown {
     }
 
     private static void push(final LogicalPlan node, final Map<LogicalPlan.Scan, RowFilter> pushed,
-                             final Map<LogicalPlan.Scan, List<LogicalExpression>> exact,
-                             final Map<LogicalPlan.Filter, LogicalExpression> kept, final PhysicalPlanBuilder builder) {
+            final Map<LogicalPlan.Scan, List<LogicalExpression>> exact,
+            final Map<LogicalPlan.Filter, LogicalExpression> kept, final PhysicalPlanBuilder builder) {
         if (node instanceof LogicalPlan.Filter filter) {
             final var reach = new ArrayList<Reach>();
             final Set<LogicalPlan.Scan> padded = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -126,7 +134,7 @@ public final class Pushdown {
      * scan ({@code counts}) and read there ({@code hidden}).
      */
     private static LogicalPlan.Scan target(final LogicalExpression conjunct, final List<Reach> reach,
-                                           final Map<String, Integer> counts, final Map<String, Set<LogicalPlan.Scan>> hidden) {
+            final Map<String, Integer> counts, final Map<String, Set<LogicalPlan.Scan>> hidden) {
         final var columns = new LinkedHashSet<String>();
         if (!columns(conjunct, columns) || columns.isEmpty()) {
             return null;
@@ -158,10 +166,9 @@ public final class Pushdown {
      * {@code conjunct} with each column read by its name under {@code alias}, the scan's.
      */
     private static LogicalExpression requalified(final LogicalExpression conjunct, final String alias) {
-        return Aggregation.replace(conjunct, part -> part instanceof LogicalExpression.Column(
-                var name, var _,
-                var type, var nullable
-        ) ? new LogicalExpression.Column(name, alias, type, nullable) : null);
+        return Aggregation.replace(conjunct,
+                part -> part instanceof LogicalExpression.Column(var name, var _, var type, var nullable)
+                        ? new LogicalExpression.Column(name, alias, type, nullable) : null);
     }
 
     /**
@@ -172,7 +179,7 @@ public final class Pushdown {
      */
     private static boolean safe(final LogicalExpression expression) {
         return switch (expression) {
-            case LogicalExpression.Column _, LogicalExpression.Literal _ -> true;
+            case LogicalExpression.Column _,LogicalExpression.Literal _ -> true;
             case LogicalExpression.In in -> safe(in.value()) && in.list().stream().noneMatch(Pushdown::reads);
             case LogicalExpression.Binary(var left, var operator, var right) -> switch (operator) {
                 case PLUS, MINUS, TIMES, DIVIDE, MODULO -> false;
@@ -206,11 +213,10 @@ public final class Pushdown {
      * scans of a side it does not read go into {@code hidden} under the key's name.
      */
     private static void collect(final LogicalPlan node, final List<Reach> out, final Set<LogicalPlan.Scan> padded,
-                                final Map<String, Set<LogicalPlan.Scan>> hidden, final Set<String> names, final Set<String> scopes,
-                                final boolean nullable) {
+            final Map<String, Set<LogicalPlan.Scan>> hidden, final Set<String> names, final Set<String> scopes,
+            final boolean nullable) {
         switch (node) {
-            case LogicalPlan.Limit _, LogicalPlan.Sample _, LogicalPlan.Union _, LogicalPlan.Operation _,
-                 LogicalPlan.Recursive _ -> {
+            case LogicalPlan.Limit _,LogicalPlan.Sample _,LogicalPlan.Union _,LogicalPlan.Operation _,LogicalPlan.Recursive _ -> {
                 // Pruning under a limit or sample changes the rows they keep; set operations match their branches
                 // by position, and a recursive CTE's step reads what its iterations give.
             }
@@ -281,7 +287,7 @@ public final class Pushdown {
                     final var index = k;
                     if (aggregate.groups().get(k) instanceof LogicalExpression.Column column
                             && (aggregate.sets() == null || aggregate.sets().stream().allMatch(set -> set
-                            .contains(index)))) {
+                                    .contains(index)))) {
                         keys.add(column.name());
                     }
                 }
@@ -313,7 +319,7 @@ public final class Pushdown {
      * there ({@code hidden}).
      */
     private static LogicalPlan.Scan owner(final Set<String> columns, final List<Reach> reach,
-                                          final Map<String, Set<LogicalPlan.Scan>> hidden) {
+            final Map<String, Set<LogicalPlan.Scan>> hidden) {
         for (final var entry : reach) {
             final var names = entry.scan().source().names();
             if (columns.stream().allMatch(column -> names.contains(column)
@@ -366,8 +372,8 @@ public final class Pushdown {
             case AND -> rejects(left) || rejects(right);
             case OR -> rejects(left) && rejects(right);
             case NOTNULL -> left instanceof LogicalExpression.Column;
-            case EQUAL, UNEQUAL, LESS, LESSEQUAL, GREATER, GREATEREQUAL, LIKE, UNLIKE ->
-                    left instanceof LogicalExpression.Column || right instanceof LogicalExpression.Column;
+            case EQUAL, UNEQUAL, LESS, LESSEQUAL, GREATER, GREATEREQUAL, LIKE,
+                    UNLIKE -> left instanceof LogicalExpression.Column || right instanceof LogicalExpression.Column;
             default -> false;
         };
     }
@@ -508,8 +514,8 @@ public final class Pushdown {
                     && all(aggregate.extras(), out)
                     && aggregate.order().stream().allMatch(order -> read(order.expression(), out));
             case LogicalExpression.Call call -> all(call.arguments(), out);
-            case LogicalExpression.Case node -> node.whens().stream().allMatch(when ->
-                    read(when.condition(), out) && read(when.result(), out))
+            case LogicalExpression.Case node -> node.whens().stream()
+                    .allMatch(when -> read(when.condition(), out) && read(when.result(), out))
                     && (node.otherwise() == null || read(node.otherwise(), out));
             case LogicalExpression.Cast cast -> read(cast.expression(), out);
             default -> false;
@@ -520,7 +526,7 @@ public final class Pushdown {
      * {@code plan} with each scan in {@code replaced} replaced; a node whose inputs are unchanged is kept.
      */
     private static LogicalPlan replace(final LogicalPlan plan,
-                                       final Map<LogicalPlan.Scan, ? extends LogicalPlan> replaced) {
+            final Map<LogicalPlan.Scan, ? extends LogicalPlan> replaced) {
         return replace(plan, replaced, Map.of());
     }
 
@@ -529,8 +535,8 @@ public final class Pushdown {
      * it gives, or dropped for null; a node whose inputs are unchanged is kept.
      */
     private static LogicalPlan replace(final LogicalPlan plan,
-                                       final Map<LogicalPlan.Scan, ? extends LogicalPlan> replaced,
-                                       final Map<LogicalPlan.Filter, LogicalExpression> kept) {
+            final Map<LogicalPlan.Scan, ? extends LogicalPlan> replaced,
+            final Map<LogicalPlan.Filter, LogicalExpression> kept) {
         return switch (plan) {
             case LogicalPlan.Scan scan -> replaced.containsKey(scan) ? replaced.get(scan) : scan;
             case LogicalPlan.Values values -> values;
@@ -571,7 +577,7 @@ public final class Pushdown {
                 final var input = replace(node.input(), replaced, kept);
                 yield input == node.input() ? node
                         : new LogicalPlan.Aggregate(input, node.groups(), node.aggregates(), node.aliases(),
-                        node.sets());
+                                node.sets());
             }
             case LogicalPlan.Sort node -> {
                 final var input = replace(node.input(), replaced, kept);

@@ -1,17 +1,28 @@
 package com.libdbm.bigdata.sql.internal.expression;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.FloatColumn;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.core.internal.Access;
 import com.libdbm.bigdata.core.internal.Internals;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.sql.internal.Batch;
-import com.libdbm.bigdata.sql.internal.BoolMask;
 import com.libdbm.bigdata.sql.internal.Kernels;
 import com.libdbm.bigdata.sql.internal.physical.Choice;
 
 import java.math.BigInteger;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 
 /**
  * {@code CASE WHEN ... THEN ... [ELSE ...] END}. The planner types it as the common type of its results; a decimal
@@ -23,7 +34,8 @@ import java.util.*;
  * @param type      the result type
  */
 public record PhysicalCaseExpression(List<When> whens, PhysicalExpression otherwise, DataType type)
-        implements PhysicalExpression {
+        implements
+            PhysicalExpression {
 
     private static final Access ACCESS = Internals.access();
 
@@ -89,7 +101,7 @@ public record PhysicalCaseExpression(List<When> whens, PhysicalExpression otherw
      * The rows {@code picked} of {@code batch} for {@code expression}: the batch itself when it picks every row.
      */
     private static Result<Batch, ErrorDetails> on(final Batch batch, final int[] picked,
-                                                  final PhysicalExpression expression) {
+            final PhysicalExpression expression) {
         return picked.length == batch.rows() ? Result.ok(batch) : PhysicalExpression.subset(batch, picked, expression);
     }
 
@@ -137,10 +149,7 @@ public record PhysicalCaseExpression(List<When> whens, PhysicalExpression otherw
      */
     @Override
     public Result<Column, ErrorDetails> column(final Batch batch) {
-        final var chosen = choose(batch);
-        if (!(chosen instanceof Ok<Optional<Column>, ErrorDetails>(var typed))) {
-            return chosen.cast();
-        }
+        final var typed = Malformed.unwrap(choose(batch));
         if (typed.isPresent()) {
             return Result.ok(typed.get());
         }
@@ -155,10 +164,7 @@ public record PhysicalCaseExpression(List<When> whens, PhysicalExpression otherw
                 break;
             }
             final var condition = when.condition();
-            final var mask = on(batch, remaining, condition).then(condition::mask);
-            if (!(mask instanceof Ok<BoolMask, ErrorDetails>(var tested))) {
-                return mask.cast();
-            }
+            final var tested = Malformed.unwrap(on(batch, remaining, condition).then(condition::mask));
             final var taken = new int[remaining.length];
             final var left = new int[remaining.length];
             var took = 0;
@@ -170,17 +176,11 @@ public record PhysicalCaseExpression(List<When> whens, PhysicalExpression otherw
                     left[kept++] = remaining[j];
                 }
             }
-            final var placed = place(batch, Arrays.copyOf(taken, took), when.result(), out);
-            if (!placed.ok()) {
-                return placed.cast();
-            }
+            Malformed.unwrap(place(batch, Arrays.copyOf(taken, took), when.result(), out));
             remaining = Arrays.copyOf(left, kept);
         }
         if (otherwise != null) {
-            final var placed = place(batch, remaining, otherwise, out);
-            if (!placed.ok()) {
-                return placed.cast();
-            }
+            Malformed.unwrap(place(batch, remaining, otherwise, out));
         }
         return Kernels.values("expr", type, out);
     }
@@ -208,19 +208,13 @@ public record PhysicalCaseExpression(List<When> whens, PhysicalExpression otherw
         if (!(then instanceof Ok<Slot, ErrorDetails>(var yes))) {
             return then.cast();
         }
-        final var other = otherwise == null ? Result.<Slot, ErrorDetails>ok(Slot.NONE)
-                : slot(otherwise, batch, target);
-        if (!(other instanceof Ok<Slot, ErrorDetails>(var no))) {
-            return other.cast();
-        }
+        final var no = Malformed.unwrap(otherwise == null ? Result.<Slot, ErrorDetails>ok(Slot.NONE)
+                : slot(otherwise, batch, target));
         if (yes == null || no == null) {
             Choice.note("case", false, "a side with no typed form");
             return Result.ok(Optional.empty());
         }
-        final var mask = whens.getFirst().condition().mask(batch);
-        if (!(mask instanceof Ok<BoolMask, ErrorDetails>(var tested))) {
-            return mask.cast();
-        }
+        final var tested = Malformed.unwrap(whens.getFirst().condition().mask(batch));
         final var rows = batch.rows();
         final var size = (rows + 7) >> 3;
         // Every row starts with the ELSE side, copied in bulk; the rows the condition takes are then given the THEN
@@ -276,7 +270,7 @@ public record PhysicalCaseExpression(List<When> whens, PhysicalExpression otherw
         Choice.note("case", true, "one pass");
         return Result.ok(Optional.of(floats ? ACCESS.floats("expr", DataType.FLOAT64, doubles, bitmap)
                 : PRIMITIVE.contains(type) ? ACCESS.primitives("expr", type, ints, bitmap)
-                : ACCESS.integers("expr", DataType.INT64, ints, bitmap)));
+                        : ACCESS.integers("expr", DataType.INT64, ints, bitmap)));
     }
 
     /**
@@ -327,9 +321,9 @@ public record PhysicalCaseExpression(List<When> whens, PhysicalExpression otherw
             case Integer number when type == DataType.INT64 -> number.longValue();
             case Short number when type == DataType.INT64 -> number.longValue();
             case Byte number when type == DataType.INT64 -> number.longValue();
-            case BigInteger unscaled when type == DataType.DECIMAL && unscaled.abs().compareTo(EIGHTEEN) <= 0 ->
-                    unscaled.longValue();
-            case Instant _, Duration _ -> ACCESS.encode("expr", type, List.of(value), false)
+            case BigInteger unscaled when type == DataType.DECIMAL
+                    && unscaled.abs().compareTo(EIGHTEEN) <= 0 -> unscaled.longValue();
+            case Instant _,Duration _ -> ACCESS.encode("expr", type, List.of(value), false)
                     .map(column -> ((long[]) ACCESS.buffer(column))[0]).orElse(null);
             default -> null;
         };
@@ -339,21 +333,16 @@ public record PhysicalCaseExpression(List<When> whens, PhysicalExpression otherw
      * {@code result} evaluated on the rows {@code picked}, each value coerced and placed in {@code out}.
      */
     private Result<Void, ErrorDetails> place(final Batch batch, final int[] picked, final PhysicalExpression result,
-                                             final List<Object> out) {
+            final List<Object> out) {
         if (picked.length == 0) {
             return Result.ok(null);
         }
-        final var evaluated = on(batch, picked, result).then(result::column);
-        if (!(evaluated instanceof Ok<Column, ErrorDetails>(var values))) {
-            return evaluated.cast();
-        }
+        final var values = Malformed.unwrap(on(batch, picked, result).then(result::column));
         final var target = scale() == null ? 0 : scale();
         for (var j = 0; j < picked.length; j++) {
-            final var coerced = Kernels.coerce(values.value(j), result.scale() == null ? 0 : result.scale(), type,
-                    target);
-            if (!(coerced instanceof Ok<Object, ErrorDetails>(var value))) {
-                return coerced.cast();
-            }
+            final var value = Malformed
+                    .unwrap(Kernels.coerce(values.value(j), result.scale() == null ? 0 : result.scale(), type,
+                            target));
             out.set(picked[j], value);
         }
         return Result.ok(null);

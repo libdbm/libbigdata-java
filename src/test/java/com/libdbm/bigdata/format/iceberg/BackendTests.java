@@ -1,14 +1,18 @@
 package com.libdbm.bigdata.format.iceberg;
 
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.format.iceberg.internal.Backends;
+import com.libdbm.bigdata.storage.LocalCatalog;
+import com.libdbm.bigdata.storage.LocalStorage;
+import com.libdbm.bigdata.storage.Location;
+import com.libdbm.bigdata.storage.MemoryStorage;
+import com.libdbm.bigdata.storage.Storage;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.Kind;
-import com.libdbm.bigdata.core.Result;
-import com.libdbm.bigdata.format.iceberg.internal.Backends;
-import com.libdbm.bigdata.storage.*;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -19,9 +23,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The backends ({@link IcebergBackend}), the registry catalog ({@link IcebergCatalog#catalog}) and the fixed catalog:

@@ -1,26 +1,28 @@
 package com.libdbm.bigdata.format.delta;
 
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 import com.libdbm.bigdata.core.DataType;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.sql.SQLInvariantEvaluator;
 import com.libdbm.bigdata.util.JSON;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.format.delta.DeleteTests.mutations;
-import static com.libdbm.bigdata.format.delta.FixtureTests.*;
+import static com.libdbm.bigdata.format.delta.FixtureTests.LOCAL;
+import static com.libdbm.bigdata.format.delta.FixtureTests.location;
+import static com.libdbm.bigdata.format.delta.FixtureTests.read;
 import static com.libdbm.bigdata.format.delta.MetadataTests.patch;
 import static com.libdbm.bigdata.format.delta.ReaderTests.row;
 import static com.libdbm.bigdata.format.delta.WriterTests.only;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * Table properties another engine set, through the writer: {@code delta.appendOnly} (a table left untouched by a

@@ -1,9 +1,19 @@
 package com.libdbm.bigdata.sql.internal;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Decimal;
+import com.libdbm.bigdata.core.FilterOp;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.PrimitiveColumn;
+import com.libdbm.bigdata.core.RowFilter;
 
 import java.math.BigInteger;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
 
 /**
  * A runtime join filter on one column: the values a hash join's build side holds for one key,
@@ -110,7 +120,8 @@ public record Narrowing(Object low, Object high, Set<Object> keys) {
             }
             return out;
         }
-        @SuppressWarnings("unchecked") final var least = (Comparable<Object>) low;
+        @SuppressWarnings("unchecked")
+        final var least = (Comparable<Object>) low;
         // A decimal probe key is of the build key's scale, which the join checks.
         final var scale = low instanceof Decimal decimal ? (Integer) decimal.scale() : null;
         for (var i = 0; i < rows; i++) {
@@ -124,7 +135,6 @@ public record Narrowing(Object low, Object high, Set<Object> keys) {
         }
         return out;
     }
-
 
     /**
      * Gathers a build key's values, batch by batch, into a {@link Narrowing}: none when a value is a NaN, which the

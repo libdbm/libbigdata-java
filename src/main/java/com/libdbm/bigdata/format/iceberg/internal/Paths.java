@@ -22,8 +22,7 @@ public final class Paths {
     /**
      * The host's path rules; the simple name is this class's own.
      */
-    private static final com.libdbm.bigdata.storage.internal.Paths HOST =
-            com.libdbm.bigdata.storage.internal.Paths.HOST;
+    private static final com.libdbm.bigdata.storage.internal.Paths HOST = com.libdbm.bigdata.storage.internal.Paths.HOST;
 
     /**
      * The table's own directories a relocated path is re-rooted at, in the order tried.
@@ -110,7 +109,7 @@ public final class Paths {
      *                   another storage with it, or as {@link #resolve} fails
      */
     public static Location confined(final Storage storage, final Location root, final String path,
-                                    final boolean external) {
+            final boolean external) {
         return Malformed.unwrap(Storage.confined(storage, root, resolve(storage, root, path), path, external));
     }
 
@@ -154,7 +153,7 @@ public final class Paths {
          * @throws Malformed as the storage fails to confine {@code root}
          */
         public static Home of(final Storage storage, final Location root, final Map<String, Object> json,
-                              final boolean external) {
+                final boolean external) {
             Location written = null;
             if (json.get("location") instanceof String recorded && !recorded.isEmpty()
                     && root.resolve(recorded, false) instanceof Ok<Optional<Location>, ErrorDetails>(var found)) {

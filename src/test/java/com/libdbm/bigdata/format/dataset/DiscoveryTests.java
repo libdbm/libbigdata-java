@@ -1,10 +1,10 @@
 package com.libdbm.bigdata.format.dataset;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.format.arrow.ArrowOptions;
 import com.libdbm.bigdata.format.arrow.ArrowWriter;
 import com.libdbm.bigdata.format.avro.AvroOptions;
@@ -12,17 +12,30 @@ import com.libdbm.bigdata.format.avro.AvroWriter;
 import com.libdbm.bigdata.format.parquet.ParquetOptions;
 import com.libdbm.bigdata.format.parquet.ParquetWriter;
 import com.libdbm.bigdata.scan.ScanOptions;
-import com.libdbm.bigdata.storage.*;
+import com.libdbm.bigdata.storage.Fault;
+import com.libdbm.bigdata.storage.LocalStorage;
+import com.libdbm.bigdata.storage.Location;
+import com.libdbm.bigdata.storage.MemoryStorage;
+import com.libdbm.bigdata.storage.Storage;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * Finding a dataset's files and reading them one after another: globs that recurse, a single file read as a dataset,
@@ -196,7 +209,8 @@ class DiscoveryTests {
         parquet(directory.resolve("b.parquet"), ids(4, 5, 6));
         for (final var cap : List.of(4L, 2L)) {
             failsWith(READER.read(LOCAL, Location.file(directory.toString()), ScanOptions.builder().maxRows(cap)
-                    .build()), Kind.LIMIT, "dataset exceeds maxRows=" + cap + "; pass maxRows: null to allow it");
+                    .build()), Kind.LIMIT, "dataset exceeds maxRows=" + cap
+                            + "; pass ScanOptions.builder().maxRows(null) to allow it");
         }
     }
 

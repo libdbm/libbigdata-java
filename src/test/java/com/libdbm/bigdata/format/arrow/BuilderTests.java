@@ -1,8 +1,8 @@
 package com.libdbm.bigdata.format.arrow;
 
-import org.junit.jupiter.api.Test;
 import com.libdbm.bigdata.format.arrow.internal.Builder;
 import com.libdbm.bigdata.format.arrow.internal.Flat;
+import org.junit.jupiter.api.Test;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -10,7 +10,9 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link Builder}: every field kind read back through {@link Flat}, defaults omitted, shared vtables, alignment and

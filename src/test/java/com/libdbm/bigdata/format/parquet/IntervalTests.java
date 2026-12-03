@@ -1,13 +1,26 @@
 package com.libdbm.bigdata.format.parquet;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.format.parquet.internal.thrift.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Interval;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.format.parquet.internal.thrift.CompactReader;
+import com.libdbm.bigdata.format.parquet.internal.thrift.CompactWriter;
+import com.libdbm.bigdata.format.parquet.internal.thrift.ConvertedType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.FileMetaData;
+import com.libdbm.bigdata.format.parquet.internal.thrift.KeyValue;
+import com.libdbm.bigdata.format.parquet.internal.thrift.ParquetType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.SchemaElement;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.lang.ProcessBuilder.Redirect;
@@ -16,14 +29,18 @@ import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.function.UnaryOperator;
 
+import static com.libdbm.bigdata.sql.Results.failsWith;
+import static com.libdbm.bigdata.sql.Results.ok;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
-import static com.libdbm.bigdata.sql.Results.failsWith;
-import static com.libdbm.bigdata.sql.Results.ok;
 
 /**
  * An INTERVAL column in Parquet: written as an unannotated {@code FIXED_LEN_BYTE_ARRAY(16)} listed in the key-value
@@ -62,7 +79,7 @@ class IntervalTests {
      * {@code bytes} with each schema element passed through {@code change} and the key-value {@code metadata}.
      */
     private static byte[] patched(final byte[] bytes, final UnaryOperator<SchemaElement> change,
-                                  final List<KeyValue> metadata) {
+            final List<KeyValue> metadata) {
         final var length = ByteBuffer.wrap(bytes, bytes.length - 8, 4).order(ByteOrder.LITTLE_ENDIAN).getInt();
         final var start = bytes.length - 8 - length;
         final var before = footer(bytes);
@@ -91,8 +108,9 @@ class IntervalTests {
     void testAnIntervalColumnIsAnUnannotatedFixed16ListedInTheMetadata() throws IOException {
         final var location = file("t.parquet");
         final var table = ok(Table.of("t", List.of(column("x", DataType.INTERVAL, new Interval(1, -2, 3), null,
-                new Interval(-14, 30, -5_400_000_001L))), new Schema(List.of(Field.of("x", DataType.INTERVAL,
-                true)))));
+                new Interval(-14, 30, -5_400_000_001L))), new Schema(
+                        List.of(Field.of("x", DataType.INTERVAL,
+                                true)))));
         ok(WRITER.write(LOCAL, location, table));
         final var footer = footer(Files.readAllBytes(directory.resolve("t.parquet")));
         final var element = footer.schema().get(1);
@@ -109,10 +127,10 @@ class IntervalTests {
     @Test
     void testNestedIntervalsAreListedByTheirPaths() throws IOException {
         final var fields = List.of(Field.nested("s", DataType.STRUCT, List.of(Field.of("iv", DataType.INTERVAL, true),
-                        Field.of("n", DataType.INT64, true))),
+                Field.of("n", DataType.INT64, true))),
                 Field.nested("l", DataType.LIST, List.of(Field.of("element", DataType.INTERVAL, true))),
                 Field.nested("m", DataType.MAP, List.of(Field.nested("key_value", DataType.STRUCT,
-                                List.of(Field.of("key", DataType.STRING, false), Field.of("value", DataType.INTERVAL, true)))
+                        List.of(Field.of("key", DataType.STRING, false), Field.of("value", DataType.INTERVAL, true)))
                         .withNullable(false))));
         final var day = new Interval(0, 1, 0);
         final var struct = new LinkedHashMap<String, Object>();

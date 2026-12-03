@@ -1,16 +1,20 @@
 package com.libdbm.bigdata.format.csv;
 
-import org.junit.jupiter.api.Test;
 import com.libdbm.bigdata.core.Field;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.scan.ScanOptions;
+import org.junit.jupiter.api.Test;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Set;
 
+import static com.libdbm.bigdata.sql.Results.failsWith;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static com.libdbm.bigdata.sql.Results.failsWith;
 
 /**
  * Tests record splitting and field parsing through {@link CSVReader#read(String, ScanOptions)}: quotes, escapes,
@@ -287,7 +291,7 @@ class ParserTests {
         final var text = reader.read("a\n1\n2", ScanOptions.builder().maxBytes(3L).build()).error();
         assertEquals(Kind.LIMIT, text.kind());
         // The text itself is past the cap, before it is parsed.
-        assertEquals("CSV exceeds maxBytes=3; pass maxBytes: null to allow it", text.message());
+        assertEquals("CSV exceeds maxBytes=3; pass ScanOptions.builder().maxBytes(null) to allow it", text.message());
         assertEquals(Kind.LIMIT, reader.read("a\n1\n2", ScanOptions.builder().maxRows(1L).build()).error().kind());
     }
 

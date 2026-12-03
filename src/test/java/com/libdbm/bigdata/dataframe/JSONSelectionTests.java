@@ -1,10 +1,10 @@
 package com.libdbm.bigdata.dataframe;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.FilterOp;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.RowFilter;
 import com.libdbm.bigdata.format.json.JSONOptions;
 import com.libdbm.bigdata.format.json.JSONReader;
 import com.libdbm.bigdata.scan.ScanOptions;
@@ -15,6 +15,10 @@ import com.libdbm.bigdata.sql.internal.physical.PhysicalLimit;
 import com.libdbm.bigdata.sql.internal.physical.PhysicalProjection;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -26,10 +30,12 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.dataframe.DataFrameTests.row;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 /**
  * The JSON entry points keep the selection of their {@link ScanOptions}, as the CSV ones do: exactly the rows the

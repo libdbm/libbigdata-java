@@ -1,8 +1,11 @@
 package com.libdbm.bigdata.format;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Internals;
 import com.libdbm.bigdata.format.arrow.ArrowOptions;
 import com.libdbm.bigdata.format.arrow.ArrowWriter;
@@ -20,6 +23,8 @@ import com.libdbm.bigdata.format.json.JSONWriter;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -29,12 +34,20 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
 import java.util.function.BiConsumer;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Each writer writes the same file from a table of primitive date,
@@ -194,8 +207,8 @@ class PrimitiveWritesTests {
 
     @Test
     void testArrowWritesTheSameBytes() {
-        final var files = both("t.arrow", (at, table) ->
-                ok(new ArrowWriter(ArrowOptions.defaults()).write(LOCAL, at, table)));
+        final var files = both("t.arrow",
+                (at, table) -> ok(new ArrowWriter(ArrowOptions.defaults()).write(LOCAL, at, table)));
         assertArrayEquals(files.getLast(), files.getFirst());
     }
 
@@ -204,22 +217,22 @@ class PrimitiveWritesTests {
      */
     @Test
     void testAvroWritesTheSameBytes() {
-        final var files = both("t.avro", (at, table) ->
-                ok(new AvroWriter(AvroOptions.defaults()).write(LOCAL, at, table)));
+        final var files = both("t.avro",
+                (at, table) -> ok(new AvroWriter(AvroOptions.defaults()).write(LOCAL, at, table)));
         assertArrayEquals(unsynced(files.getLast()), unsynced(files.getFirst()));
     }
 
     @Test
     void testCSVWritesTheSameBytes() {
-        final var files = both("t.csv", (at, table) ->
-                ok(new CSVWriter(CSVOptions.defaults()).write(LOCAL, at, table)));
+        final var files = both("t.csv",
+                (at, table) -> ok(new CSVWriter(CSVOptions.defaults()).write(LOCAL, at, table)));
         assertArrayEquals(files.getLast(), files.getFirst());
     }
 
     @Test
     void testJSONWritesTheSameBytes() {
-        final var files = both("t.json", (at, table) ->
-                ok(new JSONWriter(JSONOptions.defaults()).write(LOCAL, at, table)));
+        final var files = both("t.json",
+                (at, table) -> ok(new JSONWriter(JSONOptions.defaults()).write(LOCAL, at, table)));
         assertArrayEquals(files.getLast(), files.getFirst());
     }
 

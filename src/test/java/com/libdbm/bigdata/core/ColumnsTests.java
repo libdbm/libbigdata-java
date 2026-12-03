@@ -1,14 +1,20 @@
 package com.libdbm.bigdata.core;
 
-import org.junit.jupiter.api.Test;
 import com.libdbm.bigdata.core.internal.Columns;
+import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.time.Instant;
-import java.util.*;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Tests {@link Columns}, which builds columns from values and aligns them to fields.
@@ -148,7 +154,8 @@ class ColumnsTests {
         assertEquals("Column a has type string but schema field declares int64",
                 Columns.validate(List.of(StringColumn.of("a", List.of("x")).value()), schema).error().message());
         assertEquals("Column a contains nulls but schema field a is declared non-nullable",
-                Columns.validate(List.of(IntegerColumn.of("a", DataType.INT64, Collections.singletonList((Long) null)).value()),
+                Columns.validate(
+                        List.of(IntegerColumn.of("a", DataType.INT64, Collections.singletonList((Long) null)).value()),
                         schema).error().message());
         // An all-null column fits any field.
         final var nulls = ListColumn.of("a", DataType.NULL, List.of()).value();

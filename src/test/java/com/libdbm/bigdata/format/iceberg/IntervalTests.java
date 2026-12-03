@@ -1,26 +1,35 @@
 package com.libdbm.bigdata.format.iceberg;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Interval;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.format.iceberg.internal.Schemas;
 import com.libdbm.bigdata.format.parquet.ParquetWriter;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.util.JSON;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 /**
  * An INTERVAL column in an Iceberg table: declared {@code fixed[16]}, its field id listed in the table property
@@ -40,10 +49,10 @@ class IntervalTests {
      * Ids 1 to 9 depth first: id, x, s, s.iv, l, l.element, m, m.key, m.value; the intervals 2, 4, 6 and 9.
      */
     private static final Schema SCHEMA = new Schema(List.of(Field.of("id", DataType.INT64), Field.of("x",
-                    DataType.INTERVAL), Field.nested("s", DataType.STRUCT, List.of(Field.of("iv", DataType.INTERVAL))),
+            DataType.INTERVAL), Field.nested("s", DataType.STRUCT, List.of(Field.of("iv", DataType.INTERVAL))),
             Field.nested("l", DataType.LIST, List.of(Field.of("element", DataType.INTERVAL))),
             Field.nested("m", DataType.MAP, List.of(Field.nested("key_value", DataType.STRUCT, List.of(
-                            Field.of("key", DataType.STRING, false), Field.of("value", DataType.INTERVAL)))
+                    Field.of("key", DataType.STRING, false), Field.of("value", DataType.INTERVAL)))
                     .withNullable(false)))));
 
     @TempDir

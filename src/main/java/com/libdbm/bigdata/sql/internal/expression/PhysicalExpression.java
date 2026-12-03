@@ -1,11 +1,23 @@
 package com.libdbm.bigdata.sql.internal.expression;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.Conversions;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.sql.internal.Batch;
 import com.libdbm.bigdata.sql.internal.BoolMask;
 import com.libdbm.bigdata.sql.internal.Kernels;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
 
 /**
  * An expression of a physical plan, evaluated a batch at a time. {@link #column} is the one implementation of each
@@ -90,7 +102,7 @@ public sealed interface PhysicalExpression
      * @return the smaller batch, or an Err of kind INVALID for an ambiguous reference
      */
     static Result<Batch, ErrorDetails> subset(final Batch batch, final int[] rows,
-                                              final PhysicalExpression expression) {
+            final PhysicalExpression expression) {
         return subset(batch, rows, List.of(expression));
     }
 
@@ -104,17 +116,14 @@ public sealed interface PhysicalExpression
      * @return the smaller batch, or an Err of kind INVALID for an ambiguous reference
      */
     static Result<Batch, ErrorDetails> subset(final Batch batch, final int[] rows,
-                                              final List<PhysicalExpression> expressions) {
+            final List<PhysicalExpression> expressions) {
         final var references = union(expressions);
         if (references.isEmpty()) {
             return Result.ok(batch.gather(rows));
         }
         final var kept = new TreeSet<Integer>();
         for (final var reference : references.get()) {
-            final var index = batch.schema().resolve(reference.name(), reference.qualifier(), false);
-            if (!(index instanceof Ok<Integer, ErrorDetails>(var value))) {
-                return index.cast();
-            }
+            final var value = Malformed.unwrap(batch.schema().resolve(reference.name(), reference.qualifier(), false));
             if (value >= 0) {
                 kept.add(value);
             }

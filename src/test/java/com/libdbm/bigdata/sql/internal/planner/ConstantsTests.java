@@ -1,19 +1,25 @@
 package com.libdbm.bigdata.sql.internal.planner;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.sql.EngineOptions;
 import com.libdbm.bigdata.sql.internal.Catalog;
 import com.libdbm.bigdata.sql.internal.logical.LogicalPlan;
 import com.libdbm.bigdata.sql.parser.SQLParser;
 import com.libdbm.bigdata.sql.parser.Statement;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The planner's constants: each uncorrelated scalar subquery and EXISTS runs once before the statement is planned,
@@ -35,7 +41,7 @@ class ConstantsTests {
     void setup() {
         catalog = new Catalog();
         catalog.register("t", ok(Table.of("t", List.of(ok(IntegerColumn.of("id", DataType.INT64, List.of(1L, 2L, 3L),
-                        false)), ok(IntegerColumn.of("v", DataType.INT64, List.of(10L, 20L, 30L), false))),
+                false)), ok(IntegerColumn.of("v", DataType.INT64, List.of(10L, 20L, 30L), false))),
                 new Schema(List.of(Field.of("id", DataType.INT64, false), Field.of("v", DataType.INT64, false))))));
     }
 

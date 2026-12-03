@@ -1,13 +1,12 @@
 package com.libdbm.bigdata.format.delta;
 
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.RegisterExtension;
-import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.MethodSource;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.sql.EngineOptions;
 import com.libdbm.bigdata.sql.SQLEngine;
@@ -16,6 +15,13 @@ import com.libdbm.bigdata.storage.Mount;
 import com.libdbm.bigdata.storage.Storage;
 import com.libdbm.bigdata.storage.Stores;
 import com.libdbm.bigdata.storage.internal.StorageInternals;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.slf4j.LoggerFactory;
 
 import java.io.File;
@@ -27,14 +33,21 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.*;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static com.libdbm.bigdata.format.delta.FixtureTests.*;
+import static com.libdbm.bigdata.format.delta.FixtureTests.LOCAL;
+import static com.libdbm.bigdata.format.delta.FixtureTests.ids;
+import static com.libdbm.bigdata.format.delta.FixtureTests.location;
+import static com.libdbm.bigdata.format.delta.FixtureTests.read;
 import static com.libdbm.bigdata.format.delta.WriterTests.only;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Writers committing at once, through threads and separate processes: concurrency- and crash-safe commits, the
@@ -272,8 +285,9 @@ class ConcurrencyTests {
             ok(new DeltaWriter(DeltaOptions.defaults()).write(storage, root, only(0)));
             failsWith(new DeltaWriter(DeltaOptions.builder()
                     .coordinator(DeltaCoordinator.locked(DeltaCoordinator.filesystem(16), null)).build())
-                    .write(storage, root, only(1)), Kind.UNSUPPORTED, "Delta commit coordination by a file lock "
-                    + "needs a local table");
+                    .write(storage, root, only(1)), Kind.UNSUPPORTED,
+                    "Delta commit coordination by a file lock "
+                            + "needs a local table");
             assertEquals(List.of(0L), ids(ok(new DeltaReader(DeltaOptions.defaults()).read(storage, root,
                     ScanOptions.defaults()))));
         }

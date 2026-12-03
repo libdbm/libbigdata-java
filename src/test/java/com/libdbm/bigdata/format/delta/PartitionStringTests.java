@@ -1,21 +1,30 @@
 package com.libdbm.bigdata.format.delta;
 
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import com.libdbm.bigdata.core.*;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static com.libdbm.bigdata.format.delta.FixtureTests.LOCAL;
 import static com.libdbm.bigdata.format.delta.FixtureTests.location;
 import static com.libdbm.bigdata.format.delta.ReaderTests.row;
@@ -23,6 +32,8 @@ import static com.libdbm.bigdata.format.delta.ReaderTests.table;
 import static com.libdbm.bigdata.format.delta.WriterTests.actions;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * In a Delta table's {@code partitionValues}, only a null or an empty string is NULL: the texts {@code "null"} and
@@ -122,7 +133,8 @@ class PartitionStringTests {
         ok(write(by("p", null), rows(Arrays.asList("", null)), streamed));
         for (final var add : adds()) {
             // The logged path is URL-encoded, as the protocol has it.
-            assertTrue(((String) add.get("path")).startsWith("p%3D__HIVE_DEFAULT_PARTITION__/"), String.valueOf(add.get("path")));
+            assertTrue(((String) add.get("path")).startsWith("p%3D__HIVE_DEFAULT_PARTITION__/"),
+                    String.valueOf(add.get("path")));
         }
         try (Stream<Path> paths = Files.list(root())) {
             assertEquals(List.of("_delta_log", "p=__HIVE_DEFAULT_PARTITION__"), paths.map(path -> path.getFileName()

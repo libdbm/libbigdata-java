@@ -1,15 +1,15 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.Kind;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import com.libdbm.bigdata.core.Kind;
 
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * A bare DECIMAL is DECIMAL(18,3), as in DuckDB.

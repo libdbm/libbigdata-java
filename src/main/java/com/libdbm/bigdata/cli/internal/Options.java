@@ -29,9 +29,9 @@ import java.util.List;
  * @param rest        the arguments that are not options, joined as one statement when nothing else gives SQL
  */
 public record Options(boolean help, boolean version, boolean interactive, String file, String execute,
-                      List<String> csv, List<String> parquet, String root, String output, boolean timing,
-                      boolean verbose,
-                      List<String> rest) {
+        List<String> csv, List<String> parquet, String root, String output, boolean timing,
+        boolean verbose,
+        List<String> rest) {
 
     /**
      * The output formats {@code -o} and the REPL's {@code .output} take.
@@ -60,9 +60,9 @@ public record Options(boolean help, boolean version, boolean interactive, String
      */
     public static final String HELP = """
             BigData SQL CLI - A pure Java SQL engine for data analysis
-            
+
             Usage: libbigdata [options] [SQL statement]
-            
+
             Options:
             -h, --[no-]help           Show this help message
             -v, --[no-]version        Show version information
@@ -77,7 +77,7 @@ public record Options(boolean help, boolean version, boolean interactive, String
                                       [table (default), json, csv]
             -t, --[no-]timing         Show query execution time
                 --[no-]verbose        Show each statement and load as it runs
-            
+
             Examples:
               # Execute a single query
               libbigdata -e "SELECT * FROM employees WHERE age > 30"
@@ -87,7 +87,7 @@ public record Options(boolean help, boolean version, boolean interactive, String
             \s\s
               # Load Parquet file
               libbigdata -p sales:sales.parquet -e "SELECT SUM(amount) FROM sales"
-            
+
               # Read files under /data by absolute path
               libbigdata --root /data -e "SELECT COUNT(*) FROM '/data/sales.parquet'"
             \s\s
@@ -102,7 +102,7 @@ public record Options(boolean help, boolean version, boolean interactive, String
             \s\s
               # Output as JSON
               libbigdata -o json -e "SELECT * FROM employees"
-            
+
             """ + COMMANDS;
 
     /**

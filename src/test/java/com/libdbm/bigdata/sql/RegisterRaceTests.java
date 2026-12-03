@@ -1,7 +1,5 @@
 package com.libdbm.bigdata.sql;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
 import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.dataframe.DataFrame;
 import com.libdbm.bigdata.format.csv.CSVOptions;
@@ -9,6 +7,8 @@ import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.Fault;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.MemoryStorage;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 import java.util.Arrays;
 import java.util.List;
@@ -19,9 +19,9 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import static com.libdbm.bigdata.sql.Results.ok;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static com.libdbm.bigdata.sql.Results.ok;
 
 /**
  * {@link SQLEngine#register(String, Table)} waits for the statement in flight, as every other registration does:

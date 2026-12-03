@@ -1,12 +1,18 @@
 package com.libdbm.bigdata.format.delta;
 
-import org.junit.jupiter.api.Test;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Interval;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.format.delta.internal.Schemas;
 import com.libdbm.bigdata.format.parquet.internal.reader.Reader;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.MemoryStorage;
 import com.libdbm.bigdata.util.JSON;
+import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -14,13 +20,21 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static com.libdbm.bigdata.format.delta.ReaderTests.*;
+import static com.libdbm.bigdata.format.delta.ReaderTests.READER;
+import static com.libdbm.bigdata.format.delta.ReaderTests.add;
+import static com.libdbm.bigdata.format.delta.ReaderTests.metadata;
+import static com.libdbm.bigdata.format.delta.ReaderTests.parquet;
+import static com.libdbm.bigdata.format.delta.ReaderTests.protocol;
+import static com.libdbm.bigdata.format.delta.ReaderTests.read;
+import static com.libdbm.bigdata.format.delta.ReaderTests.row;
+import static com.libdbm.bigdata.format.delta.ReaderTests.schema;
+import static com.libdbm.bigdata.format.delta.ReaderTests.table;
 import static com.libdbm.bigdata.format.delta.ReplayTests.ROOT;
 import static com.libdbm.bigdata.format.delta.ReplayTests.commit;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * An INTERVAL column in a Delta table: declared {@code binary} with {@code "libbigdata.interval": true} in its field
@@ -95,7 +109,7 @@ class IntervalTests {
         expected.addAll(sorted(rows(10, 2)));
         assertEquals(expected, sorted(read(storage, ScanOptions.defaults())));
         final var binary = table(schema(Field.of("id", DataType.INT64), Field.of("x", DataType.BINARY),
-                        Field.nested("s", DataType.STRUCT, List.of(Field.of("iv", DataType.INTERVAL)))),
+                Field.nested("s", DataType.STRUCT, List.of(Field.of("iv", DataType.INTERVAL)))),
                 List.of(row("id", 20L, "x", new byte[16], "s", null)));
         failsWith(APPENDER.write(storage, ROOT, binary), Kind.SCHEMA, "Delta append schema mismatch");
         // A filter on an interval column reads every file: its bounds are not written.
@@ -149,12 +163,13 @@ class IntervalTests {
         parquet(storage, "one.parquet", table(schema(Field.of("col-a1", DataType.INT64),
                 Field.of("col-x2", DataType.INTERVAL)), List.of(row("col-a1", 1L, "col-x2", new Interval(1, 2, 3)))));
         commit(storage, 0, protocol(2, 5, null, null), metadata(schema(mapped(Field.of("id", DataType.INT64), 1,
-                        "col-a1"), mapped(Field.of("x", DataType.INTERVAL), 2, "col-x2")), List.of(), name),
+                "col-a1"), mapped(Field.of("x", DataType.INTERVAL), 2, "col-x2")), List.of(), name),
                 add("one.parquet"));
         // The rename keeps the physical name and the mark; the added column reads as NULL in the earlier file.
         commit(storage, 1, metadata(schema(mapped(Field.of("id", DataType.INT64), 1, "col-a1"),
                 mapped(Field.of("span", DataType.INTERVAL), 2, "col-x2"), mapped(Field.of("later",
-                        DataType.INTERVAL), 3, "col-l3")), List.of(), name));
+                        DataType.INTERVAL), 3, "col-l3")),
+                List.of(), name));
         final var table = read(storage, ScanOptions.defaults());
         assertEquals(List.of(DataType.INT64, DataType.INTERVAL, DataType.INTERVAL), table.schema().fields().stream()
                 .map(Field::type).toList());

@@ -1,7 +1,26 @@
 package com.libdbm.bigdata.sql.internal;
 
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.core.internal.*;
+import com.libdbm.bigdata.core.BoolColumn;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.Conversions;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FixedColumn;
+import com.libdbm.bigdata.core.FloatColumn;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.StringColumn;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.core.internal.Access;
+import com.libdbm.bigdata.core.internal.Columns;
+import com.libdbm.bigdata.core.internal.Doubles;
+import com.libdbm.bigdata.core.internal.Internals;
+import com.libdbm.bigdata.core.internal.Malformed;
+import com.libdbm.bigdata.core.internal.Stats;
 import com.libdbm.bigdata.sql.internal.physical.Choice;
 
 import java.math.BigDecimal;
@@ -11,7 +30,17 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+
+import static com.libdbm.bigdata.core.internal.Calendar.DAY;
 
 /**
  * Vectorized kernels over columns. Comparison, arithmetic, three-valued logic, gather and
@@ -35,11 +64,6 @@ public final class Kernels {
      * The smallest magnitude a DECIMAL(38) cannot hold, 10^38.
      */
     private static final BigInteger DECIMAL = BigInteger.TEN.pow(38);
-
-    /**
-     * Microseconds a day: a date's days against a timestamp's microseconds.
-     */
-    private static final long DAY = 86_400_000_000L;
 
     /**
      * Nanoseconds a day and a microsecond: the units of a date and of a timestamp or time against a literal.
@@ -230,7 +254,7 @@ public final class Kernels {
      * @return the mask, or an Err of kind INVALID for an ordered comparison of values of different types
      */
     public static Result<BoolMask, ErrorDetails> compare(final Column a, final BinaryOperator operator,
-                                                         final Object b, final int scaleA, final int scaleB) {
+            final Object b, final int scaleA, final int scaleB) {
         if (b instanceof Column column) {
             return columns(a, operator, column, scaleA, scaleB);
         }
@@ -250,7 +274,7 @@ public final class Kernels {
     }
 
     private static Result<BoolMask, ErrorDetails> scalar(final Column column, final BinaryOperator operator,
-                                                         final Object literal, final int scale) {
+            final Object literal, final int scale) {
         final var n = column.size();
         final var mask = new BoolMask(n);
         if (literal == null) {
@@ -332,7 +356,7 @@ public final class Kernels {
      * {@code column OP literal} for a decimal column at {@code scale}, compared exactly.
      */
     private static BoolMask decimal(final Column column, final BinaryOperator operator, final Number literal,
-                                    final int scale) {
+            final int scale) {
         final var parts = integral(literal) ? Conversions.parts(literal.longValue())
                 : Conversions.parts(literal.doubleValue());
         final var target = Math.max(scale, parts.scale());
@@ -363,12 +387,12 @@ public final class Kernels {
      * @return the mask, or null when {@code literal} has no such form or {@code q} is past 64 bits, for the boxed path
      */
     private static BoolMask literal(final Column column, final BinaryOperator operator, final Object literal,
-                                    final int scale, final int literalScale) {
+            final int scale, final int literalScale) {
         final var type = column.type();
         final var form = switch (literal) {
             case Instant at when type == DataType.DATE -> new Form(nanos(at.getEpochSecond(), at.getNano()), DAYS);
-            case Instant at when type == DataType.TIMESTAMP ->
-                    new Form(nanos(at.getEpochSecond(), at.getNano()), MICROSECOND);
+            case Instant at when type == DataType.TIMESTAMP -> new Form(nanos(at.getEpochSecond(), at.getNano()),
+                    MICROSECOND);
             case Duration at when type == DataType.TIME -> new Form(nanos(at.getSeconds(), at.getNano()), MICROSECOND);
             case BigInteger unscaled when type == DataType.DECIMAL -> aligned(unscaled, literalScale, scale);
             case Number number when type == DataType.DECIMAL && number(number)
@@ -431,7 +455,7 @@ public final class Kernels {
      * @return the mask, or null for another pair (or a date whose microseconds pass 64 bits), for the boxed path
      */
     private static BoolMask paired(final Column a, final BinaryOperator operator, final Column b, final int scaleA,
-                                   final int scaleB) {
+            final int scaleB) {
         final var x = (long[]) ACCESS.buffer(a);
         final var y = (long[]) ACCESS.buffer(b);
         final var ax = ACCESS.start(a);
@@ -505,7 +529,7 @@ public final class Kernels {
      * {@code >=} are computed as {@code =}, {@code <=} and {@code <}, inverted.
      */
     private static void ints(final long[] raw, final int at, final int n, final BinaryOperator operator,
-                             final long literal, final byte[] bits) {
+            final long literal, final byte[] bits) {
         switch (operator) {
             case EQUAL, UNEQUAL -> {
                 for (var i = 0; i < n; i++) {
@@ -542,7 +566,7 @@ public final class Kernels {
      * above every number, and -0.0 equals 0.0, as IEEE {@code ==} has it.
      */
     private static void doubles(final double[] raw, final int at, final int n, final BinaryOperator operator,
-                                final double literal, final byte[] bits) {
+            final double literal, final byte[] bits) {
         switch (operator) {
             case EQUAL, UNEQUAL -> {
                 for (var i = 0; i < n; i++) {
@@ -576,7 +600,7 @@ public final class Kernels {
      * As {@link #ints(long[], int, int, BinaryOperator, long, byte[])}, row by row against {@code other}.
      */
     private static void ints(final long[] raw, final int at, final int n, final BinaryOperator operator,
-                             final long[] other, final int from, final byte[] bits) {
+            final long[] other, final int from, final byte[] bits) {
         switch (operator) {
             case EQUAL, UNEQUAL -> {
                 for (var i = 0; i < n; i++) {
@@ -644,7 +668,7 @@ public final class Kernels {
     }
 
     private static Result<BoolMask, ErrorDetails> columns(final Column a, final BinaryOperator operator,
-                                                          final Column b, final int scaleA, final int scaleB) {
+            final Column b, final int scaleA, final int scaleB) {
         if (ACCESS.primitive(a) && ACCESS.primitive(b)) {
             final var mask = paired(a, operator, b, scaleA, scaleB);
             Choice.note("compare", mask != null, mask != null ? "two primitive columns" : "a pair of another form");
@@ -711,7 +735,7 @@ public final class Kernels {
      * {@code a OP b} where at least one side is a decimal column; a null scale marks a side that is not.
      */
     private static Result<BoolMask, ErrorDetails> decimals(final Column a, final BinaryOperator operator,
-                                                           final Column b, final Integer scaleA, final Integer scaleB) {
+            final Column b, final Integer scaleA, final Integer scaleB) {
         final var n = a.size();
         final var mask = new BoolMask(n);
         if (scaleA != null && scaleB != null) {
@@ -836,8 +860,8 @@ public final class Kernels {
      * or {@code division by zero}
      */
     public static Result<Column, ErrorDetails> arithmetic(final Column a, final BinaryOperator operator,
-                                                          final Object b, final String name, final int scaleA, final int scaleB, final Integer scale,
-                                                          final DataType type) {
+            final Object b, final String name, final int scaleA, final int scaleB, final Integer scale,
+            final DataType type) {
         final var n = a.size();
         final var column = b instanceof Column value ? value : null;
         final var literal = column == null ? (Number) b : null;
@@ -934,7 +958,7 @@ public final class Kernels {
      * its order: a null row is null, then a zero divisor fails, then an overflow does.
      */
     private static Result<Column, ErrorDetails> longs(final View a, final BinaryOperator operator, final View b,
-                                                      final int n, final String name) {
+            final int n, final String name) {
         final var out = new long[n];
         final var any = a.nulls() != null || b.nulls() != null;
         final var nulls = any ? either(n, a.nulls(), b.nulls()) : null;
@@ -964,10 +988,10 @@ public final class Kernels {
             case BigInteger value when value.bitLength() < 64 -> new View(null, value.longValue(), null);
             case Number value when integral(value) -> new View(null, value.longValue(), null);
             // Indexed from 0: a slice's values and bitmap from its first row.
-            case Column column when column.type() == DataType.DECIMAL && ACCESS.primitive(column) ->
-                    new View((long[]) ACCESS.range(column), 0, ACCESS.nulls(column));
-            case IntegerColumn column when column.type() == DataType.INT64 ->
-                    new View((long[]) ACCESS.range(column), 0, ACCESS.nulls(column));
+            case Column column when column.type() == DataType.DECIMAL && ACCESS.primitive(column) -> new View(
+                    (long[]) ACCESS.range(column), 0, ACCESS.nulls(column));
+            case IntegerColumn column when column.type() == DataType.INT64 -> new View((long[]) ACCESS.range(column), 0,
+                    ACCESS.nulls(column));
             case null, default -> null;
         };
     }
@@ -990,7 +1014,7 @@ public final class Kernels {
      * @return the result column, or empty when the batch takes the {@link BigInteger} path
      */
     public static Optional<Column> decimals(final Object a, final BinaryOperator operator, final Object b,
-                                            final String name, final int scaleA, final int scaleB, final int scale) {
+            final String name, final int scaleA, final int scaleB, final int scale) {
         if (operator != BinaryOperator.PLUS && operator != BinaryOperator.MINUS && operator != BinaryOperator.TIMES) {
             Choice.note("arithmetic", false, "an operator other than +, - or *");
             return Optional.empty();
@@ -1109,8 +1133,8 @@ public final class Kernels {
      * @return the result, or an Err of kind INVALID for an integer overflow or {@code division by zero}
      */
     public static Result<Object, ErrorDetails> scalar(final Object x, final DataType typeX, final int scaleX,
-                                                      final BinaryOperator operator, final Object y, final DataType typeY, final int scaleY,
-                                                      final Integer scale, final String name) {
+            final BinaryOperator operator, final Object y, final DataType typeY, final int scaleY,
+            final Integer scale, final String name) {
         final var zero = operator == BinaryOperator.DIVIDE || operator == BinaryOperator.MODULO;
         if (floating(typeX, typeY, operator)) {
             final Number a = typeX == DataType.DECIMAL ? toDouble((BigInteger) x, scaleX) : (Number) x;
@@ -1160,7 +1184,7 @@ public final class Kernels {
      * {@code -} and {@code %} align both to {@code scale}, which is their wider scale; {@code *} needs no alignment.
      */
     private static BigInteger scaled(final BigInteger x, final int scaleX, final BinaryOperator operator,
-                                     final BigInteger y, final int scaleY, final int scale) {
+            final BigInteger y, final int scaleY, final int scale) {
         return switch (operator) {
             case TIMES -> x.multiply(y);
             case PLUS, MINUS, MODULO -> {
@@ -1225,7 +1249,7 @@ public final class Kernels {
      * The Err for {@code x OP y} past the signed {@code bits} range; unary minus is {@code 0 - y}.
      */
     private static <T> Result<T, ErrorDetails> overflow(final long x, final BinaryOperator operator, final long y,
-                                                        final String name, final int bits) {
+            final String name, final int bits) {
         if (operator == BinaryOperator.MINUS && x == 0) {
             return Result.fail(Kind.INVALID, "integer overflow in negation of " + y + ": the result exceeds the "
                     + "signed " + bits + "-bit range (cast the operand to a wider/decimal type)");
@@ -1427,7 +1451,7 @@ public final class Kernels {
      * @return the column of {@code sources.length} rows, or an Err of kind INVALID when the parts do not concat
      */
     public static Result<Column, ErrorDetails> interleave(final List<Column> parts, final int[] sources,
-                                                          final int[] rows) {
+            final int[] rows) {
         final var n = sources.length;
         final var counts = new int[parts.size()];
         for (final var source : sources) {
@@ -1479,7 +1503,7 @@ public final class Kernels {
      * @return the column, or an Err of kind INVALID for an integer outside its type's range
      */
     public static Result<Column, ErrorDetails> values(final String name, final DataType type,
-                                                      final List<?> values) {
+            final List<?> values) {
         return Columns.values(name, type, values);
     }
 
@@ -1504,10 +1528,7 @@ public final class Kernels {
             renamed.add(fields.get(i).withName(names.get(i)));
             columns.add(rename(table.column(i), names.get(i)));
         }
-        final var schema = Schema.of(renamed, table.schema().metadata());
-        if (!(schema instanceof Ok<Schema, ErrorDetails>(var value))) {
-            return schema.cast();
-        }
+        final var value = Malformed.unwrap(Schema.of(renamed, table.schema().metadata()));
         return Table.of(table.name(), columns, value, table.metadata());
     }
 
@@ -1729,7 +1750,7 @@ public final class Kernels {
     public static String interpolated(final Object value) {
         return switch (value) {
             case null -> "null";
-            case Double _, Float _ -> text(value);
+            case Double _,Float _ -> text(value);
             case Instant time -> {
                 final var micros = time.getNano() / 1000 % 1000;
                 yield STAMP.format(time) + (micros == 0 ? "" : "%03d".formatted(micros)) + "Z";
@@ -1794,7 +1815,7 @@ public final class Kernels {
      * or a number with more fractional digits than {@code scale}
      */
     public static Result<Object, ErrorDetails> coerce(final Object value, final int from, final DataType type,
-                                                      final int scale) {
+            final int scale) {
         if (value == null) {
             return Result.ok(null);
         }

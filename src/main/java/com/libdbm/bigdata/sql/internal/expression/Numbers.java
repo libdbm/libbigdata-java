@@ -1,6 +1,10 @@
 package com.libdbm.bigdata.sql.internal.expression;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.sql.internal.Batch;
 import com.libdbm.bigdata.sql.internal.Kernels;
 
@@ -44,10 +48,7 @@ final class Numbers {
     static Result<Column, ErrorDetails> extreme(final PhysicalFunctionExpression call, final Batch batch) {
         final var columns = new ArrayList<Column>(call.arguments().size());
         for (final var argument : call.arguments()) {
-            final var evaluated = argument.column(batch);
-            if (!(evaluated instanceof Ok<Column, ErrorDetails>(var column))) {
-                return evaluated;
-            }
+            final var column = Malformed.unwrap(argument.column(batch));
             columns.add(column);
         }
         final var greatest = call.function().name().equals("GREATEST");
@@ -60,10 +61,8 @@ final class Numbers {
                 if (value == null) {
                     continue;
                 }
-                final var coerced = Kernels.coerce(value, scale(call.arguments().get(k)), call.type(), scale);
-                if (!(coerced instanceof Ok<Object, ErrorDetails>(var typed))) {
-                    return coerced.cast();
-                }
+                final var typed = Malformed
+                        .unwrap(Kernels.coerce(value, scale(call.arguments().get(k)), call.type(), scale));
                 final var order = best == null ? 0 : Kernels.compare(typed, best);
                 if (best == null || (greatest ? order > 0 : order < 0)) {
                     best = typed;
@@ -202,10 +201,8 @@ final class Numbers {
         if (value == null || values.size() > 1 && values.get(1) == null) {
             return Result.ok(null);
         }
-        final var counted = values.size() > 1 ? Functions.whole(call, values, 1) : Result.<Long, ErrorDetails>ok(0L);
-        if (!(counted instanceof Ok<Long, ErrorDetails>(var digits))) {
-            return counted.cast();
-        }
+        final var digits = Malformed
+                .unwrap(values.size() > 1 ? Functions.whole(call, values, 1) : Result.<Long, ErrorDetails>ok(0L));
         if (value instanceof BigInteger unscaled) {
             final var from = scale(call.arguments().getFirst());
             final var to = scale(call);

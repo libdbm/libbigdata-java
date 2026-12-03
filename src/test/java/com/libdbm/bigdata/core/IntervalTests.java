@@ -1,14 +1,17 @@
 package com.libdbm.bigdata.core;
 
-import org.junit.jupiter.api.Test;
 import com.libdbm.bigdata.core.internal.Calendar;
+import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Optional;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link Interval}: its normalization, text form and arithmetic, and the 32-bit months and days DuckDB holds, a value
@@ -69,7 +72,8 @@ class IntervalTests {
         final var message = "interval overflow: the result is outside the range of an INTERVAL";
         for (final var result : List.of(new Interval(Integer.MAX_VALUE, 0, 0).plus(new Interval(1, 0, 0)),
                 new Interval(0, Integer.MIN_VALUE, 0).negate(), new Interval(0, 0, Long.MAX_VALUE).plus(
-                        new Interval(0, 0, 1)), new Interval(0, 1, 0).times(3_000_000_000L),
+                        new Interval(0, 0, 1)),
+                new Interval(0, 1, 0).times(3_000_000_000L),
                 new Interval(0, 1, 0).times(1e20), new Interval(0, 0, 1).times(1e300),
                 new Interval(0, 1, 0).times(Double.NaN), new Interval(1, 0, 0).divide(1e-300))) {
             failsWith(result, Kind.INVALID, message);

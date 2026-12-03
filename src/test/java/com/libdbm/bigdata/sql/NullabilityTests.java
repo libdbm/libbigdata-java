@@ -1,9 +1,5 @@
 package com.libdbm.bigdata.sql;
 
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 import com.libdbm.bigdata.core.DataType;
 import com.libdbm.bigdata.core.Field;
 import com.libdbm.bigdata.core.Schema;
@@ -14,14 +10,20 @@ import com.libdbm.bigdata.sql.internal.logical.LogicalExpression;
 import com.libdbm.bigdata.sql.internal.logical.LogicalPlan;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Which results may be NULL, as {@code LogicalExpression.nullable} and the join and spill schemas decide it,

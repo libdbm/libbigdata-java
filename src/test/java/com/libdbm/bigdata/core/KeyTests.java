@@ -1,13 +1,22 @@
 package com.libdbm.bigdata.core;
 
-import org.junit.jupiter.api.Test;
 import com.libdbm.bigdata.core.internal.Key;
 import com.libdbm.bigdata.scan.internal.Rows;
+import org.junit.jupiter.api.Test;
 
 import java.math.BigInteger;
-import java.util.*;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Tests the composite, content and binary keys, and the row keys {@link Rows#keys} builds from them.

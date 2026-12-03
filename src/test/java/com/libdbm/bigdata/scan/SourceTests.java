@@ -1,6 +1,5 @@
 package com.libdbm.bigdata.scan;
 
-import org.junit.jupiter.api.Test;
 import com.libdbm.bigdata.format.arrow.ArrowOptions;
 import com.libdbm.bigdata.format.avro.AvroOptions;
 import com.libdbm.bigdata.format.csv.CSVOptions;
@@ -9,6 +8,7 @@ import com.libdbm.bigdata.format.delta.DeltaOptions;
 import com.libdbm.bigdata.format.iceberg.IcebergOptions;
 import com.libdbm.bigdata.format.json.JSONOptions;
 import com.libdbm.bigdata.format.parquet.ParquetOptions;
+import org.junit.jupiter.api.Test;
 
 import java.util.List;
 

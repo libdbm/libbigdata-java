@@ -15,7 +15,7 @@ import java.util.Map;
  * @param limit   the most bytes the reply's body may hold; a transport ends the exchange past it
  */
 public record Request(String method, URI uri, Map<String, String> headers, byte[] body, int offset, int count,
-                      int limit) {
+        int limit) {
 
     /**
      * The most bytes an XML reply, or an error reply, may hold: 1 MiB.

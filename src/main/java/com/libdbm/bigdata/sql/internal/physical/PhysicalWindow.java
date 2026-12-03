@@ -1,9 +1,20 @@
 package com.libdbm.bigdata.sql.internal.physical;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
 import com.libdbm.bigdata.core.internal.Limits;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.sql.EngineOptions;
-import com.libdbm.bigdata.sql.internal.*;
+import com.libdbm.bigdata.sql.internal.Batch;
+import com.libdbm.bigdata.sql.internal.Deadline;
+import com.libdbm.bigdata.sql.internal.Kernels;
+import com.libdbm.bigdata.sql.internal.Operator;
+import com.libdbm.bigdata.sql.internal.PhysicalPlan;
 import com.libdbm.bigdata.sql.internal.Runner.Scope;
 import com.libdbm.bigdata.sql.internal.expression.Builtin;
 import com.libdbm.bigdata.sql.internal.expression.PhysicalAggregateExpression;
@@ -16,7 +27,15 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.math.BigInteger;
-import java.util.*;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalLong;
+import java.util.Set;
 import java.util.function.IntPredicate;
 import java.util.function.Supplier;
 
@@ -33,7 +52,7 @@ import java.util.function.Supplier;
  * @param options    the engine's settings
  */
 public record PhysicalWindow(PhysicalPlan input, List<PhysicalExpression> partitions, List<PhysicalSort.Key> orders,
-                             List<Call> calls, EngineOptions options) implements PhysicalPlan {
+        List<Call> calls, EngineOptions options) implements PhysicalPlan {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(PhysicalWindow.class);
 
@@ -83,7 +102,7 @@ public record PhysicalWindow(PhysicalPlan input, List<PhysicalExpression> partit
      * {@code maxMaterializedRows} and {@code maxMaterializedBytes}.
      */
     private static Result<Void, ErrorDetails> capped(final EngineOptions options, final long count,
-                                                     final long bytes) {
+            final long bytes) {
         return Limits.enforce(count, bytes, options.maxMaterializedRows(), options.maxMaterializedBytes() == null
                 ? Limits.BYTES : options.maxMaterializedBytes(), "window partition");
     }
@@ -119,7 +138,7 @@ public record PhysicalWindow(PhysicalPlan input, List<PhysicalExpression> partit
      * @param high      the frame's RANGE end, as {@code low}; null for none
      */
     public record Call(String function, List<PhysicalExpression> arguments, Frame frame, String name,
-                       Builtin.Signature signature, PhysicalAggregateExpression aggregate, Range low, Range high) {
+            Builtin.Signature signature, PhysicalAggregateExpression aggregate, Range low, Range high) {
 
         /**
          * Checks the components and copies the arguments.
@@ -192,7 +211,7 @@ public record PhysicalWindow(PhysicalPlan input, List<PhysicalExpression> partit
      * @param after  the end's offset, or null for none or an INTERVAL
      */
     public record Frame(boolean rows, LogicalPlan.Window.Bound start, Number before, LogicalPlan.Window.Bound end,
-                        Number after) {
+            Number after) {
 
         /**
          * Checks the bounds.
@@ -275,7 +294,7 @@ public record PhysicalWindow(PhysicalPlan input, List<PhysicalExpression> partit
          * the comparators made once for the batch; the path is noted for the first batch, which has no last key.
          */
         private static IntPredicate breaks(final List<PhysicalSort.Key> keys, final List<Column> last,
-                                           final List<Column> columns) {
+                final List<Column> columns) {
             final var parts = Ordering.parts(columns);
             if (last == null) {
                 final var boxed = Ordering.boxed(parts);
@@ -314,10 +333,7 @@ public record PhysicalWindow(PhysicalPlan input, List<PhysicalExpression> partit
             }
             while (waiting < SIZE) {
                 if (streamed != null) {
-                    final var produced = streamed.next();
-                    if (!(produced instanceof Ok<Optional<Batch>, ErrorDetails>(var batch))) {
-                        return produced;
-                    }
+                    final var batch = Malformed.unwrap(streamed.next());
                     if (batch.isPresent()) {
                         ready.add(batch.get());
                         waiting += batch.get().rows();
@@ -345,16 +361,10 @@ public record PhysicalWindow(PhysicalPlan input, List<PhysicalExpression> partit
                 }
                 if (next.isEmpty()) {
                     done = true;
-                    final var emitted = emit();
-                    if (!emitted.ok()) {
-                        return emitted.cast();
-                    }
+                    Malformed.unwrap(emit());
                     continue;
                 }
-                final var read = read(next.get());
-                if (!read.ok()) {
-                    return read.cast();
-                }
+                Malformed.unwrap(read(next.get()));
             }
             if (ready.isEmpty()) {
                 return Result.ok(Optional.empty());
@@ -375,30 +385,18 @@ public record PhysicalWindow(PhysicalPlan input, List<PhysicalExpression> partit
             if (n == 0) {
                 return Result.ok(null);
             }
-            final var evaluated = PhysicalSort.evaluate(keys, batch);
-            if (!(evaluated instanceof Ok<List<Column>, ErrorDetails>(var columns))) {
-                return evaluated.cast();
-            }
+            final var columns = Malformed.unwrap(PhysicalSort.evaluate(keys, batch));
             final var starts = breaks(keys, last, columns);
             var from = 0;
             for (var i = 0; i < n; i++) {
-                final var deadline = Deadline.check(++rows);
-                if (!deadline.ok()) {
-                    return deadline;
-                }
+                Malformed.unwrap(Deadline.check(++rows));
                 if (!starts.test(i)) {
                     continue;
                 }
                 if (i > from) {
-                    final var held = partition.add(batch.slice(from, i));
-                    if (!held.ok()) {
-                        return held;
-                    }
+                    Malformed.unwrap(partition.add(batch.slice(from, i)));
                 }
-                final var emitted = emit();
-                if (!emitted.ok()) {
-                    return emitted;
-                }
+                Malformed.unwrap(emit());
                 if (streamed != null) {
                     rest = batch.slice(i, n);
                     if (i > 0) {
@@ -408,10 +406,7 @@ public record PhysicalWindow(PhysicalPlan input, List<PhysicalExpression> partit
                 }
                 from = i;
             }
-            final var held = partition.add(batch.slice(from, n));
-            if (!held.ok()) {
-                return held;
-            }
+            Malformed.unwrap(partition.add(batch.slice(from, n)));
             last = tail(columns, n - 1);
             return Result.ok(null);
         }
@@ -434,10 +429,13 @@ public record PhysicalWindow(PhysicalPlan input, List<PhysicalExpression> partit
             final var batches = held.batches();
             final var capped = plan.calls().stream().anyMatch(Call::general) ? capped(plan.options(), held.count(),
                     batches.stream().mapToLong(Batch::memory).sum()) : Result.<Void, ErrorDetails>ok(null);
-            final var merged = !capped.ok() ? capped.<Batch>cast() : batches.size() == 1
-                    ? Result.<Batch, ErrorDetails>ok(batches.getFirst()) : Batch.concat(batches,
-                    batches.getFirst().schema());
-            final var evaluated = merged.then(all -> new Partition(plan, all).evaluate());
+            // Caught, so the partition in hand, no longer where close reaches it, is released when a call throws.
+            final var evaluated = Malformed.caught(() -> {
+                final var merged = !capped.ok() ? capped.<Batch>cast() : batches.size() == 1
+                        ? Result.<Batch, ErrorDetails>ok(batches.getFirst()) : Batch.concat(batches,
+                                batches.getFirst().schema());
+                return merged.then(all -> new Partition(plan, all).evaluate());
+            });
             final var released = held.release();
             if (!(evaluated instanceof Ok<Batch, ErrorDetails>(var out))) {
                 return evaluated.cast();
@@ -525,10 +523,7 @@ public record PhysicalWindow(PhysicalPlan input, List<PhysicalExpression> partit
         private static Result<List<Column>, ErrorDetails> arguments(final Call call, final Batch batch) {
             final var columns = new ArrayList<Column>(call.arguments().size());
             for (final var argument : call.arguments()) {
-                final var column = argument.column(batch);
-                if (!(column instanceof Ok<Column, ErrorDetails>(var value))) {
-                    return column.cast();
-                }
+                final var value = Malformed.unwrap(argument.column(batch));
                 columns.add(value);
             }
             return Result.ok(columns);
@@ -540,17 +535,11 @@ public record PhysicalWindow(PhysicalPlan input, List<PhysicalExpression> partit
         Result<Optional<Batch>, ErrorDetails> next() {
             if (!prepared) {
                 prepared = true;
-                final var ready = prepare();
-                if (!ready.ok()) {
-                    return ready.cast();
-                }
+                Malformed.unwrap(prepare());
             }
             while (true) {
                 if (members != null) {
-                    final var pulled = members.next();
-                    if (!(pulled instanceof Ok<Optional<Batch>, ErrorDetails>(var batch))) {
-                        return pulled;
-                    }
+                    final var batch = Malformed.unwrap(members.next());
                     if (batch.isPresent()) {
                         return output(batch.get()).map(Optional::of);
                     }
@@ -571,10 +560,7 @@ public record PhysicalWindow(PhysicalPlan input, List<PhysicalExpression> partit
                 if (finished) {
                     return Result.ok(Optional.empty());
                 }
-                final var grouped = gather();
-                if (!grouped.ok()) {
-                    return grouped.cast();
-                }
+                Malformed.unwrap(gather());
             }
         }
 
@@ -595,36 +581,21 @@ public record PhysicalWindow(PhysicalPlan input, List<PhysicalExpression> partit
                 }
             }
             if (any) {
-                final var fed = feed(partition, totals);
-                if (!fed.ok()) {
-                    return fed;
-                }
+                Malformed.unwrap(feed(partition, totals));
                 for (var i = 0; i < calls.size(); i++) {
                     if (totals[i] != null) {
-                        final var result = Partition.result(totals[i], budget);
-                        if (!(result instanceof Ok<Object, ErrorDetails>(var value))) {
-                            return result.cast();
-                        }
+                        final var value = Malformed.unwrap(Partition.result(totals[i], budget));
                         whole[i] = value;
                     }
                 }
             }
             if (calls.stream().anyMatch(Call::general)) {
-                final var materialized = materialized();
-                if (!(materialized instanceof Ok<Batch, ErrorDetails>(var all))) {
-                    return materialized.cast();
-                }
+                final var all = Malformed.unwrap(materialized());
                 final var held = new Partition(plan, all);
-                final var peered = held.peers();
-                if (!peered.ok()) {
-                    return peered;
-                }
+                Malformed.unwrap(held.peers());
                 for (var i = 0; i < calls.size(); i++) {
                     if (calls.get(i).general()) {
-                        final var values = held.values(calls.get(i));
-                        if (!(values instanceof Ok<List<Object>, ErrorDetails>(var list))) {
-                            return values.cast();
-                        }
+                        final var list = Malformed.unwrap(held.values(calls.get(i)));
                         general.set(i, list);
                     }
                 }
@@ -635,10 +606,7 @@ public record PhysicalWindow(PhysicalPlan input, List<PhysicalExpression> partit
                 return start(partition);
             }
             group = rows.get();
-            final var opened = partition.read();
-            if (!(opened instanceof Ok<Codec.Reader, ErrorDetails>(var value))) {
-                return opened.cast();
-            }
+            final var value = Malformed.unwrap(partition.read());
             reader = value;
             return Result.ok(null);
         }
@@ -647,16 +615,10 @@ public record PhysicalWindow(PhysicalPlan input, List<PhysicalExpression> partit
          * Feed every row of {@code rows} to each of {@code accumulators} that is not null, by its call.
          */
         private Result<Void, ErrorDetails> feed(final Rows rows, final Accumulator[] accumulators) {
-            final var opened = rows.read();
-            if (!(opened instanceof Ok<Codec.Reader, ErrorDetails>(var source))) {
-                return opened.cast();
-            }
+            final var source = Malformed.unwrap(rows.read());
             try (source) {
                 while (true) {
-                    final var pulled = source.next();
-                    if (!(pulled instanceof Ok<Optional<Batch>, ErrorDetails>(var next))) {
-                        return pulled.cast();
-                    }
+                    final var next = Malformed.unwrap(source.next());
                     if (next.isEmpty()) {
                         return Result.ok(null);
                     }
@@ -665,16 +627,10 @@ public record PhysicalWindow(PhysicalPlan input, List<PhysicalExpression> partit
                         if (accumulators[i] == null) {
                             continue;
                         }
-                        final var arguments = arguments(calls.get(i), batch);
-                        if (!(arguments instanceof Ok<List<Column>, ErrorDetails>(var columns))) {
-                            return arguments.cast();
-                        }
+                        final var columns = Malformed.unwrap(arguments(calls.get(i), batch));
                         Partition.feed(accumulators[i], columns, 0, batch.rows());
                     }
-                    final var deadline = deadline(batch.rows());
-                    if (!deadline.ok()) {
-                        return deadline;
-                    }
+                    Malformed.unwrap(deadline(batch.rows()));
                 }
             }
         }
@@ -683,28 +639,19 @@ public record PhysicalWindow(PhysicalPlan input, List<PhysicalExpression> partit
          * The partition as one batch, read back from its run within the materialization caps.
          */
         private Result<Batch, ErrorDetails> materialized() {
-            final var opened = partition.read();
-            if (!(opened instanceof Ok<Codec.Reader, ErrorDetails>(var source))) {
-                return opened.cast();
-            }
+            final var source = Malformed.unwrap(partition.read());
             final var batches = new ArrayList<Batch>();
             var count = 0L;
             var bytes = 0L;
             try (source) {
                 while (true) {
-                    final var pulled = source.next();
-                    if (!(pulled instanceof Ok<Optional<Batch>, ErrorDetails>(var next))) {
-                        return pulled.cast();
-                    }
+                    final var next = Malformed.unwrap(source.next());
                     if (next.isEmpty()) {
                         break;
                     }
                     count += next.get().rows();
                     bytes += next.get().memory();
-                    final var capped = capped(plan.options(), count, bytes);
-                    if (!capped.ok()) {
-                        return capped.cast();
-                    }
+                    Malformed.unwrap(capped(plan.options(), count, bytes));
                     batches.add(next.get());
                 }
             }
@@ -722,10 +669,7 @@ public record PhysicalWindow(PhysicalPlan input, List<PhysicalExpression> partit
                     batch = rest;
                     rest = null;
                 } else {
-                    final var pulled = reader.next();
-                    if (!(pulled instanceof Ok<Optional<Batch>, ErrorDetails>(var next))) {
-                        return pulled.cast();
-                    }
+                    final var next = Malformed.unwrap(reader.next());
                     if (next.isEmpty()) {
                         finished = true;
                         return group.empty() ? Result.ok(null) : start(group);
@@ -733,25 +677,16 @@ public record PhysicalWindow(PhysicalPlan input, List<PhysicalExpression> partit
                     batch = next.get();
                 }
                 final var n = batch.rows();
-                final var evaluated = PhysicalSort.evaluate(plan.orders(), batch);
-                if (!(evaluated instanceof Ok<List<Column>, ErrorDetails>(var keys))) {
-                    return evaluated.cast();
-                }
+                final var keys = Malformed.unwrap(PhysicalSort.evaluate(plan.orders(), batch));
                 final var starts = Windower.breaks(plan.orders(), last, keys);
                 var from = 0;
                 for (var i = 0; i < n; i++) {
-                    final var deadline = deadline(1);
-                    if (!deadline.ok()) {
-                        return deadline;
-                    }
+                    Malformed.unwrap(deadline(1));
                     if (!starts.test(i)) {
                         continue;
                     }
                     if (i > from) {
-                        final var added = group.add(batch.slice(from, i));
-                        if (!added.ok()) {
-                            return added;
-                        }
+                        Malformed.unwrap(group.add(batch.slice(from, i)));
                     }
                     if (!group.empty()) {
                         rest = batch.slice(i, n);
@@ -762,10 +697,7 @@ public record PhysicalWindow(PhysicalPlan input, List<PhysicalExpression> partit
                     }
                     from = i;
                 }
-                final var added = group.add(batch.slice(from, n));
-                if (!added.ok()) {
-                    return added;
-                }
+                Malformed.unwrap(group.add(batch.slice(from, n)));
                 if (n > 0) {
                     last = Windower.tail(keys, n - 1);
                 }
@@ -787,24 +719,15 @@ public record PhysicalWindow(PhysicalPlan input, List<PhysicalExpression> partit
                 }
             }
             if (any) {
-                final var done = feed(rows, fed);
-                if (!done.ok()) {
-                    return done;
-                }
+                Malformed.unwrap(feed(rows, fed));
                 for (var i = 0; i < calls.size(); i++) {
                     if (fed[i] != null) {
-                        final var result = Partition.result(fed[i], budget);
-                        if (!(result instanceof Ok<Object, ErrorDetails>(var value))) {
-                            return result.cast();
-                        }
+                        final var value = Malformed.unwrap(Partition.result(fed[i], budget));
                         ranged[i] = value;
                     }
                 }
             }
-            final var opened = rows.read();
-            if (!(opened instanceof Ok<Codec.Reader, ErrorDetails>(var value))) {
-                return opened.cast();
-            }
+            final var value = Malformed.unwrap(rows.read());
             members = value;
             return Result.ok(null);
         }
@@ -828,10 +751,7 @@ public record PhysicalWindow(PhysicalPlan input, List<PhysicalExpression> partit
                     case "PERCENT_RANK" -> Arrays.fill(out, size > 1 ? (double) (rank - 1) / (size - 1) : 0.0);
                     case "CUME_DIST" -> Arrays.fill(out, (double) (before + peers) / size);
                     case "NTILE" -> {
-                        final var counted = ntile(i, batch);
-                        if (!(counted instanceof Ok<Long, ErrorDetails>(var count))) {
-                            return counted.cast();
-                        }
+                        final var count = Malformed.unwrap(ntile(i, batch));
                         Arrays.setAll(out, r -> bucket(at + r, size, count));
                     }
                     default -> {
@@ -844,25 +764,17 @@ public record PhysicalWindow(PhysicalPlan input, List<PhysicalExpression> partit
                             Arrays.fill(out, ranged[i]);
                         } else {
                             // A ROWS running frame: each row sees itself and those before.
-                            final var arguments = arguments(call, batch);
-                            if (!(arguments instanceof Ok<List<Column>, ErrorDetails>(var values))) {
-                                return arguments.cast();
-                            }
+                            final var values = Malformed.unwrap(arguments(call, batch));
                             for (var r = 0; r < n; r++) {
                                 Partition.feed(running[i], values, r, r + 1);
-                                final var result = Partition.result(running[i], budget);
-                                if (!(result instanceof Ok<Object, ErrorDetails>(var value))) {
-                                    return result.cast();
-                                }
+                                final var value = Malformed.unwrap(Partition.result(running[i], budget));
                                 out[r] = value;
                             }
                         }
                     }
                 }
-                final var column = Kernels.values(call.name(), call.signature().type(), Arrays.asList(out));
-                if (!(column instanceof Ok<Column, ErrorDetails>(var value))) {
-                    return column.cast();
-                }
+                final var value = Malformed
+                        .unwrap(Kernels.values(call.name(), call.signature().type(), Arrays.asList(out)));
                 columns.add(value);
             }
             emitted += n;
@@ -874,10 +786,7 @@ public record PhysicalWindow(PhysicalPlan input, List<PhysicalExpression> partit
          */
         private Result<Long, ErrorDetails> ntile(final int i, final Batch batch) {
             if (buckets[i] == null) {
-                final var column = calls.get(i).arguments().getFirst().column(batch.slice(0, 1));
-                if (!(column instanceof Ok<Column, ErrorDetails>(var value))) {
-                    return column.cast();
-                }
+                final var value = Malformed.unwrap(calls.get(i).arguments().getFirst().column(batch.slice(0, 1)));
                 final var count = value.value(0);
                 if (!(count instanceof Long number) || number <= 0) {
                     return Result.fail(Kind.INVALID, "NTILE takes a number of buckets above 0, not " + count);
@@ -954,7 +863,7 @@ public record PhysicalWindow(PhysicalPlan input, List<PhysicalExpression> partit
          * start, after it for an end), keys and bound compared in their one type.
          */
         private static int search(final List<Column> range, final int i, final boolean start,
-                                  final boolean ascending, final int[] run) {
+                final boolean ascending, final int[] run) {
             final var keys = range.getFirst();
             final var target = range.get(1).value(i);
             var a = run[0];
@@ -976,7 +885,7 @@ public record PhysicalWindow(PhysicalPlan input, List<PhysicalExpression> partit
          * The accumulator's result, or the budget's failure, its held values checked for each call.
          */
         private static Result<Object, ErrorDetails> result(final Accumulator accumulator,
-                                                           final Accumulator.Budget budget) {
+                final Accumulator.Budget budget) {
             final var checked = budget.check();
             return checked.ok() ? accumulator.result() : checked.cast();
         }
@@ -986,7 +895,7 @@ public record PhysicalWindow(PhysicalPlan input, List<PhysicalExpression> partit
          * its extras. With no argument (COUNT(*)) each row is a null.
          */
         private static void feed(final Accumulator accumulator, final List<Column> columns, final int from,
-                                 final int to) {
+                final int to) {
             for (var r = from; r < to; r++) {
                 if (columns.size() <= 1) {
                     accumulator.add(columns.isEmpty() ? null : columns.getFirst().value(r));
@@ -1004,20 +913,11 @@ public record PhysicalWindow(PhysicalPlan input, List<PhysicalExpression> partit
          * The partition's rows with a column per call, or the first Err of a call.
          */
         Result<Batch, ErrorDetails> evaluate() {
-            final var peers = peers();
-            if (!peers.ok()) {
-                return peers.cast();
-            }
+            Malformed.unwrap(peers());
             final var columns = new ArrayList<>(all.columns());
             for (final var call : plan.calls()) {
-                final var values = values(call);
-                if (!(values instanceof Ok<List<Object>, ErrorDetails>(var list))) {
-                    return values.cast();
-                }
-                final var column = Kernels.values(call.name(), call.signature().type(), list);
-                if (!(column instanceof Ok<Column, ErrorDetails>(var value))) {
-                    return column.cast();
-                }
+                final var list = Malformed.unwrap(values(call));
+                final var value = Malformed.unwrap(Kernels.values(call.name(), call.signature().type(), list));
                 columns.add(value);
             }
             return Result.ok(new Batch(columns, plan.schema(), size));
@@ -1027,10 +927,7 @@ public record PhysicalWindow(PhysicalPlan input, List<PhysicalExpression> partit
          * Find the peer groups: rows with equal order keys, the whole partition without an ORDER BY.
          */
         private Result<Void, ErrorDetails> peers() {
-            final var evaluated = PhysicalSort.evaluate(plan.orders(), all);
-            if (!(evaluated instanceof Ok<List<Column>, ErrorDetails>(var keys))) {
-                return evaluated.cast();
-            }
+            final var keys = Malformed.unwrap(PhysicalSort.evaluate(plan.orders(), all));
             final var parts = Ordering.parts(keys);
             final var order = Ordering.rows(plan.orders(), parts, parts);
             for (var i = 0; i < size; i++) {
@@ -1056,10 +953,7 @@ public record PhysicalWindow(PhysicalPlan input, List<PhysicalExpression> partit
                 case "PERCENT_RANK" -> Arrays.setAll(out, i -> size > 1 ? (double) first[i] / (size - 1) : 0.0);
                 case "CUME_DIST" -> Arrays.setAll(out, i -> (double) (last[i] + 1) / size);
                 case "NTILE" -> {
-                    final var counted = buckets(call);
-                    if (!(counted instanceof Ok<Long, ErrorDetails>(var buckets))) {
-                        return counted.cast();
-                    }
+                    final var buckets = Malformed.unwrap(buckets(call));
                     Arrays.setAll(out, i -> bucket(i, size, buckets));
                 }
                 default -> {
@@ -1084,31 +978,22 @@ public record PhysicalWindow(PhysicalPlan input, List<PhysicalExpression> partit
             final var options = plan.options();
             final var budget = new Accumulator.Budget(options.rows(), options.spills() ? options.partition()
                     : Long.MAX_VALUE);
-            final var evaluated = arguments(call);
-            if (!(evaluated instanceof Ok<List<Column>, ErrorDetails>(var columns))) {
-                return evaluated.cast();
-            }
+            final var columns = Malformed.unwrap(arguments(call));
             final var out = new ArrayList<Object>(size);
             final var accumulator = Accumulator.of(call.aggregate(), budget);
             if (call.whole()) {
                 feed(accumulator, columns, 0, size);
-                final var result = result(accumulator, budget);
-                if (!(result instanceof Ok<Object, ErrorDetails>(var value))) {
-                    return result.cast();
-                }
+                final var value = Malformed.unwrap(result(accumulator, budget));
                 for (var i = 0; i < size; i++) {
                     out.add(value);
                 }
                 return Result.ok(out);
             }
-            for (var i = 0; i < size; ) {
+            for (var i = 0; i < size;) {
                 // A ROWS running frame ends at the row, a RANGE one at its last peer.
                 final var end = call.frame().rows() ? i + 1 : last[i] + 1;
                 feed(accumulator, columns, i, end);
-                final var result = result(accumulator, budget);
-                if (!(result instanceof Ok<Object, ErrorDetails>(var value))) {
-                    return result.cast();
-                }
+                final var value = Malformed.unwrap(result(accumulator, budget));
                 for (var j = i; j < end; j++) {
                     out.add(value);
                 }
@@ -1123,10 +1008,7 @@ public record PhysicalWindow(PhysicalPlan input, List<PhysicalExpression> partit
         private Result<List<Column>, ErrorDetails> arguments(final Call call) {
             final var columns = new ArrayList<Column>(call.arguments().size());
             for (final var argument : call.arguments()) {
-                final var column = argument.column(all);
-                if (!(column instanceof Ok<Column, ErrorDetails>(var value))) {
-                    return column.cast();
-                }
+                final var value = Malformed.unwrap(argument.column(all));
                 columns.add(value);
             }
             return Result.ok(columns);
@@ -1137,10 +1019,7 @@ public record PhysicalWindow(PhysicalPlan input, List<PhysicalExpression> partit
          * frame.
          */
         private Result<List<Object>, ErrorDetails> general(final Call call) {
-            final var evaluated = arguments(call);
-            if (!(evaluated instanceof Ok<List<Column>, ErrorDetails>(var columns))) {
-                return evaluated.cast();
-            }
+            final var columns = Malformed.unwrap(arguments(call));
             final var value = columns.isEmpty() ? null : columns.getFirst();
             final var out = new Object[size];
             final var function = call.function();
@@ -1163,24 +1042,16 @@ public record PhysicalWindow(PhysicalPlan input, List<PhysicalExpression> partit
                     final var inside = j >= 0 && j < size;
                     final var picked = inside ? value.value((int) j) : columns.size() > 2 ? columns.get(2).value(i)
                             : null;
-                    final var coerced = Kernels.coerce(picked, inside ? scale : fallback, type, target);
-                    if (!(coerced instanceof Ok<Object, ErrorDetails>(var result))) {
-                        return coerced.cast();
-                    }
+                    final var result = Malformed
+                            .unwrap(Kernels.coerce(picked, inside ? scale : fallback, type, target));
                     out[i] = result;
                 }
                 return Result.ok(Arrays.asList(out));
             }
             final var starts = new int[size];
             final var ends = new int[size];
-            final var low = range(call.low());
-            if (!(low instanceof Ok<List<Column>, ErrorDetails>(var lower))) {
-                return low.cast();
-            }
-            final var high = range(call.high());
-            if (!(high instanceof Ok<List<Column>, ErrorDetails>(var upper))) {
-                return high.cast();
-            }
+            final var lower = Malformed.unwrap(range(call.low()));
+            final var upper = Malformed.unwrap(range(call.high()));
             bounds(call.frame(), lower, upper, starts, ends);
             switch (function) {
                 case "FIRST_VALUE" -> {
@@ -1223,10 +1094,7 @@ public record PhysicalWindow(PhysicalPlan input, List<PhysicalExpression> partit
             if (range == null) {
                 return Result.ok(null);
             }
-            final var key = range.key().column(all);
-            if (!(key instanceof Ok<Column, ErrorDetails>(var keys))) {
-                return key.cast();
-            }
+            final var keys = Malformed.unwrap(range.key().column(all));
             return range.value().column(all).map(values -> List.of(keys, values));
         }
 
@@ -1237,7 +1105,7 @@ public record PhysicalWindow(PhysicalPlan input, List<PhysicalExpression> partit
          * one type; a NULL key is a peer group of its own, which offsets reach only.
          */
         private void bounds(final Frame frame, final List<Column> low, final List<Column> high, final int[] starts,
-                            final int[] ends) {
+                final int[] ends) {
             // An offset past the partition reaches as far as one just past it.
             final var before = Math.min(frame.before() == null ? 0 : frame.before().longValue(), (long) size + 1);
             final var after = Math.min(frame.after() == null ? 0 : frame.after().longValue(), (long) size + 1);
@@ -1290,7 +1158,7 @@ public record PhysicalWindow(PhysicalPlan input, List<PhysicalExpression> partit
          * (both frame ends only advance), any other recomputed over the frame within {@code maxJoinPairs} rows fed.
          */
         private Result<List<Object>, ErrorDetails> framed(final Call call, final List<Column> columns,
-                                                          final int[] starts, final int[] ends) {
+                final int[] starts, final int[] ends) {
             final var out = new Object[size];
             final var value = columns.isEmpty() ? null : columns.getFirst();
             final var function = call.aggregate().function();
@@ -1356,10 +1224,7 @@ public record PhysicalWindow(PhysicalPlan input, List<PhysicalExpression> partit
                         } else if (floats) {
                             out[i] = sum.doubleValue() + real;
                         } else {
-                            final var exact = Accumulator.Sum.exact(sum);
-                            if (!(exact instanceof Ok<Object, ErrorDetails>(var total))) {
-                                return exact.cast();
-                            }
+                            final var total = Malformed.unwrap(Accumulator.Sum.exact(sum));
                             out[i] = total;
                         }
                     }
@@ -1407,19 +1272,13 @@ public record PhysicalWindow(PhysicalPlan input, List<PhysicalExpression> partit
                         fed += Math.max(0, ends[i] - starts[i] + 1);
                         // The deadline, checked once every 65,536 rows fed: a frame is recomputed for each row.
                         if ((before >>> 16) != (fed >>> 16)) {
-                            final var checked = Deadline.check();
-                            if (!checked.ok()) {
-                                return checked.cast();
-                            }
+                            Malformed.unwrap(Deadline.check());
                         }
                         if (cap != null && fed > cap) {
                             return Result.fail(Kind.LIMIT, function + " over its window frame read more than " + cap
                                     + " rows (maxJoinPairs)");
                         }
-                        final var result = result(accumulator, budget);
-                        if (!(result instanceof Ok<Object, ErrorDetails>(var computed))) {
-                            return result.cast();
-                        }
+                        final var computed = Malformed.unwrap(result(accumulator, budget));
                         out[i] = computed;
                     }
                     return Result.ok(Arrays.asList(out));
@@ -1432,10 +1291,7 @@ public record PhysicalWindow(PhysicalPlan input, List<PhysicalExpression> partit
          * for each call.
          */
         private Result<Long, ErrorDetails> buckets(final Call call) {
-            final var column = call.arguments().getFirst().column(all.slice(0, 1));
-            if (!(column instanceof Ok<Column, ErrorDetails>(var value))) {
-                return column.cast();
-            }
+            final var value = Malformed.unwrap(call.arguments().getFirst().column(all.slice(0, 1)));
             final var count = value.value(0);
             if (!(count instanceof Long buckets) || buckets <= 0) {
                 return Result.fail(Kind.INVALID, "NTILE takes a number of buckets above 0, not " + count);

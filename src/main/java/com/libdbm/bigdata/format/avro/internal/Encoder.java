@@ -3,7 +3,14 @@ package com.libdbm.bigdata.format.avro.internal;
 import com.libdbm.bigdata.core.Conversions;
 import com.libdbm.bigdata.core.Decimal;
 import com.libdbm.bigdata.core.internal.Malformed;
-import com.libdbm.bigdata.format.avro.internal.Type.*;
+import com.libdbm.bigdata.format.avro.internal.Type.Array;
+import com.libdbm.bigdata.format.avro.internal.Type.Enumeration;
+import com.libdbm.bigdata.format.avro.internal.Type.Fixed;
+import com.libdbm.bigdata.format.avro.internal.Type.Mapping;
+import com.libdbm.bigdata.format.avro.internal.Type.Primitive;
+import com.libdbm.bigdata.format.avro.internal.Type.Reference;
+import com.libdbm.bigdata.format.avro.internal.Type.Struct;
+import com.libdbm.bigdata.format.avro.internal.Type.Union;
 
 import java.math.BigInteger;
 import java.time.Duration;
@@ -56,10 +63,10 @@ public final class Encoder {
         try {
             return switch (logical) {
                 case "date" -> value instanceof Instant at ? Conversions.days(at) : value;
-                case "timestamp-millis", "local-timestamp-millis" ->
-                        value instanceof Instant at ? at.toEpochMilli() : value;
-                case "timestamp-micros", "local-timestamp-micros" ->
-                        value instanceof Instant at ? Conversions.micros(at) : value;
+                case "timestamp-millis",
+                        "local-timestamp-millis" -> value instanceof Instant at ? at.toEpochMilli() : value;
+                case "timestamp-micros",
+                        "local-timestamp-micros" -> value instanceof Instant at ? Conversions.micros(at) : value;
                 case "time-millis" -> value instanceof Duration time ? time.toMillis() : value;
                 case "time-micros" -> value instanceof Duration time ? Conversions.micros(time) : value;
                 case "decimal" -> decimal(value, primitive.precision(), primitive.scale(), null);
@@ -279,12 +286,12 @@ public final class Encoder {
     // (and, for times, decimals, uuid and unknown types, the physical form).
     private boolean accepts(final Type type, final Object value) {
         return switch (type) {
-            case Primitive primitive when !"null".equals(primitive.name()) && primitive.logical() != null ->
-                    switch (primitive.logical()) {
+            case Primitive primitive when !"null".equals(primitive.name())
+                    && primitive.logical() != null -> switch (primitive.logical()) {
                         case "date", "timestamp-millis", "timestamp-micros", "local-timestamp-millis",
-                             "local-timestamp-micros" -> value instanceof Instant;
-                        case "time-millis", "time-micros" ->
-                                value instanceof Duration || plain(primitive.name(), value);
+                                "local-timestamp-micros" -> value instanceof Instant;
+                        case "time-millis",
+                                "time-micros" -> value instanceof Duration || plain(primitive.name(), value);
                         case "decimal" -> value instanceof Decimal || value instanceof BigInteger
                                 || plain(primitive.name(), value);
                         case "uuid" -> value instanceof UUID || plain(primitive.name(), value);

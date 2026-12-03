@@ -1,6 +1,16 @@
 package com.libdbm.bigdata.format.iceberg.internal;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.ColumnBounds;
+import com.libdbm.bigdata.core.Conversions;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Columns;
 import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.format.iceberg.internal.Planner.File;
@@ -8,11 +18,25 @@ import com.libdbm.bigdata.format.iceberg.internal.Planner.Scan;
 import com.libdbm.bigdata.format.parquet.ParquetOptions;
 import com.libdbm.bigdata.format.parquet.internal.reader.Reader;
 import com.libdbm.bigdata.scan.ScanOptions;
+import com.libdbm.bigdata.scan.internal.Changes;
 import com.libdbm.bigdata.storage.Input;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Storage;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.NoSuchElementException;
+import java.util.Optional;
+import java.util.Set;
+import java.util.Spliterator;
+import java.util.Spliterators;
 import java.util.function.Function;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
@@ -60,7 +84,7 @@ public final class Files {
      * @throws Malformed as the file's open or its footer read fails
      */
     public static Stream<Live> live(final Storage storage, final Scan scan, final Deletes deletes, final File file,
-                                    final List<String> columns, final RowFilter filter, final ParquetOptions parquet, final int size) {
+            final List<String> columns, final RowFilter filter, final ParquetOptions parquet, final int size) {
         final var schema = columns == null ? scan.schema() : project(scan.schema(), columns);
         final var applied = deletes.of(file);
         // The file is opened once: its footer is parsed from the open file and its rows read through it.
@@ -82,8 +106,8 @@ public final class Files {
      * the filter rules it out.
      */
     private static Read read(final Storage storage, final Input input, final Reader.Parsed footer, final Scan scan,
-                             final Deletes.Applied applied, final Schema schema, final File file, final List<String> columns,
-                             final RowFilter filter, final ParquetOptions parquet) {
+            final Deletes.Applied applied, final Schema schema, final File file, final List<String> columns,
+            final RowFilter filter, final ParquetOptions parquet) {
         if (columns == null && filter == null) {
             return new Read(input, footer, null, null);
         }
@@ -196,7 +220,7 @@ public final class Files {
      * @return the file's column names, in file order
      */
     public static List<String> columns(final List<Field> fields, final Map<String, Integer> mapping,
-                                       final Set<Integer> ids, final Set<String> names) {
+            final Set<Integer> ids, final Set<String> names) {
         final var carries = fields.stream().anyMatch(field -> field.id() != null);
         final var keyed = carries || !mapping.isEmpty();
         final var chosen = new ArrayList<String>();
@@ -273,7 +297,7 @@ public final class Files {
      *                   that are not 16 or as text that is not a UUID
      */
     public static Table shape(final Table table, final Schema schema, final Set<Integer> uuids,
-                              final Location path) {
+            final Location path) {
         final var keyed = table.schema().fields().stream().anyMatch(field -> field.id() != null);
         final var ids = new HashMap<Integer, Column>();
         final var fields = table.schema().fields();
@@ -287,7 +311,7 @@ public final class Files {
             final var found = keyed ? ids.get(field.id()) : Malformed.unwrap(table.column(field.name())).orElse(null);
             columns.add(found == null
                     ? Malformed.unwrap(Columns.values(field.name(), field.type(),
-                    Collections.nCopies(table.size(), null)))
+                            Collections.nCopies(table.size(), null)))
                     : widen(uuid(found, field, uuids, path).withName(field.name()), field, path));
         }
         return Malformed.unwrap(Table.of(NAME, columns, schema));
@@ -297,7 +321,7 @@ public final class Files {
      * {@code column} with each {@code uuid} value of {@code field}, at any depth, as a UUID: itself when none.
      */
     private static Column uuid(final Column column, final Field field, final Set<Integer> uuids,
-                               final Location path) {
+            final Location path) {
         // A UUID column needs nothing; a column of another type than a stored form is widen's to judge.
         final var stored = field.type() == DataType.UUID
                 ? column.type() == DataType.BINARY || column.type() == DataType.STRING
@@ -324,7 +348,7 @@ public final class Files {
      * {@code value} of {@code field} with each {@code uuid} in it as a UUID, from its 16 bytes or its text.
      */
     private static Object uuid(final Object value, final Field field, final Set<Integer> uuids,
-                               final Location path) {
+            final Location path) {
         switch (value) {
             case null -> {
                 return null;
@@ -402,7 +426,12 @@ public final class Files {
      * @param rows      the rows, in the table schema (or the projected part of it)
      * @param positions the position in the file of each row
      */
-    public record Live(Table rows, long[] positions) {
+    public record Live(Table rows, long[] positions) implements Changes.Live {
+
+        @Override
+        public long position(final int row) {
+            return positions[row];
+        }
     }
 
     /**
@@ -426,7 +455,7 @@ public final class Files {
         private Live next;
 
         Rows(final Stream<Result<Table, ErrorDetails>> batches, final Scan scan, final Deletes.Applied applied,
-             final Schema schema, final Location path) {
+                final Schema schema, final Location path) {
             this.batches = batches.iterator();
             this.scan = scan;
             this.applied = applied;

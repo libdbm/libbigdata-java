@@ -1,22 +1,77 @@
 package com.libdbm.bigdata.sql.internal.planner;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Conversions;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Interval;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
 import com.libdbm.bigdata.core.internal.Calendar;
 import com.libdbm.bigdata.core.internal.Limits;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.sql.EngineOptions;
-import com.libdbm.bigdata.sql.internal.*;
+import com.libdbm.bigdata.sql.internal.Batch;
+import com.libdbm.bigdata.sql.internal.BinaryOperator;
+import com.libdbm.bigdata.sql.internal.Catalog;
+import com.libdbm.bigdata.sql.internal.Kernels;
+import com.libdbm.bigdata.sql.internal.PhysicalPlan;
 import com.libdbm.bigdata.sql.internal.Runner.Scope;
-import com.libdbm.bigdata.sql.internal.expression.*;
+import com.libdbm.bigdata.sql.internal.Started;
+import com.libdbm.bigdata.sql.internal.expression.Builtin;
+import com.libdbm.bigdata.sql.internal.expression.Functions;
+import com.libdbm.bigdata.sql.internal.expression.PhysicalAggregateExpression;
+import com.libdbm.bigdata.sql.internal.expression.PhysicalBinaryExpression;
+import com.libdbm.bigdata.sql.internal.expression.PhysicalCaseExpression;
+import com.libdbm.bigdata.sql.internal.expression.PhysicalCastExpression;
+import com.libdbm.bigdata.sql.internal.expression.PhysicalColumnExpression;
+import com.libdbm.bigdata.sql.internal.expression.PhysicalExpression;
+import com.libdbm.bigdata.sql.internal.expression.PhysicalFunctionExpression;
+import com.libdbm.bigdata.sql.internal.expression.PhysicalInExpression;
+import com.libdbm.bigdata.sql.internal.expression.PhysicalLiteralExpression;
+import com.libdbm.bigdata.sql.internal.expression.PhysicalMarkedExpression;
+import com.libdbm.bigdata.sql.internal.expression.Times;
 import com.libdbm.bigdata.sql.internal.logical.LogicalExpression;
 import com.libdbm.bigdata.sql.internal.logical.LogicalPlan;
-import com.libdbm.bigdata.sql.internal.physical.*;
+import com.libdbm.bigdata.sql.internal.physical.Choice;
+import com.libdbm.bigdata.sql.internal.physical.PhysicalAggregate;
+import com.libdbm.bigdata.sql.internal.physical.PhysicalAlias;
+import com.libdbm.bigdata.sql.internal.physical.PhysicalArrange;
+import com.libdbm.bigdata.sql.internal.physical.PhysicalCount;
+import com.libdbm.bigdata.sql.internal.physical.PhysicalFileScan;
+import com.libdbm.bigdata.sql.internal.physical.PhysicalFilter;
+import com.libdbm.bigdata.sql.internal.physical.PhysicalHashJoin;
+import com.libdbm.bigdata.sql.internal.physical.PhysicalLimit;
+import com.libdbm.bigdata.sql.internal.physical.PhysicalMarkJoin;
+import com.libdbm.bigdata.sql.internal.physical.PhysicalProjection;
+import com.libdbm.bigdata.sql.internal.physical.PhysicalRecursive;
+import com.libdbm.bigdata.sql.internal.physical.PhysicalSample;
+import com.libdbm.bigdata.sql.internal.physical.PhysicalSort;
+import com.libdbm.bigdata.sql.internal.physical.PhysicalTableScan;
+import com.libdbm.bigdata.sql.internal.physical.PhysicalTopN;
+import com.libdbm.bigdata.sql.internal.physical.PhysicalUnion;
+import com.libdbm.bigdata.sql.internal.physical.PhysicalValues;
+import com.libdbm.bigdata.sql.internal.physical.PhysicalWindow;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalLong;
+import java.util.Set;
 import java.util.function.Predicate;
 
 /**
@@ -96,7 +151,7 @@ public final class PhysicalPlanBuilder {
      * conditions' conjuncts and its joins.
      */
     private static Orders.Tree run(final LogicalPlan plan, final List<LogicalPlan> leaves,
-                                   final List<LogicalExpression> conjuncts, final List<LogicalPlan> joins) {
+            final List<LogicalExpression> conjuncts, final List<LogicalPlan> joins) {
         if (inner(plan)) {
             final var join = (LogicalPlan.Join) plan;
             joins.add(join);
@@ -141,7 +196,7 @@ public final class PhysicalPlanBuilder {
      * The one leaf that owns {@code column}, by its qualifier or else its bare name, or -1.
      */
     private static int owner(final LogicalExpression.Column column, final List<Set<String>> aliases,
-                             final List<Set<String>> names) {
+            final List<Set<String>> names) {
         var found = -1;
         for (var i = 0; i < aliases.size(); i++) {
             final var owns = column.table() != null ? aliases.get(i).contains(column.table())
@@ -166,7 +221,7 @@ public final class PhysicalPlanBuilder {
     }
 
     private static Result<Split, ErrorDetails> split(final LogicalExpression condition, final LogicalPlan leftNode,
-                                                     final LogicalPlan rightNode, final PhysicalPlan left, final PhysicalPlan right) {
+            final LogicalPlan rightNode, final PhysicalPlan left, final PhysicalPlan right) {
         final var leftAliases = aliases(leftNode);
         final var rightAliases = aliases(rightNode);
         // A merged USING key's qualifier, which a bare key beside a later column of its name reads, is its side's.
@@ -217,10 +272,7 @@ public final class PhysicalPlanBuilder {
                     left.schema()), leftColumn.table());
             final var rightKey = new PhysicalHashJoin.Reference(own(rightColumn.name(), rightColumn.table(),
                     right.schema()), rightColumn.table());
-            final var checked = key(left.schema(), leftKey, right.schema(), rightKey);
-            if (!checked.ok()) {
-                return checked.cast();
-            }
+            Malformed.unwrap(key(left.schema(), leftKey, right.schema(), rightKey));
             keys.add(new PhysicalHashJoin.Equality(leftKey, rightKey, operator == BinaryOperator.NOTDISTINCT));
         }
         return Result.ok(new Split(keys, residuals));
@@ -264,7 +316,7 @@ public final class PhysicalPlanBuilder {
      * boolean key against a number is refused first ({@link #key}).
      */
     private static Result<Void, ErrorDetails> common(final Schema left, final Schema right, final String column,
-                                                     final String other) {
+            final String other) {
         final var a = left.get(left.resolve(column).value()).type();
         final var b = right.get(right.resolve(other).value()).type();
         if (DataType.common(a, b).isPresent()) {
@@ -288,7 +340,7 @@ public final class PhysicalPlanBuilder {
      * by a name only this side has.
      */
     private static boolean owns(final LogicalExpression.Column column, final Set<String> aliases,
-                                final Set<String> names, final Set<String> others) {
+            final Set<String> names, final Set<String> others) {
         return column.table() != null ? aliases.contains(column.table())
                 : names.contains(column.name()) && !others.contains(column.name());
     }
@@ -298,11 +350,11 @@ public final class PhysicalPlanBuilder {
      * any unknown column is.
      */
     private static Result<Void, ErrorDetails> present(final Schema schema,
-                                                      final PhysicalHashJoin.Reference reference) {
+            final PhysicalHashJoin.Reference reference) {
         final var name = reference.name();
         return schema.resolve(name, reference.qualifier(), false).then(index -> index >= 0 ? Result.ok(null)
                 : Result.fail(Kind.INVALID, "Unknown column: " + name + " (for the string '" + name
-                + "', use single quotes)"));
+                        + "', use single quotes)"));
     }
 
     /**
@@ -311,15 +363,9 @@ public final class PhysicalPlanBuilder {
      * expression).
      */
     private static Result<Void, ErrorDetails> key(final Schema leftSchema, final PhysicalHashJoin.Reference leftKey,
-                                                  final Schema rightSchema, final PhysicalHashJoin.Reference rightKey) {
-        final var first = leftSchema.resolve(leftKey.name(), leftKey.qualifier(), false);
-        if (!(first instanceof Ok<Integer, ErrorDetails>(var l))) {
-            return first.cast();
-        }
-        final var second = rightSchema.resolve(rightKey.name(), rightKey.qualifier(), false);
-        if (!(second instanceof Ok<Integer, ErrorDetails>(var r))) {
-            return second.cast();
-        }
+            final Schema rightSchema, final PhysicalHashJoin.Reference rightKey) {
+        final var l = Malformed.unwrap(leftSchema.resolve(leftKey.name(), leftKey.qualifier(), false));
+        final var r = Malformed.unwrap(rightSchema.resolve(rightKey.name(), rightKey.qualifier(), false));
         if (l < 0 || r < 0) {
             return Result.ok(null);
         }
@@ -468,7 +514,7 @@ public final class PhysicalPlanBuilder {
      * PERCENT_RANK and CUME_DIST, which are DOUBLE.
      */
     private static Result<Builtin.Signature, ErrorDetails> windowed(final String name,
-                                                                    final List<PhysicalExpression> arguments) {
+            final List<PhysicalExpression> arguments) {
         switch (name) {
             case "ROW_NUMBER", "RANK", "DENSE_RANK" -> {
                 return count(name, arguments, 0, 0).map(valid -> Builtin.Signature.of(DataType.INT64));
@@ -477,10 +523,7 @@ public final class PhysicalPlanBuilder {
                 return count(name, arguments, 0, 0).map(valid -> Builtin.Signature.of(DataType.FLOAT64));
             }
             case "LAG", "LEAD" -> {
-                final var counted = count(name, arguments, 1, 3);
-                if (!counted.ok()) {
-                    return counted.cast();
-                }
+                Malformed.unwrap(count(name, arguments, 1, 3));
                 if (arguments.size() > 1 && !arguments.get(1).type().integer()
                         && arguments.get(1).type() != DataType.NULL) {
                     return Result.fail(Kind.INVALID, name + " takes an integer offset, not "
@@ -496,10 +539,7 @@ public final class PhysicalPlanBuilder {
             }
             case "FIRST_VALUE", "LAST_VALUE", "NTH_VALUE" -> {
                 final var nth = name.equals("NTH_VALUE");
-                final var counted = nth ? count(name, arguments, 2, 2) : count(name, arguments, 1, 1);
-                if (!counted.ok()) {
-                    return counted.cast();
-                }
+                Malformed.unwrap(nth ? count(name, arguments, 2, 2) : count(name, arguments, 1, 1));
                 if (nth && !arguments.get(1).type().integer()) {
                     return Result.fail(Kind.INVALID, "NTH_VALUE takes an integer position, not "
                             + arguments.get(1).type().label());
@@ -508,10 +548,7 @@ public final class PhysicalPlanBuilder {
                 return Result.ok(new Builtin.Signature(value.type(), value.precision(), value.scale()));
             }
             case "NTILE" -> {
-                final var counted = count(name, arguments, 1, 1);
-                if (!counted.ok()) {
-                    return counted.cast();
-                }
+                Malformed.unwrap(count(name, arguments, 1, 1));
                 final var type = arguments.getFirst().type();
                 if (!type.integer()) {
                     return Result.fail(Kind.INVALID, "NTILE takes an integer, not " + type.label());
@@ -533,7 +570,7 @@ public final class PhysicalPlanBuilder {
      * Whether {@code arguments} number {@code least} to {@code most}, INVALID when not.
      */
     private static Result<Void, ErrorDetails> count(final String name, final List<PhysicalExpression> arguments,
-                                                    final int least, final int most) {
+            final int least, final int most) {
         if (arguments.size() < least || arguments.size() > most) {
             final var range = least == most ? String.valueOf(least) : least + " to " + most;
             return Result.fail(Kind.INVALID, name + " takes " + range + " argument" + (most == 1 ? "" : "s")
@@ -555,7 +592,7 @@ public final class PhysicalPlanBuilder {
      * the condition in the message.
      */
     private static Result<PhysicalExpression, ErrorDetails> condition(final PhysicalExpression predicate,
-                                                                      final String label) {
+            final String label) {
         if (predicate.type() == DataType.BOOLEAN || predicate.type() == DataType.NULL) {
             return Result.ok(predicate);
         }
@@ -679,7 +716,7 @@ public final class PhysicalPlanBuilder {
      * common type are INVALID, as for a set operation.
      */
     private static Result<Field, ErrorDetails> typed(final List<PhysicalExpression> cells, final Field field,
-                                                     final int index) {
+            final int index) {
         DataType type = null;
         for (final var cell : cells) {
             if (cell instanceof PhysicalLiteralExpression(var value, var _, var _, var _) && value == null) {
@@ -729,7 +766,7 @@ public final class PhysicalPlanBuilder {
     }
 
     private static Result<PhysicalExpression, ErrorDetails> column(final LogicalExpression.Column column,
-                                                                   final Schema input) {
+            final Schema input) {
         if (input == null || input.fields().isEmpty()) {
             return Result.ok(new PhysicalColumnExpression(column.name(), column.type(), column.table()));
         }
@@ -752,36 +789,40 @@ public final class PhysicalPlanBuilder {
      * text; text that is not one is INVALID, never a comparison that silently matches nothing.
      */
     private static Result<PhysicalExpression, ErrorDetails> read(final BinaryOperator operator,
-                                                                 final PhysicalExpression side, final DataType type) {
+            final PhysicalExpression side, final DataType type) {
         if (!operator.comparison() || !(side instanceof PhysicalLiteralExpression(var value, var _, var _, var _))
                 || !(value instanceof String text)) {
             return Result.ok(side);
         }
         if (type == DataType.BOOLEAN) {
-            return PhysicalCastExpression.flag(text).<Result<PhysicalExpression, ErrorDetails>>map(flag ->
-                            Result.ok(new PhysicalLiteralExpression(flag, type)))
+            return PhysicalCastExpression.flag(text)
+                    .<Result<PhysicalExpression, ErrorDetails>>map(
+                            flag -> Result.ok(new PhysicalLiteralExpression(flag, type)))
                     .orElseGet(() -> Result.fail(Kind.INVALID, "Cannot compare a boolean with '" + text + "'"));
         }
         if (type == DataType.TIME) {
-            return Calendar.clock(text).<Result<PhysicalExpression, ErrorDetails>>map(at ->
-                            Result.ok(new PhysicalLiteralExpression(at, type)))
+            return Calendar.clock(text)
+                    .<Result<PhysicalExpression, ErrorDetails>>map(
+                            at -> Result.ok(new PhysicalLiteralExpression(at, type)))
                     .orElseGet(() -> Result.fail(Kind.INVALID, "Cannot compare a time with '" + text + "'"));
         }
         if (type == DataType.UUID) {
-            return Conversions.uuid(text).<Result<PhysicalExpression, ErrorDetails>>map(uuid ->
-                            Result.ok(new PhysicalLiteralExpression(uuid, type)))
+            return Conversions.uuid(text)
+                    .<Result<PhysicalExpression, ErrorDetails>>map(
+                            uuid -> Result.ok(new PhysicalLiteralExpression(uuid, type)))
                     .orElseGet(() -> Result.fail(Kind.INVALID, "Cannot compare a uuid with '" + text + "'"));
         }
         if (type == DataType.INTERVAL) {
-            return Calendar.interval(text).<Result<PhysicalExpression, ErrorDetails>>map(span ->
-                            Result.ok(new PhysicalLiteralExpression(span, type)))
+            return Calendar.interval(text)
+                    .<Result<PhysicalExpression, ErrorDetails>>map(
+                            span -> Result.ok(new PhysicalLiteralExpression(span, type)))
                     .orElseGet(() -> Result.fail(Kind.INVALID, "Cannot compare an interval with '" + text + "'"));
         }
         if (type != DataType.DATE && type != DataType.TIMESTAMP) {
             return Result.ok(side);
         }
-        return Conversions.parse(text).<Result<PhysicalExpression, ErrorDetails>>map(at ->
-                        Result.ok(new PhysicalLiteralExpression(type == DataType.DATE ? Conversions.day(at) : at, type)))
+        return Conversions.parse(text).<Result<PhysicalExpression, ErrorDetails>>map(
+                at -> Result.ok(new PhysicalLiteralExpression(type == DataType.DATE ? Conversions.day(at) : at, type)))
                 .orElseGet(() -> Result.fail(Kind.INVALID, "Cannot compare a " + type.label() + " with '" + text
                         + "'"));
     }
@@ -792,7 +833,7 @@ public final class PhysicalPlanBuilder {
      * expression.
      */
     private static Result<PhysicalExpression, ErrorDetails> shift(final LogicalExpression.Binary expression,
-                                                                  final PhysicalExpression left, final PhysicalExpression right) {
+            final PhysicalExpression left, final PhysicalExpression right) {
         final var leading = interval(expression.left());
         final var trailing = interval(expression.right());
         final var operator = expression.operator();
@@ -808,7 +849,7 @@ public final class PhysicalPlanBuilder {
      * {@code operand} shifted by {@code interval}: the registry's DATE_ADD or DATE_SUB.
      */
     private static Result<PhysicalExpression, ErrorDetails> shift(final String name, final PhysicalExpression operand,
-                                                                  final PhysicalExpression interval) {
+            final PhysicalExpression interval) {
         final var function = Functions.find(name).orElseThrow();
         final var arguments = List.of(operand, interval);
         return function.check(name, arguments)
@@ -834,7 +875,7 @@ public final class PhysicalPlanBuilder {
      * refused: the standard's AND and OR take booleans (ISO 9075-2).
      */
     private static Result<Void, ErrorDetails> logical(final BinaryOperator operator,
-                                                      final PhysicalExpression side) {
+            final PhysicalExpression side) {
         if (nothing(side) || !side.type().numeric()) {
             return Result.ok(null);
         }
@@ -860,7 +901,7 @@ public final class PhysicalPlanBuilder {
      * every row. The NULL literal compares with anything.
      */
     private static Result<Void, ErrorDetails> comparable(final PhysicalExpression left,
-                                                         final PhysicalExpression right) {
+            final PhysicalExpression right) {
         if (nothing(left) || nothing(right) || DataType.common(left.type(), right.type()).isPresent()) {
             return Result.ok(null);
         }
@@ -919,8 +960,8 @@ public final class PhysicalPlanBuilder {
                     .map(input -> new PhysicalAlias(input, frame.alias(), false));
             case LogicalPlan.Alias alias -> build(alias.input())
                     .map(input -> new PhysicalAlias(input, alias.alias(), false));
-            case LogicalPlan.Projection projection ->
-                    build(projection.input()).then(input -> projection(projection, input));
+            case LogicalPlan.Projection projection -> build(projection.input())
+                    .then(input -> projection(projection, input));
             case LogicalPlan.Filter filter -> filter(filter);
             case LogicalPlan.Values values -> values(values);
             case LogicalPlan.Join join -> join(join);
@@ -943,7 +984,8 @@ public final class PhysicalPlanBuilder {
             // library default.
             case LogicalPlan.Sample sample -> build(sample.input()).then(input -> PhysicalSample.of(input,
                     sample.fraction(), sample.seed(), options.maxMaterializedBytes() == null ? Limits.BYTES
-                            : options.maxMaterializedBytes(), options));
+                            : options.maxMaterializedBytes(),
+                    options));
         };
     }
 
@@ -962,14 +1004,8 @@ public final class PhysicalPlanBuilder {
             }
         }
         final var sides = node.sides();
-        final var builtLeft = build(node.left());
-        if (!(builtLeft instanceof Ok<PhysicalPlan, ErrorDetails>(var leftPlan))) {
-            return builtLeft;
-        }
-        final var builtRight = build(node.right());
-        if (!(builtRight instanceof Ok<PhysicalPlan, ErrorDetails>(var rightPlan))) {
-            return builtRight;
-        }
+        final var leftPlan = Malformed.unwrap(build(node.left()));
+        final var rightPlan = Malformed.unwrap(build(node.right()));
         final var left = side(leftPlan, sides == null ? null : sides.left());
         final var right = side(rightPlan, sides == null ? null : sides.right());
         final var type = node.type();
@@ -983,13 +1019,10 @@ public final class PhysicalPlanBuilder {
                 final var reference = new PhysicalHashJoin.Reference(column, null);
                 final var other = new PhysicalHashJoin.Reference(names.get(i), null);
                 // A missing USING column is reported here, by side, before execution.
-                final var checked = present(left.schema(), reference)
+                Malformed.unwrap(present(left.schema(), reference)
                         .then(ignored -> present(right.schema(), other))
                         .then(ignored -> key(left.schema(), reference, right.schema(), other))
-                        .then(ignored -> common(left.schema(), right.schema(), column, other.name()));
-                if (!checked.ok()) {
-                    return checked.cast();
-                }
+                        .then(ignored -> common(left.schema(), right.schema(), column, other.name())));
                 keys.add(new PhysicalHashJoin.Equality(reference, other));
             }
             // A SQL USING join keeps each side's own key for a qualified reference (a DataFrame join names sides).
@@ -1058,12 +1091,9 @@ public final class PhysicalPlanBuilder {
      * {@code condition}: its key equalities hashed, every other conjunct the residual ({@link #join}).
      */
     private Result<PhysicalPlan, ErrorDetails> on(final LogicalPlan leftNode, final LogicalPlan rightNode,
-                                                  final PhysicalPlan left, final PhysicalPlan right, final LogicalPlan.Join.Type type,
-                                                  final LogicalExpression condition) {
-        final var split = split(condition, leftNode, rightNode, left, right);
-        if (!(split instanceof Ok<Split, ErrorDetails>(var parts))) {
-            return split.cast();
-        }
+            final PhysicalPlan left, final PhysicalPlan right, final LogicalPlan.Join.Type type,
+            final LogicalExpression condition) {
+        final var parts = Malformed.unwrap(split(condition, leftNode, rightNode, left, right));
         final var keys = parts.keys();
         final var residuals = parts.residuals();
         PhysicalExpression residual = null;
@@ -1072,19 +1102,12 @@ public final class PhysicalPlanBuilder {
                 // NOT IN's NULL rule would depend on which right rows pass the residual for each left row.
                 return Result.fail(Kind.UNSUPPORTED, "NOT IN with a condition beyond its equality is not supported");
             }
-            final var paired = Schema.of(PhysicalHashJoin.pairs(left.schema(), right.schema()));
-            if (!(paired instanceof Ok<Schema, ErrorDetails>(var pairs))) {
-                return paired.cast();
-            }
+            final var pairs = Malformed.unwrap(Schema.of(PhysicalHashJoin.pairs(left.schema(), right.schema())));
             var predicate = residuals.getFirst();
             for (final var conjunct : residuals.subList(1, residuals.size())) {
                 predicate = new LogicalExpression.Binary(predicate, BinaryOperator.AND, conjunct);
             }
-            final var converted = bound(predicate, pairs).then(value -> condition(value, "A condition"));
-            if (!(converted instanceof Ok<PhysicalExpression, ErrorDetails>(var value))) {
-                return converted.cast();
-            }
-            residual = value;
+            residual = Malformed.unwrap(bound(predicate, pairs).then(value -> condition(value, "A condition")));
         }
         if (keys.isEmpty()) {
             // No equality relates the inputs (`ON a.ts BETWEEN b.start AND b.end`), so no hash can find a row's
@@ -1190,20 +1213,14 @@ public final class PhysicalPlanBuilder {
      * {@code tree} built: each join on the conjuncts not yet used whose leaves it holds, the first that holds them.
      */
     private Result<Built, ErrorDetails> assemble(final Orders.Tree tree, final List<LogicalPlan> leaves,
-                                                 final List<PhysicalPlan> built, final List<LogicalExpression> conjuncts, final int[] masks,
-                                                 final boolean[] used) {
+            final List<PhysicalPlan> built, final List<LogicalExpression> conjuncts, final int[] masks,
+            final boolean[] used) {
         if (tree instanceof Orders.Leaf(var index)) {
             return Result.ok(new Built(leaves.get(index), built.get(index)));
         }
         final var pair = (Orders.Pair) tree;
-        final var left = assemble(pair.left(), leaves, built, conjuncts, masks, used);
-        if (!(left instanceof Ok<Built, ErrorDetails>(var a))) {
-            return left;
-        }
-        final var right = assemble(pair.right(), leaves, built, conjuncts, masks, used);
-        if (!(right instanceof Ok<Built, ErrorDetails>(var b))) {
-            return right;
-        }
+        final var a = Malformed.unwrap(assemble(pair.left(), leaves, built, conjuncts, masks, used));
+        final var b = Malformed.unwrap(assemble(pair.right(), leaves, built, conjuncts, masks, used));
         final var mask = pair.mask();
         LogicalExpression condition = null;
         for (var k = 0; k < conjuncts.size(); k++) {
@@ -1226,59 +1243,34 @@ public final class PhysicalPlanBuilder {
      * alone, each operand is bound to its side as well, so a row's equal values are found by hash.
      */
     private Result<PhysicalPlan, ErrorDetails> mark(final LogicalPlan.Mark node) {
-        final var builtLeft = build(node.left());
-        if (!(builtLeft instanceof Ok<PhysicalPlan, ErrorDetails>(var left))) {
-            return builtLeft;
-        }
-        final var builtRight = build(node.right());
-        if (!(builtRight instanceof Ok<PhysicalPlan, ErrorDetails>(var right))) {
-            return builtRight;
-        }
+        final var left = Malformed.unwrap(build(node.left()));
+        final var right = Malformed.unwrap(build(node.right()));
         var keys = List.<PhysicalHashJoin.Equality>of();
         var residuals = List.<LogicalExpression>of();
         if (node.condition() != null) {
-            final var split = split(node.condition(), node.left(), node.right(), left, right);
-            if (!(split instanceof Ok<Split, ErrorDetails>(var parts))) {
-                return split.cast();
-            }
+            final var parts = Malformed.unwrap(split(node.condition(), node.left(), node.right(), left, right));
             keys = parts.keys();
             residuals = parts.residuals();
         }
-        final var paired = Schema.of(PhysicalHashJoin.pairs(left.schema(), right.schema()));
-        if (!(paired instanceof Ok<Schema, ErrorDetails>(var pairs))) {
-            return paired.cast();
-        }
+        final var pairs = Malformed.unwrap(Schema.of(PhysicalHashJoin.pairs(left.schema(), right.schema())));
         PhysicalExpression residual = null;
         if (!residuals.isEmpty()) {
             var predicate = residuals.getFirst();
             for (final var conjunct : residuals.subList(1, residuals.size())) {
                 predicate = new LogicalExpression.Binary(predicate, BinaryOperator.AND, conjunct);
             }
-            final var converted = bound(predicate, pairs).then(value -> condition(value, "A condition"));
-            if (!(converted instanceof Ok<PhysicalExpression, ErrorDetails>(var value))) {
-                return converted.cast();
-            }
-            residual = value;
+            residual = Malformed.unwrap(bound(predicate, pairs).then(value -> condition(value, "A condition")));
         }
         PhysicalExpression probe = null;
         PhysicalMarkJoin.Equal equal = null;
         if (node.probe() != null) {
-            final var converted = bound(node.probe(), pairs);
-            if (!(converted instanceof Ok<PhysicalExpression, ErrorDetails>(var value))) {
-                return converted.cast();
-            }
+            final var value = Malformed.unwrap(bound(node.probe(), pairs));
             probe = value;
             if (node.probe() instanceof LogicalExpression.Binary(var a, var operator, var b)
                     && operator == BinaryOperator.EQUAL && only(a, left.schema(), right.schema()) == 0
                     && only(b, left.schema(), right.schema()) == 1) {
-                final var near = bound(a, left.schema());
-                if (!(near instanceof Ok<PhysicalExpression, ErrorDetails>(var x))) {
-                    return near.cast();
-                }
-                final var far = bound(b, right.schema());
-                if (!(far instanceof Ok<PhysicalExpression, ErrorDetails>(var y))) {
-                    return far.cast();
-                }
+                final var x = Malformed.unwrap(bound(a, left.schema()));
+                final var y = Malformed.unwrap(bound(b, right.schema()));
                 equal = new PhysicalMarkJoin.Equal(x, y);
             }
         }
@@ -1289,8 +1281,8 @@ public final class PhysicalPlanBuilder {
      * The join, once its output fields are known to be distinct by qualifier and name.
      */
     private Result<PhysicalPlan, ErrorDetails> joined(final PhysicalPlan left, final PhysicalPlan right,
-                                                      final List<PhysicalHashJoin.Equality> keys, final LogicalPlan.Join.Type type,
-                                                      final PhysicalExpression residual, final boolean own) {
+            final List<PhysicalHashJoin.Equality> keys, final LogicalPlan.Join.Type type,
+            final PhysicalExpression residual, final boolean own) {
         final var fields = Schema.of(PhysicalHashJoin.fields(left.schema(), right.schema(), keys, type, own));
         if (!fields.ok()) {
             return fields.cast();
@@ -1315,27 +1307,18 @@ public final class PhysicalPlanBuilder {
     }
 
     private Result<PhysicalPlan, ErrorDetails> projection(final LogicalPlan.Projection node,
-                                                          final PhysicalPlan input) {
+            final PhysicalPlan input) {
         final var schema = input.schema();
         final var expressions = new ArrayList<PhysicalExpression>(node.expressions().size());
         for (final var expression : node.expressions()) {
-            final var converted = expression(expression, schema);
-            if (!(converted instanceof Ok<PhysicalExpression, ErrorDetails>(var value))) {
-                return converted.cast();
-            }
+            final var value = Malformed.unwrap(expression(expression, schema));
             expressions.add(value);
         }
         for (final var expression : expressions) {
-            final var valid = validate(expression, schema);
-            if (!valid.ok()) {
-                return valid.cast();
-            }
+            Malformed.unwrap(validate(expression, schema));
         }
         // Two equal aliases (`SELECT a AS x, c AS x`) are reported once the columns are known to exist.
-        final var fields = Schema.of(PhysicalProjection.fields(expressions, node.aliases()));
-        if (!fields.ok()) {
-            return fields.cast();
-        }
+        Malformed.unwrap(Schema.of(PhysicalProjection.fields(expressions, node.aliases())));
         // A filter under the projection passes its selection, of which the projection gathers only the columns its
         // expressions read.
         final var below = input instanceof PhysicalFilter filter ? filter.selecting() : input;
@@ -1349,24 +1332,18 @@ public final class PhysicalPlanBuilder {
      * name ({@code SELECT * FROM t ORDER BY u.v} is no sort by {@code t.v}).
      */
     private Result<PhysicalPlan, ErrorDetails> sort(final LogicalPlan.Sort node, final long count) {
-        final var built = build(node.input());
-        if (!(built instanceof Ok<PhysicalPlan, ErrorDetails>(var input))) {
-            return built;
-        }
+        final var input = Malformed.unwrap(build(node.input()));
         final var schema = input.schema();
         // A projection's output carries no qualifier, so a qualified key over one (`SELECT t.v ... ORDER BY t.v`)
         // reads its bare name.
         final var bare = schema.fields().stream().allMatch(field -> field.qualifier() == null);
         final var keys = new ArrayList<PhysicalSort.Key>(node.orders().size());
         for (final var order : node.orders()) {
-            final var logical = bare ? Aggregation.replace(order.expression(), part ->
-                    part instanceof LogicalExpression.Column(var name, var table, var type, var nullable)
+            final var logical = bare ? Aggregation.replace(order.expression(),
+                    part -> part instanceof LogicalExpression.Column(var name, var table, var type, var nullable)
                             && table != null ? new LogicalExpression.Column(name, null, type, nullable) : null)
                     : order.expression();
-            final var converted = bound(logical, schema);
-            if (!(converted instanceof Ok<PhysicalExpression, ErrorDetails>(var expression))) {
-                return converted.cast();
-            }
+            final var expression = Malformed.unwrap(bound(logical, schema));
             keys.add(new PhysicalSort.Key(expression, order.ascending(), order.nullsFirst()));
         }
         return Result.ok(count > 0 ? new PhysicalTopN(input, keys, (int) count)
@@ -1378,57 +1355,33 @@ public final class PhysicalPlanBuilder {
      * neither it is one partition in its arrival order. Each call is typed here.
      */
     private Result<PhysicalPlan, ErrorDetails> window(final LogicalPlan.Window node) {
-        final var built = build(node.input());
-        if (!(built instanceof Ok<PhysicalPlan, ErrorDetails>(var input))) {
-            return built;
-        }
+        final var input = Malformed.unwrap(build(node.input()));
         final var schema = input.schema();
         final var partitions = new ArrayList<PhysicalExpression>(node.partitions().size());
         for (final var key : node.partitions()) {
-            final var converted = bound(key, schema);
-            if (!(converted instanceof Ok<PhysicalExpression, ErrorDetails>(var value))) {
-                return converted.cast();
-            }
+            final var value = Malformed.unwrap(bound(key, schema));
             partitions.add(value);
         }
         final var orders = new ArrayList<PhysicalSort.Key>(node.orders().size());
         for (final var order : node.orders()) {
-            final var converted = bound(order.expression(), schema);
-            if (!(converted instanceof Ok<PhysicalExpression, ErrorDetails>(var value))) {
-                return converted.cast();
-            }
+            final var value = Malformed.unwrap(bound(order.expression(), schema));
             orders.add(new PhysicalSort.Key(value, order.ascending(), order.nullsFirst()));
         }
         final var calls = new ArrayList<PhysicalWindow.Call>(node.calls().size());
         for (final var call : node.calls()) {
             final var arguments = new ArrayList<PhysicalExpression>(call.arguments().size());
             for (final var argument : call.arguments()) {
-                final var converted = bound(argument, schema);
-                if (!(converted instanceof Ok<PhysicalExpression, ErrorDetails>(var value))) {
-                    return converted.cast();
-                }
+                final var value = Malformed.unwrap(bound(argument, schema));
                 arguments.add(value);
             }
-            final var typed = windowed(call.function(), arguments);
-            if (!(typed instanceof Ok<Builtin.Signature, ErrorDetails>(var signature))) {
-                return typed.cast();
-            }
+            final var signature = Malformed.unwrap(windowed(call.function(), arguments));
             // An aggregate's accumulators are GROUP BY's, from the registry's signature.
             final var aggregate = Functions.aggregate(call.function()) ? new PhysicalAggregateExpression(
                     call.function(), arguments.isEmpty() ? null : arguments.getFirst(), false, null, signature,
                     arguments.isEmpty() ? List.of() : arguments.subList(1, arguments.size()), List.of()) : null;
-            final var frame = frame(call.frame(), node.orders().size());
-            if (!(frame instanceof Ok<PhysicalWindow.Frame, ErrorDetails>(var bounds))) {
-                return frame.cast();
-            }
-            final var low = range(call.frame().low(), schema);
-            if (!(low instanceof Ok<PhysicalWindow.Range, ErrorDetails>(var start))) {
-                return low.cast();
-            }
-            final var high = range(call.frame().high(), schema);
-            if (!(high instanceof Ok<PhysicalWindow.Range, ErrorDetails>(var end))) {
-                return high.cast();
-            }
+            final var bounds = Malformed.unwrap(frame(call.frame(), node.orders().size()));
+            final var start = Malformed.unwrap(range(call.frame().low(), schema));
+            final var end = Malformed.unwrap(range(call.frame().high(), schema));
             calls.add(new PhysicalWindow.Call(call.function(), arguments, bounds, call.name(), signature, aggregate,
                     start, end));
         }
@@ -1448,14 +1401,8 @@ public final class PhysicalPlanBuilder {
      * A ROWS offset is a whole number; a RANGE offset takes exactly one order key ({@code keys}).
      */
     private Result<PhysicalWindow.Frame, ErrorDetails> frame(final LogicalPlan.Window.Frame frame, final int keys) {
-        final var before = offset(frame.before(), frame.rows());
-        if (!(before instanceof Ok<Number, ErrorDetails>(var start))) {
-            return before.cast();
-        }
-        final var after = offset(frame.after(), frame.rows());
-        if (!(after instanceof Ok<Number, ErrorDetails>(var end))) {
-            return after.cast();
-        }
+        final var start = Malformed.unwrap(offset(frame.before(), frame.rows()));
+        final var end = Malformed.unwrap(offset(frame.after(), frame.rows()));
         if (!frame.rows() && (frame.before() != null || frame.after() != null) && keys != 1) {
             return Result.fail(Kind.INVALID, "A RANGE frame with an offset takes exactly one ORDER BY key");
         }
@@ -1472,23 +1419,17 @@ public final class PhysicalPlanBuilder {
      * compare as values of one type. The key orders by a number, a date or a time.
      */
     private Result<PhysicalWindow.Range, ErrorDetails> range(final LogicalPlan.Window.Range range,
-                                                             final Schema schema) {
+            final Schema schema) {
         if (range == null) {
             return Result.ok(null);
         }
-        final var key = bound(range.key(), schema);
-        if (!(key instanceof Ok<PhysicalExpression, ErrorDetails>(var order))) {
-            return key.cast();
-        }
+        final var order = Malformed.unwrap(bound(range.key(), schema));
         final var type = order.type();
         if (!type.numeric() && !type.temporal() && type != DataType.TIME && type != DataType.NULL) {
             return Result.fail(Kind.INVALID, "A RANGE frame with an offset orders by a number, a date or a time, not "
                     + type.label());
         }
-        final var bounded = bound(range.value(), schema);
-        if (!(bounded instanceof Ok<PhysicalExpression, ErrorDetails>(var value))) {
-            return bounded.cast();
-        }
+        final var value = Malformed.unwrap(bound(range.value(), schema));
         if (value.type() == type && Objects.equals(value.precision(), order.precision())
                 && Objects.equals(value.scale(), order.scale())) {
             return Result.ok(new PhysicalWindow.Range(order, value));
@@ -1514,10 +1455,7 @@ public final class PhysicalPlanBuilder {
         final var clause = "A window frame offset";
         if (!rows && expression(offset, new Schema(List.of())) instanceof Ok<PhysicalExpression, ErrorDetails>(var span)
                 && span.type() == DataType.INTERVAL) {
-            final var evaluated = span.evaluate(new Batch(List.of(), new Schema(List.of()), 1), 0);
-            if (!(evaluated instanceof Ok<Object, ErrorDetails>(var value))) {
-                return evaluated.cast();
-            }
+            final var value = Malformed.unwrap(span.evaluate(new Batch(List.of(), new Schema(List.of()), 1), 0));
             if (value instanceof Interval interval && interval.compareTo(Interval.ZERO) < 0) {
                 return Result.fail(Kind.INVALID, clause + " must not be negative, got " + interval);
             }
@@ -1536,14 +1474,8 @@ public final class PhysicalPlanBuilder {
      * between. A percentage is no count, so takes no top-N.
      */
     private Result<PhysicalPlan, ErrorDetails> limit(final LogicalPlan.Limit node) {
-        final var counted = count(node.limit(), node.percent() ? "LIMIT %" : "LIMIT");
-        if (!(counted instanceof Ok<Number, ErrorDetails>(var number))) {
-            return counted.cast();
-        }
-        final var skipped = count(node.offset(), "OFFSET");
-        if (!(skipped instanceof Ok<Number, ErrorDetails>(var skip))) {
-            return skipped.cast();
-        }
+        final var number = Malformed.unwrap(count(node.limit(), node.percent() ? "LIMIT %" : "LIMIT"));
+        final var skip = Malformed.unwrap(count(node.offset(), "OFFSET"));
         if (number == null && skip == null) {
             return build(node.input());
         }
@@ -1555,8 +1487,9 @@ public final class PhysicalPlanBuilder {
         final var below = node.input();
         final Result<PhysicalPlan, ErrorDetails> built = switch (below) {
             case LogicalPlan.Sort sort when top -> sort(sort, count);
-            case LogicalPlan.Projection projection when top && projection.input() instanceof LogicalPlan.Sort sort ->
-                    sort(sort, count).then(input -> projection(projection, input));
+            case LogicalPlan.Projection projection when top
+                    && projection.input() instanceof LogicalPlan.Sort sort -> sort(sort, count)
+                            .then(input -> projection(projection, input));
             default -> build(below);
         };
         return built.map(input -> new PhysicalLimit(input, limit, offset, percent, options));
@@ -1607,20 +1540,17 @@ public final class PhysicalPlanBuilder {
             return Result.fail(Kind.INVALID, constant);
         }
         final var empty = new Schema(List.of());
-        final var built = expression(count, empty);
+        final var built = Malformed.caught(() -> expression(count, empty));
         if (!(built instanceof Ok<PhysicalExpression, ErrorDetails>(var compiled))) {
             return built.error().kind() == Kind.INVALID ? Result.fail(Kind.INVALID, constant) : built.cast();
         }
-        final var evaluated = compiled.evaluate(new Batch(List.of(), empty, 1), 0);
-        if (!(evaluated instanceof Ok<Object, ErrorDetails>(var value))) {
-            return evaluated.cast();
-        }
+        final var value = Malformed.unwrap(compiled.evaluate(new Batch(List.of(), empty, 1), 0));
         if (value == null) {
             return Result.ok(null);
         }
         final Number number = switch (value) {
-            case BigInteger unscaled when compiled.type() == DataType.DECIMAL ->
-                    new BigDecimal(unscaled, compiled.scale() == null ? 0 : compiled.scale()).doubleValue();
+            case BigInteger unscaled when compiled.type() == DataType.DECIMAL -> new BigDecimal(unscaled,
+                    compiled.scale() == null ? 0 : compiled.scale()).doubleValue();
             case Long whole -> whole;
             case Integer whole -> whole.longValue();
             case Double real -> real;
@@ -1637,10 +1567,7 @@ public final class PhysicalPlanBuilder {
     }
 
     private Result<PhysicalPlan, ErrorDetails> filter(final LogicalPlan.Filter node) {
-        final var built = build(node.input());
-        if (!(built instanceof Ok<PhysicalPlan, ErrorDetails>(var input))) {
-            return built;
-        }
+        final var input = Malformed.unwrap(build(node.input()));
         final var schema = input.schema();
         return expression(node.predicate(), schema)
                 .then(predicate -> validate(predicate, schema).then(valid -> condition(predicate, "A condition")))
@@ -1652,38 +1579,27 @@ public final class PhysicalPlanBuilder {
      * aggregate is checked against the {@link Functions} registry, which gives its result type.
      */
     private Result<PhysicalPlan, ErrorDetails> aggregate(final LogicalPlan.Aggregate node) {
-        final var built = build(node.input());
-        if (!(built instanceof Ok<PhysicalPlan, ErrorDetails>(var input))) {
-            return built;
-        }
+        final var input = Malformed.unwrap(build(node.input()));
         final var schema = input.schema();
         final var groups = new ArrayList<PhysicalExpression>(node.groups().size());
         for (final var group : node.groups()) {
-            final var converted = bound(group, schema);
-            if (!(converted instanceof Ok<PhysicalExpression, ErrorDetails>(var value))) {
-                return converted.cast();
-            }
-            groups.add(value instanceof PhysicalColumnExpression(
-                    String name, DataType type, String qualifier, Integer precision, Integer scale, List<Field> children
-            ) && qualifier == null
-                    && schema.resolve(name, null, true) instanceof Ok<Integer, ErrorDetails>(var index)
-                    && index >= 0 && schema.get(index).qualifier() != null
-                    ? new PhysicalColumnExpression(name, type, schema.get(index).qualifier(),
-                    precision, scale, children) : value);
+            final var value = Malformed.unwrap(bound(group, schema));
+            groups.add(
+                    value instanceof PhysicalColumnExpression(String name, DataType type, String qualifier, Integer precision, Integer scale, List<Field> children)
+                            && qualifier == null
+                            && schema.resolve(name, null, true) instanceof Ok<Integer, ErrorDetails>(var index)
+                            && index >= 0 && schema.get(index).qualifier() != null
+                                    ? new PhysicalColumnExpression(name, type, schema.get(index).qualifier(),
+                                            precision, scale, children)
+                                    : value);
         }
         final var aggregates = new ArrayList<PhysicalAggregateExpression>(node.aggregates().size());
         for (final var aggregate : node.aggregates()) {
-            final var converted = aggregate(aggregate, schema);
-            if (!(converted instanceof Ok<PhysicalAggregateExpression, ErrorDetails>(var value))) {
-                return converted.cast();
-            }
+            final var value = Malformed.unwrap(aggregate(aggregate, schema));
             aggregates.add(value);
         }
         // Two keys of one name and qualifier (`GROUP BY k, k`) are reported here.
-        final var fields = Schema.of(PhysicalAggregate.fields(groups, aggregates, node.aliases()));
-        if (!fields.ok()) {
-            return fields.cast();
-        }
+        Malformed.unwrap(Schema.of(PhysicalAggregate.fields(groups, aggregates, node.aliases())));
         // A filter under the aggregate passes its selection, of which the aggregate gathers only the columns it
         // reads.
         final var below = input instanceof PhysicalFilter filter ? filter.selecting() : input;
@@ -1713,24 +1629,17 @@ public final class PhysicalPlanBuilder {
      * boolean, as a WHERE condition must.
      */
     private Result<PhysicalAggregateExpression, ErrorDetails> aggregate(final LogicalExpression.Aggregate aggregate,
-                                                                        final Schema schema) {
+            final Schema schema) {
         final var name = aggregate.function().name().toUpperCase(Locale.ROOT);
         PhysicalExpression argument = null;
         if (aggregate.argument() != null) {
-            final var converted = bound(aggregate.argument(), schema);
-            if (!(converted instanceof Ok<PhysicalExpression, ErrorDetails>(var value))) {
-                return converted.cast();
-            }
+            final var value = Malformed.unwrap(bound(aggregate.argument(), schema));
             argument = value;
         }
         PhysicalExpression filter = null;
         if (aggregate.filter() != null) {
-            final var converted = bound(aggregate.filter(), schema)
-                    .then(value -> condition(value, "A FILTER condition"));
-            if (!(converted instanceof Ok<PhysicalExpression, ErrorDetails>(var value))) {
-                return converted.cast();
-            }
-            filter = value;
+            filter = Malformed.unwrap(bound(aggregate.filter(), schema)
+                    .then(value -> condition(value, "A FILTER condition")));
         }
         final var function = Functions.find(name).filter(found -> Functions.aggregate(found.name()));
         if (function.isEmpty()) {
@@ -1738,18 +1647,12 @@ public final class PhysicalPlanBuilder {
         }
         final var extras = new ArrayList<PhysicalExpression>(aggregate.extras().size());
         for (final var extra : aggregate.extras()) {
-            final var converted = bound(extra, schema);
-            if (!(converted instanceof Ok<PhysicalExpression, ErrorDetails>(var value))) {
-                return converted.cast();
-            }
+            final var value = Malformed.unwrap(bound(extra, schema));
             extras.add(value);
         }
         final var order = new ArrayList<PhysicalSort.Key>(aggregate.order().size());
         for (final var item : aggregate.order()) {
-            final var converted = bound(item.expression(), schema);
-            if (!(converted instanceof Ok<PhysicalExpression, ErrorDetails>(var value))) {
-                return converted.cast();
-            }
+            final var value = Malformed.unwrap(bound(item.expression(), schema));
             order.add(new PhysicalSort.Key(value, item.ascending(), item.nullsFirst()));
         }
         final var value = argument;
@@ -1759,8 +1662,9 @@ public final class PhysicalPlanBuilder {
             arguments.add(value);
         }
         arguments.addAll(extras);
-        return function.get().check(name, arguments).map(signature ->
-                new PhysicalAggregateExpression(name, value, aggregate.distinct(), condition, signature, extras,
+        return function.get().check(name, arguments)
+                .map(signature -> new PhysicalAggregateExpression(name, value, aggregate.distinct(), condition,
+                        signature, extras,
                         order));
     }
 
@@ -1785,14 +1689,8 @@ public final class PhysicalPlanBuilder {
      * number, with no aggregate, so they spill as the sort, the window and the join do.
      */
     private Result<PhysicalPlan, ErrorDetails> operation(final LogicalPlan.Operation node) {
-        final var builtLeft = build(node.left());
-        if (!(builtLeft instanceof Ok<PhysicalPlan, ErrorDetails>(var left))) {
-            return builtLeft;
-        }
-        final var builtRight = build(node.right());
-        if (!(builtRight instanceof Ok<PhysicalPlan, ErrorDetails>(var right))) {
-            return builtRight;
-        }
+        final var left = Malformed.unwrap(build(node.left()));
+        final var right = Malformed.unwrap(build(node.right()));
         return reconcile(left.schema().fields(), right.schema().fields()).map(fields -> {
             final var schema = new Schema(fields);
             final var slots = slots(fields);
@@ -1855,10 +1753,7 @@ public final class PhysicalPlanBuilder {
      * those types, as DuckDB casts it.
      */
     private Result<PhysicalPlan, ErrorDetails> recursive(final LogicalPlan.Recursive node) {
-        final var built = build(node.anchor());
-        if (!(built instanceof Ok<PhysicalPlan, ErrorDetails>(var anchor))) {
-            return built;
-        }
+        final var anchor = Malformed.unwrap(build(node.anchor()));
         final var names = node.schema().names();
         final var fields = new ArrayList<Field>(names.size());
         for (var i = 0; i < names.size(); i++) {
@@ -1866,16 +1761,10 @@ public final class PhysicalPlanBuilder {
             fields.add(Field.of(names.get(i), field.type(), true).withDecimal(field.precision(), field.scale())
                     .withChildren(field.children()));
         }
-        final var schema = Schema.of(fields);
-        if (!(schema instanceof Ok<Schema, ErrorDetails>(var restated))) {
-            return schema.cast();
-        }
+        final var restated = Malformed.unwrap(Schema.of(fields));
         final var working = new PhysicalRecursive.Working();
         workings.put(node.key(), new PhysicalRecursive.Scan(working, restated));
-        final var stepped = build(node.step());
-        if (!(stepped instanceof Ok<PhysicalPlan, ErrorDetails>(var step))) {
-            return stepped;
-        }
+        final var step = Malformed.unwrap(build(node.step()));
         final var expressions = new ArrayList<LogicalExpression>(fields.size());
         for (var i = 0; i < fields.size(); i++) {
             final var field = step.schema().fields().get(i);
@@ -1902,10 +1791,7 @@ public final class PhysicalPlanBuilder {
     private Result<List<PhysicalPlan>, ErrorDetails> inputs(final LogicalPlan.Union node) {
         final var inputs = new ArrayList<PhysicalPlan>(node.inputs().size());
         for (final var input : node.inputs()) {
-            final var built = build(input);
-            if (!(built instanceof Ok<PhysicalPlan, ErrorDetails>(var value))) {
-                return built.cast();
-            }
+            final var value = Malformed.unwrap(build(input));
             inputs.add(value);
         }
         return Result.ok(inputs);
@@ -1918,10 +1804,7 @@ public final class PhysicalPlanBuilder {
     private Result<PhysicalPlan, ErrorDetails> union(final List<PhysicalPlan> inputs) {
         var fields = inputs.getFirst().schema().fields();
         for (final var input : inputs.subList(1, inputs.size())) {
-            final var reconciled = reconcile(fields, input.schema().fields());
-            if (!(reconciled instanceof Ok<List<Field>, ErrorDetails>(var value))) {
-                return reconciled.cast();
-            }
+            final var value = Malformed.unwrap(reconcile(fields, input.schema().fields()));
             fields = value;
         }
         return Result.ok(new PhysicalUnion(inputs, new Schema(fields)));
@@ -1933,10 +1816,7 @@ public final class PhysicalPlanBuilder {
      * however many inputs there are.
      */
     private Result<PhysicalPlan, ErrorDetails> distinct(final LogicalPlan.Union node) {
-        final var built = inputs(node);
-        if (!(built instanceof Ok<List<PhysicalPlan>, ErrorDetails>(var inputs))) {
-            return built.cast();
-        }
+        final var inputs = Malformed.unwrap(inputs(node));
         return union(inputs).map(all -> new PhysicalUnion(List.of(grouped(new PhysicalUnion(inputs,
                 slots(all.schema().fields())))), all.schema()));
     }
@@ -1946,10 +1826,7 @@ public final class PhysicalPlanBuilder {
         for (final var row : node.rows()) {
             final var cells = new ArrayList<PhysicalExpression>(row.size());
             for (final var cell : row) {
-                final var converted = convert(cell, node.schema());
-                if (!(converted instanceof Ok<PhysicalExpression, ErrorDetails>(var value))) {
-                    return converted.cast();
-                }
+                final var value = Malformed.unwrap(convert(cell, node.schema()));
                 cells.add(value);
             }
             rows.add(cells);
@@ -1958,10 +1835,7 @@ public final class PhysicalPlanBuilder {
         for (var i = 0; i < fields.size(); i++) {
             final var column = i;
             final var cells = rows.stream().map(row -> row.get(column)).toList();
-            final var typed = typed(cells, fields.get(i), i);
-            if (!(typed instanceof Ok<Field, ErrorDetails>(var field))) {
-                return typed.cast();
-            }
+            final var field = Malformed.unwrap(typed(cells, fields.get(i), i));
             fields.set(i, field);
         }
         // Typed as written, then folded: a folded NULL would otherwise give its column no type.
@@ -1996,8 +1870,8 @@ public final class PhysicalPlanBuilder {
                         return Result.fail(Kind.INVALID,
                                 "Unknown column: " + name + " (for the string '" + name + "', use single quotes)");
                     });
-            case PhysicalBinaryExpression binary ->
-                    validate(binary.left(), input).then(valid -> validate(binary.right(), input));
+            case PhysicalBinaryExpression binary -> validate(binary.left(), input)
+                    .then(valid -> validate(binary.right(), input));
             case PhysicalFunctionExpression call -> validate(call.arguments(), input);
             case PhysicalCaseExpression choice -> {
                 final var parts = new ArrayList<PhysicalExpression>();
@@ -2020,10 +1894,7 @@ public final class PhysicalPlanBuilder {
 
     private Result<Void, ErrorDetails> validate(final List<PhysicalExpression> expressions, final Schema input) {
         for (final var expression : expressions) {
-            final var valid = validate(expression, input);
-            if (!valid.ok()) {
-                return valid;
-            }
+            Malformed.unwrap(validate(expression, input));
         }
         return Result.ok(null);
     }
@@ -2039,7 +1910,7 @@ public final class PhysicalPlanBuilder {
      * what the engine does not implement
      */
     public Result<PhysicalExpression, ErrorDetails> expression(final LogicalExpression expression,
-                                                               final Schema input) {
+            final Schema input) {
         return convert(expression, input).map(Folding::fold);
     }
 
@@ -2089,13 +1960,10 @@ public final class PhysicalPlanBuilder {
     }
 
     private Result<List<PhysicalExpression>, ErrorDetails> all(final List<LogicalExpression> expressions,
-                                                               final Schema input) {
+            final Schema input) {
         final var out = new ArrayList<PhysicalExpression>(expressions.size());
         for (final var expression : expressions) {
-            final var converted = convert(expression, input);
-            if (!(converted instanceof Ok<PhysicalExpression, ErrorDetails>(var value))) {
-                return converted.cast();
-            }
+            final var value = Malformed.unwrap(convert(expression, input));
             out.add(value);
         }
         return Result.ok(out);
@@ -2118,15 +1986,9 @@ public final class PhysicalPlanBuilder {
             }
             return shift(upper, listed.getFirst(), (LogicalExpression.Literal) listed.getLast(), input);
         }
-        final var converted = all(call.arguments(), input);
-        if (!(converted instanceof Ok<List<PhysicalExpression>, ErrorDetails>(var arguments))) {
-            return converted.cast();
-        }
+        final var arguments = Malformed.unwrap(all(call.arguments(), input));
         if (input != null) {
-            final var valid = validate(arguments, input);
-            if (!valid.ok()) {
-                return valid.cast();
-            }
+            Malformed.unwrap(validate(arguments, input));
         }
         final var function = Functions.find(upper);
         if (function.isEmpty()) {
@@ -2154,23 +2016,14 @@ public final class PhysicalPlanBuilder {
     private Result<PhysicalExpression, ErrorDetails> choice(final LogicalExpression.Case node, final Schema input) {
         final var whens = new ArrayList<PhysicalCaseExpression.When>(node.whens().size());
         for (final var when : node.whens()) {
-            final var condition = convert(when.condition(), input)
-                    .then(value -> condition(value, "A CASE WHEN condition"));
-            if (!(condition instanceof Ok<PhysicalExpression, ErrorDetails>(var test))) {
-                return condition;
-            }
-            final var result = convert(when.result(), input);
-            if (!(result instanceof Ok<PhysicalExpression, ErrorDetails>(var value))) {
-                return result;
-            }
+            final var test = Malformed.unwrap(convert(when.condition(), input)
+                    .then(value -> condition(value, "A CASE WHEN condition")));
+            final var value = Malformed.unwrap(convert(when.result(), input));
             whens.add(new PhysicalCaseExpression.When(test, value));
         }
         PhysicalExpression otherwise = null;
         if (node.otherwise() != null) {
-            final var converted = convert(node.otherwise(), input);
-            if (!(converted instanceof Ok<PhysicalExpression, ErrorDetails>(var value))) {
-                return converted;
-            }
+            final var value = Malformed.unwrap(convert(node.otherwise(), input));
             otherwise = value;
         }
         final var results = new ArrayList<PhysicalExpression>();
@@ -2197,57 +2050,33 @@ public final class PhysicalPlanBuilder {
      * first, and an element with no common type with the value is refused as it is for {@code =}.
      */
     private Result<PhysicalExpression, ErrorDetails> in(final LogicalExpression.In node, final Schema input) {
-        final var converted = convert(node.value(), input);
-        if (!(converted instanceof Ok<PhysicalExpression, ErrorDetails>(var value))) {
-            return converted;
-        }
-        final var listed = all(node.list(), input);
-        if (!(listed instanceof Ok<List<PhysicalExpression>, ErrorDetails>(var list))) {
-            return listed.cast();
-        }
+        final var value = Malformed.unwrap(convert(node.value(), input));
+        final var list = Malformed.unwrap(all(node.list(), input));
         // An unknown column first: its placeholder type would otherwise be reported as a string and number mismatch.
         if (input != null) {
-            final var valid = validate(value, input).then(ignored -> validate(list, input));
-            if (!valid.ok()) {
-                return valid.cast();
-            }
+            Malformed.unwrap(validate(value, input).then(ignored -> validate(list, input)));
         }
         final var elements = new ArrayList<PhysicalExpression>(list.size());
         for (final var element : list) {
-            final var rejected = reject(element, value).then(ignored -> reject(value, element));
-            if (!rejected.ok()) {
-                return rejected.cast();
-            }
+            Malformed.unwrap(reject(element, value).then(ignored -> reject(value, element)));
             // Each element is a comparison with the value, so a date or boolean string converts as it does for `=`.
-            final var read = read(BinaryOperator.EQUAL, element, value.type());
-            if (!(read instanceof Ok<PhysicalExpression, ErrorDetails>(var typed))) {
-                return read;
-            }
-            final var compared = comparable(value, typed);
-            if (!compared.ok()) {
-                return compared.cast();
-            }
+            final var typed = Malformed.unwrap(read(BinaryOperator.EQUAL, element, value.type()));
+            Malformed.unwrap(comparable(value, typed));
             elements.add(typed);
         }
         return Result.ok(new PhysicalInExpression(value, elements, node.negated()));
     }
 
     private Result<PhysicalExpression, ErrorDetails> binary(final LogicalExpression.Binary expression,
-                                                            final Schema input) {
-        final var converted = convert(expression.left(), input);
-        if (!(converted instanceof Ok<PhysicalExpression, ErrorDetails>(var first))) {
-            return converted;
-        }
+            final Schema input) {
+        final var first = Malformed.unwrap(convert(expression.left(), input));
         final var other = convert(expression.right(), input);
         if (!(other instanceof Ok<PhysicalExpression, ErrorDetails>(var second))) {
             return other;
         }
         // An unknown column is reported as unknown, not as the type mismatch its placeholder type would give.
         if (input != null) {
-            final var valid = validate(first, input).then(value -> validate(second, input));
-            if (!valid.ok()) {
-                return valid.cast();
-            }
+            Malformed.unwrap(validate(first, input).then(value -> validate(second, input)));
         }
         final var operator = expression.operator();
         final var shifted = shift(expression, first, second);
@@ -2272,38 +2101,23 @@ public final class PhysicalPlanBuilder {
                     + " and " + second.type().label() + "; CAST the string to a number");
         }
         if (operator == BinaryOperator.AND || operator == BinaryOperator.OR) {
-            final var rejected = logical(operator, first).then(value -> logical(operator, second));
-            if (!rejected.ok()) {
-                return rejected.cast();
-            }
+            Malformed.unwrap(logical(operator, first).then(value -> logical(operator, second)));
         }
         if (operator == BinaryOperator.LIKE || operator == BinaryOperator.UNLIKE) {
-            final var rejected = text(operator, first).then(value -> text(operator, second));
-            if (!rejected.ok()) {
-                return rejected.cast();
-            }
+            Malformed.unwrap(text(operator, first).then(value -> text(operator, second)));
         }
         // IS [NOT] DISTINCT FROM is typed as a comparison, but reads no string literal as a date, time or boolean:
         // only the comparisons do.
         if (operator.arithmetic() || operator.comparison() || operator.distinct()) {
-            final var rejected = reject(first, second).then(value -> reject(second, first));
-            if (!rejected.ok()) {
-                return rejected.cast();
-            }
+            Malformed.unwrap(reject(first, second).then(value -> reject(second, first)));
         }
         final var read = read(operator, first, second.type());
         if (!(read instanceof Ok<PhysicalExpression, ErrorDetails>(var left))) {
             return read;
         }
-        final var opposite = read(operator, second, first.type());
-        if (!(opposite instanceof Ok<PhysicalExpression, ErrorDetails>(var right))) {
-            return opposite;
-        }
+        final var right = Malformed.unwrap(read(operator, second, first.type()));
         if (operator.comparison() || operator.distinct()) {
-            final var compared = comparable(left, right);
-            if (!compared.ok()) {
-                return compared.cast();
-            }
+            Malformed.unwrap(comparable(left, right));
         }
         return Result.ok(new PhysicalBinaryExpression(left, operator, right,
                 PhysicalBinaryExpression.type(operator, left, right)));
@@ -2313,16 +2127,10 @@ public final class PhysicalPlanBuilder {
      * {@code operand} shifted by {@code interval}, converted and checked against {@code input}: DATE_ADD's form.
      */
     private Result<PhysicalExpression, ErrorDetails> shift(final String name, final LogicalExpression operand,
-                                                           final LogicalExpression.Literal interval, final Schema input) {
-        final var converted = convert(operand, input);
-        if (!(converted instanceof Ok<PhysicalExpression, ErrorDetails>(var value))) {
-            return converted;
-        }
+            final LogicalExpression.Literal interval, final Schema input) {
+        final var value = Malformed.unwrap(convert(operand, input));
         if (input != null) {
-            final var valid = validate(value, input);
-            if (!valid.ok()) {
-                return valid.cast();
-            }
+            Malformed.unwrap(validate(value, input));
         }
         return shift(name, value, new PhysicalLiteralExpression(interval.value(), interval.type()));
     }

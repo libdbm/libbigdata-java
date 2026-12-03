@@ -1,18 +1,27 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import com.libdbm.bigdata.core.*;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * NATURAL joins: a
@@ -88,15 +97,15 @@ class NaturalJoinTests {
     @Test
     void testANaturalRIGHTJoinTakesTheRightKeysForTheRightOnlyRows() {
         assertEquals(List.of(List.of(2L, "y", 20L, 200L), Arrays.asList(3L, "q", null, 300L),
-                        Arrays.asList(4L, "w", null, 400L), Arrays.asList(null, "n", null, 500L)),
+                Arrays.asList(4L, "w", null, 400L), Arrays.asList(null, "n", null, 500L)),
                 values(query("SELECT * FROM t NATURAL RIGHT JOIN u")));
     }
 
     @Test
     void testANaturalFULLJoinCoalescesTheSharedColumns() {
         assertEquals(List.of(List.of(2L, "y", 20L, 200L), Arrays.asList(1L, "x", 10L, null),
-                        Arrays.asList(3L, "z", null, null), Arrays.asList(3L, "q", null, 300L),
-                        Arrays.asList(4L, "w", null, 400L), Arrays.asList(null, "n", null, 500L)),
+                Arrays.asList(3L, "z", null, null), Arrays.asList(3L, "q", null, 300L),
+                Arrays.asList(4L, "w", null, 400L), Arrays.asList(null, "n", null, 500L)),
                 values(query("SELECT * FROM t NATURAL FULL OUTER JOIN u")));
     }
 

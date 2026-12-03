@@ -1,8 +1,5 @@
 package com.libdbm.bigdata.format.iceberg;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
 import com.libdbm.bigdata.core.DataType;
 import com.libdbm.bigdata.core.Decimal;
 import com.libdbm.bigdata.core.ErrorDetails;
@@ -10,26 +7,43 @@ import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.format.avro.AvroOptions;
 import com.libdbm.bigdata.format.avro.AvroWriter;
-import com.libdbm.bigdata.format.iceberg.internal.*;
+import com.libdbm.bigdata.format.iceberg.internal.Manifests;
+import com.libdbm.bigdata.format.iceberg.internal.Metadata;
+import com.libdbm.bigdata.format.iceberg.internal.Plan;
 import com.libdbm.bigdata.format.iceberg.internal.Plan.DataFile;
 import com.libdbm.bigdata.format.iceberg.internal.Plan.Entry;
 import com.libdbm.bigdata.format.iceberg.internal.Plan.Manifest;
 import com.libdbm.bigdata.format.iceberg.internal.Plan.Summary;
+import com.libdbm.bigdata.format.iceberg.internal.Specs;
+import com.libdbm.bigdata.format.iceberg.internal.Transform;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.MemoryStorage;
 import com.libdbm.bigdata.storage.Storage;
 import com.libdbm.bigdata.util.JSON;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
 
 import java.math.BigInteger;
 import java.net.URISyntaxException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link Manifests} and {@link Plan}: these read the ten fixture manifests and manifest lists, read back a written
@@ -240,7 +254,8 @@ class ManifestTests {
                     DataType.INT64, null, null));
             final var file = dataFile(Manifests.schema(spec, false));
             final var partition = field(file, "partition");
-            @SuppressWarnings("unchecked") final var record = (Map<String, Object>) partition.get("type");
+            @SuppressWarnings("unchecked")
+            final var record = (Map<String, Object>) partition.get("type");
             assertEquals(JSON.write(Specs.fields(spec)), JSON.write(record.get("fields")));
             assertEquals(List.of(), Metadata.objects(file, "fields", "t").stream()
                     .filter(item -> "referenced_data_file".equals(item.get("name"))).toList());
@@ -269,9 +284,10 @@ class ManifestTests {
             assertEquals(2, read.size());
             final var first = read.getFirst();
             assertEquals(List.of("mem://test/t/metadata/a-m0.avro", 4000L, 1, Plan.DATA, 5L, 5L, 77L, 2, 0, 0, 12L,
-                    0L, 0L), List.of(first.path(), first.length(), first.spec(), first.content(), first.sequence(),
-                    first.minimum(), first.snapshot(), first.added(), first.existing(), first.deleted(),
-                    first.rows(), first.kept(), first.removed()));
+                    0L, 0L),
+                    List.of(first.path(), first.length(), first.spec(), first.content(), first.sequence(),
+                            first.minimum(), first.snapshot(), first.added(), first.existing(), first.deleted(),
+                            first.rows(), first.kept(), first.removed()));
             final var back = first.partitions().getFirst();
             assertTrue(back.nulls());
             assertNull(back.nans());
@@ -555,7 +571,7 @@ class ManifestTests {
         @Test
         void testACountWithoutAKeyIsCorrupt() {
             entry(",{\"name\":\"value_counts\",\"type\":{\"type\":\"array\",\"items\":{\"type\":\"record\","
-                            + "\"name\":\"kv\",\"fields\":[{\"name\":\"value\",\"type\":\"long\"}]}}}",
+                    + "\"name\":\"kv\",\"fields\":[{\"name\":\"value\",\"type\":\"long\"}]}}}",
                     Map.of("value_counts", List.of(Map.of("value", 1L))));
         }
 

@@ -1,13 +1,24 @@
 package com.libdbm.bigdata.core;
 
-import org.junit.jupiter.api.Test;
 import com.libdbm.bigdata.core.internal.Columns;
+import org.junit.jupiter.api.Test;
 
 import java.math.BigInteger;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Tests {@link Table}: building from rows and columns, its schema checks, selection, splits and chunks.
@@ -209,7 +220,7 @@ class TableTests {
         final var inexact = Table.rows("t", List.of(row("a", (1L << 60) + 1)), floats);
         assertEquals(Kind.INVALID, inexact.error().kind());
         assertEquals("Column \"a\": 1152921504606846977 cannot be represented exactly as float64 (it would become "
-                        + "1152921504606846976). CAST the operands explicitly to choose how to handle the loss.",
+                + "1152921504606846976). CAST the operands explicitly to choose how to handle the loss.",
                 inexact.error().message());
         // An int a double holds exactly is still coerced.
         final var exact = Table.rows("t", List.of(row("a", 3L)), floats).value();
@@ -345,7 +356,7 @@ class TableTests {
         final var result = keyed().split(List.of("id"), 3);
         assertEquals(Kind.LIMIT, result.error().kind());
         assertEquals("partitioning by id would create more than 3 partitions; a high-cardinality partition column "
-                        + "(e.g. an id) produces millions of tiny files: partition by a low-cardinality column",
+                + "(e.g. an id) produces millions of tiny files: partition by a low-cardinality column",
                 result.error().message());
         assertEquals(Kind.INVALID, keyed().split(List.of("missing"), null).error().kind());
     }

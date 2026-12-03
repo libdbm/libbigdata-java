@@ -5,7 +5,14 @@ import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Ok;
 import com.libdbm.bigdata.util.JSON;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * The records of a JSON read as one value list a key, with no map a record: the
@@ -84,7 +91,7 @@ final class Lists implements JSON.Sink {
      * @param sampled the records {@code keys} were inferred from
      */
     Lists(final Records records, final JSONOptions options, final List<String> keys, final boolean drop,
-          final int sampled) {
+            final int sampled) {
         this.records = records;
         this.flatten = options.flatten();
         this.maps = null;

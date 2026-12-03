@@ -1,10 +1,5 @@
 package com.libdbm.bigdata.cli;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
 import com.libdbm.bigdata.cli.Main.Terminal;
 import com.libdbm.bigdata.cli.internal.Options;
 import com.libdbm.bigdata.cli.internal.REPL;
@@ -15,18 +10,36 @@ import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Version;
 import com.libdbm.bigdata.sql.EngineOptions;
 import com.libdbm.bigdata.sql.SQLEngine;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
-import java.io.*;
+import java.io.BufferedOutputStream;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The CLI in process: {@link Main#run} with captured streams, the spill directory set through {@link EngineOptions},
@@ -394,9 +407,9 @@ class CLITests {
         private static final Path RESOURCES = Path.of("src/test/resources/com/libdbm/bigdata/cli");
 
         private static final List<String> VALUES = List.of("SELECT 1 AS a, 2.5 AS b, CAST(1.5 AS DECIMAL(10,2)) AS d, "
-                        + "DATE '2024-01-02' AS dt, TIMESTAMP '2024-01-02 03:04:05.678' AS ts, TIME '01:02:03.004' AS t, "
-                        + "INTERVAL 2 DAY AS i, TRUE AS bo, 'x\"y,z' AS s, NULL AS n, CAST(0.1 AS FLOAT) AS f, 1e20 AS big, "
-                        + "CAST('a\\b' AS BLOB) AS bl",
+                + "DATE '2024-01-02' AS dt, TIMESTAMP '2024-01-02 03:04:05.678' AS ts, TIME '01:02:03.004' AS t, "
+                + "INTERVAL 2 DAY AS i, TRUE AS bo, 'x\"y,z' AS s, NULL AS n, CAST(0.1 AS FLOAT) AS f, 1e20 AS big, "
+                + "CAST('a\\b' AS BLOB) AS bl",
                 "SELECT CAST('NaN' AS DOUBLE) AS a, CAST('Infinity' AS DOUBLE) AS b, CAST('-Infinity' AS DOUBLE) AS c",
                 "SELECT * FROM 'nested.jsonl'", "SELECT * FROM 'map.parquet'", "SELECT 1 AS a WHERE 1 = 0");
 
@@ -493,7 +506,7 @@ class CLITests {
             assertEquals(0, result.code(), result.error());
             final var lines = result.output().split("\n", -1);
             assertEquals(List.of("Loading CSV file: t.csv as table \"t\"...",
-                            "Successfully loaded CSV file as table \"t\"", "Executing: SELECT a FROM t", "-".repeat(60)),
+                    "Successfully loaded CSV file as table \"t\"", "Executing: SELECT a FROM t", "-".repeat(60)),
                     List.of(lines).subList(0, 4));
             assertTrue(lines[4].matches("Execution time: \\d+ms"), lines[4]);
             assertEquals(List.of("", "a", "1", ""), List.of(lines).subList(5, lines.length));
@@ -716,7 +729,7 @@ class CLITests {
             final var corrupt = run("-f", bad.toString());
             assertEquals(1, corrupt.code());
             assertEquals("Error: corrupt: Failed to decode data using encoding 'utf-8': " + bad
-                            + " (at byte offset 7)\n",
+                    + " (at byte offset 7)\n",
                     corrupt.error());
             assertEquals("", corrupt.output());
         }
@@ -776,7 +789,8 @@ class CLITests {
         void testEveryCommandPrints() throws IOException {
             Files.writeString(directory.resolve("t.csv"), "a,b\n1,2\n");
             final var reference = Files.readString(RESOURCES.resolve("repl.out.txt"));
-            final var expected = reference.replace("Interactive Mode v3.0.0\n", "Interactive Mode v" + Version.VALUE + "\n")
+            final var expected = reference
+                    .replace("Interactive Mode v3.0.0\n", "Interactive Mode v" + Version.VALUE + "\n")
                     .replace("  .quit              Exit\n", "  .quit, .exit       Exit\n");
             final var result = feed(Files.readString(RESOURCES.resolve("repl.in.txt")), "--root",
                     directory.toString(), "-o", "csv");

@@ -1,9 +1,11 @@
 package com.libdbm.bigdata.format.delta;
 
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.format.delta.DeltaLog.Add;
 import com.libdbm.bigdata.format.delta.DeltaLog.Remove;
@@ -19,21 +21,40 @@ import com.libdbm.bigdata.storage.Fault;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.MemoryStorage;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static com.libdbm.bigdata.format.delta.ReplayTests.*;
+import static com.libdbm.bigdata.format.delta.ReplayTests.METADATA;
+import static com.libdbm.bigdata.format.delta.ReplayTests.PROTOCOL;
+import static com.libdbm.bigdata.format.delta.ReplayTests.ROOT;
+import static com.libdbm.bigdata.format.delta.ReplayTests.add;
+import static com.libdbm.bigdata.format.delta.ReplayTests.commit;
+import static com.libdbm.bigdata.format.delta.ReplayTests.fixtures;
+import static com.libdbm.bigdata.format.delta.ReplayTests.oracle;
+import static com.libdbm.bigdata.format.delta.ReplayTests.remove;
+import static com.libdbm.bigdata.format.delta.ReplayTests.show;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Checkpoints ({@link Checkpoints}, {@link DeltaLog#checkpoint}): the fixtures' snapshots from their Parquet
@@ -200,7 +221,7 @@ class CheckpointTests {
             assertEquals(1, found.size());
             assertEquals(9, found.getFirst().version());
             assertEquals(List.of("00000000000000000009.checkpoint.0000000001.0000000002.parquet",
-                            "00000000000000000009.checkpoint.0000000002.0000000002.parquet"),
+                    "00000000000000000009.checkpoint.0000000002.0000000002.parquet"),
                     found.getFirst().files().stream().map(Location::name).toList());
         }
 
@@ -343,8 +364,9 @@ class CheckpointTests {
                     Checkpoints.SCHEMA.fields().stream().map(Field::name).toList());
             assertEquals("{\"version\":1,\"size\":4}\n", text(storage, at(Checkpoints.POINTER)));
             assertEquals(List.of(Replay.name(0), Checkpoints.name(1), Replay.name(1), Replay.name(2),
-                    Checkpoints.POINTER), storage.list(ok(ROOT.child("_delta_log"))).map(entry -> ok(entry)
-                    .location().name()).sorted().toList());
+                    Checkpoints.POINTER),
+                    storage.list(ok(ROOT.child("_delta_log"))).map(entry -> ok(entry)
+                            .location().name()).sorted().toList());
         }
 
         @Test

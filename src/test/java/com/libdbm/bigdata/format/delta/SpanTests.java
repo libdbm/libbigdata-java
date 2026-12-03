@@ -1,16 +1,21 @@
 package com.libdbm.bigdata.format.delta;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.RegisterExtension;
 import com.libdbm.bigdata.Measured;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FilterOp;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Counters;
 import com.libdbm.bigdata.format.parquet.ParquetOptions;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.MemoryStorage;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.extension.RegisterExtension;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -19,11 +24,11 @@ import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.LongStream;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.format.delta.DeleteTests.id;
 import static com.libdbm.bigdata.format.delta.ReaderTests.row;
 import static com.libdbm.bigdata.format.delta.ReaderTests.table;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * A file with a deletion vector pruned by row group: each batch

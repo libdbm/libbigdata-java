@@ -1,7 +1,16 @@
 package com.libdbm.bigdata.sql.internal.expression;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.Conversions;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Err;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Interval;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.core.internal.Calendar;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.sql.internal.Batch;
 import com.libdbm.bigdata.sql.internal.Kernels;
 
@@ -11,7 +20,12 @@ import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
 import java.util.regex.Pattern;
 
 /**
@@ -51,7 +65,7 @@ import java.util.regex.Pattern;
  * @param lenient    whether it is a TRY_CAST, whose value that does not convert is NULL instead of an error
  */
 public record PhysicalCastExpression(PhysicalExpression expression, DataType type, Integer digits, Integer places,
-                                     boolean lenient) implements PhysicalExpression {
+        boolean lenient) implements PhysicalExpression {
 
     /**
      * The strict temporal text: the date, an optional time, and the zone as group 1.
@@ -90,11 +104,11 @@ public record PhysicalCastExpression(PhysicalExpression expression, DataType typ
      * @return the cast, or an Err of kind INVALID
      */
     public static Result<PhysicalExpression, ErrorDetails> of(final PhysicalExpression expression,
-                                                              final DataType type, final Integer digits, final Integer places, final boolean lenient) {
+            final DataType type, final Integer digits, final Integer places, final boolean lenient) {
         final var from = expression.type();
         final var defined = from == type || from == DataType.NULL || switch (type) {
-            case INT8, INT16, INT32, INT64, FLOAT32, FLOAT64, DECIMAL, BOOLEAN ->
-                    from.numeric() || from == DataType.BOOLEAN || from == DataType.STRING;
+            case INT8, INT16, INT32, INT64, FLOAT32, FLOAT64, DECIMAL,
+                    BOOLEAN -> from.numeric() || from == DataType.BOOLEAN || from == DataType.STRING;
             case STRING -> !from.nested();
             case BINARY -> !from.nested() && from != DataType.INTERVAL;
             case INTERVAL -> from == DataType.STRING;
@@ -188,10 +202,7 @@ public record PhysicalCastExpression(PhysicalExpression expression, DataType typ
 
     @Override
     public Result<Column, ErrorDetails> column(final Batch batch) {
-        final var evaluated = expression.column(batch);
-        if (!(evaluated instanceof Ok<Column, ErrorDetails>(var values))) {
-            return evaluated;
-        }
+        final var values = Malformed.unwrap(expression.column(batch));
         final var out = new ArrayList<Object>(batch.rows());
         for (var i = 0; i < batch.rows(); i++) {
             final var cast = cast(values.value(i));

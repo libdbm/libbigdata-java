@@ -1,12 +1,5 @@
 package com.libdbm.bigdata.format.avro.internal;
 
-import com.libdbm.compress.deflate.DeflateCodec;
-import com.libdbm.compress.deflate.DeflateOptions;
-import com.libdbm.compress.snappy.SnappyCodec;
-import com.libdbm.compress.snappy.SnappyFormat;
-import com.libdbm.compress.snappy.SnappyOptions;
-import com.libdbm.compress.zstd.ZSTDCodec;
-import com.libdbm.compress.zstd.ZSTDOptions;
 import com.libdbm.bigdata.core.Err;
 import com.libdbm.bigdata.core.ErrorDetails;
 import com.libdbm.bigdata.core.Kind;
@@ -16,6 +9,13 @@ import com.libdbm.bigdata.core.internal.Limits;
 import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.format.avro.AvroCodec;
 import com.libdbm.bigdata.util.Varint;
+import com.libdbm.compress.deflate.DeflateCodec;
+import com.libdbm.compress.deflate.DeflateOptions;
+import com.libdbm.compress.snappy.SnappyCodec;
+import com.libdbm.compress.snappy.SnappyFormat;
+import com.libdbm.compress.snappy.SnappyOptions;
+import com.libdbm.compress.zstd.ZSTDCodec;
+import com.libdbm.compress.zstd.ZSTDOptions;
 
 import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
@@ -109,7 +109,7 @@ public final class Blocks {
      * @return each block's bytes, in order
      */
     public static List<byte[]> blocks(final Encoder encoder, final AvroCodec codec,
-                                      final List<? extends Map<String, ?>> records, final byte[] sync, final int rows) {
+            final List<? extends Map<String, ?>> records, final byte[] sync, final int rows) {
         final var out = new ArrayList<byte[]>();
         var body = new Sink();
         var count = 0;
@@ -197,8 +197,8 @@ public final class Blocks {
                 final var zstd = new ZSTDCodec(ZSTDOptions.defaults().withLimit(limit));
                 final var out = switch (Malformed.result(zstd.decompress(raw))) {
                     case Ok<byte[], ErrorDetails>(var value) -> value;
-                    case Err<byte[], ErrorDetails>(var error) when error.kind() == Kind.LIMIT ->
-                            throw limit("Avro zstandard block exceeds the remaining " + ceiling
+                    case Err<byte[], ErrorDetails>(var error) when error.kind() == Kind.LIMIT -> throw limit(
+                            "Avro zstandard block exceeds the remaining " + ceiling
                                     + "-byte budget (possible decompression bomb)");
                     case Err<byte[], ErrorDetails>(var error) -> throw new Malformed(error);
                 };
@@ -221,12 +221,12 @@ public final class Blocks {
         final var codec = new DeflateCodec(DeflateOptions.defaults().withLimit(limit).withPartial(true));
         return switch (Malformed.result(codec.decompress(raw))) {
             case Ok<byte[], ErrorDetails>(var value) -> value;
-            case Err<byte[], ErrorDetails>(var error) when error.kind() == Kind.LIMIT ->
-                    throw limit("Avro deflate block exceeds the remaining " + ceiling
+            case Err<byte[], ErrorDetails>(var error) when error.kind() == Kind.LIMIT -> throw limit(
+                    "Avro deflate block exceeds the remaining " + ceiling
                             + "-byte budget (possible decompression bomb)");
             // zlib's message.
-            case Err<byte[], ErrorDetails>(var error) when error.kind() == Kind.CORRUPT ->
-                    throw Malformed.corrupt("Filter error, bad data");
+            case Err<byte[], ErrorDetails>(var error) when error.kind() == Kind.CORRUPT -> throw Malformed
+                    .corrupt("Filter error, bad data");
             case Err<byte[], ErrorDetails>(var error) -> throw new Malformed(error);
         };
     }
@@ -302,8 +302,8 @@ public final class Blocks {
         }
         compressed += size;
         if (input != null && compressed > input) {
-            throw limit("Avro OCF exceeds maxCompressedBytes=" + input
-                    + " (compressed input); pass maxCompressedBytes: null to allow it");
+            throw limit("Avro OCF exceeds compressed=" + input
+                    + " (compressed input); pass AvroOptions.builder().compressed(null) to allow it");
         }
     }
 
@@ -319,7 +319,8 @@ public final class Blocks {
         final var block = decompress(codec, raw, left == null || left > MOST ? MOST : left);
         decompressed += block.length;
         if (cap != null && decompressed > cap) {
-            throw limit("Avro OCF exceeds maxBytes=" + cap + " (decompressed); pass maxBytes: null to allow it");
+            throw limit("Avro OCF exceeds bytes=" + cap + " (decompressed); pass AvroOptions.builder().bytes(null) to "
+                    + "allow it");
         }
         return block;
     }

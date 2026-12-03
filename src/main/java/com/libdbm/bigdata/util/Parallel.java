@@ -1,11 +1,23 @@
 package com.libdbm.bigdata.util;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Err;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.core.internal.Counters;
 
 import java.lang.ref.Cleaner;
 import java.lang.ref.Reference;
-import java.util.*;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Iterator;
+import java.util.List;
+import java.util.NoSuchElementException;
+import java.util.Spliterator;
+import java.util.Spliterators;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -55,8 +67,8 @@ public final class Parallel {
      * @return the results in input order, or the first Err
      */
     public static <I, O> Result<List<O>, ErrorDetails> map(final List<I> items,
-                                                           final Function<I, Result<O, ErrorDetails>> task, final int concurrency,
-                                                           final Function<O, Result<Void, ErrorDetails>> each) {
+            final Function<I, Result<O, ErrorDetails>> task, final int concurrency,
+            final Function<O, Result<Void, ErrorDetails>> each) {
         if (items.isEmpty()) {
             return Result.ok(List.of());
         }
@@ -122,7 +134,8 @@ public final class Parallel {
         if (error != null) {
             return error.cast();
         }
-        @SuppressWarnings("unchecked") final var values = (List<O>) Arrays.asList(results);
+        @SuppressWarnings("unchecked")
+        final var values = (List<O>) Arrays.asList(results);
         return Result.ok(List.copyOf(values));
     }
 
@@ -156,14 +169,20 @@ public final class Parallel {
      * @return the elements, in input order; close it
      */
     public static <I, O> Stream<Result<O, ErrorDetails>> ahead(final List<I> items,
-                                                               final Function<I, Stream<Result<O, ErrorDetails>>> task, final int concurrency, final long bytes,
-                                                               final ToLongFunction<O> weight) {
+            final Function<I, Stream<Result<O, ErrorDetails>>> task, final int concurrency, final long bytes,
+            final ToLongFunction<O> weight) {
         final Closing<Result<O, ErrorDetails>> iterator = concurrency <= 1 ? new Serial<>(items, task)
                 : new Ahead<>(items, task, concurrency, weight, budget(concurrency, bytes));
         final var front = new Front<>(iterator);
-        final var cleanable = CLEANER.register(front, iterator::close);
+        // The cleaner closes an abandoned read-ahead on a thread of its own: closing waits for the read-ahead's
+        // threads, and a task that ignores its interrupt would hold up every other cleanup on the cleaner's one
+        // thread. A caller's close closes it at once, and waits.
+        final var cleanable = CLEANER.register(front, () -> Thread.ofVirtual().start(iterator::close));
         return StreamSupport.stream(Spliterators.spliteratorUnknownSize(front, Spliterator.ORDERED), false)
-                .onClose(cleanable::clean);
+                .onClose(() -> {
+                    iterator.close();
+                    cleanable.clean();
+                });
     }
 
     /**
@@ -321,7 +340,7 @@ public final class Parallel {
         private boolean done;
 
         Ahead(final List<I> items, final Function<I, Stream<Result<O, ErrorDetails>>> task, final int concurrency,
-              final ToLongFunction<O> weight, final long limit) {
+                final ToLongFunction<O> weight, final long limit) {
             this.items = items;
             this.task = task;
             this.concurrency = concurrency;
@@ -394,7 +413,7 @@ public final class Parallel {
         private void drain(final I item, final Slot<O> slot) {
             try {
                 try (var stream = task.apply(item)) {
-                    for (final var iterator = stream.iterator(); iterator.hasNext(); ) {
+                    for (final var iterator = stream.iterator(); iterator.hasNext();) {
                         final var result = iterator.next();
                         slot.put(new Element<>(result, null));
                         if (!result.ok()) {

@@ -1,13 +1,21 @@
 package com.libdbm.bigdata.sql.internal.physical;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
 import com.libdbm.bigdata.core.internal.Profile;
 import com.libdbm.bigdata.sql.internal.Batch;
 import com.libdbm.bigdata.sql.internal.Narrowing;
 import com.libdbm.bigdata.sql.internal.Operator;
 import com.libdbm.bigdata.sql.internal.PhysicalPlan;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalLong;
 
 /**
  * Its input's columns in another order, each as it is, qualifier and all: how reordered joins give their columns in the

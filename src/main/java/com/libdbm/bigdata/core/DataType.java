@@ -104,7 +104,7 @@ public enum DataType {
     private final boolean nested;
 
     DataType(final String label, final Class<?> type, final int size, final boolean numeric, final boolean temporal,
-             final boolean nested) {
+            final boolean nested) {
         this.label = label;
         this.type = type;
         this.size = size;

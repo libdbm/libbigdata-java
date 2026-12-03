@@ -1,27 +1,41 @@
 package com.libdbm.bigdata.sql;
 
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.StringColumn;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.scan.Context;
 import com.libdbm.bigdata.scan.Formats;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.MemoryStorage;
 import com.libdbm.bigdata.storage.Mount;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.nio.file.Path;
-import java.time.*;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The engine end to end over registered tables: a filtered, projected SELECT, the output column names and types,
@@ -33,10 +47,11 @@ class SQLEngineTests {
 
     private static Table table() {
         return Table.of("t", List.of(IntegerColumn.of("a", DataType.INT64, List.of(1L, 2L, 3L, 4L), false).value(),
-                        IntegerColumn.of("c", DataType.INT64, List.of(1L, 2L, 3L, 4L), false).value(),
-                        StringColumn.of("s", List.of("x", "y", "z", "w"), false).value()),
+                IntegerColumn.of("c", DataType.INT64, List.of(1L, 2L, 3L, 4L), false).value(),
+                StringColumn.of("s", List.of("x", "y", "z", "w"), false).value()),
                 new Schema(List.of(Field.of("a", DataType.INT64, false), Field.of("c", DataType.INT64, false),
-                        Field.of("s", DataType.STRING, false)))).value();
+                        Field.of("s", DataType.STRING, false))))
+                .value();
     }
 
     // The fields as qualifier.name:type:nullable.
@@ -193,15 +208,17 @@ class SQLEngineTests {
         assertEquals("Cannot apply + to string and int32; CAST the string to a number",
                 failsWith(engine.execute("SELECT s + 1 FROM t"), Kind.INVALID).message());
         assertEquals("A string literal '1' cannot be compared or combined with a int64 value; write a number, or "
-                + "CAST('1' AS BIGINT)", failsWith(engine.execute("SELECT a FROM t WHERE a = '1'"), Kind.INVALID)
-                .message());
+                + "CAST('1' AS BIGINT)",
+                failsWith(engine.execute("SELECT a FROM t WHERE a = '1'"), Kind.INVALID)
+                        .message());
         assertEquals("A string value cannot be compared or combined with a int32 value; CAST one side to the other's "
                 + "type", failsWith(engine.execute("SELECT a FROM t WHERE s = 1"), Kind.INVALID).message());
         assertEquals("the operand of IS must be NULL, TRUE, or FALSE",
                 failsWith(engine.execute("SELECT a FROM t WHERE a IS 5"), Kind.UNSUPPORTED).message());
         // EXISTS in a select list, as standard SQL takes it.
-        assertEquals(List.of(true), ok(engine.execute("SELECT EXISTS (SELECT 1) AS e")).column("e").value().orElseThrow()
-                .values());
+        assertEquals(List.of(true),
+                ok(engine.execute("SELECT EXISTS (SELECT 1) AS e")).column("e").value().orElseThrow()
+                        .values());
         assertEquals("An aggregate function is not allowed in WHERE; use HAVING",
                 failsWith(engine.execute("SELECT a FROM t WHERE SUM(a) > 1"), Kind.INVALID).message());
         failsWith(engine.execute("SELECT FROM"), Kind.INVALID, "SQL Parse Error");
@@ -324,7 +341,7 @@ class SQLEngineTests {
     @Test
     void testToBuilderCopiesEverySetting() {
         final var options = EngineOptions.builder().mounts(List.of(new Mount(new MemoryStorage(),
-                        Location.parse("mem://root").value()))).external(true).readOnly(false).lock(Duration.ofSeconds(1))
+                Location.parse("mem://root").value()))).external(true).readOnly(false).lock(Duration.ofSeconds(1))
                 .threshold(7L).directory(Path.of("spill")).maxOutputRows(1L).memory(2L).maxSpillBytes(3L)
                 .maxMaterializedRows(4L).maxMaterializedBytes(5L).unbounded(true).strict(true)
                 .timeout(Duration.ofSeconds(2)).maxJoinPairs(6L).clock(Clock.fixed(Instant.EPOCH, ZoneOffset.UTC))

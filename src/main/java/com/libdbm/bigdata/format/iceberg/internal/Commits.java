@@ -1,17 +1,35 @@
 package com.libdbm.bigdata.format.iceberg.internal;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Err;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Ids;
 import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.format.iceberg.IcebergMetadata;
 import com.libdbm.bigdata.format.iceberg.IcebergOptions;
+import com.libdbm.bigdata.scan.internal.Rows;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Storage;
 import com.libdbm.bigdata.storage.internal.Staging;
 import com.libdbm.bigdata.util.JSON;
 
 import java.nio.charset.StandardCharsets;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.function.Supplier;
 
 /**
@@ -104,44 +122,6 @@ public record Commits(Storage storage, Location root, IcebergOptions options) {
             default -> {
             }
         }
-    }
-
-    /**
-     * The dotted path of the first place in {@code value} (a value of {@code field}, named by {@code path}) holding a
-     * NULL where {@code field} or a field nested in it is required: a struct's child, a list's element or a map's
-     * value. As Delta's writer finds them.
-     */
-    private static String hole(final Field field, final Object value, final String path) {
-        if (value == null) {
-            return field.nullable() ? null : path;
-        }
-        final var found = new ArrayList<String>();
-        switch (field.type()) {
-            case STRUCT -> {
-                if (value instanceof Map<?, ?> map) {
-                    for (final var child : field.children()) {
-                        found.add(hole(child, map.get(child.name()), path + "." + child.name()));
-                    }
-                }
-            }
-            case LIST -> {
-                if (value instanceof List<?> list) {
-                    for (final var item : list) {
-                        found.add(hole(field.children().getFirst(), item, path + ".element"));
-                    }
-                }
-            }
-            case MAP -> {
-                if (value instanceof Map<?, ?> map) {
-                    for (final var item : map.values()) {
-                        found.add(hole(field.children().getFirst().children().get(1), item, path + ".value"));
-                    }
-                }
-            }
-            default -> {
-            }
-        }
-        return found.stream().filter(item -> item != null).findFirst().orElse(null);
     }
 
     /**
@@ -340,7 +320,7 @@ public record Commits(Storage storage, Location root, IcebergOptions options) {
      * @throws Malformed CORRUPT when it is not a whole number
      */
     public static long whole(final Map<String, Object> json, final String key, final long absent,
-                             final String table) {
+            final String table) {
         final var value = json.get(key);
         if (value == null) {
             return absent;
@@ -388,7 +368,7 @@ public record Commits(Storage storage, Location root, IcebergOptions options) {
      * @return the outcome, or the failure: IO, caused by it, when a staged file could not be removed
      */
     public Result<Long, ErrorDetails> run(final List<Location> staged,
-                                          final Supplier<Result<Long, ErrorDetails>> write) {
+            final Supplier<Result<Long, ErrorDetails>> write) {
         final Result<Result<Long, ErrorDetails>, ErrorDetails> outcome;
         try {
             outcome = Malformed.capture(write);
@@ -433,26 +413,7 @@ public record Commits(Storage storage, Location root, IcebergOptions options) {
      *                   column "&lt;path&gt;": no data was committed"; CORRUPT as {@link Schemas#parse} fails
      */
     public void required(final Map<String, Object> committed, final Table table) {
-        for (final var field : Schemas.parse(committed).fields()) {
-            final var column = Malformed.unwrap(table.column(field.name()));
-            if (column.isEmpty() || field.nullable() && field.children().isEmpty()
-                    || field.children().isEmpty() && !column.get().nulls()) {
-                continue;
-            }
-            final var holes = new LinkedHashMap<String, Long>();
-            for (final var value : column.get().values()) {
-                final var hole = hole(field, value, field.name());
-                if (hole != null) {
-                    holes.merge(hole, 1L, Long::sum);
-                }
-            }
-            if (!holes.isEmpty()) {
-                final var first = holes.entrySet().iterator().next();
-                throw new Malformed(new ErrorDetails(Kind.INVALID, "Iceberg NOT NULL constraint violated on " + root
-                        + ": " + first.getValue() + " row(s) hold a null in required column \"" + first.getKey()
-                        + "\": no data was committed"));
-            }
-        }
+        Rows.nulls("Iceberg", root.toString(), Schemas.parse(committed).fields(), table, "required");
     }
 
     /**
@@ -563,7 +524,7 @@ public record Commits(Storage storage, Location root, IcebergOptions options) {
         final var mapping = mapping(schema);
         final var existing = properties.get("schema.name-mapping.default") instanceof String text
                 && JSON.parse(text) instanceof Ok<Object, ErrorDetails>(var decoded) && decoded instanceof List<?> old
-                ? merge(List.copyOf(old), mapping) : mapping;
+                        ? merge(List.copyOf(old), mapping) : mapping;
         properties.put("schema.name-mapping.default", JSON.write(existing));
         if (intervals.isEmpty()) {
             properties.remove(Schemas.INTERVAL);
@@ -571,17 +532,20 @@ public record Commits(Storage storage, Location root, IcebergOptions options) {
             properties.put(Schemas.INTERVAL, JSON.write(intervals.stream().sorted().toList()));
         }
 
-        final Object orders;
+        final var orders = new ArrayList<Object>();
         if (evolve && json.get("sort-orders") instanceof List<?> prior) {
-            orders = prior;
+            orders.addAll(prior);
         } else {
-            final var order = new LinkedHashMap<String, Object>();
-            order.put("order-id", 0L);
-            order.put("fields", List.of());
-            orders = List.of(order);
+            final var unsorted = new LinkedHashMap<String, Object>();
+            unsorted.put("order-id", 0L);
+            unsorted.put("fields", List.of());
+            orders.add(unsorted);
         }
-        final var order = evolve && json.get("default-sort-order-id") != null ? json.get("default-sort-order-id")
+        var order = evolve && json.get("default-sort-order-id") != null ? json.get("default-sort-order-id")
                 : (Object) 0L;
+        if (!options.sort().isEmpty()) {
+            order = sorted(orders, fields(change.schema(), schema, table), table);
+        }
         final var refs = new LinkedHashMap<String, Object>();
         if (evolve && json.get("refs") instanceof Map<?, ?> prior) {
             prior.forEach((key, value) -> refs.put((String) key, value));
@@ -645,6 +609,87 @@ public record Commits(Storage storage, Location root, IcebergOptions options) {
     }
 
     /**
+     * The fields of the sort order {@link IcebergOptions#sort} names, resolved to {@code json}'s field ids, the
+     * identity transform each; INVALID for a column {@code schema} lacks, a nested column or an interval column.
+     */
+    private List<Map<String, Object>> fields(final Schema schema, final Map<String, Object> json,
+            final String table) {
+        final var ids = new HashMap<String, Object>();
+        if (json.get("fields") instanceof List<?> fields) {
+            for (final var field : fields) {
+                if (field instanceof Map<?, ?> map) {
+                    ids.put(String.valueOf(map.get("name")), map.get("id"));
+                }
+            }
+        }
+        final var out = new ArrayList<Map<String, Object>>();
+        for (final var field : options.sort()) {
+            final var found = schema.field(field.column());
+            if (found.isEmpty() || !ids.containsKey(field.column())) {
+                throw new Malformed(new ErrorDetails(Kind.INVALID, "Iceberg table " + table + " has no column \""
+                        + field.column() + "\" to sort by"));
+            }
+            final var type = found.get().type();
+            if (type.nested() || type == DataType.INTERVAL) {
+                throw new Malformed(new ErrorDetails(Kind.INVALID, "Iceberg table " + table + " cannot sort by \""
+                        + field.column() + "\", a " + type.name().toLowerCase(Locale.ROOT) + " column"));
+            }
+            final var resolved = new LinkedHashMap<String, Object>();
+            resolved.put("transform", "identity");
+            resolved.put("source-id", ((Number) ids.get(field.column())).longValue());
+            resolved.put("direction", field.descending() ? "desc" : "asc");
+            resolved.put("null-order", field.nullsFirst() ? "nulls-first" : "nulls-last");
+            out.add(resolved);
+        }
+        return out;
+    }
+
+    /**
+     * The id of the order of {@code fields} among {@code orders}: an equal one's, else that of a new order added to
+     * them with the next {@code order-id}.
+     */
+    private static long sorted(final List<Object> orders, final List<Map<String, Object>> fields, final String table) {
+        var highest = 0L;
+        for (final var existing : orders) {
+            if (!(existing instanceof Map<?, ?> map) || !(map.get("order-id") instanceof Number id)) {
+                throw Malformed.corrupt("Iceberg table " + table + " has a sort order with no order-id");
+            }
+            highest = Math.max(highest, id.longValue());
+            if (map.get("fields") instanceof List<?> listed && same(listed, fields)) {
+                return id.longValue();
+            }
+        }
+        final var added = new LinkedHashMap<String, Object>();
+        added.put("order-id", highest + 1);
+        added.put("fields", fields);
+        orders.add(added);
+        return highest + 1;
+    }
+
+    /**
+     * Whether a sort order's {@code listed} fields, as the metadata holds them, are {@code fields}.
+     */
+    private static boolean same(final List<?> listed, final List<Map<String, Object>> fields) {
+        if (listed.size() != fields.size()) {
+            return false;
+        }
+        for (var index = 0; index < fields.size(); index++) {
+            if (!(listed.get(index) instanceof Map<?, ?> field)) {
+                return false;
+            }
+            final var wanted = fields.get(index);
+            if (!wanted.get("transform").equals(field.get("transform"))
+                    || !(field.get("source-id") instanceof Number id)
+                    || id.longValue() != (long) wanted.get("source-id")
+                    || !wanted.get("direction").equals(field.get("direction"))
+                    || !wanted.get("null-order").equals(field.get("null-order"))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
      * What a commit adds to the metadata.
      *
      * @param schema   the schema of the rows
@@ -659,6 +704,6 @@ public record Commits(Storage storage, Location root, IcebergOptions options) {
      * @param summary  the snapshot's summary, its {@code operation} first
      */
     public record Change(Schema schema, long snapshot, long sequence, long now, String list, boolean append,
-                         Specs.Resolved spec, Map<String, Integer> reuse, int last, Map<String, String> summary) {
+            Specs.Resolved spec, Map<String, Integer> reuse, int last, Map<String, String> summary) {
     }
 }

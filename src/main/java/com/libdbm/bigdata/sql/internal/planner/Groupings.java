@@ -2,14 +2,21 @@ package com.libdbm.bigdata.sql.internal.planner;
 
 import com.libdbm.bigdata.core.ErrorDetails;
 import com.libdbm.bigdata.core.Kind;
-import com.libdbm.bigdata.core.Ok;
 import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.sql.internal.expression.Functions;
 import com.libdbm.bigdata.sql.parser.Expression;
 import com.libdbm.bigdata.sql.parser.Relation;
 import com.libdbm.bigdata.sql.parser.Statement;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
 import java.util.function.Function;
 
 /**
@@ -114,22 +121,18 @@ final class Groupings {
             case Expression.Column x when b instanceof Expression.Column y -> x.name().equalsIgnoreCase(y.name())
                     && (x.table() == null || y.table() == null || x.table().equalsIgnoreCase(y.table()))
                     && (!qualified || (x.table() == null) == (y.table() == null));
-            case Expression.Literal x when b instanceof Expression.Literal(
-                    Object value
-            ) -> Objects.equals(x.value(), value);
+            case Expression.Literal x when b instanceof Expression.Literal(Object value) -> Objects.equals(x.value(),
+                    value);
             case Expression.Call x when b instanceof Expression.Call y -> x.name().equalsIgnoreCase(y.name())
                     && x.distinct() == y.distinct() && all(x.arguments(), y.arguments(), qualified);
-            case Expression.Binary x when b instanceof Expression.Binary(
-                    Expression left, Expression.Binary.Operator operator1, Expression right
-            ) -> x.operator() == operator1
+            case Expression.Binary x when b instanceof Expression.Binary(Expression left, Expression.Binary.Operator operator1, Expression right) -> x
+                    .operator() == operator1
                     && alike(x.left(), left, qualified) && alike(x.right(), right, qualified);
-            case Expression.Unary x when b instanceof Expression.Unary(
-                    Expression.Unary.Operator operator, Expression operand1
-            ) -> x.operator() == operator
+            case Expression.Unary x when b instanceof Expression.Unary(Expression.Unary.Operator operator, Expression operand1) -> x
+                    .operator() == operator
                     && alike(x.operand(), operand1, qualified);
-            case Expression.Cast x when b instanceof Expression.Cast(
-                    Expression operand, String type, boolean lenient
-            ) -> x.type().equalsIgnoreCase(type)
+            case Expression.Cast x when b instanceof Expression.Cast(Expression operand, String type, boolean lenient) -> x
+                    .type().equalsIgnoreCase(type)
                     && x.lenient() == lenient && alike(x.operand(), operand, qualified);
             default -> false;
         };
@@ -188,10 +191,7 @@ final class Groupings {
             sets = crossed;
         }
         // A column written qualified one way and unqualified the other is one key.
-        final var found = names(node);
-        if (!(found instanceof Ok<Names, ErrorDetails>(var names))) {
-            return found.cast();
-        }
+        final var names = Malformed.unwrap(names(node));
         final var keys = new ArrayList<Expression>();
         for (final var set : sets) {
             for (final var key : set) {
@@ -201,10 +201,7 @@ final class Groupings {
             }
         }
         // A star names the FROM columns, each read as the key it is.
-        final var listed = starred(node, keys, names);
-        if (!(listed instanceof Ok<List<Statement.Item>, ErrorDetails>(var items))) {
-            return listed.cast();
-        }
+        final var items = Malformed.unwrap(starred(node, keys, names));
         // Every aggregate call the clauses above the grouping read, by how it is written.
         final var calls = new ArrayList<Expression>();
         final var clauses = new ArrayList<Expression>();
@@ -242,38 +239,23 @@ final class Groupings {
         final var above = new Above(keys, calls, sets, names);
         final var selected = new ArrayList<Statement.Item>(items.size());
         for (final var item : items) {
-            final var walked = above.apply(item.expression());
-            if (!(walked instanceof Ok<Expression, ErrorDetails>(var value))) {
-                return walked.cast();
-            }
+            final var value = Malformed.unwrap(above.apply(item.expression()));
             selected.add(new Statement.Item(value, item.alias() != null ? item.alias()
                     : LogicalPlanBuilder.name(item.expression())));
         }
         // HAVING filters the groups of every set, before the window functions.
-        final var where = node.having() == null ? Result.<Expression, ErrorDetails>ok(null)
-                : above.apply(node.having());
-        if (!(where instanceof Ok<Expression, ErrorDetails>(var having))) {
-            return where.cast();
-        }
+        final var having = Malformed.unwrap(node.having() == null ? Result.<Expression, ErrorDetails>ok(null)
+                : above.apply(node.having()));
         final var windows = new HashMap<String, Expression.Window>();
         for (final var entry : node.windows().entrySet()) {
-            final var walked = Subqueries.window(entry.getValue(), above);
-            if (!(walked instanceof Ok<Expression.Window, ErrorDetails>(var value))) {
-                return walked.cast();
-            }
+            final var value = Malformed.unwrap(Subqueries.window(entry.getValue(), above));
             windows.put(entry.getKey(), value);
         }
-        final var filtered = node.qualify() == null ? Result.<Expression, ErrorDetails>ok(null)
-                : above.apply(node.qualify());
-        if (!(filtered instanceof Ok<Expression, ErrorDetails>(var qualify))) {
-            return filtered.cast();
-        }
+        final var qualify = Malformed.unwrap(node.qualify() == null ? Result.<Expression, ErrorDetails>ok(null)
+                : above.apply(node.qualify()));
         final var orders = new ArrayList<Statement.Order>(node.orders().size());
         for (final var order : node.orders()) {
-            final var walked = above.apply(order.expression());
-            if (!(walked instanceof Ok<Expression, ErrorDetails>(var value))) {
-                return walked.cast();
-            }
+            final var value = Malformed.unwrap(above.apply(order.expression()));
             orders.add(new Statement.Order(value, order.ascending(), order.nullsFirst()));
         }
         return Result.ok(new Statement.Select(node.distinct(), selected, List.of(new Relation.Derived(grouped, ALIAS,
@@ -309,11 +291,8 @@ final class Groupings {
      * the star's qualified column of its name, as the plain GROUP BY finds it.
      */
     private Result<List<Statement.Item>, ErrorDetails> starred(final Statement.Select node,
-                                                               final List<Expression> keys, final Names names) {
-        final var listed = builder.listed(node);
-        if (!(listed instanceof Ok<List<List<Statement.Item>>, ErrorDetails>(var lists))) {
-            return listed.cast();
-        }
+            final List<Expression> keys, final Names names) {
+        final var lists = Malformed.unwrap(builder.listed(node));
         final var out = new ArrayList<Statement.Item>();
         for (var i = 0; i < lists.size(); i++) {
             if (!LogicalPlanBuilder.starred(node.items().get(i))) {
@@ -348,7 +327,8 @@ final class Groupings {
      * @param names the columns of the FROM, by which a key is found however it is qualified
      */
     private record Above(List<Expression> keys, List<Expression> calls, List<List<Expression>> sets, Names names)
-            implements Function<Expression, Result<Expression, ErrorDetails>> {
+            implements
+                Function<Expression, Result<Expression, ErrorDetails>> {
 
         private static Expression literal(final long mask) {
             return new Expression.Cast(new Expression.Literal(mask), "BIGINT", false);

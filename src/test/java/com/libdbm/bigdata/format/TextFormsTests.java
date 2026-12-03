@@ -1,7 +1,5 @@
 package com.libdbm.bigdata.format;
 
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
 import com.libdbm.bigdata.core.DataType;
 import com.libdbm.bigdata.core.Field;
 import com.libdbm.bigdata.core.Schema;
@@ -21,6 +19,8 @@ import com.libdbm.bigdata.format.parquet.ParquetWriter;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.MemoryStorage;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
 import java.util.Arrays;
@@ -28,8 +28,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Values the CSV and JSON writers write as text. A year outside 0 to 9999 is written as ISO 8601 writes it
@@ -41,11 +43,11 @@ class TextFormsTests {
     void testAYearOutside0To9999HasOneFormInJSONAndCSV() {
         final var schema = new Schema(List.of(Field.of("d", DataType.DATE), Field.of("ts", DataType.TIMESTAMP)));
         final var table = ok(Table.rows("t", List.of(
-                        Map.of("d", Instant.parse("-0005-03-04T00:00:00Z"), "ts", Instant.parse("-0005-03-04T01:02:03Z")),
-                        Map.of("d", Instant.parse("+10000-01-02T00:00:00Z"), "ts", Instant.parse("0012-01-02T00:00:00Z"))),
+                Map.of("d", Instant.parse("-0005-03-04T00:00:00Z"), "ts", Instant.parse("-0005-03-04T01:02:03Z")),
+                Map.of("d", Instant.parse("+10000-01-02T00:00:00Z"), "ts", Instant.parse("0012-01-02T00:00:00Z"))),
                 schema));
         assertEquals("[{\"d\":\"-0005-03-04\",\"ts\":\"-0005-03-04 01:02:03\"},"
-                        + "{\"d\":\"+10000-01-02\",\"ts\":\"0012-01-02 00:00:00\"}]",
+                + "{\"d\":\"+10000-01-02\",\"ts\":\"0012-01-02 00:00:00\"}]",
                 ok(new JSONWriter(JSONOptions.defaults()).text(table)));
         final var csv = ok(new CSVWriter(CSVOptions.defaults()).text(table));
         assertEquals("-0005-03-04,-0005-03-04 01:02:03", csv.split("\n")[1]);

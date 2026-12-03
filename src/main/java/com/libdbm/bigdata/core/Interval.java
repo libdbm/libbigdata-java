@@ -4,6 +4,8 @@ import java.util.ArrayList;
 import java.util.Objects;
 import java.util.function.Supplier;
 
+import static com.libdbm.bigdata.core.internal.Calendar.DAY;
+
 /**
  * A span of {@code months}, {@code days} and {@code micros}, kept apart as DuckDB keeps them: a month is no fixed
  * number of days, so {@code 1 month} added to a date and {@code 30 days} added to it can differ. The value of SQL's
@@ -32,7 +34,6 @@ public record Interval(int months, int days, long micros) implements Comparable<
      */
     static final String OVERFLOW = "interval overflow: the result is outside the range of an INTERVAL";
 
-    private static final long DAY = 86_400_000_000L;
     private static final long HOUR = 3_600_000_000L;
     private static final long MINUTE = 60_000_000L;
     private static final long SECOND = 1_000_000L;
@@ -46,7 +47,7 @@ public record Interval(int months, int days, long micros) implements Comparable<
      * Fractional months, days and micros as a span, each fraction carried to the field below.
      */
     private static Result<Interval, ErrorDetails> spread(final double months, final double days,
-                                                         final double micros) {
+            final double micros) {
         final var month = truncate(months);
         final var day = days + (months - month) * 30;
         final var whole = truncate(day);

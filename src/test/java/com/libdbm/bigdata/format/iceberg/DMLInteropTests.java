@@ -1,12 +1,5 @@
 package com.libdbm.bigdata.format.iceberg;
 
-import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Tag;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
 import com.libdbm.bigdata.core.DataType;
 import com.libdbm.bigdata.core.internal.Columns;
 import com.libdbm.bigdata.format.parquet.ParquetOptions;
@@ -15,6 +8,13 @@ import com.libdbm.bigdata.sql.EngineOptions;
 import com.libdbm.bigdata.sql.SQLEngine;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.util.JSON;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -32,10 +32,19 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
+import static com.libdbm.bigdata.format.iceberg.DeleteTests.STORAGE;
+import static com.libdbm.bigdata.format.iceberg.DeleteTests.constant;
+import static com.libdbm.bigdata.format.iceberg.DeleteTests.data;
+import static com.libdbm.bigdata.format.iceberg.DeleteTests.ids;
+import static com.libdbm.bigdata.format.iceberg.DeleteTests.mutations;
+import static com.libdbm.bigdata.format.iceberg.DeleteTests.range;
+import static com.libdbm.bigdata.format.iceberg.DeleteTests.read;
+import static com.libdbm.bigdata.format.iceberg.DeleteTests.rows;
+import static com.libdbm.bigdata.format.iceberg.DeleteTests.text;
+import static com.libdbm.bigdata.format.iceberg.DeleteTests.write;
+import static com.libdbm.bigdata.sql.Results.ok;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
-import static com.libdbm.bigdata.format.iceberg.DeleteTests.*;
-import static com.libdbm.bigdata.sql.Results.ok;
 
 /**
  * Three engines read the tables this library's mutations leave (48 runs): Spark (pyspark 4.1.1 with the Iceberg 1.10
@@ -200,6 +209,26 @@ class DMLInteropTests {
             Tables.properties(root, Map.of("write.delete.mode", "copy-on-write"));
             ok(mutations(at(root)).delete(ids(id -> id == 2), null));
         });
+        CASES.put("replace, three files by one, an append since", root -> {
+            for (var i = 0L; i < 3; i++) {
+                write(at(root), rows(i * 3, i * 3 + 1, i * 3 + 2));
+            }
+            final var base = ReplaceTests.current(root);
+            final var removed = List.copyOf(data(at(root)));
+            write(at(root), rows(20));
+            ok(new IcebergWriter(IcebergOptions.defaults()).replace(STORAGE, at(root), base, List.of(ReplaceTests.file(
+                    root.resolve("data"), "compacted.parquet", ReplaceTests.identified(range(9)))), removed));
+        });
+        CASES.put("replace over merge-on-read deletes", root -> {
+            write(at(root), rows(range(6)));
+            write(at(root), rows(6, 7, 8));
+            Tables.properties(root, Map.of("write.delete.mode", "merge-on-read"));
+            ok(mutations(at(root)).delete(ids(id -> id == 1 || id == 7), null));
+            ok(new IcebergWriter(IcebergOptions.defaults()).replace(STORAGE, at(root), ReplaceTests.current(root),
+                    List.of(ReplaceTests.file(root.resolve("data"), "compacted.parquet", ReplaceTests.identified(0, 2,
+                            3, 4, 5, 6, 8))),
+                    List.copyOf(data(at(root)))));
+        });
         for (final var mode : List.of("copy-on-write", "merge-on-read")) {
             CASES.put("update, " + mode + ", moving partitions", root -> {
                 write(at(root), rows(range(12)), "p");
@@ -211,8 +240,10 @@ class DMLInteropTests {
             write(at(root), rows(range(12)));
             Tables.respec(root, List.of(List.of("id", "bucket[4]", "id_bucket")));
             ok(mutations(at(root)).update(ids(id -> id < 3), Map.of("id", chunk -> Columns.values("id",
-                    DataType.INT64, chunk.column("id").value().orElseThrow().values().stream().map(id -> (Long) id + 100)
-                            .toList())), null));
+                    DataType.INT64,
+                    chunk.column("id").value().orElseThrow().values().stream().map(id -> (Long) id + 100)
+                            .toList())),
+                    null));
         });
         for (final var mode : List.of("copy-on-write", "merge-on-read")) {
             CASES.put("merge, " + mode, root -> {
@@ -290,13 +321,14 @@ class DMLInteropTests {
         final var lines = python(READ, java == null ? "" : java, directory.resolve("read").toString(),
                 JSON.write(listing), iceberg ? "pyiceberg" : "");
         final var result = lines.stream().filter(line -> line.startsWith("RESULT ")).findFirst().orElseThrow();
-        @SuppressWarnings("unchecked") final var read = (Map<String, Map<String, List<String>>>) ok(JSON.parse(result.substring(7)));
+        @SuppressWarnings("unchecked")
+        final var read = (Map<String, Map<String, List<String>>>) ok(JSON.parse(result.substring(7)));
         THEIRS.putAll(read);
     }
 
     static Stream<Arguments> cases() {
-        return CASES.keySet().stream().flatMap(name -> Stream.of("spark", "pyiceberg", "duckdb").map(engine ->
-                Arguments.of(engine, name)));
+        return CASES.keySet().stream()
+                .flatMap(name -> Stream.of("spark", "pyiceberg", "duckdb").map(engine -> Arguments.of(engine, name)));
     }
 
     /**
@@ -334,7 +366,7 @@ class DMLInteropTests {
     static String spark() {
         if (!available("python3", "-I", "-c", "import pyspark")
                 || !available("python3", "-I", "-c", "import glob, os, sys; sys.exit(not glob.glob(os.path."
-                + "expanduser('" + JAR + "')))")
+                        + "expanduser('" + JAR + "')))")
                 || !available("/usr/libexec/java_home", "-F", "-v", "21")) {
             return null;
         }

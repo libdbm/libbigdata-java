@@ -1,22 +1,29 @@
 package com.libdbm.bigdata.format.arrow;
 
-import org.junit.jupiter.api.Test;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.core.internal.Limits;
 import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.format.arrow.internal.Builder;
 import com.libdbm.bigdata.format.arrow.internal.Declared;
 import com.libdbm.bigdata.format.arrow.internal.Flat;
 import com.libdbm.bigdata.format.arrow.internal.Messages;
+import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.stream.IntStream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The Schema message of {@link Messages}, written and parsed: every core type written and read back, the reference
@@ -26,30 +33,29 @@ import static com.libdbm.bigdata.sql.Results.ok;
 class SchemaMessageTests {
 
     // The reference bytes for the Schema message of fields().
-    private static final String REFERENCE =
-            "1400000000000e000c000a0009000400000000000e00000014000000000104000c00080000000400000000000c000000"
-                    + "0400000012000000e4030000ac030000740300004c03000020030000fc020000d8020000b80200009802000078020000"
-                    + "5402000028020000f8010000c40100009401000040010000c000000004000000d6ffffff1c0000001400000000000011"
-                    + "a00000000000060004000000060000000100000018000000000012001400100000000f00080000000400000012000000"
-                    + "140000000c0000000000000d5800000098fdffff020000003000000004000000d6fcffff0c0000000000020110000000"
-                    + "c4fcffff00000001200000000500000076616c756500000032fdffff0c0000000000000508000000e0fdffff03000000"
-                    + "6b65790007000000656e747269657300010000007200000096ffffff140000000c00000000000d015400000014feffff"
-                    + "02000000240000000400000052fdffff0c000000000005010800000034feffff01000000790000006efdffff0c000000"
-                    + "00000201100000005cfdffff000000014000000001000000780000000100000071001200140010000f000e0008000000"
-                    + "0400000012000000140000000c00000000000c013800000090feffff0100000004000000cafdffff0c00000000000201"
-                    + "10000000b8fdffff0000000120000000040000006974656d000000000100000070000000fafdffff1800000000000701"
-                    + "1800000000000a0008000400000000000a00000026000000010000006f00000026feffff18000000000007011c000000"
-                    + "00000a000c000800040000000a000000020000000a000000010000006e00000056feffff140000000000090118000000"
-                    + "08000c000a000400080000004000000000000200010000006d00000082feffff1400000000000a011400000008000800"
-                    + "060000000800000000000200010000006c000000aafeffff0c000000000008010c0000004affffff0000000001000000"
-                    + "6b000000cafeffff0c0000000000010108000000acffffff010000006a000000e6feffff0c0000000000040108000000"
-                    + "c8ffffff010000006900000002ffffff0c0000000000050108000000e4ffffff01000000680000001effffff10000000"
-                    + "000006010c000000040004000400000001000000670000003effffff0c000000000003010c000000deffffff00000200"
-                    + "01000000660000005effffff140000000000030114000000000006000800060006000000000001000100000065000000"
-                    + "86ffffff0c000000000002011000000074ffffff00000001400000000100000064000000aaffffff0c00000000000201"
-                    + "1000000098ffffff0000000120000000010000006300120010000c0000000b000400000000000000120000000c000000"
-                    + "0000000210000000ccffffff0000000110000000010000006200120010000c000b000a00040000000000000012000000"
-                    + "14000000000002011800000008000c00080007000800000000000001080000000100000061000000";
+    private static final String REFERENCE = "1400000000000e000c000a0009000400000000000e00000014000000000104000c00080000000400000000000c000000"
+            + "0400000012000000e4030000ac030000740300004c03000020030000fc020000d8020000b80200009802000078020000"
+            + "5402000028020000f8010000c40100009401000040010000c000000004000000d6ffffff1c0000001400000000000011"
+            + "a00000000000060004000000060000000100000018000000000012001400100000000f00080000000400000012000000"
+            + "140000000c0000000000000d5800000098fdffff020000003000000004000000d6fcffff0c0000000000020110000000"
+            + "c4fcffff00000001200000000500000076616c756500000032fdffff0c0000000000000508000000e0fdffff03000000"
+            + "6b65790007000000656e747269657300010000007200000096ffffff140000000c00000000000d015400000014feffff"
+            + "02000000240000000400000052fdffff0c000000000005010800000034feffff01000000790000006efdffff0c000000"
+            + "00000201100000005cfdffff000000014000000001000000780000000100000071001200140010000f000e0008000000"
+            + "0400000012000000140000000c00000000000c013800000090feffff0100000004000000cafdffff0c00000000000201"
+            + "10000000b8fdffff0000000120000000040000006974656d000000000100000070000000fafdffff1800000000000701"
+            + "1800000000000a0008000400000000000a00000026000000010000006f00000026feffff18000000000007011c000000"
+            + "00000a000c000800040000000a000000020000000a000000010000006e00000056feffff140000000000090118000000"
+            + "08000c000a000400080000004000000000000200010000006d00000082feffff1400000000000a011400000008000800"
+            + "060000000800000000000200010000006c000000aafeffff0c000000000008010c0000004affffff0000000001000000"
+            + "6b000000cafeffff0c0000000000010108000000acffffff010000006a000000e6feffff0c0000000000040108000000"
+            + "c8ffffff010000006900000002ffffff0c0000000000050108000000e4ffffff01000000680000001effffff10000000"
+            + "000006010c000000040004000400000001000000670000003effffff0c000000000003010c000000deffffff00000200"
+            + "01000000660000005effffff140000000000030114000000000006000800060006000000000001000100000065000000"
+            + "86ffffff0c000000000002011000000074ffffff00000001400000000100000064000000aaffffff0c00000000000201"
+            + "1000000098ffffff0000000120000000010000006300120010000c0000000b000400000000000000120000000c000000"
+            + "0000000210000000ccffffff0000000110000000010000006200120010000c000b000a00040000000000000012000000"
+            + "14000000000002011800000008000c00080007000800000000000001080000000100000061000000";
 
     private static Field field(final String name, final DataType type, final boolean nullable) {
         return Field.of(name, type, nullable);
@@ -67,7 +73,7 @@ class SchemaMessageTests {
                 Field.nested("q", DataType.STRUCT,
                         List.of(field("x", DataType.INT64, true), field("y", DataType.STRING, true))),
                 Field.nested("r", DataType.MAP, List.of(Field.nested("entries", DataType.STRUCT,
-                                List.of(field("key", DataType.STRING, false), field("value", DataType.INT32, true)))
+                        List.of(field("key", DataType.STRING, false), field("value", DataType.INT32, true)))
                         .withNullable(false))).withNullable(false));
     }
 
@@ -107,7 +113,7 @@ class SchemaMessageTests {
     // A Field table: its name (null for none), type code and type table (null for none), children, and whether it
     // is dictionary-encoded.
     private static Part field(final String name, final int code, final Part type, final boolean dictionary,
-                              final Part... children) {
+            final Part... children) {
         return builder -> {
             final var label = name == null ? 0 : builder.string(name);
             final var nested = children.length == 0 ? 0
@@ -205,7 +211,7 @@ class SchemaMessageTests {
     }
 
     private static ErrorDetails fails(final Kind kind, final String message, final int code, final Part type,
-                                      final Part... children) {
+            final Part... children) {
         final var error = failsWith(parse(schema(field("x", code, type, children))), kind);
         assertEquals(message, error.message());
         return error;

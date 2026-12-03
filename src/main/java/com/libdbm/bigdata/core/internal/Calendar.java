@@ -1,10 +1,23 @@
 package com.libdbm.bigdata.core.internal;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Conversions;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Interval;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
 
-import java.time.*;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
-import java.util.*;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
@@ -23,7 +36,11 @@ public final class Calendar {
      */
     public static final Set<Part> SPAN = Set.of(Part.MILLENNIUM, Part.CENTURY, Part.DECADE, Part.YEAR, Part.QUARTER,
             Part.MONTH, Part.DAY, Part.HOUR, Part.MINUTE, Part.SECOND, Part.MILLISECOND, Part.MICROSECOND, Part.EPOCH);
-    private static final long DAY = 86_400_000_000L;
+
+    /**
+     * The microseconds in a day.
+     */
+    public static final long DAY = 86_400_000_000L;
 
     /**
      * The most milliseconds from 1970 a result may be, either way.
@@ -69,7 +86,7 @@ public final class Calendar {
      * result {@link #ranged} refuses is {@link Kind#INVALID}.
      */
     public static Result<Instant, ErrorDetails> shift(final Instant at, final long months, final long days,
-                                                      final long micros) {
+            final long micros) {
         var out = at;
         // The one count with no absolute value, which the checks below would let through to wrap.
         if (months == Long.MIN_VALUE || days == Long.MIN_VALUE) {

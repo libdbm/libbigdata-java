@@ -1,6 +1,10 @@
 package com.libdbm.bigdata.format.json.internal;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.scan.ScanOptions;
 
 /**

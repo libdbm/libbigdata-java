@@ -1,7 +1,5 @@
 package com.libdbm.bigdata.sql;
 
-import org.junit.jupiter.api.*;
-import org.junit.jupiter.api.io.TempDir;
 import com.libdbm.bigdata.core.DataType;
 import com.libdbm.bigdata.core.Field;
 import com.libdbm.bigdata.core.Kind;
@@ -11,6 +9,12 @@ import com.libdbm.bigdata.format.delta.DeltaWriter;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Mount;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -19,11 +23,17 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static com.libdbm.bigdata.sql.DeltaSQLTests.*;
+import static com.libdbm.bigdata.sql.DeltaSQLTests.LOCAL;
+import static com.libdbm.bigdata.sql.DeltaSQLTests.by;
+import static com.libdbm.bigdata.sql.DeltaSQLTests.row;
+import static com.libdbm.bigdata.sql.DeltaSQLTests.table;
+import static com.libdbm.bigdata.sql.DeltaSQLTests.version;
+import static com.libdbm.bigdata.sql.DeltaSQLTests.writable;
+import static com.libdbm.bigdata.sql.DeltaSQLTests.write;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 /**
  * SQL INSERT and the read-only engines on Delta tables, through the engine and the {@code delta} format's mutations:

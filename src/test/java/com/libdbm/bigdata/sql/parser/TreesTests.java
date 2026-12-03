@@ -1,6 +1,5 @@
 package com.libdbm.bigdata.sql.parser;
 
-import org.junit.jupiter.api.Test;
 import com.libdbm.bigdata.core.Interval;
 import com.libdbm.bigdata.sql.parser.Expression.Binary;
 import com.libdbm.bigdata.sql.parser.Expression.Column;
@@ -9,6 +8,7 @@ import com.libdbm.bigdata.sql.parser.Expression.Unary;
 import com.libdbm.bigdata.sql.parser.Relation.Join;
 import com.libdbm.bigdata.sql.parser.Statement.Item;
 import com.libdbm.bigdata.sql.parser.Statement.Select;
+import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -59,7 +59,8 @@ class TreesTests {
                         new Condition.Using(List.of("p")), false),
                 new Join(Join.Type.LEFT, new Relation.Named("f.csv", null, true, List.of()),
                         new Condition.On(new Binary(new Column("u", "p", false), Binary.Operator.EQUAL,
-                                new Column("v", "p", false))), false)));
+                                new Column("v", "p", false))),
+                        false)));
         final var tree = new Select(true, items, List.of(from), new Binary(column("a"), Binary.Operator.UNEQUAL,
                 literal(1L)), List.of(column("a")), new Binary(column("a"), Binary.Operator.GREATER, literal(0L)),
                 List.of(new Statement.Order(column("a"), false, true)), literal(5L), literal(2L), false,
@@ -84,10 +85,11 @@ class TreesTests {
                 new Relation.Values(List.of(List.of(literal(1L)), List.of(literal(2L))), "w", List.of("q")),
                 new Relation.Derived(select(literal(3L)), "d", List.of("r"), false)), null, List.of(), null, List.of(),
                 null, null, false, List.of(new Statement.Operation(Statement.Operation.Type.UNION_ALL,
-                select(literal(4L)))), List.of(), Map.of(), null);
+                        select(literal(4L)))),
+                List.of(), Map.of(), null);
         assertEquals("(select false [(item (star) _)] [(values [[(literal int:1)] [(literal int:2)]] \"w\" [\"q\"]) "
-                        + "(derived (select false [(item (literal int:3) _)] [] _ [] _ [] _ _ []) \"d\" [\"r\"])] _ [] _ [] _ "
-                        + "_ [(operation UNION_ALL (select false [(item (literal int:4) _)] [] _ [] _ [] _ _ []))])",
+                + "(derived (select false [(item (literal int:3) _)] [] _ [] _ [] _ _ []) \"d\" [\"r\"])] _ [] _ [] _ "
+                + "_ [(operation UNION_ALL (select false [(item (literal int:4) _)] [] _ [] _ [] _ _ []))])",
                 Trees.text(tree));
     }
 
@@ -101,8 +103,8 @@ class TreesTests {
         final var tree = new Statement.Query(List.of(new Statement.CTE("c", List.of("n"), select(literal(1L)), true)),
                 body);
         assertEquals("(query [(cte \"c\" [\"n\"] (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) true)] "
-                        + "(select false [(item (column _ \"n\") _)] [(named _ \"c\" _ false [])] (in (column _ \"n\") [] "
-                        + "(select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) false) [] _ [] _ _ []))",
+                + "(select false [(item (column _ \"n\") _)] [(named _ \"c\" _ false [])] (in (column _ \"n\") [] "
+                + "(select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) false) [] _ [] _ _ []))",
                 Trees.text(tree));
     }
 
@@ -110,14 +112,17 @@ class TreesTests {
     void testInsertUpdateAndDelete() {
         // INSERT INTO 't' (a, b) VALUES (1, 'x'), (2, 'y')
         assertEquals("(insert \"t\" [\"a\" \"b\"] [[(literal int:1) (literal \"x\")] [(literal int:2) "
-                + "(literal \"y\")]])", Trees.text(new Statement.Insert("t", false, List.of("a", "b"),
-                List.of(List.of(literal(1L), literal("x")), List.of(literal(2L), literal("y"))), null)));
+                + "(literal \"y\")]])",
+                Trees.text(new Statement.Insert("t", false, List.of("a", "b"),
+                        List.of(List.of(literal(1L), literal("x")), List.of(literal(2L), literal("y"))), null)));
         // UPDATE 't' SET a = a + 1 WHERE b = 'x'
         assertEquals("(update \"t\" [(set \"a\" (binary \"+\" (column _ \"a\") (literal int:1)))] (binary \"=\" "
-                + "(column _ \"b\") (literal \"x\")))", Trees.text(new Statement.Update("t", false, null,
-                List.of(new Statement.Assignment("a", new Binary(column("a"), Binary.Operator.PLUS,
-                        literal(1L)))), List.of(), new Binary(column("b"), Binary.Operator.EQUAL,
-                literal("x")))));
+                + "(column _ \"b\") (literal \"x\")))",
+                Trees.text(new Statement.Update("t", false, null,
+                        List.of(new Statement.Assignment("a", new Binary(column("a"), Binary.Operator.PLUS,
+                                literal(1L)))),
+                        List.of(), new Binary(column("b"), Binary.Operator.EQUAL,
+                                literal("x")))));
         // DELETE FROM 't'
         assertEquals("(delete \"t\" _)", Trees.text(new Statement.Delete("t", false, null)));
     }
@@ -132,13 +137,15 @@ class TreesTests {
         // MERGE INTO 't' USING 's' ON id = id WHEN MATCHED AND a THEN DELETE WHEN NOT MATCHED THEN INSERT (id)
         // VALUES (id)
         assertEquals("(merge \"t\" \"s\" _ [\"id\"] [\"id\"] false true true [] \"t\" \"s\" condition=(column _ "
-                + "\"a\") columns=[\"id\"] values=[(column _ \"id\")])", Trees.text(new Statement.Merge("t", false,
-                "s", null, List.of("id"), List.of("id"), false, true, true, List.of(), column("a"),
-                List.of("id"), List.of(column("id")), "t", "s")));
+                + "\"a\") columns=[\"id\"] values=[(column _ \"id\")])",
+                Trees.text(new Statement.Merge("t", false,
+                        "s", null, List.of("id"), List.of("id"), false, true, true, List.of(), column("a"),
+                        List.of("id"), List.of(column("id")), "t", "s")));
         // CREATE OR REPLACE VIEW v (a) AS SELECT 1
         assertEquals("(create \"v\" [\"a\"] (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) true "
-                + "false)", Trees.text(new Statement.CreateView("v", List.of("a"), List.of(), select(literal(1L)), true,
-                false)));
+                + "false)",
+                Trees.text(new Statement.CreateView("v", List.of("a"), List.of(), select(literal(1L)), true,
+                        false)));
         // DROP VIEW IF EXISTS v
         assertEquals("(drop \"v\" true)", Trees.text(new Statement.DropView("v", true)));
     }
@@ -156,7 +163,8 @@ class TreesTests {
         final var right = new Relation.Named("b", null, false, List.of());
         assertEquals("(join LEFT (named _ \"b\" _ false []) _ natural)", Trees.text(new Relation.Joined(
                 new Relation.Named("a", null, false, List.of()), List.of(new Join(Join.Type.LEFT, right, null,
-                true)))).replaceFirst("^\\(joined \\(named _ \"a\" _ false \\[\\]\\) \\[(.*)\\]\\)$", "$1"));
+                        true))))
+                .replaceFirst("^\\(joined \\(named _ \"a\" _ false \\[\\]\\) \\[(.*)\\]\\)$", "$1"));
         assertEquals("(joined (named _ \"a\" _ false []) [(join CROSS (named _ \"b\" _ false []) _)])",
                 Trees.text(new Relation.Joined(new Relation.Named("a", null, false, List.of()),
                         List.of(new Join(Join.Type.CROSS, right, null, false)))));

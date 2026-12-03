@@ -1,14 +1,18 @@
 package com.libdbm.bigdata.cli;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
 import com.libdbm.bigdata.cli.Main.Terminal;
 import com.libdbm.bigdata.core.internal.Counters;
 import com.libdbm.bigdata.core.internal.Version;
 import com.libdbm.bigdata.sql.EngineOptions;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
-import java.io.*;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.io.PrintStream;
 import java.lang.ProcessBuilder.Redirect;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -131,8 +135,10 @@ class ConsoleTests {
         final var error = new ByteArrayOutputStream();
         assertEquals(141, Main.run(List.of("-f", script), new ByteArrayInputStream(new byte[0]),
                 failing("Datenübergabe unterbrochen (broken pipe)"), new PrintStream(error, true,
-                        StandardCharsets.UTF_8), Terminal.NO, EngineOptions.builder()
-                        .directory(directory.resolve("spill")).build(), true));
+                        StandardCharsets.UTF_8),
+                Terminal.NO, EngineOptions.builder()
+                        .directory(directory.resolve("spill")).build(),
+                true));
         assertEquals("", error.toString(StandardCharsets.UTF_8));
         assertEquals(1, Main.run(List.of("-f", script), new ByteArrayInputStream(new byte[0]),
                 failing("Broken pipe"), new PrintStream(error, true, StandardCharsets.UTF_8), Terminal.NO,

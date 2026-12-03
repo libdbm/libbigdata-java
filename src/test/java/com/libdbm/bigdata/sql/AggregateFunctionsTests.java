@@ -1,18 +1,23 @@
 package com.libdbm.bigdata.sql;
 
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
 import com.libdbm.bigdata.core.Decimal;
 import com.libdbm.bigdata.core.Field;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Table;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * The aggregates beyond COUNT, SUM, AVG, MIN and MAX: their answers, types, NULLs, DISTINCT, FILTER and messages.
@@ -306,8 +311,9 @@ class AggregateFunctionsTests {
     @Test
     void testPerGroup() {
         assertEquals(List.of(Arrays.asList("a", 14.142135623730951, 19.0, 2L), Arrays.asList("b", null, 30.0, 1L),
-                Arrays.asList(null, null, null, 4L)), JoinTests.values(engine, "SELECT name, STDDEV(age), "
-                + "MEDIAN(age), MODE(id) FROM t GROUP BY name ORDER BY name"));
+                Arrays.asList(null, null, null, 4L)),
+                JoinTests.values(engine, "SELECT name, STDDEV(age), "
+                        + "MEDIAN(age), MODE(id) FROM t GROUP BY name ORDER BY name"));
     }
 
     @Test
@@ -319,9 +325,10 @@ class AggregateFunctionsTests {
         assertEquals(List.of(4.725815626252609, 3.0, 1L, 14.888888888888891, 2.0), row("STDDEV(DISTINCT x), "
                 + "MEDIAN(DISTINCT x), MODE(DISTINCT x), VAR_POP(DISTINCT x), QUANTILE_CONT(DISTINCT x, 0.25)", "s"));
         assertEquals(List.of(List.of(1L, "a", 5.5, "13"), List.of(2L, "c", 3.0, "6")), JoinTests.values(engine,
-                        "SELECT g, MODE(DISTINCT s), MEDIAN(DISTINCT x), SUM(x) FROM s GROUP BY g ORDER BY g").stream()
+                "SELECT g, MODE(DISTINCT s), MEDIAN(DISTINCT x), SUM(x) FROM s GROUP BY g ORDER BY g").stream()
                 .map(values -> values.stream().map(value -> value instanceof Decimal ? (Object) value.toString()
-                        : value).toList()).toList());
+                        : value).toList())
+                .toList());
         // Beside another aggregate, a DISTINCT quantile keeps its fraction.
         assertEquals(List.of(2.0, 6L), row("QUANTILE_CONT(DISTINCT x, 0.25), COUNT(*)", "s"));
         assertEquals(List.of(3.0, "c"), row("MEDIAN(x) FILTER (WHERE x > 1), MODE(s) FILTER (WHERE g = 2)", "s"));

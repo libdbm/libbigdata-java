@@ -1,13 +1,12 @@
 package com.libdbm.bigdata.sql;
 
-import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.dataframe.DataFrame;
 import com.libdbm.bigdata.format.arrow.ArrowOptions;
 import com.libdbm.bigdata.format.arrow.ArrowReader;
@@ -35,6 +34,13 @@ import com.libdbm.bigdata.format.parquet.ParquetWriter;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import java.io.ByteArrayOutputStream;
 import java.nio.file.Path;
@@ -45,9 +51,9 @@ import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 
 /**
  * Every format, lake, DataFrame and engine entry point that returns a {@link Result}, or a stream of them, reports a
@@ -224,7 +230,7 @@ class ArgumentsTests {
     @ParameterizedTest(name = "{0} is Err(invalid), not a throw")
     @MethodSource("lake")
     void testLakeTablesDataFrameIOAndTheSQLEngineIsErrInvalidNotAThrow(final String name,
-                                                                       final Supplier<Result<?, ErrorDetails>> call) {
+            final Supplier<Result<?, ErrorDetails>> call) {
         failsWith(assertDoesNotThrow(call::get, name), Kind.INVALID);
     }
 

@@ -1,17 +1,23 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.Decimal;
+import com.libdbm.bigdata.core.Table;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.Decimal;
-import com.libdbm.bigdata.core.Table;
 
 import java.io.IOException;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Random;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * A brute-force oracle: over random tables, every window
@@ -152,7 +158,7 @@ class WindowOracleTests {
      * around the row.
      */
     private static Long range(final List<Long> o, final List<Long> v, final int[] first, final int[] last,
-                              final int i) {
+            final int i) {
         final var key = o.get(i);
         var low = first[i];
         var high = last[i];

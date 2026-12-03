@@ -1,8 +1,8 @@
 package com.libdbm.bigdata.sql.internal.physical;
 
 import com.libdbm.bigdata.core.ErrorDetails;
-import com.libdbm.bigdata.core.Ok;
 import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.sql.internal.Batch;
 import com.libdbm.bigdata.sql.internal.MemoryManager;
 import com.libdbm.bigdata.sql.internal.Operator;
@@ -13,7 +13,6 @@ import com.libdbm.bigdata.sql.internal.spill.Spills;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 
 /**
  * The right side of a cross join, a nested loop or a mark that compares every pair, read again for each left batch:
@@ -29,15 +28,12 @@ record Side(Batch batch, Run run) {
      * A side in memory stays reserved in {@code reservation} until the join is closed.
      */
     static Result<Side, ErrorDetails> of(final Operator input, final Spills spills,
-                                         final MemoryManager.Reservation reservation, final long limit) {
+            final MemoryManager.Reservation reservation, final long limit) {
         final var buffer = new ArrayList<Batch>();
         var bytes = 0L;
         Spill spill = null;
         while (true) {
-            final var pulled = input.next();
-            if (!(pulled instanceof Ok<Optional<Batch>, ErrorDetails>(var next))) {
-                return pulled.cast();
-            }
+            final var next = Malformed.unwrap(input.next());
             if (next.isEmpty()) {
                 break;
             }
@@ -50,19 +46,13 @@ record Side(Batch batch, Run run) {
                 }
                 spill = spills.open(1, Batch.schema(batch.columns(), input.schema())).getFirst();
                 for (final var buffered : buffer) {
-                    final var added = spill.add(buffered);
-                    if (!added.ok()) {
-                        return added.cast();
-                    }
+                    Malformed.unwrap(spill.add(buffered));
                 }
                 // The buffered rows are on disk now.
                 buffer.clear();
                 reservation.release();
             }
-            final var added = spill.add(batch);
-            if (!added.ok()) {
-                return added.cast();
-            }
+            Malformed.unwrap(spill.add(batch));
         }
         if (spill == null) {
             return PhysicalHashJoin.Joiner.whole(buffer, input.schema()).map(batch -> new Side(batch, null));

@@ -25,11 +25,13 @@ public sealed interface Column permits IntegerColumn, FloatColumn, StringColumn,
     /**
      * {@code pieces}, which share a name and a type, joined into one column. Integer or float pieces copy into a
      * buffer of the widest piece's type; string and boolean pieces stay typed; anything else is boxed, and a piece
-     * of nulls widens to the others' type. {@link Kind#INVALID} for differing names or incompatible types. Throws
-     * {@link IllegalArgumentException} for no pieces.
+     * of nulls widens to the others' type. {@link Kind#INVALID} for differing names or incompatible types, or for
+     * more rows, or bytes of a fixed-width column, than an array holds. Throws {@link IllegalArgumentException} for
+     * no pieces.
      *
      * @param pieces the columns to join, in order, at least one
-     * @return the joined column, or an Err of kind INVALID for differing names or incompatible types
+     * @return the joined column, or an Err of kind INVALID for differing names, incompatible types or a column too
+     * large for an array
      */
     static Result<Column, ErrorDetails> concat(final List<Column> pieces) {
         return Casts.concat(pieces);

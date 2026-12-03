@@ -1,17 +1,28 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.sql.internal.logical.LogicalExpression;
+import com.libdbm.bigdata.sql.internal.logical.LogicalPlan;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.sql.internal.logical.LogicalExpression;
-import com.libdbm.bigdata.sql.internal.logical.LogicalPlan;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * GROUPING SETS, ROLLUP, CUBE, {@code GROUP BY ()} and GROUPING(), each answer as DuckDB gives it, with DISTINCT,
@@ -62,8 +73,9 @@ class GroupingSetsTests {
         assertEquals(List.of(row("Eng", "x", 1L, 0L, 0L), row("Eng", "y", 1L, 0L, 0L), row("Eng", null, 2L, 0L, 1L),
                 row("HR", "x", 1L, 0L, 0L), row("HR", null, 1L, 0L, 1L), row(null, "x", 2L, 1L, 2L),
                 row(null, "y", 1L, 0L, 0L), row(null, "y", 2L, 1L, 2L), row(null, null, 1L, 0L, 1L),
-                row(null, null, 4L, 1L, 3L)), rows("SELECT dept, tag, COUNT(*) AS n, GROUPING(dept) AS g, "
-                + "GROUPING(dept, tag) AS h FROM t GROUP BY CUBE (dept, tag) ORDER BY ALL"));
+                row(null, null, 4L, 1L, 3L)),
+                rows("SELECT dept, tag, COUNT(*) AS n, GROUPING(dept) AS g, "
+                        + "GROUPING(dept, tag) AS h FROM t GROUP BY CUBE (dept, tag) ORDER BY ALL"));
     }
 
     @Test
@@ -71,8 +83,9 @@ class GroupingSetsTests {
         assertEquals(List.of(row("Eng", 2L), row(null, 4L)), rows("SELECT dept, COUNT(*) AS n FROM t GROUP BY "
                 + "GROUPING SETS ((dept), ()) HAVING COUNT(*) > 1 ORDER BY dept"));
         assertEquals(List.of(row("Eng", "x", 1L), row("Eng", "y", 1L), row("Eng", null, 2L), row("HR", "x", 1L),
-                row("HR", null, 1L), row(null, "y", 1L), row(null, null, 1L)), rows("SELECT dept, tag, COUNT(*) AS n "
-                + "FROM t GROUP BY dept, ROLLUP (tag) ORDER BY ALL"));
+                row("HR", null, 1L), row(null, "y", 1L), row(null, null, 1L)),
+                rows("SELECT dept, tag, COUNT(*) AS n "
+                        + "FROM t GROUP BY dept, ROLLUP (tag) ORDER BY ALL"));
     }
 
     @Test
@@ -129,7 +142,7 @@ class GroupingSetsTests {
         failsWith(engine.execute("SELECT COUNT(*) FROM t GROUP BY CUBE (" + String.join(", ", Collections.nCopies(64,
                 "id")) + ")"), Kind.LIMIT, "GROUP BY makes more than 4096 grouping sets");
         failsWith(engine.execute("SELECT COUNT(*) FROM t GROUP BY CUBE (id, dept, tag, id, dept, tag), "
-                        + "CUBE (id, dept, tag, id, dept, tag), dept, ROLLUP (tag)"), Kind.LIMIT,
+                + "CUBE (id, dept, tag, id, dept, tag), dept, ROLLUP (tag)"), Kind.LIMIT,
                 "GROUP BY makes more than 4096 grouping sets");
         assertEquals(4096, rows("SELECT COUNT(*) FROM t GROUP BY id, CUBE (" + String.join(", ",
                 Collections.nCopies(12, "dept")) + ")").size() / 4);

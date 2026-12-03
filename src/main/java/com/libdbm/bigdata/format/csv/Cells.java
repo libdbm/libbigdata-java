@@ -1,6 +1,15 @@
 package com.libdbm.bigdata.format.csv;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.BoolColumn;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.Conversions;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Decimal;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.StringColumn;
 import com.libdbm.bigdata.core.internal.Calendar;
 import com.libdbm.bigdata.core.internal.Columns;
 import com.libdbm.bigdata.core.internal.Encodings;
@@ -43,8 +52,8 @@ final class Cells {
      */
     static boolean holds(final DataType type) {
         return switch (type) {
-            case STRING, INT8, INT16, INT32, INT64, FLOAT32, FLOAT64, BOOLEAN, DATE, TIMESTAMP, TIME, DECIMAL, UUID ->
-                    true;
+            case STRING, INT8, INT16, INT32, INT64, FLOAT32, FLOAT64, BOOLEAN, DATE, TIMESTAMP, TIME, DECIMAL,
+                    UUID -> true;
             default -> false;
         };
     }

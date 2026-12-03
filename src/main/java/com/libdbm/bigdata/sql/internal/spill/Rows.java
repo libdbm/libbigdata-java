@@ -4,6 +4,7 @@ import com.libdbm.bigdata.core.ErrorDetails;
 import com.libdbm.bigdata.core.Ok;
 import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.sql.internal.Batch;
 import com.libdbm.bigdata.sql.internal.MemoryManager;
 
@@ -115,10 +116,7 @@ public final class Rows {
         // Past the budget: everything so far and everything after goes to a run.
         spill = Spill.open(session.directory(), Batch.schema(batch.columns(), template), session.budget());
         for (final var held : batches) {
-            final var added = spill.add(held);
-            if (!added.ok()) {
-                return added;
-            }
+            Malformed.unwrap(spill.add(held));
         }
         batches.clear();
         reservation.release();

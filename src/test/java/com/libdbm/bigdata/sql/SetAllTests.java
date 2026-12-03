@@ -1,16 +1,21 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.Table;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import com.libdbm.bigdata.core.Table;
 
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * INTERSECT ALL keeps a row min(left, right) times and EXCEPT ALL max(left - right, 0) times, as DuckDB does, in

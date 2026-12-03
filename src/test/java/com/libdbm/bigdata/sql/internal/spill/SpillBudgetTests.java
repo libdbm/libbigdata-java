@@ -1,16 +1,16 @@
 package com.libdbm.bigdata.sql.internal.spill;
 
+import com.libdbm.bigdata.core.Kind;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import com.libdbm.bigdata.core.Kind;
 
 import java.util.ArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * Tests {@link SpillBudget}: its charge and release accounting, its cap as a hard ceiling, and charges from several

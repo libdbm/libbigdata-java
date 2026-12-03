@@ -1,6 +1,11 @@
 package com.libdbm.bigdata.format.json;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.scan.Scan;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.Location;
@@ -67,7 +72,7 @@ public final class JSONScan implements Scan {
 
     @Override
     public Stream<Result<Table, ErrorDetails>> batches(final int size, final List<String> projection,
-                                                       final RowFilter filter) {
+            final RowFilter filter) {
         return reader.batches(storage, location, size, new ScanOptions(null, null, projection, null, null), null);
     }
 
@@ -75,11 +80,11 @@ public final class JSONScan implements Scan {
     public Result<Table, ErrorDetails> read(final ScanOptions options) {
         return reader.read(storage, location, new ScanOptions(options.maxRows(), options.maxBytes(), null, null,
                 options.limit())).then(table -> {
-            if (options.projection() == null) {
-                return Result.ok(table);
-            }
-            final Result<Table, ErrorDetails> unknown = Records.unknown(table.schema(), options.projection());
-            return unknown != null ? unknown : table.select(options.projection());
-        });
+                    if (options.projection() == null) {
+                        return Result.ok(table);
+                    }
+                    final Result<Table, ErrorDetails> unknown = Records.unknown(table.schema(), options.projection());
+                    return unknown != null ? unknown : table.select(options.projection());
+                });
     }
 }

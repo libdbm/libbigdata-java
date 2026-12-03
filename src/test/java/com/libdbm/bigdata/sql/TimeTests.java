@@ -1,10 +1,14 @@
 package com.libdbm.bigdata.sql;
 
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.StringColumn;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.format.csv.CSVOptions;
 import com.libdbm.bigdata.format.csv.CSVReader;
 import com.libdbm.bigdata.format.csv.CSVWriter;
@@ -13,18 +17,34 @@ import com.libdbm.bigdata.format.json.JSONWriter;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.*;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Dates and times: TIME, extract and truncate, intervals and arithmetic, current time and construction, format and
@@ -64,7 +84,7 @@ class TimeTests {
             ids.add((long) i);
         }
         return ok(Table.of("t", List.of(ok(IntegerColumn.of("id", DataType.INT64, ids, false)),
-                        ok(ListColumn.of("t", DataType.TIME, values, true))),
+                ok(ListColumn.of("t", DataType.TIME, values, true))),
                 new Schema(List.of(Field.of("id", DataType.INT64, false), Field.of("t", DataType.TIME)))));
     }
 
@@ -208,10 +228,10 @@ class TimeTests {
      */
     private void none() {
         ok(engine.register("none", ok(Table.of("none", List.of(
-                        ok(ListColumn.of("ts", DataType.TIMESTAMP, List.of(), true)),
-                        ok(ListColumn.of("d", DataType.DATE, List.of(), true)),
-                        ok(ListColumn.of("t", DataType.TIME, List.of(), true)),
-                        ok(StringColumn.of("s", List.of(), true))),
+                ok(ListColumn.of("ts", DataType.TIMESTAMP, List.of(), true)),
+                ok(ListColumn.of("d", DataType.DATE, List.of(), true)),
+                ok(ListColumn.of("t", DataType.TIME, List.of(), true)),
+                ok(StringColumn.of("s", List.of(), true))),
                 new Schema(List.of(Field.of("ts", DataType.TIMESTAMP), Field.of("d", DataType.DATE),
                         Field.of("t", DataType.TIME), Field.of("s", DataType.STRING)))))));
     }
@@ -223,7 +243,8 @@ class TimeTests {
         none();
         final String[][] cases = {{"DATE_PART('fortnight', ts)", "Unknown part \"fortnight\""},
                 {"EXTRACT(hour FROM d)", "a date has no hour"}, {"EXTRACT(year FROM t)", "a time has no year"},
-                {"DATE_TRUNC('dow', ts)", "cannot truncate to dayofweek"}, {"DATE_TRUNC('hour', d)", "a date has no hour"},
+                {"DATE_TRUNC('dow', ts)", "cannot truncate to dayofweek"},
+                {"DATE_TRUNC('hour', d)", "a date has no hour"},
                 {"DATE_TRUNC('month', t)", "a time has no month"},
                 {"YEAR(s)", "takes a DATE, TIMESTAMP or TIME, not string"}, {"YEAR()", "takes 1 argument, not 0"},
                 {"DATE_PART(1, ts)", "must be a string literal"},
@@ -238,7 +259,8 @@ class TimeTests {
     void testAnIntervalLiteralInEachForm() {
         final Object[][] literals = {{"INTERVAL '3 days'", utc(2024, 1, 4)}, {"INTERVAL 3 DAY", utc(2024, 1, 4)},
                 {"INTERVAL '3' DAYS", utc(2024, 1, 4)}, {"INTERVAL '1 year 2 months'", utc(2025, 3, 1)},
-                {"INTERVAL '90 minutes'", utc(2024, 1, 1, 1, 30)}, {"INTERVAL '1 day 02:30:00'", utc(2024, 1, 2, 2, 30)},
+                {"INTERVAL '90 minutes'", utc(2024, 1, 1, 1, 30)},
+                {"INTERVAL '1 day 02:30:00'", utc(2024, 1, 2, 2, 30)},
                 {"INTERVAL '2 weeks -1 day'", utc(2024, 1, 14)}, {"INTERVAL '1 quarter'", utc(2024, 4, 1)},
                 {"INTERVAL '-00:15'", utc(2023, 12, 31, 23, 45)},
                 {"INTERVAL '5 milliseconds 7 microseconds'", utc(2024, 1, 1, 0, 0, 0, 5, 7)}};
@@ -317,7 +339,8 @@ class TimeTests {
                 {"TIME '10:00' + INTERVAL '1 day'", "not by months or days"},
                 {"DATE '2024-01-01' * 2", "Cannot apply multiply to date and int"},
                 {"DATE '2024-01-01' + DATE '2024-01-01'", "Cannot apply add"},
-                {MIDNIGHT + " + 1", "Cannot apply add to timestamp"}, {"1 - DATE '2024-01-01'", "Cannot apply subtract"},
+                {MIDNIGHT + " + 1", "Cannot apply add to timestamp"},
+                {"1 - DATE '2024-01-01'", "Cannot apply subtract"},
                 {"DATE_ADD(DATE '2024-01-01', 1)", "and an INTERVAL literal"},
                 // The message for a wrong argument count.
                 {"DATE_ADD(DATE '2024-01-01')", "DATE_ADD takes 2 arguments, not 1"},
@@ -470,7 +493,8 @@ class TimeTests {
         final Object[][] cases = {{"NULL + INTERVAL 1 DAY", DataType.INTERVAL},
                 {"DATE '2024-01-01' - NULL", DataType.DATE}, {"NULL - DATE '2024-01-01'", DataType.DATE},
                 {"DATE_TRUNC('day', NULL)", DataType.NULL},
-                {"YEAR(NULL)", DataType.INT64}, {"LAST_DAY(NULL)", DataType.DATE}, {"STRFTIME(NULL, 1)", DataType.STRING},
+                {"YEAR(NULL)", DataType.INT64}, {"LAST_DAY(NULL)", DataType.DATE},
+                {"STRFTIME(NULL, 1)", DataType.STRING},
                 {"STRPTIME(1, NULL)", DataType.TIMESTAMP}, {"DATE_DIFF('day', NULL, 1)", DataType.INT64},
                 {"MAKE_DATE(NULL, NULL, NULL)", DataType.DATE}, {"EPOCH_MS(NULL)", DataType.INT64}};
         for (final var each : cases) {

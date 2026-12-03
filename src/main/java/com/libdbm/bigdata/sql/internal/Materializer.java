@@ -1,10 +1,10 @@
 package com.libdbm.bigdata.sql.internal;
 
 import com.libdbm.bigdata.core.ErrorDetails;
-import com.libdbm.bigdata.core.Ok;
 import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Limits;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.sql.EngineOptions;
 import com.libdbm.bigdata.sql.internal.expression.Functions;
 import com.libdbm.bigdata.sql.internal.logical.LogicalPlan;
@@ -17,7 +17,17 @@ import com.libdbm.bigdata.sql.parser.Relation;
 import com.libdbm.bigdata.sql.parser.Statement;
 import com.libdbm.bigdata.storage.Location;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 
 /**
@@ -53,9 +63,9 @@ public final class Materializer {
      * each scan is what counts.
      */
     private static Result<Void, ErrorDetails> columns(final Catalog scope, final EngineOptions options,
-                                                      final Map<Object, String> shared, final Constants constants, final Set<String> keys,
-                                                      final Map<String, Set<String>> needs,
-                                                      final Function<LogicalPlanBuilder, Result<LogicalPlan, ErrorDetails>> build) {
+            final Map<Object, String> shared, final Constants constants, final Set<String> keys,
+            final Map<String, Set<String>> needs,
+            final Function<LogicalPlanBuilder, Result<LogicalPlan, ErrorDetails>> build) {
         return build.apply(new LogicalPlanBuilder(scope, shared, constants)).map(plan -> {
             walk(new QueryPlanner(scope, options).optimized(plan), keys, needs);
             return null;
@@ -112,7 +122,7 @@ public final class Materializer {
      */
     private static boolean plain(final Expression expression) {
         return switch (expression) {
-            case Expression.Subquery _, Expression.Exists _, Expression.Quantified _ -> false;
+            case Expression.Subquery _,Expression.Exists _,Expression.Quantified _ -> false;
             case Expression.Row row -> row.values().stream().allMatch(Materializer::plain);
             case Expression.In in -> in.select() == null && plain(in.operand()) && in.values().stream()
                     .allMatch(Materializer::plain);
@@ -144,7 +154,7 @@ public final class Materializer {
      * operators' Err
      */
     public static Result<Table, ErrorDetails> collect(final PhysicalPlan plan, final String name, final Long maxRows,
-                                                      final Long maxBytes, final String label) {
+            final Long maxBytes, final String label) {
         return gather(plan, name, maxRows, maxBytes, label).then(Kernels::number);
     }
 
@@ -160,26 +170,20 @@ public final class Materializer {
      * operators' Err
      */
     private static Result<Table, ErrorDetails> gather(final PhysicalPlan plan, final String name, final Long maxRows,
-                                                      final Long maxBytes, final String label) {
+            final Long maxBytes, final String label) {
         final var batches = new ArrayList<Batch>();
         try (var cursor = Cursor.open(plan)) {
             var rows = 0L;
             var bytes = 0L;
             while (true) {
-                final var pulled = cursor.next();
-                if (!(pulled instanceof Ok<Optional<Batch>, ErrorDetails>(var next))) {
-                    return pulled.cast();
-                }
+                final var next = Malformed.unwrap(cursor.next());
                 if (next.isEmpty()) {
                     break;
                 }
                 final var batch = next.get();
                 rows += batch.rows();
                 bytes += batch.memory();
-                final var capped = Limits.enforce(rows, bytes, maxRows, maxBytes, label);
-                if (!capped.ok()) {
-                    return capped.cast();
-                }
+                Malformed.unwrap(Limits.enforce(rows, bytes, maxRows, maxBytes, label));
                 batches.add(batch);
             }
         }
@@ -250,14 +254,11 @@ public final class Materializer {
      * INVALID for a column list of the wrong length, and the planner's and operators' Errs
      */
     public Result<Table, ErrorDetails> run(final List<Statement.CTE> ctes, final Statement.Select select,
-                                           final Long rows, final Long bytes) {
+            final Long rows, final Long bytes) {
         final var scope = catalog.copy();
-        final var prepared = prepare(scope, ctes, select, false);
-        if (!(prepared instanceof Ok<Prepared, ErrorDetails>(var value))) {
-            return prepared.cast();
-        }
+        final var value = Malformed.unwrap(prepare(scope, ctes, select, false));
         return plan(scope, ctes, select, value).then(plan -> gather(plan, "result",
-                        Limits.tighter(rows, value.rows()), Limits.tighter(bytes, value.bytes()), "query result"))
+                Limits.tighter(rows, value.rows()), Limits.tighter(bytes, value.bytes()), "query result"))
                 .then(Kernels::number);
     }
 
@@ -289,7 +290,7 @@ public final class Materializer {
         final var select = query instanceof Statement.Query(var _, var body) ? body : (Statement.Select) query;
         final var scope = catalog.copy();
         return prepare(scope, ctes, select, false).then(prepared -> new LogicalPlanBuilder(scope, prepared.shared(),
-                        prepared.constants()).plan(new Statement.Query(ctes, select)))
+                prepared.constants()).plan(new Statement.Query(ctes, select)))
                 .then(new QueryPlanner(scope, options)::explain);
     }
 
@@ -297,7 +298,7 @@ public final class Materializer {
      * The physical plan of {@code select} with {@code ctes} in scope, over {@code scope}, as {@code prepared}.
      */
     private Result<PhysicalPlan, ErrorDetails> plan(final Catalog scope, final List<Statement.CTE> ctes,
-                                                    final Statement.Select select, final Prepared prepared) {
+            final Statement.Select select, final Prepared prepared) {
         return new LogicalPlanBuilder(scope, prepared.shared(), prepared.constants())
                 .plan(new Statement.Query(ctes, select))
                 .then(new QueryPlanner(scope, options)::lower);
@@ -319,11 +320,8 @@ public final class Materializer {
      * planned as a join.
      */
     private Result<Prepared, ErrorDetails> prepare(final Catalog scope, final List<Statement.CTE> ctes,
-                                                   final Statement.Select select, final boolean dry) {
-        final var valid = LogicalPlanBuilder.checked(ctes);
-        if (!valid.ok()) {
-            return valid.cast();
-        }
+            final Statement.Select select, final boolean dry) {
+        Malformed.unwrap(LogicalPlanBuilder.checked(ctes));
         final var reads = new Reads();
         reads.read(select, ctes);
         // Each file, keyed by the path as written (so two files sharing a basename coexist), is a table of this
@@ -333,11 +331,8 @@ public final class Materializer {
             if (scope.table(key).isPresent()) {
                 continue;
             }
-            final var registered = Sources.resolve(path, options).then(target -> Sources.register(scope, key, target,
-                    Location.parse(path).value().stem(), options));
-            if (!registered.ok()) {
-                return registered.cast();
-            }
+            Malformed.unwrap(Sources.resolve(path, options).then(target -> Sources.register(scope, key, target,
+                    Location.parse(path).value().stem(), options)));
         }
         // Uncorrelated subqueries first: every later plan reads their values.
         var constants = Constants.NONE;
@@ -349,10 +344,7 @@ public final class Materializer {
                     roots.add(new Statement.Query(view.ctes(), view.select()));
                 }
             }
-            final var ran = Constants.run(scope, Map.of(), options, roots);
-            if (!(ran instanceof Ok<Constants, ErrorDetails>(var value))) {
-                return ran.cast();
-            }
+            final var value = Malformed.unwrap(Constants.run(scope, Map.of(), options, roots));
             constants = value;
         }
         final var rows = options.maxMaterializedRows() != null ? options.maxMaterializedRows() : Limits.ROWS;
@@ -367,12 +359,10 @@ public final class Materializer {
         for (final var read : held) {
             // Two NULs: never a table name or a file key.
             final var key = "\u0000\u0000" + shared.size();
-            final var table = new LogicalPlanBuilder(scope, shared, constants).read(read.name(), read.ctes())
-                    .then(new QueryPlanner(scope, options)::lower)
-                    .then(plan -> Kernels.number(Table.empty(read.name(), plan.schema())));
-            if (!(table instanceof Ok<Table, ErrorDetails>(var value))) {
-                return table.cast();
-            }
+            final var value = Malformed
+                    .unwrap(new LogicalPlanBuilder(scope, shared, constants).read(read.name(), read.ctes())
+                            .then(new QueryPlanner(scope, options)::lower)
+                            .then(plan -> Kernels.number(Table.empty(read.name(), plan.schema()))));
             scope.register(key, value);
             shared.put(read.definition(), key);
         }
@@ -381,11 +371,8 @@ public final class Materializer {
         }
         final var keys = Set.copyOf(shared.values());
         final var needs = new HashMap<String, Set<String>>();
-        final var statement = columns(scope, options, shared, constants, keys, needs, builder -> builder.plan(
-                new Statement.Query(ctes, select)));
-        if (!statement.ok()) {
-            return statement.cast();
-        }
+        Malformed.unwrap(columns(scope, options, shared, constants, keys, needs, builder -> builder.plan(
+                new Statement.Query(ctes, select))));
         for (final var read : held) {
             final var key = shared.remove(read.definition());
             final var body = columns(scope, options, shared, constants, keys, needs,
@@ -397,14 +384,12 @@ public final class Materializer {
         }
         for (final var read : held) {
             final var key = shared.remove(read.definition());
-            final var table = new LogicalPlanBuilder(scope, shared, constants).read(read.name(), read.ctes())
-                    .map(plan -> QueryPlanner.narrowed(plan, needs.containsKey(key) ? needs.get(key) : null))
-                    .then(new QueryPlanner(scope, options)::lower)
-                    .then(plan -> gather(plan, read.name(), rows, bytes, "The result of " + read.name()
-                            + ", read more than once,").then(Kernels::number));
-            if (!(table instanceof Ok<Table, ErrorDetails>(var value))) {
-                return table.cast();
-            }
+            final var value = Malformed
+                    .unwrap(new LogicalPlanBuilder(scope, shared, constants).read(read.name(), read.ctes())
+                            .map(plan -> QueryPlanner.narrowed(plan, needs.containsKey(key) ? needs.get(key) : null))
+                            .then(new QueryPlanner(scope, options)::lower)
+                            .then(plan -> gather(plan, read.name(), rows, bytes, "The result of " + read.name()
+                                    + ", read more than once,").then(Kernels::number)));
             scope.register(key, value);
             shared.put(read.definition(), key);
         }

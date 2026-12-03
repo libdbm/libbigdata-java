@@ -1,17 +1,23 @@
 package com.libdbm.bigdata.format.delta;
 
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.RegisterExtension;
 import com.libdbm.bigdata.Measured;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FilterOp;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Counters;
 import com.libdbm.bigdata.format.delta.DeltaLog.Add;
 import com.libdbm.bigdata.format.delta.internal.Files;
 import com.libdbm.bigdata.format.delta.internal.Schemas;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.MemoryStorage;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.extension.RegisterExtension;
 
 import java.math.BigDecimal;
 import java.net.URISyntaxException;
@@ -19,16 +25,27 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.format.delta.BatchTests.batches;
 import static com.libdbm.bigdata.format.delta.BatchTests.drain;
 import static com.libdbm.bigdata.format.delta.FixtureTests.LOCAL;
 import static com.libdbm.bigdata.format.delta.FixtureTests.location;
-import static com.libdbm.bigdata.format.delta.ReaderTests.*;
+import static com.libdbm.bigdata.format.delta.ReaderTests.READER;
 import static com.libdbm.bigdata.format.delta.ReaderTests.add;
-import static com.libdbm.bigdata.format.delta.ReplayTests.*;
+import static com.libdbm.bigdata.format.delta.ReaderTests.metadata;
+import static com.libdbm.bigdata.format.delta.ReaderTests.parquet;
+import static com.libdbm.bigdata.format.delta.ReaderTests.protocol;
+import static com.libdbm.bigdata.format.delta.ReaderTests.row;
+import static com.libdbm.bigdata.format.delta.ReaderTests.schema;
+import static com.libdbm.bigdata.format.delta.ReaderTests.table;
+import static com.libdbm.bigdata.format.delta.ReplayTests.ROOT;
+import static com.libdbm.bigdata.format.delta.ReplayTests.commit;
+import static com.libdbm.bigdata.format.delta.ReplayTests.fixtures;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Data skipping ({@link Files#mayMatch}, {@link Files#prunable}) and the per-file reconciliation, in
@@ -210,7 +227,7 @@ class SkippingTests {
             parquet(storage, "old.parquet", table(IDS, List.of(row("id", 1L), row("id", 2L))));
             parquet(storage, "new.parquet", table(WIDE, List.of(row("id", 3L, "c", 5L))));
             commit(storage, 0, metadata(WIDE), add("old.parquet", Map.of(), stats ? "{\"numRecords\":2,"
-                            + "\"minValues\":{\"id\":1},\"maxValues\":{\"id\":2},\"nullCount\":{\"id\":0}}" : null),
+                    + "\"minValues\":{\"id\":1},\"maxValues\":{\"id\":2},\"nullCount\":{\"id\":0}}" : null),
                     add("new.parquet", Map.of(), stats ? "{\"numRecords\":1,\"minValues\":{\"id\":3,\"c\":5},"
                             + "\"maxValues\":{\"id\":3,\"c\":5},\"nullCount\":{\"id\":0,\"c\":0}}" : null));
             return storage;
@@ -283,8 +300,9 @@ class SkippingTests {
             final var schema = schema(Field.of("id", DataType.INT64).withMetadata(Map.of(Schemas.PHYSICAL,
                     "col-a1")), Field.of("part", DataType.STRING).withMetadata(Map.of(Schemas.PHYSICAL, "col-p2")));
             commit(storage, 0, protocol(2, 5, null, null), metadata(schema, List.of("part"), Map.of(Schemas.MODE,
-                            "name")), add("a.parquet", Map.of("col-p2", "x"), "{\"numRecords\":2,\"minValues\":{\"col-a1\":1},"
-                            + "\"maxValues\":{\"col-a1\":2},\"nullCount\":{\"col-a1\":0}}"),
+                    "name")), add("a.parquet", Map.of("col-p2", "x"),
+                            "{\"numRecords\":2,\"minValues\":{\"col-a1\":1},"
+                                    + "\"maxValues\":{\"col-a1\":2},\"nullCount\":{\"col-a1\":0}}"),
                     add("b.parquet", Map.of("col-p2", "y"), null));
             final var footers = Counters.current().footers.get();
             // a.parquet is skipped by its stats; b.parquet is read with the filter on its physical column.

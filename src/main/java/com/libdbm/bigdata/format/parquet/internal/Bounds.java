@@ -5,8 +5,12 @@ import com.libdbm.bigdata.core.Conversions;
 import com.libdbm.bigdata.core.DataType;
 import com.libdbm.bigdata.core.Decimal;
 import com.libdbm.bigdata.format.parquet.internal.schema.Converter;
-import com.libdbm.bigdata.format.parquet.internal.thrift.*;
+import com.libdbm.bigdata.format.parquet.internal.thrift.ConvertedType;
 import com.libdbm.bigdata.format.parquet.internal.thrift.LogicalType.TimestampType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.ParquetType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.SchemaElement;
+import com.libdbm.bigdata.format.parquet.internal.thrift.Statistics;
+import com.libdbm.bigdata.format.parquet.internal.thrift.TimeUnit;
 
 import java.math.BigInteger;
 import java.nio.ByteBuffer;
@@ -37,7 +41,7 @@ public final class Bounds {
      * @return the bounds, without statistics when {@code stats} is null; a min or max that cannot be decoded is null
      */
     public static ColumnBounds of(final Statistics stats, final DataType type, final long rows,
-                                  final Integer unsigned) {
+            final Integer unsigned) {
         if (stats == null) {
             return new ColumnBounds(null, null, null, null, rows, false);
         }
@@ -80,7 +84,7 @@ public final class Bounds {
      * @return the bounds
      */
     public static ColumnBounds of(final Statistics stats, final DataType type, final long rows,
-                                  final Integer unsigned, final SchemaElement element) {
+            final Integer unsigned, final SchemaElement element) {
         final var bounds = of(stats, type, rows, unsigned);
         if (type == DataType.DECIMAL && bounds.stats()) {
             return new ColumnBounds(decimal(stats.minValue(), element), decimal(stats.maxValue(), element),

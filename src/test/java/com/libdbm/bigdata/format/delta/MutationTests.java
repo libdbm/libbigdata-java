@@ -1,10 +1,11 @@
 package com.libdbm.bigdata.format.delta;
 
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.BoolColumn;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.format.delta.internal.Replay;
 import com.libdbm.bigdata.scan.Context;
 import com.libdbm.bigdata.scan.Formats;
@@ -12,24 +13,41 @@ import com.libdbm.bigdata.scan.Mutations;
 import com.libdbm.bigdata.sql.EngineOptions;
 import com.libdbm.bigdata.sql.SQLEngine;
 import com.libdbm.bigdata.util.JSON;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.OptionalLong;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.stream.LongStream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.format.delta.DeleteTests.id;
-import static com.libdbm.bigdata.format.delta.FixtureTests.*;
+import static com.libdbm.bigdata.format.delta.FixtureTests.LOCAL;
+import static com.libdbm.bigdata.format.delta.FixtureTests.ids;
+import static com.libdbm.bigdata.format.delta.FixtureTests.location;
+import static com.libdbm.bigdata.format.delta.FixtureTests.read;
 import static com.libdbm.bigdata.format.delta.ReaderTests.row;
 import static com.libdbm.bigdata.format.delta.ReaderTests.table;
 import static com.libdbm.bigdata.format.delta.WriterTests.actions;
 import static com.libdbm.bigdata.format.delta.WriterTests.ids;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link DeltaMutations}, the engine's DML over a Delta table, and its DELETE: SQL DML (the {@code DeltaMutations}
@@ -174,7 +192,8 @@ class MutationTests {
         final var file = path().resolve("_delta_log/" + Replay.name(version));
         final var lines = Files.readAllLines(file, StandardCharsets.UTF_8).stream().map(line -> {
             if (ok(JSON.parse(line, true)) instanceof Map<?, ?> action && action.get("add") instanceof Map<?, ?> add) {
-                @SuppressWarnings("unchecked") final var copy = new LinkedHashMap<>((Map<String, Object>) add);
+                @SuppressWarnings("unchecked")
+                final var copy = new LinkedHashMap<>((Map<String, Object>) add);
                 edit.accept(copy);
                 return JSON.write(Map.of("add", copy));
             }
@@ -243,7 +262,7 @@ class MutationTests {
             // Nothing matched: no commit.
             assertEquals(OptionalLong.empty(), ok(ok(Formats.installed().mutations(LOCAL, location(path()),
                     Context.empty())).delete(rows -> BoolColumn.of("none", Collections.nCopies(rows.size(), false)),
-                    null)));
+                            null)));
         }
 
         @Test
@@ -299,7 +318,8 @@ class MutationTests {
             ok(WRITER.write(LOCAL, location(path()), rows(0, 1, 2, 3)));
             assertEquals(OptionalLong.of(1), ok(mutations().delete(rows -> BoolColumn.of("where", rows.column("id")
                     .value().orElseThrow().values().stream().map(id -> id.equals(0L) ? Boolean.TRUE
-                            : id.equals(1L) ? null : Boolean.FALSE).toList()), null)));
+                            : id.equals(1L) ? null : Boolean.FALSE)
+                    .toList()), null)));
             assertEquals(List.of(1L, 2L, 3L), live());
             assertEquals(OptionalLong.empty(), ok(mutations().delete(rows -> BoolColumn.of("where",
                     Collections.nCopies(rows.size(), null)), null)));

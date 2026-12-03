@@ -1,11 +1,27 @@
 package com.libdbm.bigdata.sql.internal.physical;
 
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.sql.internal.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FloatColumn;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.internal.Malformed;
+import com.libdbm.bigdata.sql.internal.Batch;
+import com.libdbm.bigdata.sql.internal.Deadline;
+import com.libdbm.bigdata.sql.internal.Kernels;
+import com.libdbm.bigdata.sql.internal.Operator;
+import com.libdbm.bigdata.sql.internal.PhysicalPlan;
 import com.libdbm.bigdata.sql.internal.Runner.Scope;
 
 import java.math.BigInteger;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalLong;
 
 /**
  * UNION ALL of any number of inputs, read one after another. Each batch is aligned to the reconciled {@code schema}
@@ -44,10 +60,7 @@ public record PhysicalUnion(List<PhysicalPlan> inputs, Schema schema) implements
     static Result<Batch, ErrorDetails> align(final Batch batch, final Schema source, final Schema target) {
         final var columns = new ArrayList<Column>(target.size());
         for (var i = 0; i < target.size(); i++) {
-            final var aligned = align(batch.columns().get(i), source.get(i), target.get(i));
-            if (!(aligned instanceof Ok<Column, ErrorDetails>(var column))) {
-                return aligned.cast();
-            }
+            final var column = Malformed.unwrap(align(batch.columns().get(i), source.get(i), target.get(i)));
             columns.add(column);
         }
         return Result.ok(new Batch(columns, target, batch.rows()));
@@ -129,10 +142,7 @@ public record PhysicalUnion(List<PhysicalPlan> inputs, Schema schema) implements
                 if (current == null) {
                     current = scope.run(input::execute);
                 }
-                final var pulled = current.next();
-                if (!(pulled instanceof Ok<Optional<Batch>, ErrorDetails>(var next))) {
-                    return pulled;
-                }
+                final var next = Malformed.unwrap(current.next());
                 if (next.isPresent()) {
                     // A union passes on the rows it reads, so the output cap does not hold it.
                     return align(next.get(), input.schema(), plan.schema()).map(Optional::of);

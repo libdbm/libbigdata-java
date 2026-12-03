@@ -1,16 +1,38 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.BoolColumn;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Decimal;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.StringColumn;
+import com.libdbm.bigdata.core.Table;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import com.libdbm.bigdata.core.*;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The function registry: scalar function arguments, functions over text columns, integer literal width, and the
@@ -29,12 +51,12 @@ class FunctionsTests {
     void setup() {
         engine = ok(SQLEngine.open(EngineOptions.defaults()));
         ok(engine.register("t", Table.of("t", List.of(StringColumn.of("s", List.of("abc"), true).value(),
-                        IntegerColumn.of("n", DataType.INT64, List.of(Long.MIN_VALUE), false).value()),
+                IntegerColumn.of("n", DataType.INT64, List.of(Long.MIN_VALUE), false).value()),
                 new Schema(List.of(Field.of("s", DataType.STRING), Field.of("n", DataType.INT64)))).value()));
         ok(engine.register("u", Table.of("u", List.of(
-                                IntegerColumn.of("a", DataType.INT64, List.of(1L, 2L, 3L, 4L), false).value(),
-                                StringColumn.of("w", List.of("x", "y", "z", "w"), false).value()),
-                        new Schema(List.of(Field.of("a", DataType.INT64, false), Field.of("w", DataType.STRING, false))))
+                IntegerColumn.of("a", DataType.INT64, List.of(1L, 2L, 3L, 4L), false).value(),
+                StringColumn.of("w", List.of("x", "y", "z", "w"), false).value()),
+                new Schema(List.of(Field.of("a", DataType.INT64, false), Field.of("w", DataType.STRING, false))))
                 .value()));
     }
 
@@ -115,8 +137,9 @@ class FunctionsTests {
         assertEquals(List.of(128L, 32768L, 2147483649L, 2147483648L), new ArrayList<>(result.row(0).values()));
         // The int64 minimum has no wider integer type, so its ABS fails.
         assertEquals("integer overflow in \"ABS\": |-9223372036854775808| exceeds the signed 64-bit range (cast "
-                + "the argument to a wider/decimal type)", failsWith(engine.execute(
-                "SELECT ABS(-9223372036854775808)"), Kind.INVALID).message());
+                + "the argument to a wider/decimal type)",
+                failsWith(engine.execute(
+                        "SELECT ABS(-9223372036854775808)"), Kind.INVALID).message());
     }
 
     @Test
@@ -537,16 +560,17 @@ class FunctionsTests {
          */
         private List<String> typed(final String sql) {
             return ok(fixture.execute(sql)).schema().fields().stream().map(field -> field.type() == DataType.DECIMAL
-                            ? field.type() + "(" + field.precision() + "," + field.scale() + ")" : field.type().toString())
+                    ? field.type() + "(" + field.precision() + "," + field.scale() + ")" : field.type().toString())
                     .toList();
         }
 
         @Test
         void testStringNumericAndCOALESCEResults() {
             assertEquals(List.of("int64", "string", "decimal(38,2)", "float64", "decimal(38,0)", "int64", "int32",
-                    "decimal(38,1)"), typed("SELECT LENGTH(name), UPPER(name), "
-                    + "ROUND(CAST(1.5 AS DECIMAL(38,3)), 2), ROUND(salary), FLOOR(CAST(1.5 AS DECIMAL(38,3))), "
-                    + "ABS(CAST(1 AS TINYINT)), MOD(id, age), COALESCE(id, CAST(1.5 AS DECIMAL(38,1))) FROM t"));
+                    "decimal(38,1)"),
+                    typed("SELECT LENGTH(name), UPPER(name), "
+                            + "ROUND(CAST(1.5 AS DECIMAL(38,3)), 2), ROUND(salary), FLOOR(CAST(1.5 AS DECIMAL(38,3))), "
+                            + "ABS(CAST(1 AS TINYINT)), MOD(id, age), COALESCE(id, CAST(1.5 AS DECIMAL(38,1))) FROM t"));
         }
 
         /**
@@ -577,10 +601,11 @@ class FunctionsTests {
         void testEveryExpressionShapeIsTyped() {
             assertEquals(List.of("int32", "decimal(38,2)", "float64", "boolean", "boolean", "boolean", "boolean",
                     "int32", "decimal(10,2)", "decimal(18,3)", "string", "int64", "decimal(38,1)", "int64", "date",
-                    "timestamp", "int64"), typed("SELECT t.a + 1, price * 2, price / 2, t.a > 1, NOT flag, "
-                    + "name IS NULL, t.a IN (1, 2), -t.a, CAST(t.a AS DECIMAL(10,2)), CAST(price AS DECIMAL), "
-                    + "UPPER(name), LENGTH(name), ROUND(price, 1), YEAR(d), DATE_ADD(d, INTERVAL '1 day'), "
-                    + "d + INTERVAL '1 hour', d - d" + SCOPE));
+                    "timestamp", "int64"),
+                    typed("SELECT t.a + 1, price * 2, price / 2, t.a > 1, NOT flag, "
+                            + "name IS NULL, t.a IN (1, 2), -t.a, CAST(t.a AS DECIMAL(10,2)), CAST(price AS DECIMAL), "
+                            + "UPPER(name), LENGTH(name), ROUND(price, 1), YEAR(d), DATE_ADD(d, INTERVAL '1 day'), "
+                            + "d + INTERVAL '1 hour', d - d" + SCOPE));
         }
     }
 

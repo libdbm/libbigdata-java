@@ -1,13 +1,26 @@
 package com.libdbm.bigdata.sql.internal.physical;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
 import com.libdbm.bigdata.core.internal.Doubles;
 import com.libdbm.bigdata.core.internal.Limits;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.core.internal.Seeded;
 import com.libdbm.bigdata.sql.EngineOptions;
-import com.libdbm.bigdata.sql.internal.*;
+import com.libdbm.bigdata.sql.internal.Batch;
+import com.libdbm.bigdata.sql.internal.Deadline;
+import com.libdbm.bigdata.sql.internal.MemoryManager;
+import com.libdbm.bigdata.sql.internal.Operator;
+import com.libdbm.bigdata.sql.internal.PhysicalPlan;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalLong;
 
 /**
  * A sample. The whole input is buffered, then exactly {@code round(n * fraction)} of its n rows are yielded, chosen by
@@ -26,7 +39,8 @@ import java.util.*;
  * @param options  the engine's settings, for the memory budget with spilling off
  */
 public record PhysicalSample(PhysicalPlan input, double fraction, Long seed, long bytes, EngineOptions options)
-        implements PhysicalPlan {
+        implements
+            PhysicalPlan {
 
     /**
      * Checks the components. Throws {@link IllegalArgumentException} for a fraction outside {@code [0, 1]};
@@ -58,7 +72,7 @@ public record PhysicalSample(PhysicalPlan input, double fraction, Long seed, lon
      * @return the plan, or the Err
      */
     public static Result<PhysicalPlan, ErrorDetails> of(final PhysicalPlan input, final double fraction,
-                                                        final Long seed, final long bytes, final EngineOptions options) {
+            final Long seed, final long bytes, final EngineOptions options) {
         if (!(fraction >= 0 && fraction <= 1)) {
             return Result.fail(Kind.INVALID, "sample fraction must be between 0 and 1, got " + Doubles.text(fraction));
         }
@@ -113,10 +127,7 @@ public record PhysicalSample(PhysicalPlan input, double fraction, Long seed, lon
                 return checked.cast();
             }
             if (kept == null) {
-                final var chosen = choose();
-                if (!chosen.ok()) {
-                    return chosen.cast();
-                }
+                Malformed.unwrap(choose());
             }
             if (emitted >= kept.length) {
                 return Result.ok(Optional.empty());
@@ -135,37 +146,25 @@ public record PhysicalSample(PhysicalPlan input, double fraction, Long seed, lon
             var count = 0L;
             var bytes = 0L;
             while (true) {
-                final var pulled = input.next();
-                if (!(pulled instanceof Ok<Optional<Batch>, ErrorDetails>(var next))) {
-                    return pulled.cast();
-                }
+                final var next = Malformed.unwrap(input.next());
                 if (next.isEmpty()) {
                     break;
                 }
                 final var batch = next.get();
                 count += batch.rows();
                 bytes += batch.memory();
-                final var capped = Limits.enforce(count, bytes, null, plan.bytes(), "sample input");
-                if (!capped.ok()) {
-                    return capped;
-                }
+                Malformed.unwrap(Limits.enforce(count, bytes, null, plan.bytes(), "sample input"));
                 if (!reservation.reserve(batch.memory())) {
                     return Result.fail(Kind.LIMIT, "sample input exceeds the memory budget");
                 }
                 batches.add(batch);
-                final var deadline = Deadline.check();
-                if (!deadline.ok()) {
-                    return deadline;
-                }
+                Malformed.unwrap(Deadline.check());
             }
             if (batches.isEmpty()) {
                 kept = new int[0];
                 return Result.ok(null);
             }
-            final var merged = Batch.concat(batches, batches.getFirst().schema());
-            if (!(merged instanceof Ok<Batch, ErrorDetails>(var all))) {
-                return merged.cast();
-            }
+            final var all = Malformed.unwrap(Batch.concat(batches, batches.getFirst().schema()));
             final var size = all.rows();
             final var take = (int) Math.round(size * plan.fraction());
             final var indices = new int[size];

@@ -1,10 +1,5 @@
 package com.libdbm.bigdata.format.iceberg;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
 import com.libdbm.bigdata.core.DataType;
 import com.libdbm.bigdata.core.Field;
 import com.libdbm.bigdata.core.Table;
@@ -20,6 +15,11 @@ import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.util.JSON;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -27,13 +27,21 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.format.iceberg.Handmade.table;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The writer's field ids and type mapping as they land on disk: the field ids an overwrite assigns, narrow int
@@ -127,7 +135,7 @@ class SchemaWriteTests {
         }
 
         private static Map<String, DataType> types(final String first, final DataType one, final String second,
-                                                   final DataType two) {
+                final DataType two) {
             final var types = new LinkedHashMap<String, DataType>();
             types.put(first, one);
             if (second != null) {

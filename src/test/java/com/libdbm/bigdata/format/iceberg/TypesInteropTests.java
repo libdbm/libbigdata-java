@@ -1,26 +1,37 @@
 package com.libdbm.bigdata.format.iceberg;
 
-import org.junit.jupiter.api.Tag;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Decimal;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Interval;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.util.JSON;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.lang.ProcessBuilder.Redirect;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * An append to a pyiceberg table with {@code decimal(12, 2)}, {@code fixed[4]} and {@code uuid} columns lands
@@ -77,7 +88,7 @@ class TypesInteropTests {
     }
 
     private static Table row(final Table existing, final long id, final long cents, final byte[] fixed,
-                             final String uuid) {
+            final String uuid) {
         return ok(Table.rows("t", List.of(Map.of("id", id, "d", new Decimal(BigInteger.valueOf(
                 cents), 2), "f", fixed, "u", UUID.fromString(uuid))), existing.schema()));
     }
@@ -137,15 +148,17 @@ class TypesInteropTests {
         rows.add(empty);
         ok(WRITER.write(STORAGE, Location.file(table.toString()), ok(Table.rows("t", rows, schema))));
         assertEquals(List.of("fixed[16]", "list<fixed[16]>", List.of(List.of(1L, "01000000feffffff0300000000000000",
-                List.of("0000000001000000ffffffffffffffff")), Arrays.asList(2L, null, null))), python("""
-                import json
-                from pyiceberg.table import StaticTable
-                t = StaticTable.from_metadata("%s")
-                fields = t.schema().fields
-                rows = sorted(t.scan().to_arrow().to_pylist(), key=lambda r: r["id"])
-                hexed = lambda v: None if v is None else v.hex()
-                print(json.dumps([str(fields[1].field_type), str(fields[2].field_type), [[r["id"], hexed(r["x"]),
-                    None if r["l"] is None else [hexed(v) for v in r["l"]]] for r in rows]]))
-                """.formatted(Tables.latest(table))));
+                List.of("0000000001000000ffffffffffffffff")), Arrays.asList(2L, null, null))),
+                python("""
+                        import json
+                        from pyiceberg.table import StaticTable
+                        t = StaticTable.from_metadata("%s")
+                        fields = t.schema().fields
+                        rows = sorted(t.scan().to_arrow().to_pylist(), key=lambda r: r["id"])
+                        hexed = lambda v: None if v is None else v.hex()
+                        print(json.dumps([str(fields[1].field_type), str(fields[2].field_type), [[r["id"], hexed(r["x"]),
+                            None if r["l"] is None else [hexed(v) for v in r["l"]]] for r in rows]]))
+                        """
+                        .formatted(Tables.latest(table))));
     }
 }

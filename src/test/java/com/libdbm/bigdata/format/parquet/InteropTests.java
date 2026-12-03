@@ -1,5 +1,19 @@
 package com.libdbm.bigdata.format.parquet;
 
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.core.internal.Version;
+import com.libdbm.bigdata.scan.ScanOptions;
+import com.libdbm.bigdata.sql.EngineOptions;
+import com.libdbm.bigdata.sql.SQLEngine;
+import com.libdbm.bigdata.storage.LocalStorage;
+import com.libdbm.bigdata.storage.Location;
+import com.libdbm.bigdata.util.JSON;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -8,14 +22,6 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.core.internal.Version;
-import com.libdbm.bigdata.scan.ScanOptions;
-import com.libdbm.bigdata.sql.EngineOptions;
-import com.libdbm.bigdata.sql.SQLEngine;
-import com.libdbm.bigdata.storage.LocalStorage;
-import com.libdbm.bigdata.storage.Location;
-import com.libdbm.bigdata.util.JSON;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -28,18 +34,32 @@ import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.*;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * Interoperability with DuckDB (the {@code duckdb} command) and pyarrow ({@code python3}): every table of
@@ -436,11 +456,11 @@ class InteropTests {
             case MAP -> {
                 final var entry = field.children().getFirst().children();
                 yield ((Map<?, ?>) value).entrySet().stream().map(pair -> "(" + python(pair.getKey(),
-                                entry.getFirst()) + ", " + python(pair.getValue(), entry.get(1)) + ")")
+                        entry.getFirst()) + ", " + python(pair.getValue(), entry.get(1)) + ")")
                         .collect(Collectors.joining(", ", "[", "]"));
             }
             case STRUCT -> field.children().stream().map(child -> json(child.name()) + ": "
-                            + python(((Map<?, ?>) value).get(child.name()), child))
+                    + python(((Map<?, ?>) value).get(child.name()), child))
                     .collect(Collectors.joining(", ", "{", "}"));
             case NULL -> "null";
         };
@@ -553,10 +573,10 @@ class InteropTests {
                 final var entry = field.children().getFirst().children();
                 yield ((Map<?, ?>) value).entrySet().stream().map(pair -> literal(pair.getKey(), entry.getFirst())
                         + ": " + literal(pair.getValue(), entry.get(1))).collect(Collectors.joining(", ", "MAP {",
-                        "}"));
+                                "}"));
             }
             case STRUCT -> field.children().stream().map(child -> "'" + child.name() + "': "
-                            + literal(((Map<?, ?>) value).get(child.name()), child))
+                    + literal(((Map<?, ?>) value).get(child.name()), child))
                     .collect(Collectors.joining(", ", "{", "}"));
             case NULL -> "NULL";
         };

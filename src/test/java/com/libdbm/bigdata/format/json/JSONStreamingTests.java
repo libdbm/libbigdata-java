@@ -1,12 +1,18 @@
 package com.libdbm.bigdata.format.json;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.MemoryStorage;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -18,7 +24,10 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Tests reading JSON files, whole or in batches, including the file forms of the cases {@link JSONReaderTests} reads
@@ -41,7 +50,7 @@ class JSONStreamingTests {
     private Path directory;
 
     private static Result<Table, ErrorDetails> attempt(final JSONOptions options, final Location location,
-                                                       final ScanOptions scan) {
+            final ScanOptions scan) {
         return new JSONReader(options).read(new LocalStorage(), location, scan);
     }
 
@@ -50,7 +59,7 @@ class JSONStreamingTests {
     }
 
     private static List<Result<Table, ErrorDetails>> stream(final JSONOptions options, final Location location,
-                                                            final int size, final Schema schema) {
+            final int size, final Schema schema) {
         try (var batches = new JSONReader(options).batches(new LocalStorage(), location, size,
                 ScanOptions.defaults(), schema)) {
             return batches.toList();
@@ -58,7 +67,7 @@ class JSONStreamingTests {
     }
 
     private static List<Result<Table, ErrorDetails>> stream(final JSONOptions options, final Location location,
-                                                            final int size) {
+            final int size) {
         return stream(options, location, size, null);
     }
 
@@ -66,7 +75,7 @@ class JSONStreamingTests {
      * The batches, each of which must be Ok.
      */
     private static List<Table> batches(final JSONOptions options, final Location location, final int size,
-                                       final Schema schema) {
+            final Schema schema) {
         return stream(options, location, size, schema).stream().map(Result::value).toList();
     }
 

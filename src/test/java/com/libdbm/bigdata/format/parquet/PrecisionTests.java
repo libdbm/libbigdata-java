@@ -1,10 +1,12 @@
 package com.libdbm.bigdata.format.parquet;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Conversions;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.format.parquet.internal.thrift.CompactReader;
 import com.libdbm.bigdata.format.parquet.internal.thrift.CompactWriter;
 import com.libdbm.bigdata.format.parquet.internal.thrift.FileMetaData;
@@ -13,6 +15,10 @@ import com.libdbm.bigdata.format.parquet.internal.thrift.SchemaElement;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.io.IOException;
 import java.math.BigInteger;
@@ -21,12 +27,16 @@ import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 /**
  * A Parquet decimal past its declared precision: the writer refuses it, from a table's primitive column as from its
@@ -57,7 +67,7 @@ class PrecisionTests {
             schema.add(!"value".equals(element.name()) ? element : new SchemaElement(element.type(),
                     element.length(), element.repetition(), element.name(), element.children(), element.converted(),
                     element.scale(), 3, element.id(), element.logical() instanceof DecimalType decimal
-                    ? new DecimalType(decimal.scale(), 3) : element.logical()));
+                            ? new DecimalType(decimal.scale(), 3) : element.logical()));
         }
         final var writer = new CompactWriter();
         new FileMetaData(metadata.version(), schema, metadata.rows(), metadata.groups(), metadata.metadata(),

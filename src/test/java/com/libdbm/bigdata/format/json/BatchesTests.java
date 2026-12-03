@@ -1,11 +1,17 @@
 package com.libdbm.bigdata.format.json;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.MemoryStorage;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -13,9 +19,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * A streamed JSON read decodes the sample and each later record straight into the value lists of its batch, with no
@@ -46,10 +52,10 @@ class BatchesTests {
 
     // Every batch of size, or the failure that ends them, as the batches' row maps and then the failure.
     private List<Object> batches(final JSONOptions options, final Location location, final int size,
-                                 final ScanOptions scan, final Schema schema) {
+            final ScanOptions scan, final Schema schema) {
         final var out = new ArrayList<Object>();
         try (var stream = new JSONReader(options).batches(storage, location, size, scan, schema)) {
-            for (final var iterator = stream.iterator(); iterator.hasNext(); ) {
+            for (final var iterator = stream.iterator(); iterator.hasNext();) {
                 final Result<Table, ErrorDetails> batch = iterator.next();
                 out.add(batch.ok() ? batch.value().rows()
                         : batch.error().kind().name() + ": " + batch.error().message());
@@ -63,8 +69,8 @@ class BatchesTests {
     void testAKeyOutsideTheSampleFailsWithItsMessage() {
         final var location = file("late.jsonl", "{\"a\":1}\n{\"a\":2}\n{\"a\":3}\n{\"b\":4,\"a\":5}\n");
         assertEquals(List.of(List.of(row("a", 1L), row("a", 2L)),
-                        "CORRUPT: JSON field \"b\" is absent from the schema inferred from the first 2 record(s); increase "
-                                + "sample or use read for whole-file inference"),
+                "CORRUPT: JSON field \"b\" is absent from the schema inferred from the first 2 record(s); increase "
+                        + "sample or use read for whole-file inference"),
                 batches(SAMPLED, location, 2, ALL, null));
     }
 
@@ -116,8 +122,8 @@ class BatchesTests {
     void testATypeErrorNamesItsRecordAfterSeveralBatches() {
         final var location = file("kinds.jsonl", "{\"a\":1}\n{\"a\":2}\n\n{\"a\":3}\n{\"a\":4}\n{\"a\":\"x\"}\n");
         assertEquals(List.of(List.of(row("a", 1L), row("a", 2L)), List.of(row("a", 3L), row("a", 4L)),
-                        "SCHEMA: JSON record 5 of " + location + ": column \"a\" is int64, inferred from the first 2 "
-                                + "record(s), but holds a string, \"x\"; pass an explicit schema or a larger sample"),
+                "SCHEMA: JSON record 5 of " + location + ": column \"a\" is int64, inferred from the first 2 "
+                        + "record(s), but holds a string, \"x\"; pass an explicit schema or a larger sample"),
                 batches(SAMPLED, location, 2, ALL, null));
     }
 
@@ -146,14 +152,14 @@ class BatchesTests {
         final var location = file("flat.jsonl", "{\"u\":{\"n\":1}}\n{\"u\":{\"n\":2},\"u\":{\"n\":3}}\n"
                 + "{\"u\":{\"n\":4}}\n{\"u.n\":5,\"u\":{\"n\":6}}\n");
         assertEquals(List.of(List.of(row("u.n", 1L), row("u.n", 3L), row("u.n", 4L)),
-                        "CORRUPT: JSON flattening produced the duplicate field \"u.n\": a literal key and a nested path "
-                                + "collide on it. Read with flatten(false), or rename the field."),
+                "CORRUPT: JSON flattening produced the duplicate field \"u.n\": a literal key and a nested path "
+                        + "collide on it. Read with flatten(false), or rename the field."),
                 batches(options, location, 3, ALL, null));
         final var dropped = file("dropped.jsonl", "{\"a\":1}\n{\"a\":2}\n{\"x.y\":5,\"x\":{\"y\":6},\"a\":3}\n");
         final var projected = ScanOptions.builder().maxRows(null).maxBytes(null).projection(List.of("a")).build();
         assertEquals(List.of(List.of(row("a", 1L), row("a", 2L)),
-                        "CORRUPT: JSON flattening produced the duplicate field \"x.y\": a literal key and a nested path "
-                                + "collide on it. Read with flatten(false), or rename the field."),
+                "CORRUPT: JSON flattening produced the duplicate field \"x.y\": a literal key and a nested path "
+                        + "collide on it. Read with flatten(false), or rename the field."),
                 batches(options, dropped, 2, projected, null));
     }
 
@@ -164,7 +170,7 @@ class BatchesTests {
         assertEquals(List.of("UNSUPPORTED: expand is not supported by batches"),
                 batches(JSONOptions.builder().expand(true).build(), location, 2, ALL, null));
         failsWith(new JSONReader(JSONOptions.defaults()).read(storage, file("x.jsonl", "{\"a\":1}\n{\"b\":2}\n"),
-                        ScanOptions.builder().projection(List.of("nope")).build()), Kind.INVALID,
+                ScanOptions.builder().projection(List.of("nope")).build()), Kind.INVALID,
                 "Unknown column(s) in projection: nope");
     }
 

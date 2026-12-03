@@ -1,10 +1,23 @@
 package com.libdbm.bigdata.format.parquet.internal.schema;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Conversions;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Interval;
+import com.libdbm.bigdata.core.Schema;
 import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.format.parquet.ParquetWriter;
-import com.libdbm.bigdata.format.parquet.internal.thrift.*;
-import com.libdbm.bigdata.format.parquet.internal.thrift.LogicalType.*;
+import com.libdbm.bigdata.format.parquet.internal.thrift.ConvertedType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.LogicalType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.LogicalType.DecimalType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.LogicalType.IntType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.LogicalType.Tag;
+import com.libdbm.bigdata.format.parquet.internal.thrift.LogicalType.TimeType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.LogicalType.TimestampType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.ParquetType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.Repetition;
+import com.libdbm.bigdata.format.parquet.internal.thrift.SchemaElement;
+import com.libdbm.bigdata.format.parquet.internal.thrift.TimeUnit;
 
 import java.math.BigInteger;
 import java.nio.ByteBuffer;

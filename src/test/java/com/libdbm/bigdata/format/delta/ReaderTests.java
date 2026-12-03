@@ -1,9 +1,10 @@
 package com.libdbm.bigdata.format.delta;
 
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.format.delta.DeltaLog.Add;
 import com.libdbm.bigdata.format.delta.DeltaLog.Metadata;
 import com.libdbm.bigdata.format.delta.DeltaLog.Protocol;
@@ -15,6 +16,9 @@ import com.libdbm.bigdata.format.parquet.ParquetWriter;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.MemoryStorage;
 import com.libdbm.bigdata.util.JSON;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.net.URISyntaxException;
@@ -22,14 +26,24 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static com.libdbm.bigdata.format.delta.FixtureTests.*;
-import static com.libdbm.bigdata.format.delta.ReplayTests.*;
+import static com.libdbm.bigdata.format.delta.FixtureTests.LOCAL;
+import static com.libdbm.bigdata.format.delta.FixtureTests.copy;
+import static com.libdbm.bigdata.format.delta.FixtureTests.ids;
+import static com.libdbm.bigdata.format.delta.FixtureTests.location;
+import static com.libdbm.bigdata.format.delta.ReplayTests.ROOT;
+import static com.libdbm.bigdata.format.delta.ReplayTests.commit;
+import static com.libdbm.bigdata.format.delta.ReplayTests.fixtures;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
  * {@link DeltaReader#read}, {@link DeltaReader#schema} and {@link DeltaReader#version}. Through the writer: path
@@ -72,12 +86,12 @@ class ReaderTests {
     }
 
     static String protocol(final int reader, final int writer, final List<String> readerFeatures,
-                           final List<String> writerFeatures) {
+            final List<String> writerFeatures) {
         return Actions.write(new Protocol(reader, writer, readerFeatures, writerFeatures));
     }
 
     static String metadata(final Schema schema, final List<String> partitions,
-                           final Map<String, String> configuration) {
+            final Map<String, String> configuration) {
         return Actions.write(new Metadata("t", null, Schemas.toJSON(schema), partitions, configuration, null));
     }
 
@@ -328,8 +342,9 @@ class ReaderTests {
             final var text = Field.of("clock", DataType.STRING).withMetadata(Map.of("extended.type", "time"));
             final var schema = schema(micros, text);
             parquet(storage, "a.parquet", table(schema(Field.of("at", DataType.INT64),
-                    Field.of("clock", DataType.STRING)), List.of(row("at", 3_723_000_001L, "clock",
-                    "23:59:59.999999"))));
+                    Field.of("clock", DataType.STRING)),
+                    List.of(row("at", 3_723_000_001L, "clock",
+                            "23:59:59.999999"))));
             commit(storage, 0, metadata(schema), add("a.parquet"));
             final var table = read(storage, ScanOptions.defaults());
             assertEquals(List.of(DataType.TIME, DataType.TIME), table.schema().fields().stream().map(Field::type)

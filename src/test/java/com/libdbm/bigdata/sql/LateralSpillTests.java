@@ -1,11 +1,11 @@
 package com.libdbm.bigdata.sql;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.scan.ScanOptions;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -15,11 +15,11 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Random;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.JoinResidualTests.numbers;
 import static com.libdbm.bigdata.sql.JoinResidualTests.side;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * A LATERAL subquery's plan (D's DISTINCT, the subquery's GROUP BY over D and the join back, all the engine's own

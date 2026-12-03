@@ -1,13 +1,24 @@
 package com.libdbm.bigdata.sql.internal;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Profile;
 import com.libdbm.bigdata.core.internal.Profiled;
 import com.libdbm.bigdata.scan.Scan;
 import com.libdbm.bigdata.sql.internal.logical.LogicalPlan;
 import com.libdbm.bigdata.sql.parser.Statement;
 
-import java.util.*;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -214,7 +225,7 @@ public final class Catalog {
      *                 a planner first asks
      */
     public record Source(String path, Schema schema, Supplier<Result<Scan, ErrorDetails>> open, OptionalLong rows,
-                         Function<String, Profile> profiles) {
+            Function<String, Profile> profiles) {
 
         /**
          * Checks the components.
@@ -242,7 +253,7 @@ public final class Catalog {
          * @param rows   the rows the metadata reports, or empty
          */
         public Source(final String path, final Schema schema, final Supplier<Result<Scan, ErrorDetails>> open,
-                      final OptionalLong rows) {
+                final OptionalLong rows) {
             this(path, schema, open, rows, profiler(open));
         }
 
@@ -262,9 +273,9 @@ public final class Catalog {
          */
         private static Function<String, Profile> profiler(final Supplier<Result<Scan, ErrorDetails>> open) {
             final var known = new ConcurrentHashMap<String, Profile>();
-            return column -> known.computeIfAbsent(column, name -> open.get() instanceof Ok<Scan, ErrorDetails>(
-                    var scan
-            ) && scan instanceof Profiled profiled ? profiled.profile(name) : Profile.NONE);
+            return column -> known.computeIfAbsent(column,
+                    name -> open.get() instanceof Ok<Scan, ErrorDetails>(var scan) && scan instanceof Profiled profiled
+                            ? profiled.profile(name) : Profile.NONE);
         }
     }
 

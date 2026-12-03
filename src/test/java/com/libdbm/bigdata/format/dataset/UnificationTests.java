@@ -1,9 +1,11 @@
 package com.libdbm.bigdata.format.dataset;
 
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Decimal;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.format.arrow.ArrowOptions;
 import com.libdbm.bigdata.format.arrow.ArrowWriter;
 import com.libdbm.bigdata.format.parquet.ParquetOptions;
@@ -13,18 +15,30 @@ import com.libdbm.bigdata.scan.Formats;
 import com.libdbm.bigdata.scan.Scan;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.Location;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.math.BigInteger;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static com.libdbm.bigdata.format.dataset.DiscoveryTests.*;
+import static com.libdbm.bigdata.format.dataset.DiscoveryTests.LOCAL;
+import static com.libdbm.bigdata.format.dataset.DiscoveryTests.READER;
+import static com.libdbm.bigdata.format.dataset.DiscoveryTests.parquet;
+import static com.libdbm.bigdata.format.dataset.DiscoveryTests.read;
+import static com.libdbm.bigdata.format.dataset.DiscoveryTests.values;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * Schema unification across files: a union of fields with null-fill, a type conflict, decimals of other scales,

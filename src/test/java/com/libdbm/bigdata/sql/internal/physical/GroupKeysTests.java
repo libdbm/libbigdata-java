@@ -1,22 +1,34 @@
 package com.libdbm.bigdata.sql.internal.physical;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Key;
 import com.libdbm.bigdata.sql.EngineOptions;
 import com.libdbm.bigdata.sql.SQLEngine;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.math.BigInteger;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
 import java.util.concurrent.TimeUnit;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The path the aggregate takes for its keys. GROUP BY, DISTINCT and the inner
@@ -212,9 +224,12 @@ class GroupKeysTests {
         try (var engine = ok(SQLEngine.open(EngineOptions.unbounded()))) {
             final var midnight = Instant.parse("2024-01-02T00:00:00Z");
             ok(engine.register("t", ok(Table.rows("t", List.of(Map.of("d", midnight, "s", midnight.plusSeconds(1),
-                    "a", BigInteger.valueOf(15), "b", BigInteger.valueOf(150))), new Schema(List.of(Field.of("d",
-                    DataType.DATE), Field.of("s", DataType.TIMESTAMP), Field.of("a", DataType.DECIMAL).withDecimal(
-                    9, 1), Field.of("b", DataType.DECIMAL).withDecimal(9, 2)))))));
+                    "a", BigInteger.valueOf(15), "b", BigInteger.valueOf(150))), new Schema(
+                            List.of(Field.of("d",
+                                    DataType.DATE), Field.of("s", DataType.TIMESTAMP),
+                                    Field.of("a", DataType.DECIMAL).withDecimal(
+                                            9, 1),
+                                    Field.of("b", DataType.DECIMAL).withDecimal(9, 2)))))));
             final var out = new ArrayList<Table>();
             final var times = choices(engine, "SELECT k, COUNT(*) AS c FROM (SELECT d AS k FROM t UNION ALL "
                     + "SELECT s AS k FROM t UNION ALL SELECT CAST(d AS TIMESTAMP) AS k FROM t) q GROUP BY k", out);

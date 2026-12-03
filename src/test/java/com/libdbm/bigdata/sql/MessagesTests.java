@@ -1,18 +1,18 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Table;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import com.libdbm.bigdata.core.Kind;
-import com.libdbm.bigdata.core.Table;
 
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static com.libdbm.bigdata.sql.CTETests.row;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 /**
  * Parser and binder errors name the rule broken, over a table {@code t}.

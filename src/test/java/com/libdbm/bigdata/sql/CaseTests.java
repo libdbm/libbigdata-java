@@ -1,16 +1,23 @@
 package com.libdbm.bigdata.sql;
 
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.StringColumn;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.format.parquet.ParquetOptions;
 import com.libdbm.bigdata.format.parquet.ParquetReader;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.math.BigInteger;
 import java.nio.file.Path;
@@ -21,9 +28,9 @@ import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * CASE and COALESCE: value coercion in memory, the typing by {@code commonType}, the coercion of each branch's values
@@ -34,7 +41,8 @@ class CaseTests {
     private SQLEngine engine;
 
     private static Set<Class<?>> classes(final Table table, final String name) {
-        return table.column(name).value().orElseThrow().values().stream().map(Object::getClass).collect(Collectors.toSet());
+        return table.column(name).value().orElseThrow().values().stream().map(Object::getClass)
+                .collect(Collectors.toSet());
     }
 
     private static List<String> texts(final Table table, final String name) {
@@ -45,14 +53,14 @@ class CaseTests {
     void setup() {
         engine = ok(SQLEngine.open(EngineOptions.defaults()));
         ok(engine.register("t", Table.of("t", List.of(
-                        IntegerColumn.of("id", DataType.INT64, List.of(1L, 2L, 3L), false).value(),
-                        ListColumn.of("d", DataType.DECIMAL, List.of(BigInteger.valueOf(150), BigInteger.valueOf(250),
-                                BigInteger.valueOf(350)), true).value()),
+                IntegerColumn.of("id", DataType.INT64, List.of(1L, 2L, 3L), false).value(),
+                ListColumn.of("d", DataType.DECIMAL, List.of(BigInteger.valueOf(150), BigInteger.valueOf(250),
+                        BigInteger.valueOf(350)), true).value()),
                 new Schema(List.of(Field.of("id", DataType.INT64, false), Field.decimal("d", 10, 2)))).value()));
         ok(engine.register("u", Table.of("u", List.of(
-                                IntegerColumn.of("a", DataType.INT64, List.of(1L, 2L, 3L, 4L), false).value(),
-                                StringColumn.of("s", List.of("x", "y", "z", "w"), false).value()),
-                        new Schema(List.of(Field.of("a", DataType.INT64, false), Field.of("s", DataType.STRING, false))))
+                IntegerColumn.of("a", DataType.INT64, List.of(1L, 2L, 3L, 4L), false).value(),
+                StringColumn.of("s", List.of("x", "y", "z", "w"), false).value()),
+                new Schema(List.of(Field.of("a", DataType.INT64, false), Field.of("s", DataType.STRING, false))))
                 .value()));
     }
 
@@ -347,9 +355,9 @@ class CaseTests {
         void setup() {
             engine = ok(SQLEngine.open(EngineOptions.defaults()));
             ok(engine.register("t", Table.of("t", List.of(
-                                    IntegerColumn.of("x", DataType.INT64, List.of(999L, 3037000500L, 2L), false).value(),
-                                    IntegerColumn.of("a", DataType.INT64, Arrays.asList(1L, 2L, null), true).value()),
-                            new Schema(List.of(Field.of("x", DataType.INT64, false), Field.of("a", DataType.INT64, true))))
+                    IntegerColumn.of("x", DataType.INT64, List.of(999L, 3037000500L, 2L), false).value(),
+                    IntegerColumn.of("a", DataType.INT64, Arrays.asList(1L, 2L, null), true).value()),
+                    new Schema(List.of(Field.of("x", DataType.INT64, false), Field.of("a", DataType.INT64, true))))
                     .value()));
         }
 

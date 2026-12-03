@@ -1,16 +1,20 @@
 package com.libdbm.bigdata.format.parquet;
 
+import com.libdbm.bigdata.core.Kind;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import com.libdbm.bigdata.core.Kind;
 
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link ParquetOptions}: the defaults, the builder, and {@link ParquetOptions#check}, which returns INVALID for
@@ -32,6 +36,8 @@ class ParquetOptionsTests {
         assertTrue(options.checksums());
         assertNull(options.creator());
         assertEquals(Map.of(), options.metadata());
+        assertEquals(64L << 10, options.gap());
+        assertEquals(64L << 20, options.span());
         ok(options.check());
     }
 
@@ -39,7 +45,7 @@ class ParquetOptionsTests {
     void testToBuilderKeepsEveryOption() {
         final var options = ParquetOptions.builder().verify(false).tolerate(true).page(8).concurrency(4).version(2)
                 .rows(10).compression(ParquetCompression.ZSTD).statistics(false).checksums(false).creator("me")
-                .metadata(Map.of("app.version", "1")).build();
+                .metadata(Map.of("app.version", "1")).gap(-1).span(5).build();
         assertEquals(options, options.toBuilder().build());
         assertEquals(ParquetCompression.GZIP, options.toBuilder().compression(ParquetCompression.GZIP).build()
                 .compression());
@@ -73,6 +79,15 @@ class ParquetOptionsTests {
                 "ParquetOptions.page must be at least 1 (got 0)");
         failsWith(ParquetOptions.builder().concurrency(0).build().check(), Kind.INVALID,
                 "ParquetOptions.concurrency must be at least 1 (got 0)");
+    }
+
+    @Test
+    void testAGapBelowMinusOneOrANegativeSpanIsInvalid() {
+        failsWith(ParquetOptions.builder().gap(-2).build().check(), Kind.INVALID,
+                "ParquetOptions.gap must be at least -1 (got -2)");
+        failsWith(ParquetOptions.builder().span(-1).build().check(), Kind.INVALID,
+                "ParquetOptions.span must be at least 0 (got -1)");
+        ok(ParquetOptions.builder().gap(-1).span(0).build().check());
     }
 
     @Nested

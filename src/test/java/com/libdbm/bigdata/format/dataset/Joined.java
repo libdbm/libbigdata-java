@@ -65,7 +65,7 @@ public final class Joined {
     public static String read(final String heap, final Path directory) {
         final var java = ProcessHandle.current().info().command().orElseThrow();
         final var path = Stream.of(System.getProperty("java.class.path", ""),
-                        System.getProperty("jdk.module.path", ""))
+                System.getProperty("jdk.module.path", ""))
                 .flatMap(entries -> Arrays.stream(entries.split(File.pathSeparator)))
                 .filter(entry -> !entry.isEmpty()).collect(Collectors.joining(File.pathSeparator));
         try {

@@ -1,8 +1,14 @@
 package com.libdbm.bigdata.sql.internal.planner;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Decimal;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.sql.EngineOptions;
-import com.libdbm.bigdata.sql.internal.Batch;
 import com.libdbm.bigdata.sql.internal.Catalog;
 import com.libdbm.bigdata.sql.internal.PhysicalPlan;
 import com.libdbm.bigdata.sql.internal.logical.LogicalExpression;
@@ -12,7 +18,12 @@ import com.libdbm.bigdata.sql.parser.Relation;
 import com.libdbm.bigdata.sql.parser.Statement;
 
 import java.math.BigInteger;
-import java.util.*;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 /**
  * The value of each uncorrelated scalar subquery and EXISTS of a statement, run once before the statement is planned,
@@ -48,7 +59,7 @@ public final class Constants {
      * scalar subquery returned more than one row}, or a subquery's own Err as it runs
      */
     public static Result<Constants, ErrorDetails> run(final Catalog catalog, final Map<Object, String> shared,
-                                                      final EngineOptions options, final List<Statement.Query> roots) {
+            final EngineOptions options, final List<Statement.Query> roots) {
         Objects.requireNonNull(catalog, "catalog");
         Objects.requireNonNull(shared, "shared");
         Objects.requireNonNull(options, "options");
@@ -65,8 +76,8 @@ public final class Constants {
             if (constants.values.containsKey(key)) {
                 continue;
             }
-            final var planned = new LogicalPlanBuilder(catalog, shared, constants)
-                    .within(visit.scope(), select).then(new QueryPlanner(catalog, options)::lower);
+            final var planned = Malformed.caught(() -> new LogicalPlanBuilder(catalog, shared, constants)
+                    .within(visit.scope(), select).then(new QueryPlanner(catalog, options)::lower));
             if (!(planned instanceof Ok<PhysicalPlan, ErrorDetails>(var plan))) {
                 continue; // correlated, or wrong: the statement's plan says which
             }
@@ -74,10 +85,7 @@ public final class Constants {
             if (!exists && width != 1) {
                 return Result.fail(Kind.INVALID, "A scalar subquery returns one column, not " + width);
             }
-            final var value = first(plan, exists ? 1 : 2);
-            if (!(value instanceof Ok<Rows, ErrorDetails>(var rows))) {
-                return value.cast();
-            }
+            final var rows = Malformed.unwrap(first(plan, exists ? 1 : 2));
             if (exists) {
                 constants.values.put(key, new LogicalExpression.Literal(rows.count() > 0, DataType.BOOLEAN));
                 continue;
@@ -98,10 +106,7 @@ public final class Constants {
             var count = 0L;
             Object value = null;
             while (count < most) {
-                final var pulled = operator.next();
-                if (!(pulled instanceof Ok<Optional<Batch>, ErrorDetails>(var next))) {
-                    return pulled.cast();
-                }
+                final var next = Malformed.unwrap(operator.next());
                 if (next.isEmpty()) {
                     break;
                 }

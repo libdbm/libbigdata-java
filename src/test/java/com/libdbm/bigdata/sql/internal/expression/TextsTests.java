@@ -1,14 +1,14 @@
 package com.libdbm.bigdata.sql.internal.expression;
 
-import org.junit.jupiter.api.Test;
 import com.libdbm.bigdata.core.StringColumn;
+import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * The string kernels over whole columns give the values the row kernels give, over

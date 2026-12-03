@@ -1,17 +1,27 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FloatColumn;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import com.libdbm.bigdata.core.*;
 
-import java.util.*;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
  * Binding: an unknown column fails loud, valid queries still work, an outer join still gives its NULLs, and an
@@ -25,10 +35,11 @@ class BindingTests {
     void setup() {
         engine = ok(SQLEngine.open(EngineOptions.defaults()));
         ok(engine.register("t", Table.of("t", List.of(
-                        IntegerColumn.of("id", DataType.INT64, List.of(3L, 1L, 2L), false).value(),
-                        FloatColumn.of("amount", DataType.FLOAT64, List.of(30.0, 10.0, 20.0), false).value()),
+                IntegerColumn.of("id", DataType.INT64, List.of(3L, 1L, 2L), false).value(),
+                FloatColumn.of("amount", DataType.FLOAT64, List.of(30.0, 10.0, 20.0), false).value()),
                 new Schema(List.of(Field.of("id", DataType.INT64, false), Field.of("amount", DataType.FLOAT64,
-                        false)))).value()));
+                        false))))
+                .value()));
     }
 
     @AfterEach
@@ -70,8 +81,8 @@ class BindingTests {
         ok(engine.register("l", Table.of("l", List.of(IntegerColumn.of("k", DataType.INT64, List.of(1L, 2L), false)
                 .value()), new Schema(List.of(Field.of("k", DataType.INT64, false)))).value()));
         ok(engine.register("r", Table.of("r", List.of(IntegerColumn.of("k", DataType.INT64, List.of(1L), false)
-                                .value(), IntegerColumn.of("v", DataType.INT64, List.of(99L), false).value()),
-                        new Schema(List.of(Field.of("k", DataType.INT64, false), Field.of("v", DataType.INT64, true))))
+                .value(), IntegerColumn.of("v", DataType.INT64, List.of(99L), false).value()),
+                new Schema(List.of(Field.of("k", DataType.INT64, false), Field.of("v", DataType.INT64, true))))
                 .value()));
         final var rows = ok(engine.execute("SELECT l.k, r.v FROM l LEFT JOIN r ON l.k = r.k ORDER BY l.k")).rows();
         assertEquals(2, rows.size());
@@ -147,7 +158,8 @@ class BindingTests {
                     JoinTests.values(fixture, sql));
             assertEquals(List.of(List.of(9L), List.of(30L)),
                     JoinTests.values(fixture, "SELECT age AS Years FROM t WHERE id < 3 ORDER BY years"));
-            assertEquals(List.of(List.of("Eng"), List.of("HR"), List.of("Sales"), Collections.singletonList((Object) null)),
+            assertEquals(
+                    List.of(List.of("Eng"), List.of("HR"), List.of("Sales"), Collections.singletonList((Object) null)),
                     JoinTests.values(fixture, "SELECT Dept AS d FROM t GROUP BY D ORDER BY D NULLS LAST"));
         }
 

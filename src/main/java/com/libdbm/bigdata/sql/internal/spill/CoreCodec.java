@@ -1,6 +1,19 @@
 package com.libdbm.bigdata.sql.internal.spill;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.BoolColumn;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Decimal;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.FloatColumn;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Interval;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.StringColumn;
 import com.libdbm.bigdata.core.internal.Access;
 import com.libdbm.bigdata.core.internal.Internals;
 import com.libdbm.bigdata.sql.internal.Batch;
@@ -19,7 +32,14 @@ import java.nio.file.StandardOpenOption;
 import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
 
 /**
  * The spill format of the core columns' own buffers. A file is an 8-byte header followed by one frame per batch: the
@@ -568,7 +588,7 @@ public final class CoreCodec implements Codec {
             } catch (final Refusal refusal) {
                 return Result.err(refusal.details);
             } catch (final BufferUnderflowException | IllegalArgumentException | IndexOutOfBoundsException
-                           | NegativeArraySizeException | DateTimeException | ArithmeticException error) {
+                    | NegativeArraySizeException | DateTimeException | ArithmeticException error) {
                 return Result.fail(Kind.CORRUPT, "Spill file \"" + path + "\" is corrupt: a batch is damaged ("
                         + error + ")", error);
             } catch (final IOException error) {

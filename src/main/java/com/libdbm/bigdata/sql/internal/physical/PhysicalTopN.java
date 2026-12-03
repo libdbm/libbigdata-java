@@ -1,9 +1,24 @@
 package com.libdbm.bigdata.sql.internal.physical;
 
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.sql.internal.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.internal.Malformed;
+import com.libdbm.bigdata.sql.internal.Batch;
+import com.libdbm.bigdata.sql.internal.Deadline;
+import com.libdbm.bigdata.sql.internal.Kernels;
+import com.libdbm.bigdata.sql.internal.MemoryManager;
+import com.libdbm.bigdata.sql.internal.Operator;
+import com.libdbm.bigdata.sql.internal.PhysicalPlan;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalLong;
 
 /**
  * The first {@code count} rows of the input in key order. They are the rows a full sort cut to {@code count} gives,
@@ -54,6 +69,8 @@ public record PhysicalTopN(PhysicalPlan input, List<PhysicalSort.Key> keys, int 
      * and the buffer are sorted together, kept rows first so ties stay in input order, and cut back to
      * {@code count}. Each row is sorted a bounded number of times. The kept rows and the buffer are reserved from the
      * shared memory budget, and a refused reservation sorts the buffer in early, which shrinks it to {@code count}.
+     * The kept rows are held whether or not the budget has room for them: they are the answer, at most
+     * {@code count} rows, and a refused reservation leaves them uncounted.
      */
     private static final class Ranker implements Operator {
 
@@ -93,17 +110,11 @@ public record PhysicalTopN(PhysicalPlan input, List<PhysicalSort.Key> keys, int 
             }
             done = true;
             while (true) {
-                final var pulled = input.next();
-                if (!(pulled instanceof Ok<Optional<Batch>, ErrorDetails>(var next))) {
-                    return pulled;
-                }
+                final var next = Malformed.unwrap(input.next());
                 if (next.isEmpty()) {
                     break;
                 }
-                final var added = add(next.get());
-                if (!added.ok()) {
-                    return added.cast();
-                }
+                Malformed.unwrap(add(next.get()));
             }
             final var flushed = flush();
             // The result is the caller's now.
@@ -121,10 +132,7 @@ public record PhysicalTopN(PhysicalPlan input, List<PhysicalSort.Key> keys, int 
             if (batch.rows() == 0) {
                 return Result.ok(null);
             }
-            final var evaluated = PhysicalSort.evaluate(keys, batch);
-            if (!(evaluated instanceof Ok<List<Column>, ErrorDetails>(var columns))) {
-                return evaluated.cast();
-            }
+            final var columns = Malformed.unwrap(PhysicalSort.evaluate(keys, batch));
             var candidates = batch;
             var candidateKeys = columns;
             if (kept != null && kept.rows() == count) {
@@ -165,10 +173,7 @@ public record PhysicalTopN(PhysicalPlan input, List<PhysicalSort.Key> keys, int 
                 parts.add(kept);
             }
             parts.addAll(buffer);
-            final var pooled = Batch.concat(parts, parts.getFirst().schema());
-            if (!(pooled instanceof Ok<Batch, ErrorDetails>(var pool))) {
-                return pooled.cast();
-            }
+            final var pool = Malformed.unwrap(Batch.concat(parts, parts.getFirst().schema()));
             final var poolKeys = new ArrayList<Column>(keys.size());
             for (var k = 0; k < keys.size(); k++) {
                 final var pieces = new ArrayList<Column>();
@@ -178,17 +183,11 @@ public record PhysicalTopN(PhysicalPlan input, List<PhysicalSort.Key> keys, int 
                 for (final var columns : buffered) {
                     pieces.add(columns.get(k));
                 }
-                final var joined = Kernels.concat(pieces);
-                if (!(joined instanceof Ok<Column, ErrorDetails>(var column))) {
-                    return joined.cast();
-                }
+                final var column = Malformed.unwrap(Kernels.concat(pieces));
                 poolKeys.add(column);
             }
             // Stable, so the kept rows, first in the pool, win ties, and the buffer's rows keep their input order.
-            final var sorted = Ordering.sorted(keys, poolKeys, pool.rows(), "top-n");
-            if (!(sorted instanceof Ok<int[], ErrorDetails>(var order))) {
-                return sorted.cast();
-            }
+            final var order = Malformed.unwrap(Ordering.sorted(keys, poolKeys, pool.rows(), "top-n"));
             final var top = Arrays.copyOf(order, Math.min(count, order.length));
             kept = pool.gather(top);
             held = poolKeys.stream().map(column -> Kernels.gather(column, top)).toList();
@@ -196,6 +195,7 @@ public record PhysicalTopN(PhysicalPlan input, List<PhysicalSort.Key> keys, int 
             buffered.clear();
             rows = 0;
             reservation.release();
+            // Refused, the kept rows are held all the same, uncounted: they are the answer, and no fewer will do.
             reservation.reserve(kept.memory());
             return Result.ok(null);
         }

@@ -1,27 +1,43 @@
 package com.libdbm.bigdata.format.csv;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.RegisterExtension;
-import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.MethodSource;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.FilterOp;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Storage;
 import com.libdbm.bigdata.storage.Stores;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.LongStream;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Tests reading CSV files through a storage: typed values, options, caps, and reader failures reported as an Err.
@@ -39,7 +55,7 @@ class CSVFileTests {
     }
 
     private static Result<Table, ErrorDetails> attempt(final CSVOptions options, final Location location,
-                                                       final ScanOptions scan) {
+            final ScanOptions scan) {
         return new CSVReader(options).read(new LocalStorage(), location, scan);
     }
 
@@ -52,14 +68,14 @@ class CSVFileTests {
     }
 
     private static List<Result<Table, ErrorDetails>> stream(final CSVOptions options, final Storage storage,
-                                                            final Location location, final int size, final ScanOptions scan) {
+            final Location location, final int size, final ScanOptions scan) {
         try (var batches = new CSVReader(options).batches(storage, location, size, scan)) {
             return batches.toList();
         }
     }
 
     private static List<Result<Table, ErrorDetails>> stream(final CSVOptions options, final Location location,
-                                                            final int size) {
+            final int size) {
         return stream(options, new LocalStorage(), location, size, ScanOptions.defaults());
     }
 
@@ -67,7 +83,7 @@ class CSVFileTests {
      * The batches, each of which must be Ok.
      */
     private static List<Table> batches(final CSVOptions options, final Location location, final int size,
-                                       final ScanOptions scan) {
+            final ScanOptions scan) {
         return stream(options, new LocalStorage(), location, size, scan).stream().map(Result::value).toList();
     }
 

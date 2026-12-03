@@ -1,6 +1,12 @@
 package com.libdbm.bigdata.sql.internal.planner;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.sql.internal.BinaryOperator;
 import com.libdbm.bigdata.sql.internal.expression.Functions;
 import com.libdbm.bigdata.sql.internal.logical.LogicalExpression;
@@ -10,7 +16,15 @@ import com.libdbm.bigdata.sql.parser.Expression;
 import com.libdbm.bigdata.sql.parser.Relation;
 import com.libdbm.bigdata.sql.parser.Statement;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 
 /**
@@ -65,7 +79,7 @@ public final class Subqueries {
      * cannot move below a join, it stays over {@code left}.
      */
     private static LogicalPlan placed(final LogicalPlan left, final LogicalPlan right,
-                                      final LogicalPlan.Join.Type type, final LogicalExpression condition) {
+            final LogicalPlan.Join.Type type, final LogicalExpression condition) {
         final var top = new LogicalPlan.Join(left, right, type, condition, null, null);
         // The outer columns the condition reads.
         final var inner = LogicalPlanBuilder.fields(right);
@@ -92,7 +106,7 @@ public final class Subqueries {
      * of {@code reads}, as low as it goes; null when it cannot move below {@code plan}.
      */
     private static LogicalPlan lower(final LogicalPlan plan, final List<LogicalExpression.Column> reads,
-                                     final LogicalPlan.Join top) {
+            final LogicalPlan.Join top) {
         return switch (plan) {
             case LogicalPlan.Filter filter -> {
                 final var lower = lower(filter.input(), reads, top);
@@ -107,7 +121,7 @@ public final class Subqueries {
                 final var type = join.type();
                 final var down = type == LogicalPlan.Join.Type.INNER || type == LogicalPlan.Join.Type.CROSS
                         || (into ? type == LogicalPlan.Join.Type.LEFT || type.semi()
-                        : type == LogicalPlan.Join.Type.RIGHT);
+                                : type == LogicalPlan.Join.Type.RIGHT);
                 if (!down) {
                     yield null;
                 }
@@ -128,15 +142,15 @@ public final class Subqueries {
      * FULL join (COALESCE).
      */
     private static boolean holds(final LogicalPlan.Join join, final boolean left,
-                                 final List<LogicalExpression.Column> reads) {
+            final List<LogicalExpression.Column> reads) {
         final var fields = LogicalPlanBuilder.fields(left ? join.left() : join.right());
         final var type = join.type();
         return reads.stream().allMatch(column -> column.table() == null && join.using() != null
                 && join.using().stream().anyMatch(key -> key.equalsIgnoreCase(column.name()))
-                ? left ? type != LogicalPlan.Join.Type.RIGHT
-                : type == LogicalPlan.Join.Type.RIGHT || type == LogicalPlan.Join.Type.FULL
-                : fields.stream().anyMatch(field -> field.name().equals(column.name())
-                && (column.table() == null || column.table().equals(field.qualifier()))));
+                        ? left ? type != LogicalPlan.Join.Type.RIGHT
+                                : type == LogicalPlan.Join.Type.RIGHT || type == LogicalPlan.Join.Type.FULL
+                        : fields.stream().anyMatch(field -> field.name().equals(column.name())
+                                && (column.table() == null || column.table().equals(field.qualifier()))));
     }
 
     private static LogicalExpression both(final LogicalExpression a, final LogicalExpression b) {
@@ -201,49 +215,41 @@ public final class Subqueries {
      * @return the rebuilt expression, or the first Err of {@code walk}
      */
     public static Result<Expression, ErrorDetails> rebuild(final Expression expression,
-                                                           final Function<Expression, Result<Expression, ErrorDetails>> walk) {
+            final Function<Expression, Result<Expression, ErrorDetails>> walk) {
         return switch (expression) {
             case Expression.Binary(var left, var operator, var right) -> walk.apply(left)
                     .then(first -> walk.apply(right).map(second -> new Expression.Binary(first, operator, second)));
-            case Expression.Unary(var operator, var operand) ->
-                    walk.apply(operand).map(value -> new Expression.Unary(operator, value));
-            case Expression.Cast(var operand, var type, var lenient) ->
-                    walk.apply(operand).map(value -> new Expression.Cast(value, type, lenient));
+            case Expression.Unary(var operator, var operand) -> walk.apply(operand)
+                    .map(value -> new Expression.Unary(operator, value));
+            case Expression.Cast(var operand, var type, var lenient) -> walk.apply(operand)
+                    .map(value -> new Expression.Cast(value, type, lenient));
             case Expression.Call call -> all(call.arguments(), walk).then(arguments -> (call.filter() == null
                     ? Result.<Expression, ErrorDetails>ok(null) : walk.apply(call.filter())).then(filter -> {
-                final var orders = new ArrayList<Statement.Order>(call.orders().size());
-                for (final var order : call.orders()) {
-                    final var walked = walk.apply(order.expression());
-                    if (!(walked instanceof Ok<Expression, ErrorDetails>(var value))) {
-                        return walked;
-                    }
-                    orders.add(new Statement.Order(value, order.ascending(), order.nullsFirst()));
-                }
-                return window(call.window(), walk).map(window -> new Expression.Call(call.name(),
-                        arguments, call.distinct(), filter, orders, window));
-            }));
+                        final var orders = new ArrayList<Statement.Order>(call.orders().size());
+                        for (final var order : call.orders()) {
+                            final var value = Malformed.unwrap(walk.apply(order.expression()));
+                            orders.add(new Statement.Order(value, order.ascending(), order.nullsFirst()));
+                        }
+                        return window(call.window(), walk).map(window -> new Expression.Call(call.name(),
+                                arguments, call.distinct(), filter, orders, window));
+                    }));
             case Expression.Case(var operand, var whens, var otherwise) -> (operand == null
                     ? Result.<Expression, ErrorDetails>ok(null) : walk.apply(operand)).then(subject -> {
-                final var branches = new ArrayList<Expression.Case.When>(whens.size());
-                for (final var when : whens) {
-                    final var condition = walk.apply(when.condition());
-                    if (!(condition instanceof Ok<Expression, ErrorDetails>(var test))) {
-                        return condition;
-                    }
-                    final var result = walk.apply(when.result());
-                    if (!(result instanceof Ok<Expression, ErrorDetails>(var value))) {
-                        return result;
-                    }
-                    branches.add(new Expression.Case.When(test, value));
-                }
-                return (otherwise == null ? Result.<Expression, ErrorDetails>ok(null)
-                        : walk.apply(otherwise)).map(fallback -> new Expression.Case(subject, branches,
-                        fallback));
-            });
+                        final var branches = new ArrayList<Expression.Case.When>(whens.size());
+                        for (final var when : whens) {
+                            final var test = Malformed.unwrap(walk.apply(when.condition()));
+                            final var value = Malformed.unwrap(walk.apply(when.result()));
+                            branches.add(new Expression.Case.When(test, value));
+                        }
+                        return (otherwise == null ? Result.<Expression, ErrorDetails>ok(null)
+                                : walk.apply(otherwise)).map(
+                                        fallback -> new Expression.Case(subject, branches,
+                                                fallback));
+                    });
             case Expression.In(var operand, var values, var select, var negated) -> walk.apply(operand)
                     .then(value -> all(values, walk).map(list -> new Expression.In(value, list, select, negated)));
-            case Expression.Quantified(var operand, var operator, var all, var select) ->
-                    walk.apply(operand).map(value -> new Expression.Quantified(value, operator, all, select));
+            case Expression.Quantified(var operand, var operator, var all, var select) -> walk.apply(operand)
+                    .map(value -> new Expression.Quantified(value, operator, all, select));
             case Expression.Row(var values) -> all(values, walk).map(Expression.Row::new);
             case Expression.Columns(var table, var pattern, var exclude, var replace) -> {
                 final var replaced = new ArrayList<Expression.Columns.Replace>(replace.size());
@@ -268,34 +274,22 @@ public final class Subqueries {
      * @return the window, null for none, or the first Err of {@code walk}
      */
     static Result<Expression.Window, ErrorDetails> window(final Expression.Window window,
-                                                          final Function<Expression, Result<Expression, ErrorDetails>> walk) {
+            final Function<Expression, Result<Expression, ErrorDetails>> walk) {
         if (window == null) {
             return Result.ok(null);
         }
-        final var partitions = all(window.partitions(), walk);
-        if (!(partitions instanceof Ok<List<Expression>, ErrorDetails>(var keys))) {
-            return partitions.cast();
-        }
+        final var keys = Malformed.unwrap(all(window.partitions(), walk));
         final var orders = new ArrayList<Statement.Order>(window.orders().size());
         for (final var order : window.orders()) {
-            final var walked = walk.apply(order.expression());
-            if (!(walked instanceof Ok<Expression, ErrorDetails>(var value))) {
-                return walked.cast();
-            }
+            final var value = Malformed.unwrap(walk.apply(order.expression()));
             orders.add(new Statement.Order(value, order.ascending(), order.nullsFirst()));
         }
         final var frame = window.frame();
         if (frame == null) {
             return Result.ok(new Expression.Window(window.name(), keys, orders, null));
         }
-        final var start = bound(frame.start(), walk);
-        if (!(start instanceof Ok<Expression.Bound, ErrorDetails>(var low))) {
-            return start.cast();
-        }
-        final var end = bound(frame.end(), walk);
-        if (!(end instanceof Ok<Expression.Bound, ErrorDetails>(var high))) {
-            return end.cast();
-        }
+        final var low = Malformed.unwrap(bound(frame.start(), walk));
+        final var high = Malformed.unwrap(bound(frame.end(), walk));
         return Result.ok(new Expression.Window(window.name(), keys, orders, new Expression.Frame(frame.rows(), low,
                 high)));
     }
@@ -304,19 +298,16 @@ public final class Subqueries {
      * {@code bound} with its offset replaced by {@code walk}'s answer for it.
      */
     private static Result<Expression.Bound, ErrorDetails> bound(final Expression.Bound bound,
-                                                                final Function<Expression, Result<Expression, ErrorDetails>> walk) {
+            final Function<Expression, Result<Expression, ErrorDetails>> walk) {
         return bound.offset() == null ? Result.ok(bound)
                 : walk.apply(bound.offset()).map(offset -> new Expression.Bound(bound.kind(), offset));
     }
 
     private static Result<List<Expression>, ErrorDetails> all(final List<Expression> expressions,
-                                                              final Function<Expression, Result<Expression, ErrorDetails>> walk) {
+            final Function<Expression, Result<Expression, ErrorDetails>> walk) {
         final var out = new ArrayList<Expression>(expressions.size());
         for (final var expression : expressions) {
-            final var walked = walk.apply(expression);
-            if (!(walked instanceof Ok<Expression, ErrorDetails>(var value))) {
-                return walked.cast();
-            }
+            final var value = Malformed.unwrap(walk.apply(expression));
             out.add(value);
         }
         return Result.ok(out);
@@ -349,7 +340,7 @@ public final class Subqueries {
      * same column ({@code SELECT c.x ... WHERE c.x = o.x}), over its own conditions alone.
      */
     private static Statement.Select rebuilt(final Statement.Select select, final List<Statement.Item> items,
-                                            final Split split) {
+            final Split split) {
         final var list = new ArrayList<>(items);
         for (var i = 0; i < split.correlations().size(); i++) {
             list.add(new Statement.Item(split.correlations().get(i).inner(), "__corr" + i));
@@ -367,7 +358,7 @@ public final class Subqueries {
      * with the message for an IN.
      */
     private static Result<LogicalPlan, ErrorDetails> width(final LogicalPlan plan, final int extra,
-                                                           final int count) {
+            final int count) {
         final var columns = fields(plan).size() - extra;
         if (columns != count) {
             return Result.fail(Kind.INVALID, "IN (SELECT …) must return exactly " + count + " column"
@@ -485,7 +476,7 @@ public final class Subqueries {
 
     // The inner columns of expression, each once, in order.
     private static void collect(final Expression expression, final Set<String> scope,
-                                final List<Expression.Column> columns) {
+            final List<Expression.Column> columns) {
         switch (expression) {
             case Expression.Column column -> {
                 if ((column.table() == null || inside(column.table(), scope)) && !columns.contains(column)) {
@@ -556,7 +547,7 @@ public final class Subqueries {
      * reference cannot bind, so this says why rather than reporting an unknown column.
      */
     private static Result<Void, ErrorDetails> outer(final Statement.Select select, final List<Expression> local,
-                                                    final Set<String> scope, final String construct) {
+            final Set<String> scope, final String construct) {
         final var used = free(new Statement.Select(select.distinct(), select.items(), select.from(),
                 local.isEmpty() ? null : and(local), select.groups(), select.having(), select.orders(),
                 select.limit(), select.offset(), select.percent(), select.operations(), select.ctes(),
@@ -814,10 +805,7 @@ public final class Subqueries {
             }
         }
         if (!residual.isEmpty()) {
-            final var converted = builder.converter().convert(and(residual));
-            if (!(converted instanceof Ok<LogicalExpression, ErrorDetails>(var value))) {
-                return converted.cast();
-            }
+            final var value = Malformed.unwrap(builder.converter().convert(and(residual)));
             result = new LogicalPlan.Filter(result, value);
         }
         if (marked.isEmpty()) {
@@ -863,10 +851,7 @@ public final class Subqueries {
         if (correlated && !plain(select)) {
             return Result.fail(Kind.UNSUPPORTED, "correlated IN (SELECT …)" + PLAIN);
         }
-        final var outer = outer(select, split.local(), scope, "IN (SELECT …)");
-        if (!outer.ok()) {
-            return outer.cast();
-        }
+        Malformed.unwrap(outer(select, split.local(), scope, "IN (SELECT …)"));
         final Result<LogicalPlan, ErrorDetails> built;
         if (!correlated) {
             // The subquery unchanged, so its GROUP BY, HAVING, LIMIT and set operations hold; only the conditions
@@ -931,15 +916,9 @@ public final class Subqueries {
         if (!plain(select)) {
             return Result.fail(Kind.UNSUPPORTED, "correlated EXISTS (SELECT …)" + PLAIN);
         }
-        final var outer = outer(select, split.local(), scope, "EXISTS (SELECT …)");
-        if (!outer.ok()) {
-            return outer.cast();
-        }
+        Malformed.unwrap(outer(select, split.local(), scope, "EXISTS (SELECT …)"));
         // EXISTS ignores the subquery's SELECT list: the build side is its correlation columns.
-        final var built = builder.select(rebuilt(select, List.of(), split));
-        if (!(built instanceof Ok<LogicalPlan, ErrorDetails>(var plan))) {
-            return built.cast();
-        }
+        final var plan = Malformed.unwrap(builder.select(rebuilt(select, List.of(), split)));
         final var keys = split.correlations().stream().map(correlation -> (Expression) correlation.outer()).toList();
         return join(left, plan, keys, negated ? LogicalPlan.Join.Type.ANTI : LogicalPlan.Join.Type.SEMI, "ex",
                 split.mixed()).map(joined -> Optional.of(new Joined(joined, split.hoisted())));
@@ -953,7 +932,7 @@ public final class Subqueries {
      * low in {@code left} as the columns its condition reads allow.
      */
     private Result<LogicalPlan, ErrorDetails> join(final LogicalPlan left, final LogicalPlan subquery,
-                                                   final List<Expression> outer, final LogicalPlan.Join.Type type, final String prefix, final Mixed mixed) {
+            final List<Expression> outer, final LogicalPlan.Join.Type type, final String prefix, final Mixed mixed) {
         return side(subquery, outer, prefix, mixed, 0)
                 .map(side -> placed(left, side.right(), type, side.condition()));
     }
@@ -966,7 +945,7 @@ public final class Subqueries {
      * its projected key, follow in the condition.
      */
     private Result<Side, ErrorDetails> side(final LogicalPlan subquery, final List<Expression> outer,
-                                            final String prefix, final Mixed mixed, final int offset) {
+            final String prefix, final Mixed mixed, final int offset) {
         final var fields = fields(subquery);
         final var n = count++;
         final var alias = "__" + prefix + "_sub" + n;
@@ -982,18 +961,12 @@ public final class Subqueries {
         final var right = new LogicalPlan.Alias(alias, new LogicalPlan.Projection(subquery, columns, names));
         LogicalExpression condition = null;
         for (var i = 0; i < outer.size(); i++) {
-            final var converted = builder.converter().convert(outer.get(i));
-            if (!(converted instanceof Ok<LogicalExpression, ErrorDetails>(var value))) {
-                return converted.cast();
-            }
+            final var value = Malformed.unwrap(builder.converter().convert(outer.get(i)));
             condition = both(condition, new LogicalExpression.Binary(value, BinaryOperator.EQUAL,
                     keys.get(offset + i)));
         }
         for (final var conjunct : mixed.conjuncts()) {
-            final var converted = builder.converter().convert(conjunct);
-            if (!(converted instanceof Ok<LogicalExpression, ErrorDetails>(var value))) {
-                return converted.cast();
-            }
+            final var value = Malformed.unwrap(builder.converter().convert(conjunct));
             final var rewritten = Aggregation.replace(value, part -> {
                 if (!(part instanceof LogicalExpression.Column column)) {
                     return null;
@@ -1057,9 +1030,9 @@ public final class Subqueries {
 
     private Result<Expression, ErrorDetails> walk(final Expression expression, final Holder holder) {
         return switch (expression) {
-            case Expression.In(var operand, var _, var select, var negated) when select != null ->
-                    all(probes(operand), part -> walk(part, holder))
-                            .then(probes -> mark(holder, select, probes, BinaryOperator.EQUAL, negated));
+            case Expression.In(var operand, var _, var select, var negated) when select != null -> all(probes(operand),
+                    part -> walk(part, holder))
+                    .then(probes -> mark(holder, select, probes, BinaryOperator.EQUAL, negated));
             case Expression.Quantified(var operand, var operator, var all, var select) -> {
                 if (operand instanceof Expression.Row) {
                     yield Result.fail(Kind.INVALID, "ANY and ALL compare one value, not a row value");
@@ -1073,7 +1046,7 @@ public final class Subqueries {
                         : mark(holder, existence.select(), null, null, negated);
             }
             case Expression.Subquery(var select) when builder.constant(select) == null -> scalar(holder, select);
-            case Expression.Exists _, Expression.Subquery _ -> Result.ok(expression);
+            case Expression.Exists _,Expression.Subquery _ -> Result.ok(expression);
             default -> rebuild(expression, part -> walk(part, holder));
         };
     }
@@ -1083,7 +1056,7 @@ public final class Subqueries {
      * given, read negated for NOT IN, NOT EXISTS and ALL.
      */
     private Result<Expression, ErrorDetails> mark(final Holder holder, final Statement.Select select,
-                                                  final List<Expression> probes, final BinaryOperator operator, final boolean negated) {
+            final List<Expression> probes, final BinaryOperator operator, final boolean negated) {
         return join(holder.plan, select, probes, operator).map(joined -> {
             holder.plan = joined;
             final var column = new Expression.Column(LogicalPlan.Mark.SCOPE, ((LogicalPlan.Mark) joined).name(),
@@ -1099,7 +1072,7 @@ public final class Subqueries {
      * {@code inner = outer} equality a key, each other condition relating the two a residual.
      */
     private Result<LogicalPlan, ErrorDetails> join(final LogicalPlan left, final Statement.Select select,
-                                                   final List<Expression> probes, final BinaryOperator operator) {
+            final List<Expression> probes, final BinaryOperator operator) {
         final var scope = scope(select.from());
         final var split = split(select, scope, false);
         final var mixed = split.mixed();
@@ -1109,30 +1082,23 @@ public final class Subqueries {
                     + "GROUP BY / DISTINCT / aggregate / set operation / LIMIT / window function / QUALIFY)");
         }
         final var construct = probes == null ? "EXISTS (SELECT …)" : "IN (SELECT …)";
-        final var outer = outer(select, split.local(), scope, construct);
-        if (!outer.ok()) {
-            return outer.cast();
-        }
+        Malformed.unwrap(outer(select, split.local(), scope, construct));
         final var width = probes == null ? 0 : probes.size();
-        final var built = correlated
+        final var subquery = Malformed.unwrap(correlated
                 ? builder.select(rebuilt(select, probes == null ? List.of() : select.items(), split))
-                : builder.select(select);
-        if (!(built instanceof Ok<LogicalPlan, ErrorDetails>(var subquery))) {
-            return built;
-        }
+                : builder.select(select));
         final var values = fields(subquery).size()
                 - (correlated ? split.correlations().size() + mixed.columns().size() : 0);
         if (probes != null && values != width) {
             return Result.fail(Kind.INVALID, width == 1 ? "A subquery compared with a value must return exactly one "
-                    + "column, got " + values : "A subquery compared with a row of " + width + " values must return "
-                    + width + " columns, got " + values);
+                    + "column, got " + values
+                    : "A subquery compared with a row of " + width + " values must return "
+                            + width + " columns, got " + values);
         }
         final var outers = split.correlations().stream().map(correlation -> (Expression) correlation.outer())
                 .toList();
-        final var sided = side(subquery, outers, "mark", correlated ? mixed : new Mixed(List.of(), List.of()), width);
-        if (!(sided instanceof Ok<Side, ErrorDetails>(var side))) {
-            return sided.cast();
-        }
+        final var side = Malformed
+                .unwrap(side(subquery, outers, "mark", correlated ? mixed : new Mixed(List.of(), List.of()), width));
         final var name = "__mark" + count++;
         if (probes == null) {
             return Result.ok(new LogicalPlan.Mark(left, side.right(), name, side.condition(), null));
@@ -1140,10 +1106,7 @@ public final class Subqueries {
         // A row compares position by position, all of them ANDed.
         LogicalExpression probe = null;
         for (var i = 0; i < probes.size(); i++) {
-            final var converted = builder.converter().convert(probes.get(i));
-            if (!(converted instanceof Ok<LogicalExpression, ErrorDetails>(var value))) {
-                return converted.cast();
-            }
+            final var value = Malformed.unwrap(builder.converter().convert(probes.get(i)));
             probe = both(probe, new LogicalExpression.Binary(value, operator, side.keys().get(i)));
         }
         return Result.ok(new LogicalPlan.Mark(left, side.right(), name, side.condition(), probe));
@@ -1163,11 +1126,11 @@ public final class Subqueries {
             case Expression.Exists(var select, var negated) when builder.constant(select) != null -> Result.ok(
                     new LogicalExpression.Literal((Boolean) ((LogicalExpression.Literal) builder.constant(select))
                             .value() != negated, DataType.BOOLEAN));
-            case Expression.Subquery(var select) when builder.constant(select) != null ->
-                    Result.ok(builder.constant(select));
-            case Expression.Subquery _ ->
-                    Result.fail(Kind.UNSUPPORTED, "Unsupported SQL expression: SubqueryExpression");
-            case Expression.Exists _, Expression.Quantified _ -> Result.fail(Kind.UNSUPPORTED, PLACED);
+            case Expression.Subquery(var select) when builder.constant(select) != null -> Result
+                    .ok(builder.constant(select));
+            case Expression.Subquery _ -> Result.fail(Kind.UNSUPPORTED,
+                    "Unsupported SQL expression: SubqueryExpression");
+            case Expression.Exists _,Expression.Quantified _ -> Result.fail(Kind.UNSUPPORTED, PLACED);
             case Expression.In in when in.select() != null -> Result.fail(Kind.UNSUPPORTED, PLACED);
             default -> throw new IllegalArgumentException("Not a subquery: " + expression);
         };
@@ -1197,10 +1160,7 @@ public final class Subqueries {
         // A condition relating inner and outer columns other than by equality would need the outer row in each group.
         final var local = new ArrayList<>(split.local());
         local.addAll(split.mixed().conjuncts());
-        final var outer = outer(select, local, scope, "scalar subquery");
-        if (!outer.ok()) {
-            return outer.cast();
-        }
+        Malformed.unwrap(outer(select, local, scope, "scalar subquery"));
         final var correlations = split.correlations();
         final var expression = items.getFirst().expression();
         final var aggregate = LogicalPlanBuilder.aggregate(expression);
@@ -1212,17 +1172,13 @@ public final class Subqueries {
                 List.of(expression), false, null), "__value"));
         list.add(new Statement.Item(new Expression.Literal(true), "__found"));
         final var groups = correlations.stream().map(correlation -> (Expression) correlation.inner()).toList();
-        final var grouped = builder.select(new Statement.Select(false, list, select.from(), split.local().isEmpty()
-                ? null : and(split.local()), groups, null, List.of(), null, null, false, List.of(), select.ctes(),
-                Map.of(), null));
-        if (!(grouped instanceof Ok<LogicalPlan, ErrorDetails>(var plan))) {
-            return grouped.cast();
-        }
+        final var plan = Malformed.unwrap(builder.select(new Statement.Select(false, list, select.from(),
+                split.local().isEmpty()
+                        ? null : and(split.local()),
+                groups, null, List.of(), null, null, false, List.of(), select.ctes(),
+                Map.of(), null)));
         final var outers = correlations.stream().map(correlation -> (Expression) correlation.outer()).toList();
-        final var sided = side(plan, outers, "scalar", new Mixed(List.of(), List.of()), 0);
-        if (!(sided instanceof Ok<Side, ErrorDetails>(var side))) {
-            return sided.cast();
-        }
+        final var side = Malformed.unwrap(side(plan, outers, "scalar", new Mixed(List.of(), List.of()), 0));
         holder.plan = new LogicalPlan.Join(holder.plan, side.right(), correlations.isEmpty()
                 ? LogicalPlan.Join.Type.CROSS : LogicalPlan.Join.Type.LEFT, side.condition(), null, null);
         final var value = column(side.keys().get(correlations.size()));
@@ -1256,7 +1212,7 @@ public final class Subqueries {
      * conditions on the outer row alone a semi join leaves to the outer WHERE.
      */
     private record Split(List<Correlation> correlations, List<Expression> local, Mixed mixed,
-                         List<Expression> hoisted) {
+            List<Expression> hoisted) {
     }
 
     /**

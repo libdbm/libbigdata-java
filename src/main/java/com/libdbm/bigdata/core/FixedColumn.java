@@ -28,7 +28,7 @@ public final class FixedColumn implements Column {
     private final boolean nulls;
 
     private FixedColumn(final String name, final DataType type, final int width, final byte[] data,
-                        final byte[] bitmap, final int start, final int size) {
+            final byte[] bitmap, final int start, final int size) {
         this.name = name;
         this.type = type;
         this.width = width;
@@ -50,7 +50,7 @@ public final class FixedColumn implements Column {
      * of {@code width}, or a bitmap that does not cover every row
      */
     public static Result<FixedColumn, ErrorDetails> of(final String name, final int width, final byte[] data,
-                                                       final byte[] bitmap) {
+            final byte[] bitmap) {
         return of(name, DataType.BINARY, width, data, bitmap);
     }
 
@@ -68,7 +68,7 @@ public final class FixedColumn implements Column {
     }
 
     private static Result<FixedColumn, ErrorDetails> of(final String name, final DataType type, final int width,
-                                                        final byte[] data, final byte[] bitmap) {
+            final byte[] data, final byte[] bitmap) {
         Objects.requireNonNull(name, "name");
         Objects.requireNonNull(data, "data");
         if (width < 1) {
@@ -92,7 +92,7 @@ public final class FixedColumn implements Column {
      * {@link #of} refuses, and for a UUID column whose width is not 16.
      */
     static FixedColumn adopt(final String name, final DataType type, final int width, final byte[] data,
-                             final byte[] bitmap) {
+            final byte[] bitmap) {
         if (type != DataType.BINARY && (type != DataType.UUID || width != 16)) {
             throw new IllegalArgumentException("FixedColumn of " + type + " at width " + width);
         }

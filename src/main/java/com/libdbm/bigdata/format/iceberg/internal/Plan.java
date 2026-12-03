@@ -78,9 +78,9 @@ public final class Plan {
      * @param first      the version 3 {@code first_row_id}, or null
      */
     public record Manifest(String path, long length, int spec, int content, long sequence, long minimum,
-                           long snapshot, Integer added, Integer existing, Integer deleted, Long rows, Long kept,
-                           Long removed,
-                           List<Summary> partitions, byte[] key, Long first) {
+            long snapshot, Integer added, Integer existing, Integer deleted, Long rows, Long kept,
+            Long removed,
+            List<Summary> partitions, byte[] key, Long first) {
 
         /**
          * The record, its summaries copied.
@@ -133,11 +133,11 @@ public final class Plan {
      * @param length     the version 3 {@code content_size_in_bytes} of that blob, or null
      */
     public record DataFile(int content, String path, String format, Map<String, Object> partition, long records,
-                           long size, Map<Integer, Long> sizes, Map<Integer, Long> values, Map<Integer, Long> nulls,
-                           Map<Integer, Long> nans, Map<Integer, byte[]> lower, Map<Integer, byte[]> upper, byte[] key,
-                           List<Long> splits, List<Integer> equality, Integer order, String referenced, Long first,
-                           Long offset,
-                           Long length) {
+            long size, Map<Integer, Long> sizes, Map<Integer, Long> values, Map<Integer, Long> nulls,
+            Map<Integer, Long> nans, Map<Integer, byte[]> lower, Map<Integer, byte[]> upper, byte[] key,
+            List<Long> splits, List<Integer> equality, Integer order, String referenced, Long first,
+            Long offset,
+            Long length) {
 
         /**
          * The record, its maps and lists copied unmodifiable (the partition's NULL values kept).
@@ -201,7 +201,8 @@ public final class Plan {
         public long memory() {
             return 80L + path.length() + 64L * partition.size() + (content == DATA ? 0 : 96)
                     + 2L * (length(lower) + length(upper)) + 16L * (count(sizes) + count(values) + count(nulls)
-                    + count(nans) + count(lower) + count(upper)) + 8L * (count(splits) + count(equality))
+                            + count(nans) + count(lower) + count(upper))
+                    + 8L * (count(splits) + count(equality))
                     + (key == null ? 0 : key.length);
         }
     }

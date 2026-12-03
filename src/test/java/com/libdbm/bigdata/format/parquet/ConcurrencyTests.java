@@ -1,5 +1,29 @@
 package com.libdbm.bigdata.format.parquet;
 
+import com.libdbm.bigdata.Measured;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Err;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FilterOp;
+import com.libdbm.bigdata.core.FloatColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.StringColumn;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.core.internal.Counters;
+import com.libdbm.bigdata.format.parquet.internal.reader.Reader;
+import com.libdbm.bigdata.format.parquet.internal.thrift.FileMetaData;
+import com.libdbm.bigdata.scan.ScanOptions;
+import com.libdbm.bigdata.storage.Fault;
+import com.libdbm.bigdata.storage.Input;
+import com.libdbm.bigdata.storage.LocalStorage;
+import com.libdbm.bigdata.storage.Location;
+import com.libdbm.bigdata.storage.MemoryStorage;
+import com.libdbm.bigdata.storage.Storage;
+import com.libdbm.bigdata.storage.Stores;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -7,27 +31,26 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
-import com.libdbm.bigdata.Measured;
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.core.internal.Counters;
-import com.libdbm.bigdata.format.parquet.internal.reader.Reader;
-import com.libdbm.bigdata.format.parquet.internal.thrift.FileMetaData;
-import com.libdbm.bigdata.scan.ScanOptions;
-import com.libdbm.bigdata.storage.*;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Concurrent row-group decoding ({@link ParquetOptions#concurrency}): row groups decoded in parallel, file reader
@@ -74,8 +97,8 @@ class ConcurrencyTests {
                     + Long.toHexString(i * 0xC2B2AE3D27D4EB4FL));
         }
         return Written.table(List.of(Written.longs("id", DataType.INT64, ids, false),
-                        Written.longs("n", DataType.INT64, numbers, true), ok(StringColumn.of("s", texts)),
-                        ok(FloatColumn.of("d", DataType.FLOAT64, doubles, false)), ok(StringColumn.of("t", distinct))),
+                Written.longs("n", DataType.INT64, numbers, true), ok(StringColumn.of("s", texts)),
+                ok(FloatColumn.of("d", DataType.FLOAT64, doubles, false)), ok(StringColumn.of("t", distinct))),
                 Field.of("id", DataType.INT64, false), Field.of("n", DataType.INT64, true),
                 Field.of("s", DataType.STRING, true), Field.of("d", DataType.FLOAT64, false),
                 Field.of("t", DataType.STRING, true));
@@ -86,7 +109,7 @@ class ConcurrencyTests {
     }
 
     private static Result<Table, ErrorDetails> read(final Storage storage, final Location location,
-                                                    final ParquetOptions options, final ScanOptions scan) {
+            final ParquetOptions options, final ScanOptions scan) {
         return new ParquetReader(options).read(storage, location, scan);
     }
 
@@ -124,7 +147,7 @@ class ConcurrencyTests {
      * A read described, with the counters it moved.
      */
     private static String counted(final Storage storage, final Location location, final ParquetOptions options,
-                                  final ScanOptions scan) {
+            final ScanOptions scan) {
         final var footers = Counters.current().footers.get();
         final var columns = Counters.current().columns.get();
         final var pruned = Counters.current().pruned.get();
@@ -253,7 +276,7 @@ class ConcurrencyTests {
             ok(output.write(bytes));
             ok(output.commit());
             try (Input input = ok(storage.open(location));
-                 var pool = Executors.newFixedThreadPool(16)) {
+                    var pool = Executors.newFixedThreadPool(16)) {
                 final var reads = new ArrayList<Future<Result<byte[], ErrorDetails>>>();
                 for (var i = 0; i < 256; i++) {
                     final var offset = i * 16L;
@@ -297,8 +320,9 @@ class ConcurrencyTests {
             try (Stream<Path> paths = Files.walk(Chunks.root())) {
                 return paths.filter(path -> path.toString().endsWith(".parquet"))
                         .map(path -> Location.file(path.toString()))
-                        .filter(location -> Reader.footer(LOCAL, location)
-                                instanceof Ok<FileMetaData, ErrorDetails>(var footer) && footer.groups().size() > 1)
+                        .filter(location -> Reader.footer(LOCAL,
+                                location) instanceof Ok<FileMetaData, ErrorDetails>(var footer)
+                                && footer.groups().size() > 1)
                         .sorted((left, right) -> left.path().compareTo(right.path())).toList();
             }
         }

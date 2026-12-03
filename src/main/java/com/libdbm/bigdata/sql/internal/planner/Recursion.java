@@ -1,11 +1,21 @@
 package com.libdbm.bigdata.sql.internal.planner;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.sql.internal.logical.LogicalPlan;
 import com.libdbm.bigdata.sql.parser.Relation;
 import com.libdbm.bigdata.sql.parser.Statement;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
 
 /**
  * WITH RECURSIVE as DuckDB plans it. The body of a recursive CTE that reads its own name is
@@ -55,7 +65,7 @@ final class Recursion {
      * parts
      */
     Result<Optional<LogicalPlan>, ErrorDetails> plan(final Statement.CTE cte, final List<Statement.CTE> before,
-                                                     final Map<String, Table> working) {
+            final Map<String, Table> working) {
         final var body = cte.select();
         if (!reads(body, cte.name())) {
             return Result.ok(Optional.empty());
@@ -82,10 +92,7 @@ final class Recursion {
         // working table.
         final var scope = before.stream().filter(other -> !other.name().toLowerCase(Locale.ROOT).equals(key))
                 .toList();
-        final var planned = builder.within(before, anchor);
-        if (!(planned instanceof Ok<LogicalPlan, ErrorDetails>(var first))) {
-            return planned.cast();
-        }
+        final var first = Malformed.unwrap(builder.within(before, anchor));
         final var fields = LogicalPlanBuilder.fields(first);
         if (cte.columns().size() > fields.size()) {
             return Result.fail(Kind.INVALID, "Recursive CTE " + cte.name() + " has " + fields.size()
@@ -97,10 +104,7 @@ final class Recursion {
             renamed.add(Field.of(i < cte.columns().size() ? cte.columns().get(i) : field.name(), field.type(), true)
                     .withDecimal(field.precision(), field.scale()).withChildren(field.children()));
         }
-        final var made = Schema.of(renamed);
-        if (!(made instanceof Ok<Schema, ErrorDetails>(var schema))) {
-            return made.cast();
-        }
+        final var schema = Malformed.unwrap(Schema.of(renamed));
         final var table = "\u0000recursive" + count++;
         working.put(key, new Table(table, schema));
         final Result<LogicalPlan, ErrorDetails> stepped;

@@ -1,5 +1,15 @@
 package com.libdbm.bigdata.format.delta;
 
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.core.internal.Columns;
+import com.libdbm.bigdata.format.parquet.ParquetOptions;
+import com.libdbm.bigdata.format.parquet.ParquetReader;
+import com.libdbm.bigdata.scan.Mutations;
+import com.libdbm.bigdata.scan.ScanOptions;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -7,31 +17,37 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.core.internal.Columns;
-import com.libdbm.bigdata.format.parquet.ParquetOptions;
-import com.libdbm.bigdata.format.parquet.ParquetReader;
-import com.libdbm.bigdata.scan.Mutations;
-import com.libdbm.bigdata.scan.ScanOptions;
 
 import java.math.BigInteger;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.OptionalLong;
 import java.util.function.BiFunction;
 import java.util.stream.LongStream;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static com.libdbm.bigdata.format.delta.DeleteTests.id;
 import static com.libdbm.bigdata.format.delta.DeleteTests.mutations;
-import static com.libdbm.bigdata.format.delta.FixtureTests.*;
+import static com.libdbm.bigdata.format.delta.FixtureTests.LOCAL;
+import static com.libdbm.bigdata.format.delta.FixtureTests.ids;
+import static com.libdbm.bigdata.format.delta.FixtureTests.location;
+import static com.libdbm.bigdata.format.delta.FixtureTests.read;
 import static com.libdbm.bigdata.format.delta.MutationTests.rows;
 import static com.libdbm.bigdata.format.delta.ReaderTests.row;
 import static com.libdbm.bigdata.format.delta.ReaderTests.table;
-import static com.libdbm.bigdata.format.delta.UpdateTests.*;
+import static com.libdbm.bigdata.format.delta.UpdateTests.layout;
+import static com.libdbm.bigdata.format.delta.UpdateTests.place;
+import static com.libdbm.bigdata.format.delta.UpdateTests.prepare;
+import static com.libdbm.bigdata.format.delta.UpdateTests.regioned;
+import static com.libdbm.bigdata.format.delta.UpdateTests.rowsOf;
+import static com.libdbm.bigdata.format.delta.UpdateTests.zoned;
 import static com.libdbm.bigdata.format.delta.WriterTests.ids;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link DeltaMutations#merge}, both strategies: the merge, streamed across batch boundaries, the source caps, an
@@ -52,7 +68,7 @@ class MergeTests {
      * A row pair: a {@link Mutations.Pair} of {@code column} giving {@code value} of each matched pair.
      */
     static Mutations.Pair pair(final String column, final DataType type,
-                               final BiFunction<Map<String, Object>, Map<String, Object>, Object> value) {
+            final BiFunction<Map<String, Object>, Map<String, Object>, Object> value) {
         return (target, source) -> {
             final var values = new ArrayList<Object>(target.size());
             for (var i = 0; i < target.size(); i++) {
@@ -97,7 +113,7 @@ class MergeTests {
     }
 
     private OptionalLong merge(final Table source, final List<String> on, final Map<String, Mutations.Pair> update,
-                               final boolean delete, final boolean insert) {
+            final boolean delete, final boolean insert) {
         return ok(mutations(LOCAL, location(path())).merge(source, on, update, delete, insert));
     }
 
@@ -112,7 +128,7 @@ class MergeTests {
     void testAMergeUpdatingAColumnTheTableLacksIsInvalid() {
         ok(WRITER.write(LOCAL, location(path()), ids(1)));
         failsWith(mutations(LOCAL, location(path())).merge(ids(1), List.of("id"), Map.of("nmae", pair("nmae",
-                        DataType.STRING, (target, source) -> "x")), false, true), Kind.INVALID,
+                DataType.STRING, (target, source) -> "x")), false, true), Kind.INVALID,
                 "Merge updates \"nmae\", which is not a column of " + location(path()));
     }
 
@@ -195,8 +211,9 @@ class MergeTests {
         void testAMergeSourceOverTheCapReturnsALimitError() {
             ok(WRITER.write(LOCAL, location(path()), ids(1, 2, 3)));
             failsWith(mutations(LOCAL, location(path())).merge(ids(2, 3, 4, 5), List.of("id"), null, false, true,
-                    ScanOptions.builder().maxRows(2L).build()), Kind.LIMIT, "Delta merge source has 4 rows, over the "
-                    + "2 cap; pre-aggregate or split the source");
+                    ScanOptions.builder().maxRows(2L).build()), Kind.LIMIT,
+                    "Delta merge source has 4 rows, over the "
+                            + "2 cap; pre-aggregate or split the source");
         }
 
         @Test
@@ -240,8 +257,9 @@ class MergeTests {
             final var source = table(new Schema(List.of(Field.of("id", DataType.INT64, false),
                     Field.of("name", DataType.STRING))), rows);
             failsWith(mutations(LOCAL, location(path())).merge(source, List.of("id"), null, false, true,
-                    ScanOptions.builder().maxBytes(4096L).build()), Kind.LIMIT, "(×2.0 overhead for the in-memory "
-                    + "index it builds), over the 4096 cap; pre-aggregate or split the source");
+                    ScanOptions.builder().maxBytes(4096L).build()), Kind.LIMIT,
+                    "(×2.0 overhead for the in-memory "
+                            + "index it builds), over the 4096 cap; pre-aggregate or split the source");
         }
     }
 
@@ -271,7 +289,7 @@ class MergeTests {
             // A target row (1) matches both source rows.
             ok(WRITER.write(LOCAL, location(path()), base(false, 1, 2)));
             failsWith(mutations(LOCAL, location(path())).merge(source(List.of(1L, 1L), List.of("x", "y")),
-                            List.of("id"), sourced(), false, true), Kind.INVALID,
+                    List.of("id"), sourced(), false, true), Kind.INVALID,
                     "Delta MERGE cardinality violation: multiple source rows match the target row with join key 1; "
                             + "dedupe the source before merging");
             assertEquals(Map.of(1L, "n1", 2L, "n2"), names(path()));
@@ -295,8 +313,8 @@ class MergeTests {
             ok(WRITER.write(LOCAL, location(path()), base(true, 1, 2)));
             ok(mutations(LOCAL, location(path())).merge(source(List.of(2L, 5L, 5L), List.of("two", "x", "y")),
                     List.of("id"), sourced(), false, true));
-            assertEquals(List.of("1 n1", "2 two", "5 x", "5 y"), read(path(), null).rows().stream().map(row ->
-                    row.get("id") + " " + row.get("name")).sorted().toList());
+            assertEquals(List.of("1 n1", "2 two", "5 x", "5 y"), read(path(), null).rows().stream()
+                    .map(row -> row.get("id") + " " + row.get("name")).sorted().toList());
         }
 
         @Test
@@ -363,8 +381,9 @@ class MergeTests {
                         for (var k = 0; k < target.size(); k++) {
                             pairs.add(target.row(k).get("id") + "," + source.row(k).get("id"));
                         }
-                        return Columns.values("name", DataType.STRING, source.column("name").value().orElseThrow().values()
-                                .stream().map(name -> "src " + name).toList());
+                        return Columns.values("name", DataType.STRING,
+                                source.column("name").value().orElseThrow().values()
+                                        .stream().map(name -> "src " + name).toList());
                     }), false, true));
             assertEquals(OptionalLong.of(vectors ? 3 : 1), version);
             assertEquals(List.of("1,1", "3,3"), pairs.stream().sorted().toList());
@@ -401,8 +420,9 @@ class MergeTests {
             final var table = read(at(), null);
             final var named = new ArrayList<String>();
             for (var i = 0; i < table.size(); i++) {
-                named.add(table.column("price").value().orElseThrow().value(i) + " " + table.column("name").value().orElseThrow()
-                        .value(i));
+                named.add(table.column("price").value().orElseThrow().value(i) + " "
+                        + table.column("name").value().orElseThrow()
+                                .value(i));
             }
             assertEquals(List.of("15 small", "150 new", "250 old"), named.stream().sorted().toList());
         }

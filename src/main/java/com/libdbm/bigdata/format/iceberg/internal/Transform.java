@@ -243,8 +243,8 @@ public sealed interface Transform {
         @Override
         public Optional<DataType> result(final DataType source) {
             return switch (source) {
-                case INT8, INT16, INT32, INT64, DECIMAL, DATE, TIME, TIMESTAMP, STRING, BINARY, UUID ->
-                        Optional.of(DataType.INT32);
+                case INT8, INT16, INT32, INT64, DECIMAL, DATE, TIME, TIMESTAMP, STRING, BINARY,
+                        UUID -> Optional.of(DataType.INT32);
                 default -> Optional.empty();
             };
         }

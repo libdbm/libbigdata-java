@@ -1,9 +1,5 @@
 package com.libdbm.bigdata.format.delta;
 
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
 import com.libdbm.bigdata.core.DataType;
 import com.libdbm.bigdata.core.Field;
 import com.libdbm.bigdata.core.FilterOp;
@@ -11,17 +7,32 @@ import com.libdbm.bigdata.core.RowFilter;
 import com.libdbm.bigdata.scan.Reads;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.MemoryStorage;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 import java.time.Instant;
-import java.util.*;
+import java.util.List;
+import java.util.Map;
+import java.util.OptionalLong;
+import java.util.Set;
+import java.util.TimeZone;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static com.libdbm.bigdata.format.delta.DeleteTests.where;
-import static com.libdbm.bigdata.format.delta.ReaderTests.*;
+import static com.libdbm.bigdata.format.delta.ReaderTests.add;
+import static com.libdbm.bigdata.format.delta.ReaderTests.metadata;
+import static com.libdbm.bigdata.format.delta.ReaderTests.parquet;
+import static com.libdbm.bigdata.format.delta.ReaderTests.protocol;
+import static com.libdbm.bigdata.format.delta.ReaderTests.read;
+import static com.libdbm.bigdata.format.delta.ReaderTests.row;
+import static com.libdbm.bigdata.format.delta.ReaderTests.schema;
+import static com.libdbm.bigdata.format.delta.ReaderTests.table;
 import static com.libdbm.bigdata.format.delta.ReplayTests.ROOT;
 import static com.libdbm.bigdata.format.delta.ReplayTests.commit;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * A plain {@code timestamp} partition value is read at UTC whatever the

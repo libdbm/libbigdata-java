@@ -1,8 +1,13 @@
 package com.libdbm.bigdata.format.parquet;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.Conversions;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Version;
 import com.libdbm.bigdata.format.parquet.internal.reader.Reader;
 import com.libdbm.bigdata.format.parquet.internal.thrift.ColumnMetaData;
@@ -11,6 +16,8 @@ import com.libdbm.bigdata.format.parquet.internal.thrift.ParquetType;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.math.BigInteger;
@@ -22,9 +29,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The Parquet writer writes only files a reader opens: a table with no columns is INVALID with no file, and a column
@@ -65,7 +75,7 @@ class OutputsTests {
         final var field = Field.nested("s", DataType.LIST, List.of(Field.of("element", DataType.INT64, false)));
         // Refused by the table itself (core's Columns.validate walks nested children), so no writer sees it.
         failsWith(Table.of("t", List.of(ok(ListColumn.of("s", DataType.LIST, List.of(Arrays.asList(1L, null)),
-                        true))), new Schema(List.of(field))), Kind.INVALID,
+                true))), new Schema(List.of(field))), Kind.INVALID,
                 "Column s contains nulls but schema field s.element is declared non-nullable");
     }
 

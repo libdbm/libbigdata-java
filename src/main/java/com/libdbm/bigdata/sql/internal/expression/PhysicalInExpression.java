@@ -1,12 +1,22 @@
 package com.libdbm.bigdata.sql.internal.expression;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.sql.internal.Batch;
 import com.libdbm.bigdata.sql.internal.BinaryOperator;
 import com.libdbm.bigdata.sql.internal.BoolMask;
 import com.libdbm.bigdata.sql.internal.Kernels;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 
 /**
  * {@code value [NOT] IN (list)} in three-valued logic.
@@ -27,7 +37,8 @@ import java.util.*;
  * @param negated true for NOT IN
  */
 public record PhysicalInExpression(PhysicalExpression value, List<PhysicalExpression> list, boolean negated)
-        implements PhysicalExpression {
+        implements
+            PhysicalExpression {
 
     /**
      * Checks the probe and copies the list.
@@ -92,10 +103,7 @@ public record PhysicalInExpression(PhysicalExpression value, List<PhysicalExpres
 
     @Override
     public Result<BoolMask, ErrorDetails> mask(final Batch batch) {
-        final var probed = value.column(batch);
-        if (!(probed instanceof Ok<Column, ErrorDetails>(var column))) {
-            return probed.cast();
-        }
+        final var column = Malformed.unwrap(value.column(batch));
         final var constants = constants();
         if (constants != null) {
             return Result.ok(Kernels.isIn(column, constants, negated));
@@ -106,7 +114,7 @@ public record PhysicalInExpression(PhysicalExpression value, List<PhysicalExpres
             final Result<BoolMask, ErrorDetails> next = element instanceof PhysicalLiteralExpression literal
                     ? Kernels.compare(column, operator, literal.value(), scale(value), scale(literal))
                     : element.column(batch).then(other -> Kernels.compare(column, operator, other, scale(value),
-                    scale(element)));
+                            scale(element)));
             if (!(next instanceof Ok<BoolMask, ErrorDetails>(var current))) {
                 return next;
             }

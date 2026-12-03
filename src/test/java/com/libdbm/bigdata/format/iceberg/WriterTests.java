@@ -1,11 +1,12 @@
 package com.libdbm.bigdata.format.iceberg;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.format.avro.AvroOptions;
 import com.libdbm.bigdata.format.iceberg.internal.Backends;
 import com.libdbm.bigdata.format.iceberg.internal.Manifests;
@@ -23,17 +24,31 @@ import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.MemoryStorage;
 import com.libdbm.bigdata.storage.Storage;
 import com.libdbm.bigdata.util.JSON;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.function.Consumer;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.format.iceberg.Handmade.table;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link IcebergWriter}'s whole-table write: create, append and overwrite. A write/read round-trip, snapshot ids and
@@ -471,7 +486,8 @@ class WriterTests {
             final var second = Instant.parse("1969-12-31T23:59:59.999999Z");
             ok(WRITER.write(storage, root, table(List.of(ID, at), List.of(List.of(1L), List.of(first)))));
             edit(storage, root, json -> {
-                @SuppressWarnings("unchecked") final var fields = (List<Map<String, Object>>) ((Map<String, Object>) ((List<?>) json
+                @SuppressWarnings("unchecked")
+                final var fields = (List<Map<String, Object>>) ((Map<String, Object>) ((List<?>) json
                         .get("schemas")).getFirst()).get("fields");
                 fields.getLast().put("type", "timestamp");
             });
@@ -500,21 +516,22 @@ class WriterTests {
             final IcebergBackend racing = new IcebergBackend() {
                 @Override
                 public Result<Optional<IcebergMetadata>, ErrorDetails> current(final Storage storage,
-                                                                               final Location root, final boolean oversized) {
+                        final Location root, final boolean oversized) {
                     return inner.current(storage, root, oversized);
                 }
 
                 @Override
                 public Result<Long, ErrorDetails> commit(final Storage storage, final Location root,
-                                                         final IcebergBackend.Build build, final boolean oversized) {
+                        final IcebergBackend.Build build, final boolean oversized) {
                     ok(new IcebergWriter(OVERWRITE).write(storage, root, table(List.of(ID), List.of(List.of(7L)))));
                     return inner.commit(storage, root, build, oversized);
                 }
             };
             final var before = files(storage, root, "data");
             failsWith(new IcebergWriter(DEFAULTS.toBuilder().backend(racing).build()).write(storage, root,
-                    rows(List.of(2L))), Kind.CONFLICT, "Iceberg append schema mismatch on " + root + ": the table "
-                    + "schema changed concurrently; retry the write against the new schema");
+                    rows(List.of(2L))), Kind.CONFLICT,
+                    "Iceberg append schema mismatch on " + root + ": the table "
+                            + "schema changed concurrently; retry the write against the new schema");
             // The racing overwrite's file is the only new one; the append's staged files are gone.
             assertEquals(before.size() + 1, files(storage, root, "data").size());
             assertEquals(List.of(Map.of("id", 7L)), ok(new IcebergReader(DEFAULTS).read(storage, root, WHOLE))

@@ -1,30 +1,54 @@
 package com.libdbm.bigdata.sql;
 
-import org.junit.jupiter.api.*;
-import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.format.delta.*;
+import com.libdbm.bigdata.core.BoolColumn;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Decimal;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.format.delta.DeltaLog;
+import com.libdbm.bigdata.format.delta.DeltaMutations;
+import com.libdbm.bigdata.format.delta.DeltaOptions;
+import com.libdbm.bigdata.format.delta.DeltaReader;
+import com.libdbm.bigdata.format.delta.DeltaWriter;
+import com.libdbm.bigdata.format.delta.VectorRuleTests;
 import com.libdbm.bigdata.scan.Mutations;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.Fault;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.MemoryStorage;
 import com.libdbm.bigdata.storage.Mount;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.math.BigInteger;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalLong;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
 import java.util.stream.IntStream;
 import java.util.stream.LongStream;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static com.libdbm.bigdata.sql.DeltaSQLTests.*;
+import static com.libdbm.bigdata.sql.DeltaSQLTests.LOCAL;
+import static com.libdbm.bigdata.sql.DeltaSQLTests.by;
+import static com.libdbm.bigdata.sql.DeltaSQLTests.read;
+import static com.libdbm.bigdata.sql.DeltaSQLTests.row;
+import static com.libdbm.bigdata.sql.DeltaSQLTests.table;
+import static com.libdbm.bigdata.sql.DeltaSQLTests.writable;
+import static com.libdbm.bigdata.sql.DeltaSQLTests.write;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * SQL UPDATE over decimal, integer and float Delta columns, and SQL's rows under both write strategies: SET runs only
@@ -116,7 +140,7 @@ class DeltaValueTests {
         void setup() {
             // 1.50, 2.50, 3.75 at scale 2.
             write(table, table(List.of(Field.of("id", DataType.INT64, false), Field.decimal("price", 10, 2)
-                            .withNullable(false)), row(1L, BigInteger.valueOf(150)), row(2L, BigInteger.valueOf(250)),
+                    .withNullable(false)), row(1L, BigInteger.valueOf(150)), row(2L, BigInteger.valueOf(250)),
                     row(3L, BigInteger.valueOf(375))));
         }
 
@@ -187,7 +211,7 @@ class DeltaValueTests {
         @BeforeEach
         void setup() {
             write(table, table(List.of(Field.of("id", DataType.INT64, false), Field.of("salary", DataType.INT16,
-                            false), Field.of("score", DataType.FLOAT64, false)), row(1L, (short) 10000, 1.5),
+                    false), Field.of("score", DataType.FLOAT64, false)), row(1L, (short) 10000, 1.5),
                     row(2L, (short) 20000, 2.5)));
         }
 
@@ -265,8 +289,9 @@ class DeltaValueTests {
             }
             assertEquals(1, opened.size(), opened.toString());
             final var left = ok(new DeltaReader(DeltaOptions.defaults()).read(memory, at, ScanOptions.defaults()));
-            assertEquals(LongStream.range(0, 25).boxed().toList(), left.column("id").value().orElseThrow().values().stream()
-                    .map(Long.class::cast).sorted().toList());
+            assertEquals(LongStream.range(0, 25).boxed().toList(),
+                    left.column("id").value().orElseThrow().values().stream()
+                            .map(Long.class::cast).sorted().toList());
         }
     }
 }

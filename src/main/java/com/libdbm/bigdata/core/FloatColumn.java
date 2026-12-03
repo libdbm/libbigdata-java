@@ -1,6 +1,10 @@
 package com.libdbm.bigdata.core;
 
-import java.util.*;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 
 /**
  * A column of float32 or float64 values, held in a {@code float[]} or {@code double[]} by width, with a packed null
@@ -18,7 +22,7 @@ public final class FloatColumn implements Column {
     private final boolean nulls;
 
     private FloatColumn(final String name, final DataType type, final Object data, final byte[] bitmap,
-                        final int start, final int size) {
+            final int start, final int size) {
         this.name = name;
         this.type = type;
         this.data = data;
@@ -37,7 +41,7 @@ public final class FloatColumn implements Column {
      * @return the nullable column, always Ok
      */
     public static Result<FloatColumn, ErrorDetails> of(final String name, final DataType type,
-                                                       final List<Double> values) {
+            final List<Double> values) {
         return of(name, type, values, true);
     }
 
@@ -53,7 +57,7 @@ public final class FloatColumn implements Column {
      * @return the column, or an Err of kind INVALID for a null when {@code nullable} is false
      */
     public static Result<FloatColumn, ErrorDetails> of(final String name, final DataType type,
-                                                       final List<Double> values, final boolean nullable) {
+            final List<Double> values, final boolean nullable) {
         if (!type.floating()) {
             throw new IllegalArgumentException("Not a float type: " + type);
         }

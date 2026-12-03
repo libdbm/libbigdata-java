@@ -6,7 +6,11 @@ import com.libdbm.bigdata.core.Result;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
-import java.util.*;
+import java.util.Arrays;
+import java.util.NoSuchElementException;
+import java.util.PrimitiveIterator;
+import java.util.Spliterator;
+import java.util.Spliterators;
 import java.util.stream.LongStream;
 import java.util.stream.StreamSupport;
 
@@ -90,12 +94,12 @@ public final class Roaring {
      * @return Ok with the bitmap, or an Err of kind CORRUPT
      */
     public static Result<Roaring, ErrorDetails> deserialize(final byte[] bytes, final int offset, final int length,
-                                                            final long cardinality) {
+            final long cardinality) {
         return decode(bytes, offset, length, cardinality, true);
     }
 
     private static Result<Roaring, ErrorDetails> decode(final byte[] bytes, final int offset, final int length,
-                                                        final long limit, final boolean exact) {
+            final long limit, final boolean exact) {
         final var data = ByteBuffer.wrap(bytes, offset, length).slice().order(ByteOrder.LITTLE_ENDIAN);
         try {
             final var result = new Roaring();

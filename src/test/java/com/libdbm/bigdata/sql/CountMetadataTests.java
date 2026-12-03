@@ -1,11 +1,11 @@
 package com.libdbm.bigdata.sql;
 
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.BoolColumn;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.format.delta.DeltaMutations;
 import com.libdbm.bigdata.format.delta.DeltaOptions;
 import com.libdbm.bigdata.format.delta.DeltaWriteMode;
@@ -17,6 +17,11 @@ import com.libdbm.bigdata.format.parquet.ParquetOptions;
 import com.libdbm.bigdata.format.parquet.ParquetWriter;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -32,8 +37,12 @@ import java.util.stream.Collectors;
 import java.util.stream.LongStream;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static com.libdbm.bigdata.sql.Results.*;
+import static com.libdbm.bigdata.sql.Results.err;
+import static com.libdbm.bigdata.sql.Results.failsWith;
+import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@code COUNT(*)} with no filter over a Parquet file, a Delta table or an Iceberg table is answered from metadata,

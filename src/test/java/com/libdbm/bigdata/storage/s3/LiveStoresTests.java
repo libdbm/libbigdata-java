@@ -5,9 +5,9 @@ import org.junit.jupiter.api.Timeout;
 
 import java.util.Arrays;
 
+import static com.libdbm.bigdata.storage.s3.FakeS3.at;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static com.libdbm.bigdata.storage.s3.FakeS3.at;
 
 /**
  * The live store harness ({@link LiveStores}) on the in-process {@link FakeS3}: the harness rejects a store that

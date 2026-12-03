@@ -1,40 +1,59 @@
 package com.libdbm.bigdata.format.delta;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.BoolColumn;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Err;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FilterOp;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.format.delta.internal.Replay;
 import com.libdbm.bigdata.scan.Reads;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.Fault;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.MemoryStorage;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalLong;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static com.libdbm.bigdata.format.delta.DeleteTests.id;
 import static com.libdbm.bigdata.format.delta.DeleteTests.mutations;
-import static com.libdbm.bigdata.format.delta.FixtureTests.*;
+import static com.libdbm.bigdata.format.delta.FixtureTests.LOCAL;
+import static com.libdbm.bigdata.format.delta.FixtureTests.ids;
+import static com.libdbm.bigdata.format.delta.FixtureTests.location;
+import static com.libdbm.bigdata.format.delta.FixtureTests.read;
 import static com.libdbm.bigdata.format.delta.MetadataTests.patch;
 import static com.libdbm.bigdata.format.delta.MutationTests.rows;
 import static com.libdbm.bigdata.format.delta.UpdateTests.set;
 import static com.libdbm.bigdata.format.delta.WriterTests.only;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * A mutation whose basis changed: conflict detection; a mutation whose every publish of the next version is lost; a
@@ -126,8 +145,10 @@ class ConflictTests {
         ok(WRITER.write(storage, MEMORY, xs(1, 0)));
         armed.set(true);
         failsWith(new DeltaMutations(storage, MEMORY, DeltaOptions.defaults()).update(rows -> BoolColumn.of("where",
-                        Collections.nCopies(rows.size(), true)), Map.of("x", rows -> Result.ok(rows
-                        .column("x").value().orElseThrow())), null),
+                Collections.nCopies(rows.size(), true)), Map.of("x",
+                        rows -> Result.ok(rows
+                                .column("x").value().orElseThrow())),
+                null),
                 Kind.CONFLICT);
         assertEquals(8, publishes.get());
     }
@@ -171,7 +192,7 @@ class ConflictTests {
             ClaimTests.claim(path().resolve("_delta_log").resolve(Replay.name(1)), Duration.ZERO);
             ok(new DeltaMutations(LOCAL, location(path()), DeltaOptions.builder().coordinator(
                     DeltaCoordinator.filesystem(2)).build()).update(id(id -> id == 1), Map.of("id", set("id",
-                    DataType.INT64, row -> 9L)), null));
+                            DataType.INT64, row -> 9L)), null));
             assertTrue(Files.exists(path().resolve("_delta_log").resolve(Replay.name(2))));
             assertEquals(List.of(2L, 3L, 9L), ids(read(path(), null)));
         }
@@ -286,7 +307,7 @@ class ConflictTests {
             final var calls = new AtomicInteger();
             assertEquals(OptionalLong.empty(), ok(new DeltaMutations(LOCAL, location(path()), racing(calls,
                     () -> commit(path(), new DeltaLog.Remove(file.path(), 0L, true, null)))).delete(id(id -> id == 1),
-                    null)));
+                            null)));
             assertEquals(List.of(0L, 1L), versions(path()));
             assertEquals(List.of(), ids(read(path(), null)));
         }
@@ -345,7 +366,7 @@ class ConflictTests {
         private int update(final Runnable concurrent) {
             final var calls = new AtomicInteger();
             ok(new DeltaMutations(LOCAL, location(path()), racing(calls, concurrent)).update(DeleteTests.where(
-                            row -> (Long) row.get("x") == 1), Map.of("id", set("id", DataType.INT64, row -> 9L)),
+                    row -> (Long) row.get("x") == 1), Map.of("id", set("id", DataType.INT64, row -> 9L)),
                     reads("x", 1)));
             return calls.get();
         }

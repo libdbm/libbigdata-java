@@ -1,11 +1,16 @@
 package com.libdbm.bigdata.sql;
 
-import org.junit.jupiter.api.*;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.ValueSource;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Decimal;
+import com.libdbm.bigdata.core.Err;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FloatColumn;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.format.parquet.ParquetOptions;
 import com.libdbm.bigdata.format.parquet.ParquetReader;
 import com.libdbm.bigdata.format.parquet.ParquetWriter;
@@ -13,20 +18,37 @@ import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.MemoryStorage;
 import com.libdbm.bigdata.util.JSON;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * General SQL correctness: aggregate and arithmetic semantics, an unsupported feature, unknown qualifiers and
@@ -62,7 +84,7 @@ class CorrectnessTests {
 
     private static Table ints(final String name, final String column, final long... values) {
         return ok(Table.of(name, List.of(ok(IntegerColumn.of(column, DataType.INT64,
-                        Arrays.stream(values).boxed().toList(), false))),
+                Arrays.stream(values).boxed().toList(), false))),
                 new Schema(List.of(Field.of(column, DataType.INT64, false)))));
     }
 
@@ -99,8 +121,8 @@ class CorrectnessTests {
 
     private void sales() {
         ok(engine.register("t", ok(Table.of("t", List.of(
-                        ok(ListColumn.of("region", DataType.STRING, List.of("e", "e", "w"), false)),
-                        ok(ListColumn.of("amt", DataType.INT64, Arrays.asList(10L, 20L, null), true))),
+                ok(ListColumn.of("region", DataType.STRING, List.of("e", "e", "w"), false)),
+                ok(ListColumn.of("amt", DataType.INT64, Arrays.asList(10L, 20L, null), true))),
                 new Schema(List.of(Field.of("region", DataType.STRING, false),
                         Field.of("amt", DataType.INT64, true)))))));
     }
@@ -235,7 +257,7 @@ class CorrectnessTests {
     @Test
     void testDecimalOperandsComposeInPerRowArithmetic() {
         ok(engine.register("t", ok(Table.of("t", List.of(ok(ListColumn.of("d", DataType.DECIMAL,
-                        List.of(BigInteger.valueOf(3), BigInteger.valueOf(4)), false))),
+                List.of(BigInteger.valueOf(3), BigInteger.valueOf(4)), false))),
                 new Schema(List.of(decimal("d", 0)))))));
         assertEquals(List.of(BigInteger.valueOf(6), BigInteger.valueOf(8)),
                 sorted(values("SELECT d + d AS s FROM t", "s")));
@@ -286,14 +308,15 @@ class CorrectnessTests {
     @Test
     void testABSIntToInt64MODIntIntToInt32COALESCEIntDoubleToFloat64AllParquetWritable() {
         ok(engine.register("t", ok(Table.of("t", List.of(
-                        ok(ListColumn.of("i", DataType.INT32, Arrays.asList(5, null, -3), true)),
-                        ok(FloatColumn.of("d", DataType.FLOAT64, List.of(1.5, 2.5, 3.5), false))),
+                ok(ListColumn.of("i", DataType.INT32, Arrays.asList(5, null, -3), true)),
+                ok(FloatColumn.of("d", DataType.FLOAT64, List.of(1.5, 2.5, 3.5), false))),
                 new Schema(List.of(Field.of("i", DataType.INT32, true), Field.of("d", DataType.FLOAT64, false)))))));
         final var table = query("SELECT ABS(i) AS a, MOD(i, 2) AS m, COALESCE(i, d) AS c FROM t");
         final var types = table.schema().fields().stream().map(Field::type).toList();
         assertEquals(List.of(DataType.INT64, DataType.INT32, DataType.FLOAT64), types);
         // The COALESCE column holds doubles (the int coerced), not raw ints.
-        assertTrue(table.column("c").value().orElseThrow().values().stream().allMatch(value -> value instanceof Double));
+        assertTrue(
+                table.column("c").value().orElseThrow().values().stream().allMatch(value -> value instanceof Double));
         assertEquals(Arrays.asList(5L, null, 3L), table.column("a").value().orElseThrow().values());
         // Every column writes to Parquet and reads back.
         final var storage = new MemoryStorage();
@@ -318,8 +341,8 @@ class CorrectnessTests {
     void testSQLJoinNumbersCollidedNamesViaSharedDisambiguate() {
         for (final var name : List.of("a", "b")) {
             ok(engine.register(name, ok(Table.of(name, List.of(
-                            ok(IntegerColumn.of("k", DataType.INT64, List.of(1L, 2L), false)),
-                            ok(ListColumn.of("v", DataType.STRING, List.of(name + "1", name + "2"), false))),
+                    ok(IntegerColumn.of("k", DataType.INT64, List.of(1L, 2L), false)),
+                    ok(ListColumn.of("v", DataType.STRING, List.of(name + "1", name + "2"), false))),
                     new Schema(List.of(Field.of("k", DataType.INT64, false),
                             Field.of("v", DataType.STRING, false)))))));
         }
@@ -447,7 +470,7 @@ class CorrectnessTests {
                 for (final var statement : statements) {
                     if (fixture.execute(statement) instanceof Err<Table, ErrorDetails>(var error)
                             && (error.cause() instanceof RuntimeException
-                            || MARKERS.stream().anyMatch(error.message()::contains))) {
+                                    || MARKERS.stream().anyMatch(error.message()::contains))) {
                         out.add(statement + " -> " + error + " (" + error.cause() + ")");
                     }
                 }
@@ -459,7 +482,7 @@ class CorrectnessTests {
         private static List<String> statements() throws IOException {
             final var out = new ArrayList<String>();
             try (var stream = CorrectnessTests.class.getResourceAsStream("parser/corpus.jsonl");
-                 var reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+                    var reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
                 for (var line = reader.readLine(); line != null; line = reader.readLine()) {
                     if (!line.isBlank()) {
                         out.add((String) ((Map<String, Object>) ok(JSON.parse(line))).get("sql"));

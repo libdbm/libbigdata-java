@@ -1,7 +1,5 @@
 package com.libdbm.bigdata.format.delta;
 
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
 import com.libdbm.bigdata.core.ErrorDetails;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.format.delta.DeltaLog.Action;
@@ -13,6 +11,8 @@ import com.libdbm.bigdata.format.delta.internal.Replay;
 import com.libdbm.bigdata.storage.Fault;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.MemoryStorage;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -20,11 +20,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static com.libdbm.bigdata.format.delta.ReplayTests.*;
+import static com.libdbm.bigdata.format.delta.ReplayTests.METADATA;
+import static com.libdbm.bigdata.format.delta.ReplayTests.ROOT;
+import static com.libdbm.bigdata.format.delta.ReplayTests.add;
+import static com.libdbm.bigdata.format.delta.ReplayTests.commit;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link DeltaLog#commit} and the zero-byte commit file. A commit lands at its version, a taken version is CONFLICT,
@@ -56,8 +59,8 @@ class CommitLogTests {
     private static MemoryStorage failing(final long version, final Kind kind, final boolean applied) {
         final Fault fault = (operation, location) -> operation == Fault.Operation.PUBLISH
                 && location.equals(at(version))
-                ? Optional.of(new Fault.Injection(new ErrorDetails(kind, "injected " + kind.name()), applied))
-                : Optional.empty();
+                        ? Optional.of(new Fault.Injection(new ErrorDetails(kind, "injected " + kind.name()), applied))
+                        : Optional.empty();
         return new MemoryStorage(fault);
     }
 

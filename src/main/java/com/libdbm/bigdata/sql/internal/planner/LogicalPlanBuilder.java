@@ -1,9 +1,17 @@
 package com.libdbm.bigdata.sql.internal.planner;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.sql.EngineOptions;
 import com.libdbm.bigdata.sql.internal.BinaryOperator;
 import com.libdbm.bigdata.sql.internal.Catalog;
+import com.libdbm.bigdata.sql.internal.Deadline;
 import com.libdbm.bigdata.sql.internal.Regex;
 import com.libdbm.bigdata.sql.internal.expression.Functions;
 import com.libdbm.bigdata.sql.internal.logical.LogicalExpression;
@@ -15,7 +23,15 @@ import com.libdbm.bigdata.sql.parser.Relation;
 import com.libdbm.bigdata.sql.parser.Statement;
 import com.libdbm.bigdata.storage.Location;
 
-import java.util.*;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.function.Supplier;
 
 /**
@@ -104,7 +120,7 @@ public final class LogicalPlanBuilder {
      * expression under DISTINCT.
      */
     private static LogicalExpression selected(final LogicalExpression expression,
-                                              final List<LogicalExpression> expressions, final List<String> aliases) {
+            final List<LogicalExpression> expressions, final List<String> aliases) {
         for (var i = 0; i < expressions.size(); i++) {
             if (Aggregation.equal(expression, expressions.get(i))) {
                 return new LogicalExpression.Column(aliases.get(i), null, expressions.get(i).type(), true);
@@ -119,7 +135,7 @@ public final class LogicalPlanBuilder {
      * name is left to binding.
      */
     private static boolean shadows(final LogicalPlan input, final List<Statement.Item> items,
-                                   final List<String> aliases, final String name) {
+            final List<String> aliases, final String name) {
         final var index = aliases.indexOf(name);
         if (index < 0 || items.get(index).expression() instanceof Expression.Column(var table, var column, var _)
                 && table == null && column.equals(name)) {
@@ -140,7 +156,7 @@ public final class LogicalPlanBuilder {
      * @return the output names, by qualified column
      */
     static Map<String, String> written(final Statement.Select node, final List<Statement.Item> items,
-                                       final List<String> aliases) {
+            final List<String> aliases) {
         final var outputs = new HashMap<String, String>();
         if (!node.operations().isEmpty()) {
             return outputs;
@@ -169,10 +185,12 @@ public final class LogicalPlanBuilder {
         if (outputs.isEmpty()) {
             return sort;
         }
-        return Aggregation.replace(sort, part ->
-                part instanceof LogicalExpression.Column(var name, var table, var type, var nullable) && table != null
+        return Aggregation.replace(sort,
+                part -> part instanceof LogicalExpression.Column(var name, var table, var type, var nullable)
+                        && table != null
                         && outputs.containsKey(table + "." + name)
-                        ? new LogicalExpression.Column(outputs.get(table + "." + name), null, type, nullable) : null);
+                                ? new LogicalExpression.Column(outputs.get(table + "." + name), null, type, nullable)
+                                : null);
     }
 
     /**
@@ -187,7 +205,7 @@ public final class LogicalPlanBuilder {
      * whose modifiers name no column of it
      */
     static Result<List<Statement.Item>, ErrorDetails> expand(final LogicalPlan input,
-                                                             final List<Statement.Item> items) {
+            final List<Statement.Item> items) {
         if (items.stream().noneMatch(LogicalPlanBuilder::starred)) {
             return Result.ok(items);
         }
@@ -204,12 +222,8 @@ public final class LogicalPlanBuilder {
             };
             final var listed = table == null ? Result.<List<Statement.Item>, ErrorDetails>ok(every(input))
                     : side(input, table);
-            final var chosen = item.expression() instanceof Expression.Columns star
-                    ? listed.then(columns -> columns(star, columns)) : listed;
-            if (!(chosen instanceof Ok<List<Statement.Item>, ErrorDetails>(var columns))) {
-                return chosen.cast();
-            }
-            out.addAll(columns);
+            out.addAll(Malformed.unwrap(item.expression() instanceof Expression.Columns star
+                    ? listed.then(columns -> columns(star, columns)) : listed));
         }
         return Result.ok(out);
     }
@@ -245,14 +259,13 @@ public final class LogicalPlanBuilder {
      * pattern that finds none, is INVALID.
      */
     private static Result<List<Statement.Item>, ErrorDetails> columns(final Expression.Columns star,
-                                                                      final List<Statement.Item> items) {
+            final List<Statement.Item> items) {
         var chosen = items;
         if (star.pattern() != null) {
-            final var compiled = Regex.compile(star.pattern());
-            if (!(compiled instanceof Ok<Regex, ErrorDetails>(var regex))) {
-                return compiled.cast();
-            }
-            chosen = items.stream().filter(item -> regex.matches(named(item).codePoints().toArray())).toList();
+            final var regex = Malformed.unwrap(Regex.compile(star.pattern()));
+            final var found = Malformed.unwrap(Deadline.bounded(() -> Result.ok(items.stream()
+                    .filter(item -> regex.matches(named(item).codePoints().toArray())).toList())));
+            chosen = found;
             if (chosen.isEmpty()) {
                 return Result.fail(Kind.INVALID, "No matching columns found that match regex \"" + star.pattern()
                         + "\"");
@@ -260,18 +273,12 @@ public final class LogicalPlanBuilder {
         }
         final var excluded = new HashSet<Integer>();
         for (final var name : star.exclude()) {
-            final var found = find(chosen, name, "EXCLUDE");
-            if (!(found instanceof Ok<Integer, ErrorDetails>(var index))) {
-                return found.cast();
-            }
+            final var index = Malformed.unwrap(find(chosen, name, "EXCLUDE"));
             excluded.add(index);
         }
         final var replaced = new HashMap<Integer, Expression>();
         for (final var each : star.replace()) {
-            final var found = find(chosen, each.name(), "REPLACE");
-            if (!(found instanceof Ok<Integer, ErrorDetails>(var index))) {
-                return found.cast();
-            }
+            final var index = Malformed.unwrap(find(chosen, each.name(), "REPLACE"));
             replaced.put(index, each.expression());
         }
         final var out = new ArrayList<Statement.Item>(chosen.size());
@@ -289,7 +296,7 @@ public final class LogicalPlanBuilder {
      * The index of the first of {@code items} named {@code name} regardless of case, or INVALID naming the list.
      */
     private static Result<Integer, ErrorDetails> find(final List<Statement.Item> items, final String name,
-                                                      final String list) {
+            final String list) {
         for (var i = 0; i < items.size(); i++) {
             if (named(items.get(i)).equalsIgnoreCase(name)) {
                 return Result.ok(i);
@@ -311,7 +318,7 @@ public final class LogicalPlanBuilder {
      * found: a REPLACE expression is then an item like any other.
      */
     private static Result<Statement.Select, ErrorDetails> modifiers(final Statement.Select select,
-                                                                    final List<LogicalPlan> entries) {
+            final List<LogicalPlan> entries) {
         if (select.items().stream().noneMatch(item -> item.expression() instanceof Expression.Columns)) {
             return Result.ok(select);
         }
@@ -325,10 +332,7 @@ public final class LogicalPlanBuilder {
                 items.add(item);
                 continue;
             }
-            final var expanded = expand(plan, List.of(item));
-            if (!(expanded instanceof Ok<List<Statement.Item>, ErrorDetails>(var columns))) {
-                return expanded.cast();
-            }
+            final var columns = Malformed.unwrap(expand(plan, List.of(item)));
             items.addAll(columns);
         }
         return Result.ok(new Statement.Select(select.distinct(), items, select.from(), select.where(),
@@ -563,10 +567,7 @@ public final class LogicalPlanBuilder {
         if (!grouping && !ordering) {
             return Result.ok(node);
         }
-        final var expanded = expand(source, node.items());
-        if (!(expanded instanceof Ok<List<Statement.Item>, ErrorDetails>(var listed))) {
-            return expanded.cast();
-        }
+        final var listed = Malformed.unwrap(expand(source, node.items()));
         final var groups = grouping ? listed.stream().map(Statement.Item::expression)
                 .filter(expression -> !aggregate(expression) && reads(expression)).toList() : node.groups();
         var orders = node.orders();
@@ -741,12 +742,12 @@ public final class LogicalPlanBuilder {
             case Expression.Call call -> Functions.aggregate(call.name()) && call.window() == null
                     || call.arguments().stream().anyMatch(LogicalPlanBuilder::aggregate)
                     || call.window() != null && call.window().expressions().stream()
-                    .anyMatch(LogicalPlanBuilder::aggregate);
+                            .anyMatch(LogicalPlanBuilder::aggregate);
             case Expression.Binary binary -> aggregate(binary.left()) || aggregate(binary.right());
             case Expression.Unary unary -> aggregate(unary.operand());
             case Expression.Cast cast -> aggregate(cast.operand());
-            case Expression.In in ->
-                    aggregate(in.operand()) || in.values().stream().anyMatch(LogicalPlanBuilder::aggregate);
+            case Expression.In in -> aggregate(in.operand())
+                    || in.values().stream().anyMatch(LogicalPlanBuilder::aggregate);
             case Expression.Quantified quantified -> aggregate(quantified.operand());
             case Expression.Row(var values) -> values.stream().anyMatch(LogicalPlanBuilder::aggregate);
             case Expression.Case node -> node.operand() != null && aggregate(node.operand())
@@ -770,7 +771,7 @@ public final class LogicalPlanBuilder {
      * @return the condition with its aliases read
      */
     static Expression aliased(final Expression having, final List<Statement.Item> items,
-                              final List<Expression> keys, final List<Field> scope) {
+            final List<Expression> keys, final List<Field> scope) {
         final var grouped = new ArrayList<String>();
         for (final var key : keys) {
             if (key instanceof Expression.Column(var table, var column, var _) && table == null
@@ -785,7 +786,7 @@ public final class LogicalPlanBuilder {
      * As {@link #aliased(Expression, List, List, List)}, given the keys that are input columns.
      */
     private static Expression aliased(final Expression expression, final List<Statement.Item> items,
-                                      final List<String> grouped) {
+            final List<String> grouped) {
         return switch (expression) {
             case Expression.Call call when Functions.aggregate(call.name()) && call.window() == null -> call;
             case Expression.Column column when column.table() == null -> {
@@ -799,23 +800,24 @@ public final class LogicalPlanBuilder {
                 }
                 yield column;
             }
-            case Expression.Call(var name, var arguments, var distinct, var filter, var orders, var window) ->
-                    new Expression.Call(name, arguments.stream().map(argument -> aliased(argument, items, grouped))
-                            .toList(), distinct, filter == null ? null : aliased(filter, items, grouped), orders,
-                            Subqueries.window(window, part -> Result.ok(aliased(part, items, grouped))).value());
-            case Expression.Binary(var left, var operator, var right) ->
-                    new Expression.Binary(aliased(left, items, grouped), operator, aliased(right, items, grouped));
-            case Expression.Unary(var operator, var operand) ->
-                    new Expression.Unary(operator, aliased(operand, items, grouped));
-            case Expression.Cast(var operand, var type, var lenient) ->
-                    new Expression.Cast(aliased(operand, items, grouped), type, lenient);
-            case Expression.In(var operand, var values, var select, var negated) ->
-                    new Expression.In(aliased(operand, items, grouped),
-                            values.stream().map(value -> aliased(value, items, grouped)).toList(), select, negated);
-            case Expression.Quantified(var operand, var operator, var all, var select) ->
-                    new Expression.Quantified(aliased(operand, items, grouped), operator, all, select);
-            case Expression.Row(var values) ->
-                    new Expression.Row(values.stream().map(value -> aliased(value, items, grouped)).toList());
+            case Expression.Call(var name, var arguments, var distinct, var filter, var orders, var window) -> new Expression.Call(
+                    name, arguments.stream().map(argument -> aliased(argument, items, grouped))
+                            .toList(),
+                    distinct, filter == null ? null : aliased(filter, items, grouped), orders,
+                    Subqueries.window(window, part -> Result.ok(aliased(part, items, grouped))).value());
+            case Expression.Binary(var left, var operator, var right) -> new Expression.Binary(
+                    aliased(left, items, grouped), operator, aliased(right, items, grouped));
+            case Expression.Unary(var operator, var operand) -> new Expression.Unary(operator,
+                    aliased(operand, items, grouped));
+            case Expression.Cast(var operand, var type, var lenient) -> new Expression.Cast(
+                    aliased(operand, items, grouped), type, lenient);
+            case Expression.In(var operand, var values, var select, var negated) -> new Expression.In(
+                    aliased(operand, items, grouped),
+                    values.stream().map(value -> aliased(value, items, grouped)).toList(), select, negated);
+            case Expression.Quantified(var operand, var operator, var all, var select) -> new Expression.Quantified(
+                    aliased(operand, items, grouped), operator, all, select);
+            case Expression.Row(var values) -> new Expression.Row(
+                    values.stream().map(value -> aliased(value, items, grouped)).toList());
             case Expression.Case(var operand, var whens, var otherwise) -> new Expression.Case(
                     operand == null ? null : aliased(operand, items, grouped),
                     whens.stream().map(when -> new Expression.Case.When(aliased(when.condition(), items, grouped),
@@ -851,7 +853,7 @@ public final class LogicalPlanBuilder {
      */
     private static Expression qualifier(final Expression.Column column, final List<Field> scope) {
         final var found = scope.stream().filter(field -> field.name().equals(column.name())
-                        && field.qualifier() != null && field.qualifier().equalsIgnoreCase(column.table()))
+                && field.qualifier() != null && field.qualifier().equalsIgnoreCase(column.table()))
                 .map(Field::qualifier).distinct().toList();
         return found.size() == 1 ? new Expression.Column(found.getFirst(), column.name(), true) : column;
     }
@@ -862,7 +864,7 @@ public final class LogicalPlanBuilder {
      * qualifier no field has; written with the stored name, unqualified, when several fields of that one name do.
      */
     private static Result<Expression, ErrorDetails> named(final Expression.Column column, final List<Field> scope,
-                                                          final Map<String, String> aliases) {
+            final Map<String, String> aliases) {
         final var name = column.name().toLowerCase(Locale.ROOT);
         final var table = column.table() == null ? null : column.table().toLowerCase(Locale.ROOT);
         final var found = new ArrayList<Field>();
@@ -952,8 +954,8 @@ public final class LogicalPlanBuilder {
      * Whether a conjunct not yet {@code used} joins the folded left side to the entry of these names.
      */
     private static boolean connected(final List<Expression> conjuncts, final boolean[] used,
-                                     final Set<String> leftNames, final Set<String> leftQualifiers, final Set<String> rightNames,
-                                     final String rightQualifier) {
+            final Set<String> leftNames, final Set<String> leftQualifiers, final Set<String> rightNames,
+            final String rightQualifier) {
         for (var c = 0; c < conjuncts.size(); c++) {
             if (!used[c] && sides(conjuncts.get(c), leftNames, leftQualifiers, rightNames, rightQualifier)) {
                 return true;
@@ -967,7 +969,7 @@ public final class LogicalPlanBuilder {
      * step. A qualified column resolves by its qualifier; an unqualified one must appear in exactly one side's names.
      */
     private static boolean sides(final Expression conjunct, final Set<String> leftNames,
-                                 final Set<String> leftQualifiers, final Set<String> rightNames, final String rightQualifier) {
+            final Set<String> leftQualifiers, final Set<String> rightNames, final String rightQualifier) {
         if (!(conjunct instanceof Expression.Binary(var l, var operator, var r))
                 || operator != Expression.Binary.Operator.EQUAL || !(l instanceof Expression.Column a)
                 || !(r instanceof Expression.Column b)) {
@@ -980,7 +982,7 @@ public final class LogicalPlanBuilder {
 
     // -1 for the folded left side, 1 for the entry being joined, 0 when unknown or ambiguous.
     private static int side(final Expression.Column column, final Set<String> leftNames,
-                            final Set<String> leftQualifiers, final Set<String> rightNames, final String rightQualifier) {
+            final Set<String> leftQualifiers, final Set<String> rightNames, final String rightQualifier) {
         if (column.table() != null) {
             if (column.table().equals(rightQualifier)) {
                 return 1;
@@ -1036,14 +1038,11 @@ public final class LogicalPlanBuilder {
      * @return the renamed plan, or INVALID for a list longer than the columns
      */
     static Result<LogicalPlan, ErrorDetails> renamed(final LogicalPlan plan, final List<String> names,
-                                                     final String alias) {
+            final String alias) {
         if (names.isEmpty()) {
             return Result.ok(plan);
         }
-        final var schema = schema(plan);
-        if (!(schema instanceof Ok<Schema, ErrorDetails>(var value))) {
-            return schema.cast();
-        }
+        final var value = Malformed.unwrap(schema(plan));
         final var fields = value.fields();
         if (names.size() > fields.size()) {
             return Result.fail(Kind.INVALID, "Table " + alias + " has " + fields.size() + " columns but "
@@ -1071,8 +1070,8 @@ public final class LogicalPlanBuilder {
         return switch (plan) {
             case LogicalPlan.Projection projection -> Schema.of(projection.fields());
             // A join below repeats a name unqualified, which the alias numbers.
-            case LogicalPlan.Alias alias when !(alias.input() instanceof LogicalPlan.Projection) ->
-                    Result.ok(new Schema(Schema.scope(fields(alias.input()), alias.alias())));
+            case LogicalPlan.Alias alias when !(alias.input() instanceof LogicalPlan.Projection) -> Result
+                    .ok(new Schema(Schema.scope(fields(alias.input()), alias.alias())));
             case LogicalPlan.Alias alias -> schema(alias.input()).map(value -> value.scope(alias.alias()));
             default -> Result.ok(plan.schema());
         };
@@ -1142,11 +1141,8 @@ public final class LogicalPlanBuilder {
      * before are restored afterwards.
      */
     private Result<LogicalPlan, ErrorDetails> scoped(final List<Statement.CTE> scope,
-                                                     final Supplier<Result<LogicalPlan, ErrorDetails>> plan) {
-        final var valid = checked(scope);
-        if (!valid.ok()) {
-            return valid.cast();
-        }
+            final Supplier<Result<LogicalPlan, ErrorDetails>> plan) {
+        Malformed.unwrap(checked(scope));
         final var outer = ctes;
         ctes = scope;
         try {
@@ -1162,14 +1158,11 @@ public final class LogicalPlanBuilder {
      * renames the first columns, and a longer one is INVALID.
      */
     private Result<LogicalPlan, ErrorDetails> derived(final Statement.Select body, final List<Statement.CTE> scope,
-                                                      final List<String> columns, final String alias) {
+            final List<String> columns, final String alias) {
         final var outer = ctes;
         ctes = scope;
         try {
-            final var planned = select(body);
-            if (!(planned instanceof Ok<LogicalPlan, ErrorDetails>(var plan))) {
-                return planned;
-            }
+            final var plan = Malformed.unwrap(select(body));
             // A shorter list renames the first columns, as DuckDB and PostgreSQL do; a longer one fails in
             // renamed().
             return renamed(new LogicalPlan.Alias(alias, plan), columns, alias);
@@ -1203,10 +1196,7 @@ public final class LogicalPlanBuilder {
         if (own.isEmpty()) {
             return body.get();
         }
-        final var valid = checked(own);
-        if (!valid.ok()) {
-            return valid.cast();
-        }
+        Malformed.unwrap(checked(own));
         final var outer = ctes;
         final var scope = new ArrayList<>(outer);
         scope.addAll(own);
@@ -1288,25 +1278,16 @@ public final class LogicalPlanBuilder {
         LogicalPlan plan;
         // With no star in the SELECT list, nothing reads the FROM's column order, so the comma fold may reorder.
         final var reorder = select.items().stream().noneMatch(LogicalPlanBuilder::starred);
-        final var listed = entries(select.from(), select.where(), reorder);
-        if (!(listed instanceof Ok<Entries, ErrorDetails>(var found))) {
-            return listed.cast();
-        }
+        final var found = Malformed.unwrap(entries(select.from(), select.where(), reorder));
         final var entries = found.plans();
-        final var modified = modifiers(select, entries);
-        if (!(modified instanceof Ok<Statement.Select, ErrorDetails>(var listing))) {
-            return modified.cast();
-        }
+        final var listing = Malformed.unwrap(modifiers(select, entries));
         // An unquoted name in any case takes the stored name it matches, so every later match is exact: the SELECT
         // list, WHERE, GROUP BY, HAVING and ORDER BY here, with a subquery's columns of this query; a join's ON and
         // USING where the join is built.
         final var scope = new ArrayList<Field>();
         entries.forEach(entry -> scope.addAll(reachable(entry)));
         scope.addAll(keys(entries));
-        final var named = canonical(listing, scope);
-        if (!(named instanceof Ok<Statement.Select, ErrorDetails>(var canonical))) {
-            return named.cast();
-        }
+        final var canonical = Malformed.unwrap(canonical(listing, scope));
         var node = canonical;
         // QUALIFY filters on window functions: one must appear in it or in the SELECT list, as DuckDB requires.
         if (node.qualify() != null && !windowed(node.qualify())
@@ -1324,26 +1305,17 @@ public final class LogicalPlanBuilder {
                     plan = new LogicalPlan.Join(plan, entry, LogicalPlan.Join.Type.CROSS, null, null, null);
                 }
             } else {
-                final var folded = fold(found.qualifiers(), entries, residual, reorder);
-                if (!(folded instanceof Ok<Folded, ErrorDetails>(var value))) {
-                    return folded.cast();
-                }
+                final var value = Malformed.unwrap(fold(found.qualifiers(), entries, residual, reorder));
                 plan = value.plan();
                 residual = value.residual();
             }
         }
 
         // GROUP BY ALL and ORDER BY ALL, read over the FROM's columns, before WHERE adds any mark.
-        final var expanded = all(node, plan);
-        if (!(expanded instanceof Ok<Statement.Select, ErrorDetails>(var read))) {
-            return expanded.cast();
-        }
+        final var read = Malformed.unwrap(all(node, plan));
         node = read;
         if (residual != null) {
-            final var filtered = subqueries.where(plan, residual);
-            if (!(filtered instanceof Ok<LogicalPlan, ErrorDetails>(var value))) {
-                return filtered;
-            }
+            final var value = Malformed.unwrap(subqueries.where(plan, residual));
             plan = value;
         }
 
@@ -1378,10 +1350,7 @@ public final class LogicalPlanBuilder {
         // Window calls, after WHERE and before the projection: each becomes a column of a Window node. An aggregating
         // query places its windows after HAVING.
         if (!aggregating) {
-            final var windowed = windows(plan, core);
-            if (!(windowed instanceof Ok<Windowed, ErrorDetails>(var value))) {
-                return windowed.cast();
-            }
+            final var value = Malformed.unwrap(windows(plan, core));
             if (value != null) {
                 plan = value.plan();
                 core = new Statement.Select(core.distinct(), value.items(), core.from(), core.where(), core.groups(),
@@ -1390,10 +1359,7 @@ public final class LogicalPlanBuilder {
             }
         }
         // The SELECT list, with the columns ORDER BY needs carried through it, and the sort keys over its output.
-        final var built = aggregating ? aggregation(core, plan, grouped) : projection(plan, core);
-        if (!(built instanceof Ok<Shaped, ErrorDetails>(var shaped))) {
-            return built.cast();
-        }
+        final var shaped = Malformed.unwrap(aggregating ? aggregation(core, plan, grouped) : projection(plan, core));
         plan = shaped.plan();
 
         // DISTINCT binds to this SELECT core, left of any set operation.
@@ -1402,10 +1368,7 @@ public final class LogicalPlanBuilder {
         }
         // The operations fold onto this core before ORDER BY and LIMIT, so those apply to the whole result.
         if (!node.operations().isEmpty()) {
-            final var folded = sets.fold(plan, node.operations());
-            if (!(folded instanceof Ok<LogicalPlan, ErrorDetails>(var value))) {
-                return folded;
-            }
+            final var value = Malformed.unwrap(sets.fold(plan, node.operations()));
             plan = value;
         }
 
@@ -1424,14 +1387,8 @@ public final class LogicalPlanBuilder {
                 final var order = node.orders().get(i);
                 var key = shaped.sorts().get(i);
                 if (late.containsKey(i)) {
-                    final var marked = subqueries.marked(plan, late.get(i));
-                    if (!(marked instanceof Ok<Subqueries.Marked, ErrorDetails>(var value))) {
-                        return marked.cast();
-                    }
-                    final var converted = converter.convert(value.expression());
-                    if (!(converted instanceof Ok<LogicalExpression, ErrorDetails>(var sort))) {
-                        return converted.cast();
-                    }
+                    final var value = Malformed.unwrap(subqueries.marked(plan, late.get(i)));
+                    final var sort = Malformed.unwrap(converter.convert(value.expression()));
                     plan = value.plan();
                     key = sort;
                 }
@@ -1440,8 +1397,9 @@ public final class LogicalPlanBuilder {
             plan = new LogicalPlan.Sort(plan, orders);
             // The marks were for the sort alone.
             if (!late.isEmpty()) {
-                plan = new LogicalPlan.Projection(plan, output.stream().map(name -> (LogicalExpression)
-                        new LogicalExpression.Column(name, null, DataType.STRING, true)).toList(), output);
+                plan = new LogicalPlan.Projection(plan, output.stream().map(
+                        name -> (LogicalExpression) new LogicalExpression.Column(name, null, DataType.STRING, true))
+                        .toList(), output);
             }
         }
 
@@ -1456,16 +1414,10 @@ public final class LogicalPlanBuilder {
 
         // LIMIT and OFFSET, each a constant the physical builder reads, a scalar subquery included.
         if (node.limit() != null || node.offset() != null) {
-            final var limit = node.limit() == null ? Result.<LogicalExpression, ErrorDetails>ok(null)
-                    : converter.convert(node.limit());
-            if (!(limit instanceof Ok<LogicalExpression, ErrorDetails>(var count))) {
-                return limit.cast();
-            }
-            final var offset = node.offset() == null ? Result.<LogicalExpression, ErrorDetails>ok(null)
-                    : converter.convert(node.offset());
-            if (!(offset instanceof Ok<LogicalExpression, ErrorDetails>(var skip))) {
-                return offset.cast();
-            }
+            final var count = Malformed.unwrap(node.limit() == null ? Result.<LogicalExpression, ErrorDetails>ok(null)
+                    : converter.convert(node.limit()));
+            final var skip = Malformed.unwrap(node.offset() == null ? Result.<LogicalExpression, ErrorDetails>ok(null)
+                    : converter.convert(node.offset()));
             plan = new LogicalPlan.Limit(plan, count, skip, node.percent());
         }
         return Result.ok(plan);
@@ -1492,10 +1444,7 @@ public final class LogicalPlanBuilder {
                 items.add(item);
                 continue;
             }
-            final var expression = Windows.lift(item.expression(), lifted, node.windows());
-            if (!(expression instanceof Ok<Expression, ErrorDetails>(var value))) {
-                return expression.cast();
-            }
+            final var value = Malformed.unwrap(Windows.lift(item.expression(), lifted, node.windows()));
             items.add(new Statement.Item(value, item.alias() != null ? item.alias() : name(item.expression())));
         }
         final var orders = new ArrayList<Statement.Order>(node.orders().size());
@@ -1504,25 +1453,17 @@ public final class LogicalPlanBuilder {
                 orders.add(order);
                 continue;
             }
-            final var expression = Windows.lift(order.expression(), lifted, node.windows());
-            if (!(expression instanceof Ok<Expression, ErrorDetails>(var value))) {
-                return expression.cast();
-            }
+            final var value = Malformed.unwrap(Windows.lift(order.expression(), lifted, node.windows()));
             orders.add(new Statement.Order(value, order.ascending(), order.nullsFirst()));
         }
         // QUALIFY filters the windowed rows; a SELECT alias in it means its item, as in HAVING.
         Expression qualify = null;
         if (node.qualify() != null) {
-            final var expression = Windows.lift(aliased(node.qualify(), items, List.of()), lifted, node.windows());
-            if (!(expression instanceof Ok<Expression, ErrorDetails>(var value))) {
-                return expression.cast();
-            }
+            final var value = Malformed
+                    .unwrap(Windows.lift(aliased(node.qualify(), items, List.of()), lifted, node.windows()));
             qualify = value;
         }
-        final var windowed = Windows.plan(plan, lifted, converter::convert);
-        if (!(windowed instanceof Ok<LogicalPlan, ErrorDetails>(var value))) {
-            return windowed.cast();
-        }
+        final var value = Malformed.unwrap(Windows.plan(plan, lifted, converter::convert));
         if (qualify == null) {
             return Result.ok(new Windowed(value, items, orders));
         }
@@ -1534,7 +1475,7 @@ public final class LogicalPlanBuilder {
      * The aggregate step of an aggregating SELECT, with its HAVING and its SELECT list over the step's output.
      */
     private Result<Shaped, ErrorDetails> aggregation(final Statement.Select node, final LogicalPlan input,
-                                                     final List<List<Integer>> sets) {
+            final List<List<Integer>> sets) {
         return new Aggregation(converter, subqueries).plan(node, input, sets);
     }
 
@@ -1559,10 +1500,7 @@ public final class LogicalPlanBuilder {
                     orders.add(order);
                     continue;
                 }
-                final var marked = subqueries.marked(input, order.expression());
-                if (!(marked instanceof Ok<Subqueries.Marked, ErrorDetails>(var value))) {
-                    return marked.cast();
-                }
+                final var value = Malformed.unwrap(subqueries.marked(input, order.expression()));
                 input = value.plan();
                 orders.add(new Statement.Order(value.expression(), order.ascending(), order.nullsFirst()));
             }
@@ -1580,18 +1518,12 @@ public final class LogicalPlanBuilder {
         if (star(node.items()) && !listed) {
             final var sorts = new ArrayList<LogicalExpression>(node.orders().size());
             for (final var order : node.orders()) {
-                final var converted = converter.convert(order.expression());
-                if (!(converted instanceof Ok<LogicalExpression, ErrorDetails>(var value))) {
-                    return converted.cast();
-                }
+                final var value = Malformed.unwrap(converter.convert(order.expression()));
                 sorts.add(value);
             }
             return Result.ok(new Shaped(input, sorts, null));
         }
-        final var expanded = expand(input, listed && using(input) ? visible(input) : node.items());
-        if (!(expanded instanceof Ok<List<Statement.Item>, ErrorDetails>(var items))) {
-            return expanded.cast();
-        }
+        final var items = Malformed.unwrap(expand(input, listed && using(input) ? visible(input) : node.items()));
         final var expressions = new ArrayList<LogicalExpression>(items.size());
         final var aliases = new ArrayList<String>(items.size());
         // A subquery in the SELECT list is a mark.
@@ -1599,17 +1531,11 @@ public final class LogicalPlanBuilder {
         for (final var item : items) {
             var expression = item.expression();
             if (subqueries.marks(expression)) {
-                final var marked = subqueries.marked(plan, expression);
-                if (!(marked instanceof Ok<Subqueries.Marked, ErrorDetails>(var value))) {
-                    return marked.cast();
-                }
+                final var value = Malformed.unwrap(subqueries.marked(plan, expression));
                 plan = value.plan();
                 expression = value.expression();
             }
-            final var converted = converter.convert(expression);
-            if (!(converted instanceof Ok<LogicalExpression, ErrorDetails>(var value))) {
-                return converted.cast();
-            }
+            final var value = Malformed.unwrap(converter.convert(expression));
             expressions.add(value);
             aliases.add(item.alias() != null ? item.alias() : name(item.expression()));
         }
@@ -1635,10 +1561,7 @@ public final class LogicalPlanBuilder {
             }
             final var seen = new HashSet<String>();
             for (final var order : node.orders()) {
-                final var collected = collect(order.expression(), have, seen, extras, carry);
-                if (!collected.ok()) {
-                    return collected.cast();
-                }
+                Malformed.unwrap(collect(order.expression(), have, seen, extras, carry));
             }
             // Inside an ORDER BY expression a bare name that is both an input column and the alias of another
             // item means the input column, as in standard SQL, PostgreSQL and DuckDB: `SELECT age AS id ... ORDER
@@ -1647,10 +1570,7 @@ public final class LogicalPlanBuilder {
                 if (order.expression() instanceof Expression.Column) {
                     continue;
                 }
-                final var converted = converter.convert(order.expression());
-                if (!(converted instanceof Ok<LogicalExpression, ErrorDetails>(var value))) {
-                    return converted.cast();
-                }
+                final var value = Malformed.unwrap(converter.convert(order.expression()));
                 Aggregation.replace(value, part -> {
                     if (part instanceof LogicalExpression.Column(var name, var table, var type, var nullable)
                             && table == null && !shadowed.containsKey(name) && shadows(input, items, aliases, name)) {
@@ -1673,10 +1593,7 @@ public final class LogicalPlanBuilder {
         qualified(input).forEach(field -> qualifiers.add(field.qualifier()));
         final var sorts = new ArrayList<LogicalExpression>(node.orders().size());
         for (final var order : node.orders()) {
-            final var converted = converter.convert(order.expression());
-            if (!(converted instanceof Ok<LogicalExpression, ErrorDetails>(var value))) {
-                return converted.cast();
-            }
+            final var value = Malformed.unwrap(converter.convert(order.expression()));
             // Under DISTINCT an expression written as a select item sorts by that item's output.
             final var selected = node.distinct() && !(order.expression() instanceof Expression.Column)
                     ? selected(value, expressions, aliases) : null;
@@ -1685,10 +1602,11 @@ public final class LogicalPlanBuilder {
                 continue;
             }
             final var key = shadowed.isEmpty() || order.expression() instanceof Expression.Column ? value
-                    : Aggregation.replace(value, part ->
-                    part instanceof LogicalExpression.Column(var name, var table, var type, var nullable)
-                            && table == null && shadowed.containsKey(name)
-                            ? new LogicalExpression.Column(shadowed.get(name), null, type, nullable) : null);
+                    : Aggregation.replace(value,
+                            part -> part instanceof LogicalExpression.Column(var name, var table, var type, var nullable)
+                                    && table == null && shadowed.containsKey(name)
+                                            ? new LogicalExpression.Column(shadowed.get(name), null, type, nullable)
+                                            : null);
             // Under DISTINCT no column is carried for the sort, which reads the output by its bare names, so a
             // qualifier no input column carries is refused here.
             final var stray = node.distinct() ? Aggregation.stray(key, column -> qualifiers.contains(column.table())
@@ -1696,9 +1614,9 @@ public final class LogicalPlanBuilder {
             if (stray != null) {
                 return Result.fail(Kind.INVALID, "Unknown column: " + stray);
             }
-            sorts.add(written(carried.isEmpty() ? key : Aggregation.replace(key, part ->
-                            part instanceof LogicalExpression.Column(var name, var table, var type, var nullable)
-                                    && table != null && carried.contains(table + "." + name)
+            sorts.add(written(carried.isEmpty() ? key : Aggregation.replace(key,
+                    part -> part instanceof LogicalExpression.Column(var name, var table, var type, var nullable)
+                            && table != null && carried.contains(table + "." + name)
                                     ? new LogicalExpression.Column(table + "." + name, null, type, nullable) : null),
                     outputs));
         }
@@ -1714,16 +1632,13 @@ public final class LogicalPlanBuilder {
      * carried ({@code seen}), named in {@code names}. Literals, stars and subqueries read no column here.
      */
     private Result<Void, ErrorDetails> collect(final Expression expression, final Set<String> have,
-                                               final Set<String> seen, final List<LogicalExpression> extras, final List<String> names) {
+            final Set<String> seen, final List<LogicalExpression> extras, final List<String> names) {
         final var parts = new ArrayList<Expression>();
         switch (expression) {
             case Expression.Column(var table, var column, var _) -> {
                 final var name = table == null ? column : table + "." + column;
                 if (!have.contains(name) && seen.add(name)) {
-                    final var converted = converter.convert(expression);
-                    if (!(converted instanceof Ok<LogicalExpression, ErrorDetails>(var value))) {
-                        return converted.cast();
-                    }
+                    final var value = Malformed.unwrap(converter.convert(expression));
                     extras.add(value);
                     names.add(name);
                 }
@@ -1757,10 +1672,7 @@ public final class LogicalPlanBuilder {
             }
         }
         for (final var part : parts) {
-            final var collected = collect(part, have, seen, extras, names);
-            if (!collected.ok()) {
-                return collected;
-            }
+            Malformed.unwrap(collect(part, have, seen, extras, names));
         }
         return Result.ok(null);
     }
@@ -1780,19 +1692,13 @@ public final class LogicalPlanBuilder {
         }
         final var star = new Statement.Select(false, List.of(new Statement.Item(new Expression.Star(), null)),
                 node.from(), null, List.of(), null, List.of(), null, null, false, List.of(), List.of(), Map.of(), null);
-        final var planned = select(star);
-        if (!(planned instanceof Ok<LogicalPlan, ErrorDetails>(var plan))) {
-            return planned.cast();
-        }
+        final var plan = Malformed.unwrap(select(star));
         for (final var item : node.items()) {
             if (!starred(item)) {
                 out.add(List.of(item));
                 continue;
             }
-            final var expanded = expand(plan, List.of(item));
-            if (!(expanded instanceof Ok<List<Statement.Item>, ErrorDetails>(var columns))) {
-                return expanded.cast();
-            }
+            final var columns = Malformed.unwrap(expand(plan, List.of(item)));
             out.add(columns);
         }
         return Result.ok(out);
@@ -1844,10 +1750,7 @@ public final class LogicalPlanBuilder {
         for (final var row : node.rows()) {
             final var cells = new ArrayList<LogicalExpression>(row.size());
             for (final var cell : row) {
-                final var converted = converter.convert(cell);
-                if (!(converted instanceof Ok<LogicalExpression, ErrorDetails>(var value))) {
-                    return converted.cast();
-                }
+                final var value = Malformed.unwrap(converter.convert(cell));
                 cells.add(value);
             }
             rows.add(cells);
@@ -1894,13 +1797,10 @@ public final class LogicalPlanBuilder {
      * name a SELECT alias in any case, and a bare ORDER BY key that is an alias names it before any field.
      */
     private Result<Statement.Select, ErrorDetails> canonical(final Statement.Select select,
-                                                             final List<Field> scope) {
+            final List<Field> scope) {
         final var items = new ArrayList<Statement.Item>(select.items().size());
         for (final var item : select.items()) {
-            final var named = canonical(item.expression(), scope);
-            if (!(named instanceof Ok<Expression, ErrorDetails>(var expression))) {
-                return named.cast();
-            }
+            final var expression = Malformed.unwrap(canonical(item.expression(), scope));
             items.add(new Statement.Item(expression, item.alias()));
         }
         // Each SELECT alias, by its name in lower case.
@@ -1912,55 +1812,39 @@ public final class LogicalPlanBuilder {
         }
         Expression where = null;
         if (select.where() != null) {
-            final var named = canonical(select.where(), scope);
-            if (!(named instanceof Ok<Expression, ErrorDetails>(var value))) {
-                return named.cast();
-            }
+            final var value = Malformed.unwrap(canonical(select.where(), scope));
             where = value;
         }
         final var groups = new ArrayList<Expression>(select.groups().size());
         for (final var group : select.groups()) {
-            final var named = canonical(group, scope, aliases, null, null);
-            if (!(named instanceof Ok<Expression, ErrorDetails>(var value))) {
-                return named.cast();
-            }
+            final var value = Malformed.unwrap(canonical(group, scope, aliases, null, null));
             groups.add(value);
         }
         Expression having = null;
         if (select.having() != null) {
-            final var named = canonical(aliased(select.having(), select.items(), select.groups(), scope), scope);
-            if (!(named instanceof Ok<Expression, ErrorDetails>(var value))) {
-                return named.cast();
-            }
+            final var value = Malformed
+                    .unwrap(canonical(aliased(select.having(), select.items(), select.groups(), scope), scope));
             having = value;
         }
         Expression qualify = null;
         if (select.qualify() != null) {
-            final var named = canonical(select.qualify(), scope);
-            if (!(named instanceof Ok<Expression, ErrorDetails>(var value))) {
-                return named.cast();
-            }
+            final var value = Malformed.unwrap(canonical(select.qualify(), scope));
             qualify = value;
         }
         // A named window's keys, as a call's own window's are.
         final var windows = new HashMap<String, Expression.Window>();
         for (final var entry : select.windows().entrySet()) {
-            final var named = Subqueries.window(entry.getValue(), part -> canonical(part, scope));
-            if (!(named instanceof Ok<Expression.Window, ErrorDetails>(var value))) {
-                return named.cast();
-            }
+            final var value = Malformed.unwrap(Subqueries.window(entry.getValue(), part -> canonical(part, scope)));
             windows.put(entry.getKey(), value);
         }
         final var orders = new ArrayList<Statement.Order>(select.orders().size());
         for (final var order : select.orders()) {
-            final var named = order.expression() instanceof Expression.Column(var table, var name, var quoted)
-                    && !quoted && table == null && aliases.containsKey(name.toLowerCase(Locale.ROOT))
-                    ? Result.<Expression, ErrorDetails>ok(new Expression.Column(null,
-                    aliases.get(name.toLowerCase(Locale.ROOT)), true))
-                    : canonical(order.expression(), scope, aliases, null, null);
-            if (!(named instanceof Ok<Expression, ErrorDetails>(var value))) {
-                return named.cast();
-            }
+            final var value = Malformed
+                    .unwrap(order.expression() instanceof Expression.Column(var table, var name, var quoted)
+                            && !quoted && table == null && aliases.containsKey(name.toLowerCase(Locale.ROOT))
+                                    ? Result.<Expression, ErrorDetails>ok(new Expression.Column(null,
+                                            aliases.get(name.toLowerCase(Locale.ROOT)), true))
+                                    : canonical(order.expression(), scope, aliases, null, null));
             orders.add(new Statement.Order(value, order.ascending(), order.nullsFirst()));
         }
         return Result.ok(new Statement.Select(select.distinct(), items, select.from(), where, groups, having, orders,
@@ -1994,43 +1878,49 @@ public final class LogicalPlanBuilder {
      * nearest scope that has it, as the standard requires. Null elsewhere.
      */
     private Result<Expression, ErrorDetails> canonical(final Expression expression, final List<Field> scope,
-                                                       final Map<String, String> aliases, final Set<String> hidden, final Set<String> own) {
+            final Map<String, String> aliases, final Set<String> hidden, final Set<String> own) {
         return switch (expression) {
             case Expression.Column column when !column.quoted() && (hidden == null || column.table() != null
                     && !hidden.contains(column.table().toLowerCase(Locale.ROOT))) -> named(column, scope, aliases);
             // A quoted name matches exactly, so only its qualifier is written as stored.
             case Expression.Column column when column.quoted() && column.table() != null && (hidden == null
-                    || !hidden.contains(column.table().toLowerCase(Locale.ROOT))) ->
-                    Result.ok(qualifier(column, scope));
+                    || !hidden.contains(column.table().toLowerCase(Locale.ROOT))) -> Result
+                            .ok(qualifier(column, scope));
             // A bare name its own FROM lacks, quoted or not, as the binder matches it.
             case Expression.Column column when own != null && column.table() == null
                     && own.stream().noneMatch(name -> names(column, name)) -> Result.ok(bound(column, scope));
             case Expression.Binary(var left, var operator, var right) -> canonical(left, scope, aliases, hidden, own)
-                    .then(first -> canonical(right, scope, aliases, hidden, own).map(second ->
-                            new Expression.Binary(first, operator, second)));
-            case Expression.Unary(var operator, var operand) ->
-                    canonical(operand, scope, aliases, hidden, own).map(value -> new Expression.Unary(operator, value));
-            case Expression.Cast(var operand, var type, var lenient) ->
-                    canonical(operand, scope, aliases, hidden, own).map(value -> new Expression.Cast(value, type, lenient));
-            case Expression.Call call -> canonical(call.arguments(), scope, aliases, hidden, own).then(arguments ->
-                    orders(call.orders(), scope, aliases, hidden, own).then(orders -> Subqueries.window(call.window(),
-                            part -> canonical(part, scope, aliases, hidden, own)).then(window -> call.filter() == null
-                            ? Result.ok(new Expression.Call(call.name(), arguments, call.distinct(), null, orders,
-                            window))
-                            : canonical(call.filter(), scope, aliases, hidden, own).map(filter ->
-                            new Expression.Call(call.name(), arguments, call.distinct(), filter, orders, window)))));
+                    .then(first -> canonical(right, scope, aliases, hidden, own)
+                            .map(second -> new Expression.Binary(first, operator, second)));
+            case Expression.Unary(var operator, var operand) -> canonical(operand, scope, aliases, hidden, own)
+                    .map(value -> new Expression.Unary(operator, value));
+            case Expression.Cast(var operand, var type, var lenient) -> canonical(operand, scope, aliases, hidden, own)
+                    .map(value -> new Expression.Cast(value, type, lenient));
+            case Expression.Call call -> canonical(call.arguments(), scope, aliases, hidden, own)
+                    .then(arguments -> orders(call.orders(), scope, aliases, hidden, own).then(orders -> Subqueries
+                            .window(call.window(),
+                                    part -> canonical(part, scope, aliases, hidden, own))
+                            .then(window -> call.filter() == null
+                                    ? Result.ok(
+                                            new Expression.Call(call.name(), arguments, call.distinct(), null, orders,
+                                                    window))
+                                    : canonical(call.filter(), scope, aliases, hidden, own)
+                                            .map(filter -> new Expression.Call(call.name(), arguments, call.distinct(),
+                                                    filter, orders, window)))));
             // An IN over a subquery is planned in its own scope, but its operand is in this one, so a bare outer name
             // there binds as anywhere else.
             case Expression.In in -> canonical(in.operand(), scope, aliases, hidden, own)
-                    .then(operand -> canonical(in.values(), scope, aliases, hidden, own).then(values ->
-                            in.select() == null ? Result.ok(new Expression.In(operand, values, null, in.negated()))
+                    .then(operand -> canonical(in.values(), scope, aliases, hidden, own)
+                            .then(values -> in.select() == null
+                                    ? Result.ok(new Expression.In(operand, values, null, in.negated()))
                                     : outer(in.select(), scope, hidden).map(select -> new Expression.In(operand, values,
-                                    select, in.negated()))));
-            case Expression.Exists(var select, var negated) ->
-                    outer(select, scope, hidden).map(value -> new Expression.Exists(value, negated));
-            case Expression.Quantified(var operand, var operator, var all, var select) ->
-                    canonical(operand, scope, aliases, hidden, own).then(value -> outer(select, scope, hidden)
-                            .map(body -> new Expression.Quantified(value, operator, all, body)));
+                                            select, in.negated()))));
+            case Expression.Exists(var select, var negated) -> outer(select, scope, hidden)
+                    .map(value -> new Expression.Exists(value, negated));
+            case Expression.Quantified(var operand, var operator, var all, var select) -> canonical(operand, scope,
+                    aliases, hidden, own).then(
+                            value -> outer(select, scope, hidden)
+                                    .map(body -> new Expression.Quantified(value, operator, all, body)));
             case Expression.Row(var values) -> canonical(values, scope, aliases, hidden, own).map(Expression.Row::new);
             case Expression.Subquery(var select) -> outer(select, scope, hidden).map(Expression.Subquery::new);
             case Expression.Case choice -> {
@@ -2056,14 +1946,11 @@ public final class LogicalPlanBuilder {
     }
 
     private Result<List<Expression>, ErrorDetails> canonical(final List<Expression> expressions,
-                                                             final List<Field> scope, final Map<String, String> aliases, final Set<String> hidden,
-                                                             final Set<String> own) {
+            final List<Field> scope, final Map<String, String> aliases, final Set<String> hidden,
+            final Set<String> own) {
         final var out = new ArrayList<Expression>(expressions.size());
         for (final var expression : expressions) {
-            final var named = canonical(expression, scope, aliases, hidden, own);
-            if (!(named instanceof Ok<Expression, ErrorDetails>(var value))) {
-                return named.cast();
-            }
+            final var value = Malformed.unwrap(canonical(expression, scope, aliases, hidden, own));
             out.add(value);
         }
         return Result.ok(out);
@@ -2073,14 +1960,11 @@ public final class LogicalPlanBuilder {
      * The keys of an ORDER BY inside a call, each made canonical as its call's arguments are.
      */
     private Result<List<Statement.Order>, ErrorDetails> orders(final List<Statement.Order> orders,
-                                                               final List<Field> scope, final Map<String, String> aliases, final Set<String> hidden,
-                                                               final Set<String> own) {
+            final List<Field> scope, final Map<String, String> aliases, final Set<String> hidden,
+            final Set<String> own) {
         final var out = new ArrayList<Statement.Order>(orders.size());
         for (final var order : orders) {
-            final var named = canonical(order.expression(), scope, aliases, hidden, own);
-            if (!(named instanceof Ok<Expression, ErrorDetails>(var value))) {
-                return named.cast();
-            }
+            final var value = Malformed.unwrap(canonical(order.expression(), scope, aliases, hidden, own));
             out.add(new Statement.Order(value, order.ascending(), order.nullsFirst()));
         }
         return Result.ok(out);
@@ -2093,7 +1977,7 @@ public final class LogicalPlanBuilder {
      * set-operation branches each have a FROM of their own.
      */
     private Result<Statement.Select, ErrorDetails> outer(final Statement.Select select, final List<Field> scope,
-                                                         final Set<String> hidden) {
+            final Set<String> hidden) {
         final var inner = new HashSet<String>();
         if (hidden != null) {
             inner.addAll(hidden);
@@ -2105,21 +1989,12 @@ public final class LogicalPlanBuilder {
         select.orders().forEach(order -> parts.add(order.expression()));
         parts.add(select.qualify() == null ? new Expression.Literal(null) : select.qualify());
         parts.add(select.having() == null ? new Expression.Literal(null) : select.having());
-        final var named = canonical(parts, scope, Map.of(), inner, null);
-        if (!(named instanceof Ok<List<Expression>, ErrorDetails>(var values))) {
-            return named.cast();
-        }
-        final var where = select.where() == null ? Result.<Expression, ErrorDetails>ok(null)
-                : canonical(select.where(), scope, Map.of(), inner, hidden == null ? own(select.from()) : null);
-        if (!(where instanceof Ok<Expression, ErrorDetails>(var condition))) {
-            return where.cast();
-        }
+        final var values = Malformed.unwrap(canonical(parts, scope, Map.of(), inner, null));
+        final var condition = Malformed.unwrap(select.where() == null ? Result.<Expression, ErrorDetails>ok(null)
+                : canonical(select.where(), scope, Map.of(), inner, hidden == null ? own(select.from()) : null));
         final var operations = new ArrayList<Statement.Operation>(select.operations().size());
         for (final var operation : select.operations()) {
-            final var branch = outer(operation.select(), scope, hidden);
-            if (!(branch instanceof Ok<Statement.Select, ErrorDetails>(var value))) {
-                return branch.cast();
-            }
+            final var value = Malformed.unwrap(outer(operation.select(), scope, hidden));
             operations.add(new Statement.Operation(operation.type(), value, operation.byName()));
         }
         final var count = select.items().size();
@@ -2162,19 +2037,13 @@ public final class LogicalPlanBuilder {
      * other.
      */
     private Result<LogicalPlan, ErrorDetails> joined(final Relation.Joined node) {
-        final var first = relation(node.left());
-        if (!(first instanceof Ok<LogicalPlan, ErrorDetails>(var plan))) {
-            return first;
-        }
+        final var plan = Malformed.unwrap(relation(node.left()));
         var result = plan;
         for (var index = 0; index < node.joins().size(); index++) {
             final var join = node.joins().get(index);
             // A derived table reading the columns before it joins as a LATERAL.
             if (join.right() instanceof Relation.Derived derived) {
-                final var correlated = laterals.correlated(derived, qualified(result));
-                if (!(correlated instanceof Ok<Optional<Laterals.Correlated>, ErrorDetails>(var found))) {
-                    return correlated.cast();
-                }
+                final var found = Malformed.unwrap(laterals.correlated(derived, qualified(result)));
                 if (found.isPresent()) {
                     if (join.natural() || join.condition() instanceof Condition.Using
                             || join.type() == Relation.Join.Type.SEMI || join.type() == Relation.Join.Type.ANTI) {
@@ -2189,19 +2058,14 @@ public final class LogicalPlanBuilder {
                         case FULL -> LogicalPlan.Join.Type.FULL;
                         default -> LogicalPlan.Join.Type.INNER;
                     };
-                    final var joined = laterals.lateral(result, () -> relation(earlier), derived, found.get(), type,
-                            join.condition() instanceof Condition.On(var on) ? on : null);
-                    if (!(joined instanceof Ok<LogicalPlan, ErrorDetails>(var value))) {
-                        return joined;
-                    }
+                    final var value = Malformed
+                            .unwrap(laterals.lateral(result, () -> relation(earlier), derived, found.get(), type,
+                                    join.condition() instanceof Condition.On(var on) ? on : null));
                     result = value;
                     continue;
                 }
             }
-            final var built = relation(join.right());
-            if (!(built instanceof Ok<LogicalPlan, ErrorDetails>(var side))) {
-                return built;
-            }
+            final var side = Malformed.unwrap(relation(join.right()));
             var right = side;
             var type = switch (join.type()) {
                 case INNER -> LogicalPlan.Join.Type.INNER;
@@ -2228,10 +2092,7 @@ public final class LogicalPlanBuilder {
                 final var scope = new ArrayList<>(reachable(result));
                 scope.addAll(reachable(right));
                 scope.addAll(keys(List.of(result, right)));
-                final var named = canonical(expression, scope);
-                if (!(named instanceof Ok<Expression, ErrorDetails>(var written))) {
-                    return named.cast();
-                }
+                final var written = Malformed.unwrap(canonical(expression, scope));
                 // A subquery in ON is a mark: joined onto the side it reads, or, for an inner or cross join, onto the
                 // join's rows, whose filter then tests it; for an outer, semi or anti join, onto each batch of the
                 // pairs the join compares, before it decides which rows match.
@@ -2247,10 +2108,7 @@ public final class LogicalPlanBuilder {
                         }
                         final var near = Subqueries.within(conjunct, reachable(result));
                         if (near || Subqueries.within(conjunct, reachable(right))) {
-                            final var marked = subqueries.marked(near ? result : right, conjunct);
-                            if (!(marked instanceof Ok<Subqueries.Marked, ErrorDetails>(var value))) {
-                                return marked.cast();
-                            }
+                            final var value = Malformed.unwrap(subqueries.marked(near ? result : right, conjunct));
                             if (near) {
                                 result = value.plan();
                             } else {
@@ -2263,40 +2121,29 @@ public final class LogicalPlanBuilder {
                             both.add(conjunct);
                         }
                     }
-                    on = kept.isEmpty() ? new Expression.Literal(true) : kept.stream().reduce((x, y) ->
-                            new Expression.Binary(x, Expression.Binary.Operator.AND, y)).orElseThrow();
+                    on = kept.isEmpty() ? new Expression.Literal(true)
+                            : kept.stream()
+                                    .reduce((x, y) -> new Expression.Binary(x, Expression.Binary.Operator.AND, y))
+                                    .orElseThrow();
                 }
-                final var converted = converter.convert(on);
-                if (!(converted instanceof Ok<LogicalExpression, ErrorDetails>(var value))) {
-                    return converted.cast();
-                }
+                final var value = Malformed.unwrap(converter.convert(on));
                 condition = value;
                 if (!both.isEmpty()) {
                     final var pairs = new LogicalPlan.Input(new Schema(qualified(new LogicalPlan.Join(result, right,
                             LogicalPlan.Join.Type.CROSS, null, null, null))));
-                    final var marked = subqueries.marked(pairs, both.stream().reduce((x, y) ->
-                            new Expression.Binary(x, Expression.Binary.Operator.AND, y)).orElseThrow());
-                    if (!(marked instanceof Ok<Subqueries.Marked, ErrorDetails>(var paired))) {
-                        return marked.cast();
-                    }
-                    final var test = converter.convert(paired.expression());
-                    if (!(test instanceof Ok<LogicalExpression, ErrorDetails>(var predicate))) {
-                        return test.cast();
-                    }
+                    final var paired = Malformed.unwrap(subqueries.marked(pairs,
+                            both.stream().reduce((x, y) -> new Expression.Binary(x, Expression.Binary.Operator.AND, y))
+                                    .orElseThrow()));
+                    final var predicate = Malformed.unwrap(converter.convert(paired.expression()));
                     condition = new LogicalExpression.Binary(condition, BinaryOperator.AND,
                             new LogicalExpression.Marked(paired.plan(), predicate));
                 }
                 if (!after.isEmpty()) {
                     final LogicalPlan joined = new LogicalPlan.Join(result, right, type, condition, null, null);
-                    final var marked = subqueries.marked(joined, after.stream().reduce((x, y) ->
-                            new Expression.Binary(x, Expression.Binary.Operator.AND, y)).orElseThrow());
-                    if (!(marked instanceof Ok<Subqueries.Marked, ErrorDetails>(var tested))) {
-                        return marked.cast();
-                    }
-                    final var test = converter.convert(tested.expression());
-                    if (!(test instanceof Ok<LogicalExpression, ErrorDetails>(var predicate))) {
-                        return test.cast();
-                    }
+                    final var tested = Malformed.unwrap(subqueries.marked(joined,
+                            after.stream().reduce((x, y) -> new Expression.Binary(x, Expression.Binary.Operator.AND, y))
+                                    .orElseThrow()));
+                    final var predicate = Malformed.unwrap(converter.convert(tested.expression()));
                     result = new LogicalPlan.Filter(tested.plan(), predicate);
                     continue;
                 }
@@ -2314,7 +2161,7 @@ public final class LogicalPlanBuilder {
      * as a LATERAL ({@link Laterals}), and is then the one entry so far. {@code reorder} is {@link #fold}'s.
      */
     private Result<Entries, ErrorDetails> entries(final List<Relation> from, final Expression where,
-                                                  final boolean reorder) {
+            final boolean reorder) {
         final var plans = new ArrayList<LogicalPlan>(from.size());
         final var qualifiers = new ArrayList<String>(from.size());
         for (var index = 0; index < from.size(); index++) {
@@ -2322,22 +2169,13 @@ public final class LogicalPlanBuilder {
             if (index > 0 && relation instanceof Relation.Derived derived) {
                 final var left = new ArrayList<Field>();
                 plans.forEach(plan -> left.addAll(qualified(plan)));
-                final var correlated = laterals.correlated(derived, left);
-                if (!(correlated instanceof Ok<Optional<Laterals.Correlated>, ErrorDetails>(var found))) {
-                    return correlated.cast();
-                }
+                final var found = Malformed.unwrap(laterals.correlated(derived, left));
                 if (found.isPresent()) {
                     final var earlier = from.subList(0, index);
-                    final var folded = prefix(new Entries(plans, qualifiers), where, reorder);
-                    if (!(folded instanceof Ok<LogicalPlan, ErrorDetails>(var before))) {
-                        return folded.cast();
-                    }
-                    final var joined = laterals.lateral(before, () -> entries(earlier, where, reorder)
-                                    .then(again -> prefix(again, where, reorder)), derived, found.get(),
-                            LogicalPlan.Join.Type.INNER, null);
-                    if (!(joined instanceof Ok<LogicalPlan, ErrorDetails>(var value))) {
-                        return joined.cast();
-                    }
+                    final var before = Malformed.unwrap(prefix(new Entries(plans, qualifiers), where, reorder));
+                    final var value = Malformed.unwrap(laterals.lateral(before, () -> entries(earlier, where, reorder)
+                            .then(again -> prefix(again, where, reorder)), derived, found.get(),
+                            LogicalPlan.Join.Type.INNER, null));
                     plans.clear();
                     qualifiers.clear();
                     plans.add(value);
@@ -2345,10 +2183,7 @@ public final class LogicalPlanBuilder {
                     continue;
                 }
             }
-            final var built = relation(relation);
-            if (!(built instanceof Ok<LogicalPlan, ErrorDetails>(var value))) {
-                return built.cast();
-            }
+            final var value = Malformed.unwrap(relation(relation));
             plans.add(value);
             qualifiers.add(qualifier(relation));
         }
@@ -2361,7 +2196,7 @@ public final class LogicalPlanBuilder {
      * which tests it again over the joined rows. {@code reorder} is {@link #fold}'s.
      */
     private Result<LogicalPlan, ErrorDetails> prefix(final Entries entries, final Expression where,
-                                                     final boolean reorder) {
+            final boolean reorder) {
         final var plans = entries.plans();
         Expression known = null;
         if (plans.size() > 1 && where != null) {
@@ -2398,7 +2233,7 @@ public final class LogicalPlanBuilder {
      * connected entry remains; with none connected, the next as written.
      */
     private Result<Folded, ErrorDetails> fold(final List<String> aliases, final List<LogicalPlan> entries,
-                                              final Expression where, final boolean reorder) {
+            final Expression where, final boolean reorder) {
         final var qualifiers = new ArrayList<String>(entries.size());
         final var names = new ArrayList<Set<String>>(entries.size());
         for (var i = 0; i < entries.size(); i++) {
@@ -2439,10 +2274,7 @@ public final class LogicalPlanBuilder {
                     continue;
                 }
                 used[c] = true;
-                final var converted = converter.convert(conjuncts.get(c));
-                if (!(converted instanceof Ok<LogicalExpression, ErrorDetails>(var equality))) {
-                    return converted.cast();
-                }
+                final var equality = Malformed.unwrap(converter.convert(conjuncts.get(c)));
                 condition = condition == null ? equality
                         : new LogicalExpression.Binary(condition, BinaryOperator.AND, equality);
             }
@@ -2541,10 +2373,7 @@ public final class LogicalPlanBuilder {
                     return scan(shared.get(cte), alias, node.columns());
                 }
                 if (cte.recursive()) {
-                    final var planned = recursion.plan(cte, ctes.subList(0, i), working);
-                    if (!(planned instanceof Ok<Optional<LogicalPlan>, ErrorDetails>(var plan))) {
-                        return planned.cast();
-                    }
+                    final var plan = Malformed.unwrap(recursion.plan(cte, ctes.subList(0, i), working));
                     if (plan.isPresent()) {
                         return renamed(new LogicalPlan.Alias(alias, plan.get()), node.columns(), alias);
                     }
@@ -2592,7 +2421,7 @@ public final class LogicalPlanBuilder {
      * columns carry the qualifier of the reference it was run for; a scan's source is unqualified.
      */
     private Result<LogicalPlan, ErrorDetails> scan(final String table, final String alias,
-                                                   final List<String> columns) {
+            final List<String> columns) {
         return renamed(new LogicalPlan.Scan(table, alias, catalog.table(table).orElseThrow().schema().qualify(null)),
                 columns, alias);
     }

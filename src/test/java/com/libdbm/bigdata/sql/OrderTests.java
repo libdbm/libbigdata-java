@@ -1,5 +1,15 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.BoolColumn;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FloatColumn;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.StringColumn;
+import com.libdbm.bigdata.core.Table;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -7,18 +17,28 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import com.libdbm.bigdata.core.*;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * ORDER BY: boolean ordering and DuckDB's defaults, ordinal positions, text and binary columns, qualified keys, USING
@@ -59,7 +79,7 @@ class OrderTests {
 
     private void ordinal() {
         ok(engine.register("t", ok(Table.of("t", List.of(ok(StringColumn.of("k", List.of("a", "b", "a", "c"), false)),
-                        ok(IntegerColumn.of("v", DataType.INT64, List.of(3L, 1L, 4L, 2L), false))),
+                ok(IntegerColumn.of("v", DataType.INT64, List.of(3L, 1L, 4L, 2L), false))),
                 new Schema(List.of(Field.of("k", DataType.STRING), Field.of("v", DataType.INT64, false)))))));
     }
 
@@ -173,7 +193,7 @@ class OrderTests {
     void testANestedValueSortsElementByElement() {
         final var children = List.of(Field.of("element", DataType.INT64));
         ok(engine.register("l", ok(Table.of("l", List.of(ok(IntegerColumn.of("id", DataType.INT64, List.of(1L, 2L),
-                        false)), ok(ListColumn.of("xs", DataType.LIST, List.of(List.of(3L, 1L), List.of(1L, 2L)), false))),
+                false)), ok(ListColumn.of("xs", DataType.LIST, List.of(List.of(3L, 1L), List.of(1L, 2L)), false))),
                 new Schema(List.of(Field.of("id", DataType.INT64, false), Field.nested("xs", DataType.LIST,
                         children)))))));
         assertEquals(List.of(2L, 1L), column("SELECT id FROM l ORDER BY xs", "id"));
@@ -184,8 +204,8 @@ class OrderTests {
 
     private void flags() {
         ok(engine.register("t", ok(Table.of("t", List.of(
-                        ok(IntegerColumn.of("id", DataType.INT64, List.of(1L, 2L, 3L, 4L), false)),
-                        ok(BoolColumn.of("flag", Arrays.asList(true, false, null, true)))),
+                ok(IntegerColumn.of("id", DataType.INT64, List.of(1L, 2L, 3L, 4L), false)),
+                ok(BoolColumn.of("flag", Arrays.asList(true, false, null, true)))),
                 new Schema(List.of(Field.of("id", DataType.INT64, false), Field.of("flag", DataType.BOOLEAN)))))));
     }
 
@@ -259,8 +279,8 @@ class OrderTests {
     @Test
     void testFloatsAndNullsSort() {
         ok(engine.register("n", ok(Table.of("n", List.of(
-                        ok(ListColumn.of("x", DataType.FLOAT64, Arrays.asList(1.0, null, -0.0, 0.0, Double.NaN, -1.5), true)),
-                        ok(StringColumn.of("y", Arrays.asList("p", null, "q", "p", "r", null)))),
+                ok(ListColumn.of("x", DataType.FLOAT64, Arrays.asList(1.0, null, -0.0, 0.0, Double.NaN, -1.5), true)),
+                ok(StringColumn.of("y", Arrays.asList("p", null, "q", "p", "r", null)))),
                 new Schema(List.of(Field.of("x", DataType.FLOAT64), Field.of("y", DataType.STRING)))))));
         assertEquals(Arrays.asList(-1.5, -0.0, 0.0, 1.0, Double.NaN, null), column("SELECT x FROM n ORDER BY x", "x"));
         assertEquals(Arrays.asList(Double.NaN, 1.0, -0.0, 0.0, -1.5, null),
@@ -269,14 +289,14 @@ class OrderTests {
                 column("SELECT x FROM n ORDER BY x NULLS FIRST", "x"));
         assertEquals(List.of(-1.5, -0.0, 0.0), column("SELECT x FROM n ORDER BY x ASC NULLS LAST LIMIT 3", "x"));
         assertEquals(List.of(row("y", null, "x", -1.5), row("y", null, "x", null), row("y", "r", "x", Double.NaN),
-                        row("y", "q", "x", -0.0), row("y", "p", "x", 1.0), row("y", "p", "x", 0.0)),
+                row("y", "q", "x", -0.0), row("y", "p", "x", 1.0), row("y", "p", "x", 0.0)),
                 query("SELECT y, x FROM n ORDER BY y DESC NULLS FIRST, x DESC").rows());
         assertEquals(List.of("r", "p"), column("SELECT y FROM n ORDER BY x DESC LIMIT 2", "y"));
         assertEquals(Arrays.asList(1.0, -0.0, Double.NaN, -1.5),
                 column("SELECT x FROM n ORDER BY y, x LIMIT 4 OFFSET 1", "x"));
         // The same order from a typed float column, with 0.0 first in the input.
         ok(engine.register("f", ok(Table.of("f", List.of(ok(FloatColumn.of("x", DataType.FLOAT64,
-                        Arrays.asList(1.0, null, 0.0, -0.0, Double.NaN, -1.5)))),
+                Arrays.asList(1.0, null, 0.0, -0.0, Double.NaN, -1.5)))),
                 new Schema(List.of(Field.of("x", DataType.FLOAT64)))))));
         assertEquals(Arrays.asList(-1.5, 0.0, -0.0, 1.0, Double.NaN, null), column("SELECT x FROM f ORDER BY x", "x"));
         assertEquals(Arrays.asList(Double.NaN, 1.0, 0.0, -0.0, -1.5, null),
@@ -311,7 +331,7 @@ class OrderTests {
     @Test
     void testORDERBYComparesBytes() {
         ok(engine.register("b", ok(Table.of("b", List.of(ok(ListColumn.of("x", DataType.BINARY,
-                        Arrays.asList(new byte[]{2, 3}, new byte[]{1}, new byte[]{2}, null), true))),
+                Arrays.asList(new byte[]{2, 3}, new byte[]{1}, new byte[]{2}, null), true))),
                 new Schema(List.of(Field.of("x", DataType.BINARY, true)))))));
         final var values = column("SELECT x FROM b ORDER BY x", "x");
         assertEquals(4, values.size());
@@ -506,10 +526,10 @@ class OrderTests {
         @Test
         void testTheInputColumnWinsOverASELECTAliasOfTheSameName() {
             assertEquals(List.of(List.of(30L, "Alice"), List.of(9L, "Bob"), List.of(100L, "Carol"),
-                            Arrays.asList(null, null), List.of(29L, "Eve")),
+                    Arrays.asList(null, null), List.of(29L, "Eve")),
                     JoinTests.values(fixture, "SELECT age AS id, name FROM t ORDER BY id + 0"));
             assertEquals(List.of(List.of("Bob"), List.of("Eve"), List.of("Alice"), List.of("Carol"),
-                            Collections.singletonList((Object) null)),
+                    Collections.singletonList((Object) null)),
                     JoinTests.values(fixture, "SELECT name AS age FROM t ORDER BY age + 0"));
         }
 

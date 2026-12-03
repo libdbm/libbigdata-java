@@ -1,22 +1,30 @@
 package com.libdbm.bigdata.core.internal;
 
+import com.libdbm.bigdata.core.Kind;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import com.libdbm.bigdata.core.Kind;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.util.*;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import java.util.stream.LongStream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link Roaring}: the portable round trip, iteration across word boundaries, membership and cardinality, the
@@ -240,10 +248,10 @@ class RoaringTests {
             assertEquals("0100000000000000000000003a3000000100000000000400100000000000050007006400ffff",
                     hex.formatHex(of(0, 5, 7, 100, 65535).serialize()));
             assertEquals("0100000000000000000000003a30000004000000000000000100000002000000100000002800"
-                            + "00002a0000002c0000002e00000001007011e0220000",
+                    + "00002a0000002c0000002e00000001007011e0220000",
                     hex.formatHex(of(1, 70000, 140000, 1 << 20).serialize()));
             assertEquals("0300000000000000000000003a3000000100000000000000100000000500010000003a30000001"
-                            + "00000000000000100000000700020000003a3000000100000000000000100000000900",
+                    + "00000000000000100000000700020000003a3000000100000000000000100000000900",
                     hex.formatHex(of(5, (1L << 32) + 7, (1L << 33) + 9).serialize()));
             // A bitmap container, and an array and a bitmap container in one bucket beside a second bucket.
             assertEquals("aa0a3ced73f11d1cecb69434f28d1af62be941ca0f0c4669998e2f1addd11a38",

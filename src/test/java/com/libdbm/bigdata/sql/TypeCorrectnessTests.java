@@ -1,10 +1,19 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.BoolColumn;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Decimal;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FloatColumn;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.StringColumn;
+import com.libdbm.bigdata.core.Table;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
 
 import java.math.BigInteger;
 import java.nio.file.Path;
@@ -12,10 +21,10 @@ import java.time.Instant;
 import java.util.List;
 import java.util.stream.IntStream;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The output types of a query: real column types pass through, numeric edges, SUM overflow, the types of set
@@ -33,9 +42,9 @@ class TypeCorrectnessTests {
      */
     private static Table typed() {
         return ok(Table.of("t", List.of(ok(IntegerColumn.of("id", DataType.INT64, List.of(3L, 1L, 2L), false)),
-                        ok(FloatColumn.of("amount", DataType.FLOAT64, List.of(1.5, 2.5, 3.5), false)),
-                        ok(StringColumn.of("name", List.of("a", "b", "c"))),
-                        ok(BoolColumn.of("active", List.of(true, false, true), false))),
+                ok(FloatColumn.of("amount", DataType.FLOAT64, List.of(1.5, 2.5, 3.5), false)),
+                ok(StringColumn.of("name", List.of("a", "b", "c"))),
+                ok(BoolColumn.of("active", List.of(true, false, true), false))),
                 new Schema(List.of(Field.of("id", DataType.INT64, false), Field.of("amount", DataType.FLOAT64, false),
                         Field.of("name", DataType.STRING, true), Field.of("active", DataType.BOOLEAN, false)))));
     }
@@ -147,9 +156,9 @@ class TypeCorrectnessTests {
     private SQLEngine edges() {
         final var e = ok(SQLEngine.open(EngineOptions.defaults()));
         ok(e.register("t", ok(Table.of("t", List.of(
-                        ok(FloatColumn.of("x", DataType.FLOAT64, List.of(1e30, Double.POSITIVE_INFINITY, Double.NaN, 1.5),
-                                false)),
-                        ok(IntegerColumn.of("id", DataType.INT64, List.of(1L, 2L, 3L, 4L), false))),
+                ok(FloatColumn.of("x", DataType.FLOAT64, List.of(1e30, Double.POSITIVE_INFINITY, Double.NaN, 1.5),
+                        false)),
+                ok(IntegerColumn.of("id", DataType.INT64, List.of(1L, 2L, 3L, 4L), false))),
                 new Schema(List.of(Field.of("x", DataType.FLOAT64), Field.of("id", DataType.INT64)))))));
         return e;
     }

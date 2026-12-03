@@ -12,7 +12,7 @@ package com.libdbm.bigdata.format.parquet.internal.thrift;
  * @param dictionary   the header of a dictionary page, or null
  */
 public record PageHeader(PageType type, int uncompressed, int compressed, Integer crc, DataPageHeader data,
-                         DataPageHeaderV2 v2, DictionaryPageHeader dictionary) implements Struct {
+        DataPageHeaderV2 v2, DictionaryPageHeader dictionary) implements Struct {
 
     /**
      * Read the struct.

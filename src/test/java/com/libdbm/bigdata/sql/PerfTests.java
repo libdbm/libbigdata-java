@@ -1,10 +1,10 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.Table;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import com.libdbm.bigdata.core.Table;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -13,10 +13,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 
+import static com.libdbm.bigdata.sql.Results.ok;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
-import static com.libdbm.bigdata.sql.Results.ok;
 
 /**
  * SQL over {@link Synth}'s tables of more than a million rows: the tests check results at scale and log their
@@ -94,8 +94,8 @@ class PerfTests {
 
     @Test
     void testFilteredCountMatchesAReference() {
-        final var expected = fact.column("amount").value().orElseThrow().values().stream().filter(amount -> (Double) amount
-                > 500).count();
+        final var expected = fact.column("amount").value().orElseThrow().values().stream()
+                .filter(amount -> (Double) amount > 500).count();
         final var result = timed("filter count", () -> ok(engine.execute(
                 "SELECT COUNT(*) AS n FROM fact WHERE amount > 500")));
         assertEquals(expected, first(result, "n"));
@@ -107,7 +107,8 @@ class PerfTests {
         final var grouped = timed("group by", () -> ok(engine.execute(
                 "SELECT category, SUM(amount) AS s FROM fact GROUP BY category")));
         assertEquals(Synth.CATEGORIES, grouped.size());
-        final var total = grouped.column("s").value().orElseThrow().values().stream().mapToDouble(value -> (Double) value)
+        final var total = grouped.column("s").value().orElseThrow().values().stream()
+                .mapToDouble(value -> (Double) value)
                 .sum();
         final var global = (Double) first(ok(engine.execute("SELECT SUM(amount) AS s FROM fact")), "s");
         assertEquals(global, total, Math.abs(global) * 1e-9 + 1e-6);
@@ -145,7 +146,8 @@ class PerfTests {
             ok(writable.register("fact", fact));
             ok(writable.execute("CREATE VIEW v AS (SELECT category, amount FROM fact WHERE flag = true)"));
             final var view = ok(writable.execute("SELECT COUNT(*) AS n FROM v"));
-            assertEquals(fact.column("flag").value().orElseThrow().values().stream().filter(Boolean.TRUE::equals).count(),
+            assertEquals(
+                    fact.column("flag").value().orElseThrow().values().stream().filter(Boolean.TRUE::equals).count(),
                     first(view, "n"));
         }
     }

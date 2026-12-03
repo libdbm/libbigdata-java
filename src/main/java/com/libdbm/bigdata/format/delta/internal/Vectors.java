@@ -11,7 +11,11 @@ import com.libdbm.bigdata.storage.Storage;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 import java.util.zip.CRC32;
 
 /**
@@ -29,8 +33,7 @@ public final class Vectors {
      */
     public static final long MAGIC = 1_681_511_377L;
 
-    private static final String ALPHABET =
-            "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-:+=^!/*?&<>()[]{}@%$#";
+    private static final String ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-:+=^!/*?&<>()[]{}@%$#";
 
     private static final int[] LOOKUP = lookup();
 
@@ -57,7 +60,7 @@ public final class Vectors {
      * @return the deleted rows
      */
     public static Roaring load(final Storage storage, final Location root, final Vector vector,
-                               final boolean external, final Long records) {
+            final boolean external, final Long records) {
         if (records != null && (vector.cardinality() < 0 || vector.cardinality() > records)) {
             throw Malformed.corrupt("Deletion vector declares " + vector.cardinality() + " deleted rows, but its data "
                     + "file has " + records);
@@ -79,7 +82,7 @@ public final class Vectors {
      * A {@code .bin} vector: {@code [u32 BE length][payload][u32 BE CRC-32]} at {@code offset}.
      */
     private static Roaring file(final Storage storage, final Location location, final long offset, final int declared,
-                                final long cardinality) {
+            final long cardinality) {
         final var input = Malformed.unwrap(storage.open(location));
         try {
             final var size = input.length();

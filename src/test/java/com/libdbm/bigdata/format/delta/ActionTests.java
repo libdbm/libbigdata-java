@@ -1,25 +1,40 @@
 package com.libdbm.bigdata.format.delta;
 
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.internal.Malformed;
-import com.libdbm.bigdata.format.delta.DeltaLog.*;
+import com.libdbm.bigdata.format.delta.DeltaLog.Action;
+import com.libdbm.bigdata.format.delta.DeltaLog.Add;
+import com.libdbm.bigdata.format.delta.DeltaLog.Metadata;
+import com.libdbm.bigdata.format.delta.DeltaLog.Protocol;
+import com.libdbm.bigdata.format.delta.DeltaLog.Remove;
 import com.libdbm.bigdata.format.delta.DeltaLog.Vector;
 import com.libdbm.bigdata.format.delta.internal.Actions;
 import com.libdbm.bigdata.format.delta.internal.Features;
 import com.libdbm.bigdata.format.delta.internal.Schemas;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link DeltaLog}'s actions, {@link Actions} and {@link Features}: the protocol check, each action's JSON against
@@ -42,7 +57,7 @@ class ActionTests {
     }
 
     private static Protocol protocol(final int reader, final int writer, final List<String> readers,
-                                     final List<String> writers) {
+            final List<String> writers) {
         return new Protocol(reader, writer, readers, writers);
     }
 
@@ -86,23 +101,23 @@ class ActionTests {
             assertEquals("{\"protocol\":{\"minReaderVersion\":1,\"minWriterVersion\":2}}",
                     Actions.write(protocol(1, 2, null, null)));
             assertEquals("{\"protocol\":{\"minReaderVersion\":3,\"minWriterVersion\":7,\"readerFeatures\":"
-                            + "[\"deletionVectors\"],\"writerFeatures\":[]}}",
+                    + "[\"deletionVectors\"],\"writerFeatures\":[]}}",
                     Actions.write(protocol(3, 7, List.of("deletionVectors"), List.of())));
             assertEquals("{\"metaData\":{\"id\":\"i\",\"name\":\"n\",\"format\":{\"provider\":\"parquet\","
-                            + "\"options\":{}},\"schemaString\":\"s\",\"partitionColumns\":[\"p\"],"
-                            + "\"configuration\":{\"k\":\"v\"},"
-                            + "\"createdTime\":5}}",
+                    + "\"options\":{}},\"schemaString\":\"s\",\"partitionColumns\":[\"p\"],"
+                    + "\"configuration\":{\"k\":\"v\"},"
+                    + "\"createdTime\":5}}",
                     Actions.write(new Metadata("i", "n", "s", List.of("p"), Map.of("k", "v"), 5L)));
             assertEquals("{\"metaData\":{\"id\":\"i\",\"format\":{\"provider\":\"parquet\",\"options\":{}},"
-                            + "\"schemaString\":\"{\\\"type\\\":\\\"struct\\\",\\\"fields\\\":[]}\",\"partitionColumns\":[],"
-                            + "\"configuration\":{}}}",
+                    + "\"schemaString\":\"{\\\"type\\\":\\\"struct\\\",\\\"fields\\\":[]}\",\"partitionColumns\":[],"
+                    + "\"configuration\":{}}}",
                     Actions.write(new Metadata("i", null, "{\"type\":\"struct\",\"fields\":[]}", List.of(), Map.of(),
                             null)));
             assertEquals("{\"add\":{\"path\":\"x=1/part-00000-a b.parquet\",\"partitionValues\":{\"x\":\"1\"},"
-                            + "\"size\":10,\"modificationTime\":1700000000000,\"dataChange\":false,\"stats\":"
-                            + "\"{\\\"numRecords\\\":3,\\\"minValues\\\":{\\\"a\\\":\\\"é\\\"}}\",\"deletionVector\":"
-                            + "{\"storageType\":\"i\",\"pathOrInlineDv\":"
-                            + "\"wi5b=000010000siXQKl0rr91000f55c8Xg0@@D72lkbi5=-{L\",\"sizeInBytes\":40,\"cardinality\":6}}}",
+                    + "\"size\":10,\"modificationTime\":1700000000000,\"dataChange\":false,\"stats\":"
+                    + "\"{\\\"numRecords\\\":3,\\\"minValues\\\":{\\\"a\\\":\\\"é\\\"}}\",\"deletionVector\":"
+                    + "{\"storageType\":\"i\",\"pathOrInlineDv\":"
+                    + "\"wi5b=000010000siXQKl0rr91000f55c8Xg0@@D72lkbi5=-{L\",\"sizeInBytes\":40,\"cardinality\":6}}}",
                     Actions.write(new Add("x=1/part-00000-a b.parquet", Map.of("x", "1"), 10, 1_700_000_000_000L,
                             false, "{\"numRecords\":3,\"minValues\":{\"a\":\"é\"}}", INLINE)));
             assertEquals("{\"add\":{\"path\":\"p\",\"partitionValues\":{},\"size\":0,\"modificationTime\":0,"
@@ -120,7 +135,7 @@ class ActionTests {
             values.put("x", null);
             // JSON null is the protocol's null partition value.
             assertEquals("{\"add\":{\"path\":\"p\",\"partitionValues\":{\"x\":null},\"size\":1,"
-                            + "\"modificationTime\":2,\"dataChange\":true}}",
+                    + "\"modificationTime\":2,\"dataChange\":true}}",
                     Actions.write(new Add("p", values, 1, 2, true, null, null)));
         }
     }
@@ -173,7 +188,7 @@ class ActionTests {
         @Test
         void testOtherActionsAreIgnored() {
             for (final var line : List.of("{\"commitInfo\":{\"timestamp\":1}}", "{\"txn\":{\"appId\":\"a\","
-                            + "\"version\":1}}", "{\"cdc\":{\"path\":\"c\"}}", "{\"domainMetadata\":{\"domain\":\"d\"}}",
+                    + "\"version\":1}}", "{\"cdc\":{\"path\":\"c\"}}", "{\"domainMetadata\":{\"domain\":\"d\"}}",
                     "{\"checkpointMetadata\":{\"version\":1}}", "{}")) {
                 assertEquals(Optional.empty(), parse(line), line);
             }

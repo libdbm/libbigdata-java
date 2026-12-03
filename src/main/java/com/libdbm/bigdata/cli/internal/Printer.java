@@ -62,7 +62,7 @@ public final class Printer {
      * failed
      */
     public static Result<Void, ErrorDetails> print(final Stream<Result<Table, ErrorDetails>> batches,
-                                                   final String format, final PrintStream output, final boolean terminal) {
+            final String format, final PrintStream output, final boolean terminal) {
         final var written = switch (format) {
             case "json" -> new JSONWriter(JSONOptions.indented()).write(checked(output), batches);
             case "csv" -> new CSVWriter(CSVOptions.defaults()).write(checked(output), batches);
@@ -109,7 +109,7 @@ public final class Printer {
      * @return Ok, a failed batch's error, or IO when the output failed
      */
     static Result<Void, ErrorDetails> table(final Stream<Result<Table, ErrorDetails>> batches,
-                                            final PrintStream output, final boolean terminal) {
+            final PrintStream output, final boolean terminal) {
         try (batches) {
             final var iterator = batches.iterator();
             final var held = new ArrayList<Table>();
@@ -161,7 +161,7 @@ public final class Printer {
      * rows counted with it.
      */
     private static long rows(final Table table, final long size, final long limit, final int[] widths,
-                             final PrintStream output) {
+            final PrintStream output) {
         for (var row = 0; row < table.size() && size + row < limit; row++) {
             output.println(line(table, row, widths));
         }

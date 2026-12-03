@@ -4,7 +4,12 @@ import java.math.BigInteger;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.*;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 
 /**
  * A date, timestamp, time or decimal column held as one {@code long} a value, with a packed null bitmap (a set bit
@@ -57,7 +62,7 @@ public final class PrimitiveColumn implements Column {
     }
 
     private PrimitiveColumn(final String name, final DataType type, final long[] data, final byte[] bitmap,
-                            final int start, final int size) {
+            final int start, final int size) {
         this.name = name;
         this.type = type;
         this.data = data;
@@ -90,7 +95,7 @@ public final class PrimitiveColumn implements Column {
      * not nullable.
      */
     static PrimitiveColumn encode(final String name, final DataType type, final List<?> values,
-                                  final boolean nullable) {
+            final boolean nullable) {
         if (!KINDS.contains(type)) {
             return null;
         }
@@ -120,13 +125,13 @@ public final class PrimitiveColumn implements Column {
      */
     private static Long integer(final DataType type, final Object value) {
         return switch (value) {
-            case Instant at when type == DataType.DATE ->
-                    at.getNano() == 0 && Math.floorMod(at.getEpochSecond(), DAY) == 0
+            case Instant at when type == DataType.DATE -> at.getNano() == 0
+                    && Math.floorMod(at.getEpochSecond(), DAY) == 0
                             ? Math.floorDiv(at.getEpochSecond(), DAY) : null;
             case Instant at when type == DataType.TIMESTAMP -> micros(at.getEpochSecond(), at.getNano());
             case Duration at when type == DataType.TIME -> micros(at.getSeconds(), at.getNano());
-            case BigInteger unscaled when type == DataType.DECIMAL ->
-                    unscaled.bitLength() < 64 ? unscaled.longValue() : null;
+            case BigInteger unscaled when type == DataType.DECIMAL -> unscaled.bitLength() < 64 ? unscaled.longValue()
+                    : null;
             default -> null;
         };
     }

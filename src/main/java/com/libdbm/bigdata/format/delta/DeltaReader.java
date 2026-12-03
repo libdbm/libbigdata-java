@@ -1,12 +1,25 @@
 package com.libdbm.bigdata.format.delta;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.ColumnBounds;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Limits;
 import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.core.internal.Roaring;
 import com.libdbm.bigdata.format.delta.DeltaLog.Add;
 import com.libdbm.bigdata.format.delta.DeltaLog.Snapshot;
-import com.libdbm.bigdata.format.delta.internal.*;
+import com.libdbm.bigdata.format.delta.internal.Features;
+import com.libdbm.bigdata.format.delta.internal.Files;
+import com.libdbm.bigdata.format.delta.internal.Live;
+import com.libdbm.bigdata.format.delta.internal.Schemas;
+import com.libdbm.bigdata.format.delta.internal.Times;
+import com.libdbm.bigdata.format.delta.internal.Vectors;
 import com.libdbm.bigdata.format.parquet.internal.reader.Reader;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.Input;
@@ -14,7 +27,17 @@ import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Storage;
 import com.libdbm.bigdata.util.Parallel;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.NoSuchElementException;
+import java.util.Objects;
+import java.util.OptionalLong;
+import java.util.Set;
+import java.util.Spliterator;
+import java.util.Spliterators;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
@@ -173,7 +196,7 @@ public final class DeltaReader {
      * proves the file holds no match.
      */
     private Table file(final Storage storage, final Location root, final Add add, final Head table, final Head head,
-                       final RowFilter filter, final ScanOptions scan) {
+            final RowFilter filter, final ScanOptions scan) {
         final var plan = plan(storage, root, add, table, head, filter, scan.projection());
         if (plan == null) {
             return Table.empty(NAME, head.schema());
@@ -208,15 +231,15 @@ public final class DeltaReader {
      * the first file is read is its only element
      */
     public Stream<Result<Table, ErrorDetails>> batches(final Storage storage, final Location root, final int size,
-                                                       final ScanOptions scan) {
+            final ScanOptions scan) {
         Objects.requireNonNull(scan, "scan");
         final var checked = options.check();
         if (!checked.ok()) {
             return Stream.of(checked.cast());
         }
-        if (size < 1) {
-            // Bad caller input is an Err, never thrown.
-            return Stream.of(Result.fail(Kind.INVALID, "The batch size must be at least 1: " + size));
+        final var sized = Limits.batch(size);
+        if (!sized.ok()) {
+            return Stream.of(sized.cast());
         }
         final var opened = Malformed.capture(() -> {
             final var table = head(storage, root);
@@ -238,14 +261,14 @@ public final class DeltaReader {
      * a filter it cannot take is read whole, and the caller filters exactly.
      */
     private Plan plan(final Storage storage, final Location root, final Add add, final Head table, final Head head,
-                      final RowFilter filter, final List<String> projection) {
+            final RowFilter filter, final List<String> projection) {
         if (filter != null && !Files.mayMatch(add, filter, table.schema(), table.physical(), Map.of())) {
             return null;
         }
         // The deletion vector is loaded first.
         final var deleted = add.vector() == null ? new Roaring()
                 : Vectors.load(storage, root, add.vector(), options.external(), Files.records(storage, root, add,
-                options.external()));
+                        options.external()));
         final var location = Files.resolve(storage, root, add.path(), options.external());
         return Malformed.unwrap(Reader.opened(storage, location, (input, footer) -> plan(storage, location, input,
                 footer, add, table, head, filter, projection, deleted)));
@@ -256,8 +279,8 @@ public final class DeltaReader {
      * it holds no match.
      */
     private Plan plan(final Storage storage, final Location location, final Input input, final Reader.Parsed footer,
-                      final Add add, final Head table, final Head head, final RowFilter filter, final List<String> projection,
-                      final Roaring deleted) {
+            final Add add, final Head table, final Head head, final RowFilter filter, final List<String> projection,
+            final Roaring deleted) {
         if (projection == null && filter == null) {
             return new Plan(input, footer, deleted, null, null);
         }

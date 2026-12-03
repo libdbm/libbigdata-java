@@ -1,26 +1,42 @@
 package com.libdbm.bigdata.dataframe;
 
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FilterOp;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Counters;
 import com.libdbm.bigdata.format.dataset.DatasetOptions;
 import com.libdbm.bigdata.format.parquet.ParquetOptions;
 import com.libdbm.bigdata.format.parquet.ParquetWriter;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.sql.internal.physical.PhysicalFileScan;
-import com.libdbm.bigdata.storage.*;
+import com.libdbm.bigdata.storage.Fault;
+import com.libdbm.bigdata.storage.LocalStorage;
+import com.libdbm.bigdata.storage.Location;
+import com.libdbm.bigdata.storage.MemoryStorage;
+import com.libdbm.bigdata.storage.Storage;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
 /**
  * The dataset's DataFrame entry points: a projection of an unknown column, a frame pinning its listing and schema,
@@ -222,7 +238,7 @@ class DatasetTests {
         void testDatasetProjectionOfAnUnknownColumnThrows(@TempDir final Path directory) {
             parquet(LOCAL, at(directory.resolve("data.parquet")), ids(0));
             failsWith(DataFrame.read(LOCAL, at(directory.resolve("data.parquet")), DatasetOptions.defaults(),
-                            ScanOptions.builder().projection(List.of("id", "ghost")).build()), Kind.INVALID,
+                    ScanOptions.builder().projection(List.of("id", "ghost")).build()), Kind.INVALID,
                     "Unknown column(s) in projection: ghost");
         }
     }

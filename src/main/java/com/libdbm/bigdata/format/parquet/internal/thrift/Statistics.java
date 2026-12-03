@@ -12,7 +12,8 @@ package com.libdbm.bigdata.format.parquet.internal.thrift;
  * @param minValue the minimum in the column's defined order, or null
  */
 public record Statistics(byte[] max, byte[] min, Long nulls, Long distinct, byte[] maxValue, byte[] minValue)
-        implements Struct {
+        implements
+            Struct {
 
     /**
      * Read the struct.

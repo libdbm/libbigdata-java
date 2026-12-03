@@ -55,7 +55,7 @@ class UUIDSQLTests {
      * {@code count} UUIDs of {@code value(i)}, as a fixed or a boxed column.
      */
     private static Column column(final String name, final int count, final boolean fixed,
-                                 final IntFunction<UUID> value) {
+            final IntFunction<UUID> value) {
         if (fixed) {
             final var data = new byte[count * 16];
             for (var i = 0; i < count; i++) {
@@ -80,7 +80,8 @@ class UUIDSQLTests {
                 false)));
         return ok(Table.of("u", List.of(column("k", 100, fixed, UUIDSQLTests::key),
                 ok(IntegerColumn.of("w", DataType.INT64, LongStream.range(0, 100).map(i -> i * 10).boxed().toList(),
-                        false))), schema));
+                        false))),
+                schema));
     }
 
     /**

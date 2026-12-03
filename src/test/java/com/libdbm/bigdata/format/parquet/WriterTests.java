@@ -1,24 +1,42 @@
 package com.libdbm.bigdata.format.parquet;
 
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Decimal;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FloatColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.StringColumn;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.dataframe.DataFrame;
+import com.libdbm.bigdata.format.csv.CSVOptions;
+import com.libdbm.bigdata.format.parquet.internal.reader.Reader;
+import com.libdbm.bigdata.format.parquet.internal.thrift.ColumnIndex;
+import com.libdbm.bigdata.format.parquet.internal.thrift.ColumnOrder;
+import com.libdbm.bigdata.format.parquet.internal.thrift.CompactReader;
+import com.libdbm.bigdata.format.parquet.internal.thrift.ConvertedType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.FileMetaData;
+import com.libdbm.bigdata.format.parquet.internal.thrift.LogicalType.DecimalType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.LogicalType.Tag;
+import com.libdbm.bigdata.format.parquet.internal.thrift.LogicalType.TimeType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.LogicalType.TimestampType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.ParquetType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.SchemaElement;
+import com.libdbm.bigdata.format.parquet.internal.thrift.TimeUnit;
+import com.libdbm.bigdata.scan.ScanOptions;
+import com.libdbm.bigdata.storage.LocalStorage;
+import com.libdbm.bigdata.storage.Location;
+import com.libdbm.bigdata.storage.Storage;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.dataframe.DataFrame;
-import com.libdbm.bigdata.format.csv.CSVOptions;
-import com.libdbm.bigdata.format.parquet.internal.reader.Reader;
-import com.libdbm.bigdata.format.parquet.internal.thrift.*;
-import com.libdbm.bigdata.format.parquet.internal.thrift.LogicalType.DecimalType;
-import com.libdbm.bigdata.format.parquet.internal.thrift.LogicalType.Tag;
-import com.libdbm.bigdata.format.parquet.internal.thrift.LogicalType.TimeType;
-import com.libdbm.bigdata.format.parquet.internal.thrift.LogicalType.TimestampType;
-import com.libdbm.bigdata.scan.ScanOptions;
-import com.libdbm.bigdata.storage.LocalStorage;
-import com.libdbm.bigdata.storage.Location;
-import com.libdbm.bigdata.storage.Storage;
 
 import java.io.IOException;
 import java.math.BigInteger;
@@ -28,14 +46,25 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.IntStream;
 import java.util.stream.LongStream;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static com.libdbm.bigdata.sql.Results.*;
+import static com.libdbm.bigdata.sql.Results.err;
+import static com.libdbm.bigdata.sql.Results.failsWith;
+import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link ParquetWriter}: the writer's options and encodings, checksums, integrity, LogicalType writes, definition
@@ -52,7 +81,7 @@ class WriterTests {
     private Path directory;
 
     private static Result<Void, ErrorDetails> write(final Location location, final Table table,
-                                                    final ParquetOptions options) {
+            final ParquetOptions options) {
         return new ParquetWriter(options).write(LOCAL, location, table);
     }
 
@@ -61,7 +90,7 @@ class WriterTests {
     }
 
     private static Result<Void, ErrorDetails> stream(final Location location, final ParquetOptions options,
-                                                     final Table... batches) {
+            final Table... batches) {
         return new ParquetWriter(options).write(LOCAL, location, Stream.of(batches).map(Result::ok));
     }
 
@@ -69,7 +98,7 @@ class WriterTests {
      * A streamed write of a frame over each of {@code batches}.
      */
     private static Result<Void, ErrorDetails> frames(final Location location, final ParquetOptions options,
-                                                     final Table... batches) {
+            final Table... batches) {
         return DataFrame.write(LOCAL, location, Stream.of(batches).map(batch -> Result.ok(DataFrame.of(batch))),
                 options);
     }
@@ -102,7 +131,7 @@ class WriterTests {
     }
 
     private static Column longs(final String name, final DataType type, final List<Long> values,
-                                final boolean nullable) {
+            final boolean nullable) {
         return Written.longs(name, type, values, nullable);
     }
 
@@ -110,7 +139,7 @@ class WriterTests {
      * A boxed column: what a mistyped literal produces, holding any value under any declared type.
      */
     private static Column boxed(final String name, final DataType type, final List<?> values,
-                                final boolean nullable) {
+            final boolean nullable) {
         return ok(ListColumn.of(name, type, values, nullable));
     }
 
@@ -119,9 +148,9 @@ class WriterTests {
      */
     private static Table sample() {
         return table(List.of(longs("id", DataType.INT32, LongStream.range(0, 500).map(i -> 1000000 + i).boxed()
-                                .toList(), false),
-                        ok(StringColumn.of("name", IntStream.range(0, 500).mapToObj(i -> "item_" + i % 7).toList(), false)),
-                        boxed("flag", DataType.BOOLEAN, IntStream.range(0, 500).mapToObj(i -> i % 2 == 0).toList(), false)),
+                .toList(), false),
+                ok(StringColumn.of("name", IntStream.range(0, 500).mapToObj(i -> "item_" + i % 7).toList(), false)),
+                boxed("flag", DataType.BOOLEAN, IntStream.range(0, 500).mapToObj(i -> i % 2 == 0).toList(), false)),
                 Field.of("id", DataType.INT32, false), Field.of("name", DataType.STRING, false),
                 Field.of("flag", DataType.BOOLEAN, false));
     }
@@ -132,7 +161,7 @@ class WriterTests {
     private static Table ids(final int start, final int count) {
         final var names = IntStream.range(0, count).mapToObj(i -> "n" + (start + i)).toList();
         return table(List.of(longs("id", DataType.INT64, LongStream.range(start, start + count).boxed().toList(),
-                        false), ok(StringColumn.of("name", names, false))),
+                false), ok(StringColumn.of("name", names, false))),
                 Field.of("id", DataType.INT64, false), Field.of("name", DataType.STRING, false));
     }
 
@@ -278,7 +307,7 @@ class WriterTests {
                 }
                 final var location = at("typed_nulls.parquet");
                 ok(write(location, table(List.of(longs("a", DataType.INT64, ints, true),
-                                ok(FloatColumn.of("b", DataType.FLOAT64, doubles)), longs("c", DataType.INT16, shorts, true)),
+                        ok(FloatColumn.of("b", DataType.FLOAT64, doubles)), longs("c", DataType.INT16, shorts, true)),
                         Field.of("a", DataType.INT64, true), Field.of("b", DataType.FLOAT64, true),
                         Field.of("c", DataType.INT16, true))));
                 final var back = read(location);
@@ -309,8 +338,8 @@ class WriterTests {
                 final var doubles = IntStream.range(0, n).mapToObj(i -> i * 0.25).toList();
                 final var location = at("typed_pages.parquet");
                 ok(write(location, table(List.of(longs("a", DataType.INT64, ints, false),
-                                        ok(FloatColumn.of("b", DataType.FLOAT64, doubles, false))),
-                                Field.of("a", DataType.INT64, false), Field.of("b", DataType.FLOAT64, false)),
+                        ok(FloatColumn.of("b", DataType.FLOAT64, doubles, false))),
+                        Field.of("a", DataType.INT64, false), Field.of("b", DataType.FLOAT64, false)),
                         ParquetOptions.builder().rows(300000).build()));
                 final var back = read(location);
                 assertEquals(n, back.size());
@@ -353,7 +382,7 @@ class WriterTests {
                 final var off = at("nostats.parquet");
                 ok(write(off, Written.requiredStruct(), ParquetOptions.builder().statistics(false).build()));
                 assertTrue(footer(off).groups().getFirst().columns().stream()
-                                .allMatch(chunk -> chunk.metadata().statistics() == null),
+                        .allMatch(chunk -> chunk.metadata().statistics() == null),
                         "nested leaf columns carry no stats");
                 final var on = at("stats.parquet");
                 ok(write(on, Written.requiredStruct()));
@@ -422,7 +451,7 @@ class WriterTests {
             @Test
             void testAValueOfTheWrongClassIsInvalid() {
                 failsWith(write(at("text.parquet"), table(List.of(boxed("v", DataType.INT64, List.of("x"), false)),
-                                Field.of("v", DataType.INT64, false))), Kind.INVALID,
+                        Field.of("v", DataType.INT64, false))), Kind.INVALID,
                         "Column v of type int64 holds a String where it needs a integer");
                 failsWith(write(at("date.parquet"), table(List.of(boxed("v", DataType.DATE, List.of(1L), false)),
                         Field.of("v", DataType.DATE, false))), Kind.INVALID, "A date value must be a Instant");
@@ -489,7 +518,7 @@ class WriterTests {
             @Test
             void testAWideSpreadInsideALongerBlockRoundTrips() {
                 final var values = LongStream.concat(LongStream.concat(LongStream.range(0, 40),
-                                LongStream.of(Long.MAX_VALUE)), LongStream.range(0, 40).map(i -> -i)).boxed()
+                        LongStream.of(Long.MAX_VALUE)), LongStream.range(0, 40).map(i -> -i)).boxed()
                         .toArray(Long[]::new);
                 assertEquals(List.of(values), trip("long", values));
             }
@@ -574,9 +603,9 @@ class WriterTests {
             final var location = at("t.parquet");
             final var instant = Instant.parse("2024-01-02T03:04:05Z");
             ok(write(location, table(List.of(ok(StringColumn.of("s", List.of("x"))),
-                            boxed("d", DataType.DECIMAL, List.of(BigInteger.valueOf(150)), true),
-                            boxed("day", DataType.DATE, List.of(Instant.parse("2024-01-02T00:00:00Z")), true),
-                            boxed("ts", DataType.TIMESTAMP, List.of(instant), true)),
+                    boxed("d", DataType.DECIMAL, List.of(BigInteger.valueOf(150)), true),
+                    boxed("day", DataType.DATE, List.of(Instant.parse("2024-01-02T00:00:00Z")), true),
+                    boxed("ts", DataType.TIMESTAMP, List.of(instant), true)),
                     Field.of("s", DataType.STRING), Field.decimal("d", 10, 2), Field.of("day", DataType.DATE),
                     Field.of("ts", DataType.TIMESTAMP))));
             final var table = read(location);
@@ -659,8 +688,8 @@ class WriterTests {
             final var ids = LongStream.range(0, 20000).boxed().toList();
             final var names = IntStream.range(0, 20000).mapToObj(i -> "item_" + i % 11).toList();
             ok(write(location, table(List.of(longs("id", DataType.INT32, ids, false),
-                                    ok(StringColumn.of("name", names, false))),
-                            Field.of("id", DataType.INT32, false), Field.of("name", DataType.STRING, false)),
+                    ok(StringColumn.of("name", names, false))),
+                    Field.of("id", DataType.INT32, false), Field.of("name", DataType.STRING, false)),
                     ParquetOptions.builder().checksums(true).build()));
             return location;
         }
@@ -717,7 +746,7 @@ class WriterTests {
         private Table sample() {
             final var names = IntStream.range(0, 5000).mapToObj(i -> "n" + i).toList();
             return table(List.of(longs("id", DataType.INT64, Written.range(5000), false),
-                            ok(StringColumn.of("name", names, false))),
+                    ok(StringColumn.of("name", names, false))),
                     Field.of("id", DataType.INT64, false), Field.of("name", DataType.STRING, false));
         }
 
@@ -896,10 +925,10 @@ class WriterTests {
         void testConcurrentWritersToOneDestinationBothProduceValidFiles() {
             final var location = at("out.parquet");
             final var first = CompletableFuture.supplyAsync(() -> write(location, Written.table(List.of(
-                            longs("v", DataType.INT64, LongStream.range(0, 500).boxed().toList(), false)),
+                    longs("v", DataType.INT64, LongStream.range(0, 500).boxed().toList(), false)),
                     Field.of("v", DataType.INT64, false))));
             final var second = CompletableFuture.supplyAsync(() -> write(location, Written.table(List.of(
-                            longs("v", DataType.INT64, LongStream.range(1000, 1500).boxed().toList(), false)),
+                    longs("v", DataType.INT64, LongStream.range(1000, 1500).boxed().toList(), false)),
                     Field.of("v", DataType.INT64, false))));
             ok(first.join());
             ok(second.join());
@@ -1287,7 +1316,8 @@ class WriterTests {
                 if (reference[i] == mine[i]) {
                     continue;
                 }
-                final var sign = (reference[i] == 0 && mine[i] == (byte) 0x80) || (reference[i] == (byte) 0x80 && mine[i] == 0);
+                final var sign = (reference[i] == 0 && mine[i] == (byte) 0x80)
+                        || (reference[i] == (byte) 0x80 && mine[i] == 0);
                 assertTrue(sign && (before(reference, mine, i, 3) || before(reference, mine, i, 7)), label
                         + ": byte " + i + " differs, not a zero's sign");
             }
@@ -1388,8 +1418,10 @@ class WriterTests {
                         final var x = a.columns().get(c).metadata();
                         final var y = b.columns().get(c).metadata();
                         assertEquals(List.of(y.type(), y.encodings(), y.path(), y.codec(), y.values(),
-                                y.uncompressed()), List.of(x.type(), x.encodings(), x.path(), x.codec(), x.values(),
-                                x.uncompressed()), name);
+                                y.uncompressed()),
+                                List.of(x.type(), x.encodings(), x.path(), x.codec(), x.values(),
+                                        x.uncompressed()),
+                                name);
                     }
                 }
                 // Tolerant, for the overstated file.
@@ -1412,7 +1444,7 @@ class WriterTests {
 
         private static Table times(final List<Duration> values) {
             return table(List.of(longs("id", DataType.INT64, LongStream.range(0, values.size()).boxed().toList(),
-                            false), boxed("t", DataType.TIME, values, true)), Field.of("id", DataType.INT64, false),
+                    false), boxed("t", DataType.TIME, values, true)), Field.of("id", DataType.INT64, false),
                     Field.of("t", DataType.TIME));
         }
 

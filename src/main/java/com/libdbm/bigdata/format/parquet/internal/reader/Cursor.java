@@ -1,6 +1,10 @@
 package com.libdbm.bigdata.format.parquet.internal.reader;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.ListColumn;
 import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.format.parquet.ParquetOptions;
 import com.libdbm.bigdata.format.parquet.internal.encoding.Decoder;
@@ -10,7 +14,12 @@ import com.libdbm.bigdata.format.parquet.internal.reader.Columns.Strings;
 import com.libdbm.bigdata.format.parquet.internal.reader.Columns.Text;
 import com.libdbm.bigdata.format.parquet.internal.schema.Converter;
 import com.libdbm.bigdata.format.parquet.internal.schema.Levels;
-import com.libdbm.bigdata.format.parquet.internal.thrift.*;
+import com.libdbm.bigdata.format.parquet.internal.thrift.ColumnMetaData;
+import com.libdbm.bigdata.format.parquet.internal.thrift.Encoding;
+import com.libdbm.bigdata.format.parquet.internal.thrift.PageType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.ParquetType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.Repetition;
+import com.libdbm.bigdata.format.parquet.internal.thrift.SchemaElement;
 import com.libdbm.bigdata.storage.Input;
 
 import java.lang.reflect.Array;
@@ -141,7 +150,7 @@ public final class Cursor {
      * @return the cursor, before its first page
      */
     public static Cursor of(final Input input, final ColumnMetaData metadata, final SchemaElement element,
-                            final Levels levels, final String name, final ParquetOptions options) {
+            final Levels levels, final String name, final ParquetOptions options) {
         return new Cursor(new Columns(input, metadata, element, levels, name, options, new Budget(options.page())));
     }
 

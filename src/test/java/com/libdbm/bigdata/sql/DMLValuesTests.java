@@ -1,12 +1,5 @@
 package com.libdbm.bigdata.sql;
 
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import com.libdbm.bigdata.core.DataType;
 import com.libdbm.bigdata.core.Field;
 import com.libdbm.bigdata.core.Kind;
@@ -16,14 +9,24 @@ import com.libdbm.bigdata.format.delta.DeltaWriter;
 import com.libdbm.bigdata.format.iceberg.IcebergOptions;
 import com.libdbm.bigdata.format.iceberg.IcebergWriter;
 import com.libdbm.bigdata.storage.Location;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.nio.file.Path;
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static com.libdbm.bigdata.sql.DeltaSQLTests.*;
+import static com.libdbm.bigdata.sql.DeltaSQLTests.LOCAL;
+import static com.libdbm.bigdata.sql.DeltaSQLTests.row;
+import static com.libdbm.bigdata.sql.DeltaSQLTests.table;
+import static com.libdbm.bigdata.sql.DeltaSQLTests.writable;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * DML values on Delta and Iceberg. A SET value must have its column's type, as INSERT requires, so text or a decimal

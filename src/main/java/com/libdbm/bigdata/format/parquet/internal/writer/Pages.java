@@ -1,7 +1,5 @@
 package com.libdbm.bigdata.format.parquet.internal.writer;
 
-import com.libdbm.compress.Codec;
-import com.libdbm.compress.hash.XXH64;
 import com.libdbm.bigdata.core.internal.Bloom;
 import com.libdbm.bigdata.core.internal.Checksums;
 import com.libdbm.bigdata.core.internal.Malformed;
@@ -10,13 +8,30 @@ import com.libdbm.bigdata.format.parquet.internal.Codecs;
 import com.libdbm.bigdata.format.parquet.internal.encoding.Encoder;
 import com.libdbm.bigdata.format.parquet.internal.encoding.Encoder.Page;
 import com.libdbm.bigdata.format.parquet.internal.encoding.Plain;
-import com.libdbm.bigdata.format.parquet.internal.thrift.*;
+import com.libdbm.bigdata.format.parquet.internal.thrift.BloomHeader;
+import com.libdbm.bigdata.format.parquet.internal.thrift.ColumnIndex;
+import com.libdbm.bigdata.format.parquet.internal.thrift.ColumnMetaData;
+import com.libdbm.bigdata.format.parquet.internal.thrift.CompactWriter;
+import com.libdbm.bigdata.format.parquet.internal.thrift.CompressionCodec;
+import com.libdbm.bigdata.format.parquet.internal.thrift.Encoding;
+import com.libdbm.bigdata.format.parquet.internal.thrift.OffsetIndex;
+import com.libdbm.bigdata.format.parquet.internal.thrift.PageHeader;
+import com.libdbm.bigdata.format.parquet.internal.thrift.PageType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.ParquetType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.Statistics;
 import com.libdbm.bigdata.storage.Output;
+import com.libdbm.compress.Codec;
+import com.libdbm.compress.hash.XXH64;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
 
 /**
  * Writes one column chunk's pages and describes them. Each page is compressed with the
@@ -270,8 +285,8 @@ final class Pages {
      * {@code signed} column's fixed-length bytes order as two's complement (a decimal), any other's as unsigned bytes.
      */
     ColumnMetaData write(final List<String> path, final ParquetType physical, final List<Object> values,
-                         final Encoding encoding, final int[] repetitions, final int repeat, final int[] definitions,
-                         final int width, final boolean signed) {
+            final Encoding encoding, final int[] repetitions, final int repeat, final int[] definitions,
+            final int width, final boolean signed) {
         final var start = output.position();
         Long dictionary = null;
         Long data = null;

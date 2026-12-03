@@ -1,34 +1,48 @@
 package com.libdbm.bigdata.format.iceberg;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
 import com.libdbm.bigdata.core.DataType;
 import com.libdbm.bigdata.core.Field;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.internal.Key;
-import com.libdbm.bigdata.format.iceberg.internal.*;
+import com.libdbm.bigdata.format.iceberg.internal.Deletes;
+import com.libdbm.bigdata.format.iceberg.internal.Files;
+import com.libdbm.bigdata.format.iceberg.internal.Plan;
 import com.libdbm.bigdata.format.iceberg.internal.Plan.DataFile;
 import com.libdbm.bigdata.format.iceberg.internal.Plan.Entry;
 import com.libdbm.bigdata.format.iceberg.internal.Plan.Manifest;
+import com.libdbm.bigdata.format.iceberg.internal.Planner;
+import com.libdbm.bigdata.format.iceberg.internal.Specs;
+import com.libdbm.bigdata.format.iceberg.internal.Transform;
 import com.libdbm.bigdata.format.parquet.ParquetOptions;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.MemoryStorage;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.net.URISyntaxException;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.format.iceberg.Handmade.field;
 import static com.libdbm.bigdata.format.iceberg.Handmade.table;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 /**
  * Position and equality deletes applied on read ({@link Deletes}, through {@link IcebergReader} and {@link Files}):
@@ -73,7 +87,7 @@ class DeleteReadTests {
     // --- building tables ------------------------------------------------------------------------------------
 
     private static DataFile file(final int content, final Location location, final long rows, final Long part,
-                                 final List<Integer> equality) {
+            final List<Integer> equality) {
         final var partition = new LinkedHashMap<String, Object>();
         if (part != null) {
             partition.put("p", part);
@@ -130,7 +144,7 @@ class DeleteReadTests {
      * An equality delete file over {@code fields}, its rows {@code values} (one list per field), keyed by ids.
      */
     private DataFile equalities(final List<Field> fields, final List<List<?>> values, final Long part,
-                                final List<Integer> ids) {
+            final List<Integer> ids) {
         final var location = made.data("e" + count++ + ".parquet", table(fields, values));
         return file(Plan.EQUALITY, location, values.getFirst().size(), part, ids);
     }
@@ -300,7 +314,8 @@ class DeleteReadTests {
         void testAPositionDeleteRowWithoutAPathIsCorrupt() {
             final var data = data(List.of(1L), null);
             final var location = made.data("bad.parquet", table(List.of(field("file_path", DataType.STRING, PATH),
-                    field("pos", DataType.INT64, POS)), List.of(Collections.singletonList((String) null), List.of(0L))));
+                    field("pos", DataType.INT64, POS)),
+                    List.of(Collections.singletonList((String) null), List.of(0L))));
             commit(List.of(at(1, data)), List.of(at(1, file(Plan.POSITION, location, 1, null, null))));
             final var error = failsWith(new IcebergReader(DEFAULTS).read(storage, root, ScanOptions.defaults()),
                     Kind.CORRUPT);
@@ -312,8 +327,9 @@ class DeleteReadTests {
         void testAPositionDeleteOutsideTheRootIsDenied() {
             final var data = data(List.of(1L), null);
             final var location = made.data("out.parquet", table(List.of(field("file_path", DataType.STRING, PATH),
-                    field("pos", DataType.INT64, POS)), List.of(List.of("mem://test/elsewhere/x.parquet"),
-                    List.of(0L))));
+                    field("pos", DataType.INT64, POS)),
+                    List.of(List.of("mem://test/elsewhere/x.parquet"),
+                            List.of(0L))));
             commit(List.of(at(1, data)), List.of(at(1, file(Plan.POSITION, location, 1, null, null))));
             failsWith(new IcebergReader(DEFAULTS).read(storage, root, ScanOptions.defaults()), Kind.DENIED);
         }
@@ -388,7 +404,7 @@ class DeleteReadTests {
             final var data = data(List.of(1L, 2L), null);
             commit(manifest(false, Plan.DATA, List.of(at(1, data))), manifest(false, Plan.EQUALITY,
                     List.of(at(2, equalities(List.of(field("id", DataType.INT64, 1),
-                                    field("name", DataType.STRING, 2)), List.of(List.of(1L, 2L), List.of("n1", "x")), null,
+                            field("name", DataType.STRING, 2)), List.of(List.of(1L, 2L), List.of("n1", "x")), null,
                             List.of(1, 2))))));
             assertEquals(List.of(2L), ids());
         }
@@ -478,8 +494,8 @@ class DeleteReadTests {
                     List.of(at(2, equalities(List.of(1L, 2L, 3L, 4L, 5L), null)))));
             final var error = failsWith(new IcebergReader(DEFAULTS.toBuilder().entries(4L).build()).read(storage,
                     root, ScanOptions.defaults()), Kind.LIMIT);
-            assertEquals("Iceberg equality-delete key set exceeds maxPlanEntries=4 keys across all delete files; "
-                    + "pass maxPlanEntries: null to allow it or compact the table", error.message());
+            assertEquals("Iceberg equality-delete key set exceeds entries=4 keys across all delete files; "
+                    + "pass IcebergOptions.builder().entries(null) to allow it or compact the table", error.message());
             assertEquals(List.of(), ids(DEFAULTS.toBuilder().entries(5L).build(), ScanOptions.defaults()));
             assertEquals(List.of(), ids(DEFAULTS.toBuilder().entries(null).build(), ScanOptions.defaults()));
         }

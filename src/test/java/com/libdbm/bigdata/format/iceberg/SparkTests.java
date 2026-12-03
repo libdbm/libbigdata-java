@@ -1,26 +1,35 @@
 package com.libdbm.bigdata.format.iceberg;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Tag;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FilterOp;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.format.iceberg.internal.Planner;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.util.JSON;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static com.libdbm.bigdata.format.iceberg.DMLInteropTests.SPARK;
 import static com.libdbm.bigdata.format.iceberg.DMLInteropTests.SPARKLESS;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * Spark 4.1 with the Iceberg 1.10 runtime (from the Ivy cache, under a JDK 21; nothing installed): this library reads
@@ -103,8 +112,10 @@ class SparkTests {
      */
     private static List<String> lines(final Location root) {
         final var table = read(root);
-        return table.rows().stream().map(row -> String.join(" ", table.schema().fields().stream().map(field ->
-                String.valueOf(row.get(field.name()))).toList())).sorted().toList();
+        return table.rows().stream()
+                .map(row -> String.join(" ",
+                        table.schema().fields().stream().map(field -> String.valueOf(row.get(field.name()))).toList()))
+                .sorted().toList();
     }
 
     private static Table read(final Location root) {
@@ -169,28 +180,29 @@ class SparkTests {
         assertEquals(Map.of("error", "Spark does not support time fields"), read.get(timed.path()));
         // Spark's types are this library's, by their Spark names: a timestamptz is Spark's (instant) timestamp.
         assertEquals(List.of(List.of("id", "bigint"), List.of("b", "boolean"), List.of("i32", "int"),
-                        List.of("f32", "float"), List.of("f64", "double"), List.of("s", "string"), List.of("y", "binary"),
-                        List.of("d", "date"), List.of("ts", "timestamp"), List.of("dec", "decimal(10,2)"),
-                        List.of("big", "decimal(38,6)"), List.of("l", "array<bigint>"), List.of("st",
-                                "struct<a:bigint,z:string>"), List.of("m", "map<string,bigint>")),
+                List.of("f32", "float"), List.of("f64", "double"), List.of("s", "string"), List.of("y", "binary"),
+                List.of("d", "date"), List.of("ts", "timestamp"), List.of("dec", "decimal(10,2)"),
+                List.of("big", "decimal(38,6)"), List.of("l", "array<bigint>"), List.of("st",
+                        "struct<a:bigint,z:string>"),
+                List.of("m", "map<string,bigint>")),
                 read.get(root.path()).get("schema"));
         assertEquals(List.of("{\"id\":1,\"b\":true,\"i32\":-2147483648,\"f32\":1.5,\"f64\":-0.0,"
-                                + "\"s\":\"héllo \\\"q\\\"\",\"y\":\"AAH/\",\"d\":\"2024-02-29\","
-                                + "\"ts\":\"2024-02-29 12:34:56.789012Z\",\"dec\":123.45,"
-                                + "\"big\":9999999999999999999999999999999.999999,\"l\":[1,2],\"st\":{\"a\":1,\"z\":\"x\"},"
-                                + "\"m\":{\"k\":1}}",
-                        "{\"id\":2}",
-                        "{\"id\":3,\"b\":false,\"i32\":2147483647,\"f32\":-0.25,\"f64\":\"NaN\",\"s\":\"\","
-                                + "\"y\":\"\",\"d\":\"1969-12-31\",\"ts\":\"1969-12-31 23:59:59.999999Z\",\"dec\":-0.01,"
-                                + "\"big\":-9999999999999999999999999999999.999999,\"l\":[],\"st\":{\"z\":\"y\"},\"m\":{}}"),
+                + "\"s\":\"héllo \\\"q\\\"\",\"y\":\"AAH/\",\"d\":\"2024-02-29\","
+                + "\"ts\":\"2024-02-29 12:34:56.789012Z\",\"dec\":123.45,"
+                + "\"big\":9999999999999999999999999999999.999999,\"l\":[1,2],\"st\":{\"a\":1,\"z\":\"x\"},"
+                + "\"m\":{\"k\":1}}",
+                "{\"id\":2}",
+                "{\"id\":3,\"b\":false,\"i32\":2147483647,\"f32\":-0.25,\"f64\":\"NaN\",\"s\":\"\","
+                        + "\"y\":\"\",\"d\":\"1969-12-31\",\"ts\":\"1969-12-31 23:59:59.999999Z\",\"dec\":-0.01,"
+                        + "\"big\":-9999999999999999999999999999999.999999,\"l\":[],\"st\":{\"z\":\"y\"},\"m\":{}}"),
                 read.get(root.path()).get("rows"));
     }
 
     @Test
     void testReadsASparkVersionThreeTableAfterMergeOnReadDeleteUpdateAndMerge() {
         final var spark = spark("CREATE TABLE local.ns.t (id bigint, name string) USING iceberg TBLPROPERTIES ("
-                        + "'format-version'='3', 'write.delete.mode'='merge-on-read', 'write.update.mode'='merge-on-read', "
-                        + "'write.merge.mode'='merge-on-read')",
+                + "'format-version'='3', 'write.delete.mode'='merge-on-read', 'write.update.mode'='merge-on-read', "
+                + "'write.merge.mode'='merge-on-read')",
                 "INSERT INTO local.ns.t SELECT id, concat('n', id) FROM range(0, 10)",
                 "DELETE FROM local.ns.t WHERE id = 1",
                 "UPDATE local.ns.t SET name = 'u' WHERE id IN (2, 5)",
@@ -213,8 +225,8 @@ class SparkTests {
     @Test
     void testReadsASparkMergeOnReadVersionTwoTable() {
         final var spark = spark("CREATE TABLE local.ns.t (id bigint, name string, p bigint) USING iceberg "
-                        + "PARTITIONED BY (p) TBLPROPERTIES ('format-version'='2', 'write.delete.mode'='merge-on-read', "
-                        + "'write.update.mode'='merge-on-read', 'write.merge.mode'='merge-on-read')",
+                + "PARTITIONED BY (p) TBLPROPERTIES ('format-version'='2', 'write.delete.mode'='merge-on-read', "
+                + "'write.update.mode'='merge-on-read', 'write.merge.mode'='merge-on-read')",
                 "INSERT INTO local.ns.t SELECT id, concat('n', id), id % 3 FROM range(0, 12)",
                 "DELETE FROM local.ns.t WHERE id IN (1, 7)",
                 "UPDATE local.ns.t SET name = 'u', p = 9 WHERE id < 4",
@@ -245,8 +257,9 @@ class SparkTests {
         final var root = warehouse("t");
         final var table = read(root);
         assertEquals(List.of(Field.of("id", DataType.INT64), Field.of("n", DataType.TIMESTAMP),
-                Field.of("z", DataType.TIMESTAMP)), table.schema().fields().stream().map(field -> Field.of(
-                field.name(), field.type())).toList());
+                Field.of("z", DataType.TIMESTAMP)),
+                table.schema().fields().stream().map(field -> Field.of(
+                        field.name(), field.type())).toList());
         assertEquals(List.of("0 null null", "1 null null", "2 null null"), lines(root));
         assertEquals(Map.of("error", "Cannot convert unsupported type to Spark: timestamp_ns"), scan(root).get(
                 root.path()));
@@ -308,8 +321,10 @@ class SparkTests {
     @Test
     void testSparkReadsTablesPartitionedByEachTransformAndAfterExpiry() {
         final var transforms = List.of(List.of("name", "identity"), List.of("id", "bucket[8]"), List.of("name",
-                        "truncate[2]"), List.of("ts", "year"), List.of("ts", "month"), List.of("ts", "day"), List.of("ts",
-                        "hour"), List.of("day", "month"), List.of("amount", "truncate[50]"), List.of("raw", "bucket[3]"),
+                "truncate[2]"), List.of("ts", "year"), List.of("ts", "month"), List.of("ts", "day"),
+                List.of("ts",
+                        "hour"),
+                List.of("day", "month"), List.of("amount", "truncate[50]"), List.of("raw", "bucket[3]"),
                 List.of("name", "void"));
         final var roots = new ArrayList<Location>();
         for (final var transform : transforms) {
@@ -330,7 +345,8 @@ class SparkTests {
         for (final var root : roots) {
             final var expected = read(root).rows().stream().map(row -> "{\"id\":" + row.get("id") + ",\"name\":\""
                     + row.get("name") + "\"").sorted().toList();
-            @SuppressWarnings("unchecked") final var rows = (List<String>) read.get(root.path()).get("rows");
+            @SuppressWarnings("unchecked")
+            final var rows = (List<String>) read.get(root.path()).get("rows");
             assertEquals(expected, rows.stream().map(row -> row.substring(0, row.indexOf(",\"amount\""))).sorted()
                     .toList(), root.path());
         }

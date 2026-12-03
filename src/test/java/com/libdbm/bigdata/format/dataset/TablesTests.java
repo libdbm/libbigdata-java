@@ -1,12 +1,5 @@
 package com.libdbm.bigdata.format.dataset;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.RegisterExtension;
-import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.MethodSource;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.format.delta.DeltaOptions;
 import com.libdbm.bigdata.format.delta.DeltaWriteMode;
@@ -21,6 +14,13 @@ import com.libdbm.bigdata.sql.SQLEngine;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Storage;
 import com.libdbm.bigdata.storage.Stores;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -30,11 +30,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.OptionalInt;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static com.libdbm.bigdata.format.dataset.DiscoveryTests.*;
+import static com.libdbm.bigdata.format.dataset.DiscoveryTests.LOCAL;
+import static com.libdbm.bigdata.format.dataset.DiscoveryTests.READER;
+import static com.libdbm.bigdata.format.dataset.DiscoveryTests.ids;
+import static com.libdbm.bigdata.format.dataset.DiscoveryTests.parquet;
+import static com.libdbm.bigdata.format.dataset.DiscoveryTests.read;
+import static com.libdbm.bigdata.format.dataset.DiscoveryTests.sorted;
+import static com.libdbm.bigdata.format.dataset.DiscoveryTests.values;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Tables, storage and symlinks: a table root read as the table and a table below the root refused, the single format

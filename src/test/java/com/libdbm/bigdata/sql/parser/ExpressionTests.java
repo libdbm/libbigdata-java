@@ -1,14 +1,17 @@
 package com.libdbm.bigdata.sql.parser;
 
-import org.junit.jupiter.api.Test;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.sql.parser.Expression.Binary;
 import com.libdbm.bigdata.sql.parser.Expression.Column;
+import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Tests {@link SQLParser#expression} and the expression grammar, operator associativity among it.
@@ -117,7 +120,7 @@ class ExpressionTests {
         assertEquals("(binary \"=\" (literal \"Bobx\") (call \"||\" [(column _ \"a\") (literal \"x\")] false "
                 + "_))", tree("'Bobx' = a || 'x'"));
         assertEquals("(binary \"AND\" (binary \">=\" (column _ \"a\") (call \"||\" [(column _ \"b\") "
-                        + "(column _ \"c\")] false _)) (binary \"<=\" (column _ \"a\") (column _ \"d\")))",
+                + "(column _ \"c\")] false _)) (binary \"<=\" (column _ \"a\") (column _ \"d\")))",
                 tree("a BETWEEN b || c AND d"));
     }
 
@@ -143,7 +146,7 @@ class ExpressionTests {
         assertEquals("(column _ \"left\")", tree("\"left\""));
         assertEquals("(column \"left\" \"x\")", tree("left.x"));
         assertEquals("(select false [(item (column _ \"left\") _) (item (column _ \"right\") _)] "
-                        + "[(named _ \"t\" _ false [])] _ [] _ [] _ _ [])",
+                + "[(named _ \"t\" _ false [])] _ [] _ [] _ _ [])",
                 Trees.text(new SQLParser().parse("SELECT left, right FROM t").value()));
         // As clause words, neither is a table alias without AS: `t left JOIN u` is a LEFT JOIN.
         assertEquals("SQL Parse Error at line 1, column 17: end of input expected",
@@ -174,8 +177,9 @@ class ExpressionTests {
         assertEquals("(literal double:1e+39)", tree("999999999999999999999999999999999999999"));
         // A type's precision is an int64; a LIMIT is an expression, so a whole literal there too.
         assertEquals("(select false [(item (literal int:1) _)] [] _ [] _ [] (cast (literal \"9223372036854775808\") "
-                + "\"DECIMAL(19,0)\") _ [])", Trees.text(new SQLParser().parse("SELECT 1 LIMIT 9223372036854775808")
-                .value()));
+                + "\"DECIMAL(19,0)\") _ [])",
+                Trees.text(new SQLParser().parse("SELECT 1 LIMIT 9223372036854775808")
+                        .value()));
     }
 
     @Test

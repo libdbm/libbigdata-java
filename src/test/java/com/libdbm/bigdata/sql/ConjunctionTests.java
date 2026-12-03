@@ -1,19 +1,25 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Table;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import com.libdbm.bigdata.core.Kind;
-import com.libdbm.bigdata.core.Table;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.TreeMap;
 import java.util.function.Predicate;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * AND evaluates its right side only on the rows its left does not make FALSE, and each row keeps its three-valued
@@ -123,8 +129,9 @@ class ConjunctionTests {
             assertEquals(List.of(List.of(1L), List.of(2L), List.of(3L), List.of(5L), List.of(6L)),
                     JoinTests.values(fixture, "SELECT id FROM t WHERE id <> 4 AND 1/(id-4) > -100 ORDER BY id"));
             assertEquals(List.of(List.of(true), List.of(true), List.of(true), List.of(false), List.of(true),
-                    List.of(true)), JoinTests.values(fixture, "SELECT id <> 4 AND 1/(id-4) > -100 AS a FROM t "
-                    + "ORDER BY id"));
+                    List.of(true)),
+                    JoinTests.values(fixture, "SELECT id <> 4 AND 1/(id-4) > -100 AS a FROM t "
+                            + "ORDER BY id"));
             assertEquals(List.of(List.of(1L), List.of(1L), List.of(1L), List.of(0L), List.of(1L), List.of(1L)),
                     JoinTests.values(fixture, "SELECT CASE WHEN id <> 4 AND 1/(id-4) > -100 THEN 1 ELSE 0 END AS a "
                             + "FROM t ORDER BY id"));

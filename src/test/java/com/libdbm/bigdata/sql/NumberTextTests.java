@@ -1,8 +1,5 @@
 package com.libdbm.bigdata.sql;
 
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
 import com.libdbm.bigdata.core.DataType;
 import com.libdbm.bigdata.core.Field;
 import com.libdbm.bigdata.core.Schema;
@@ -11,13 +8,16 @@ import com.libdbm.bigdata.format.csv.CSVOptions;
 import com.libdbm.bigdata.format.csv.CSVWriter;
 import com.libdbm.bigdata.format.json.JSONOptions;
 import com.libdbm.bigdata.format.json.JSONWriter;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * A double as text in DuckDB's shortest form, an exponent from 1e16 with a sign and two digits
@@ -74,8 +74,8 @@ class NumberTextTests {
     @Test
     void testTheJSONWriterKeepsNumberForm() {
         assertEquals("[{\"d\":100000000000000000000.0},{\"d\":1.5e-7},{\"d\":10000000000000000.0},"
-                        + "{\"d\":9999999999999998.0},{\"d\":1e+21},{\"d\":-1.5e+21},{\"d\":123.0},{\"d\":0.00001},"
-                        + "{\"d\":123456789012345680.0},{\"d\":-2.5e-10},{\"d\":5e-324}]",
+                + "{\"d\":9999999999999998.0},{\"d\":1e+21},{\"d\":-1.5e+21},{\"d\":123.0},{\"d\":0.00001},"
+                + "{\"d\":123456789012345680.0},{\"d\":-2.5e-10},{\"d\":5e-324}]",
                 ok(new JSONWriter(JSONOptions.defaults()).text(table())));
     }
 }

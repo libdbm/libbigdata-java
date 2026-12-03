@@ -1,6 +1,14 @@
 package com.libdbm.bigdata.format.json;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Decimal;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Interval;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Encodings;
 import com.libdbm.bigdata.core.internal.Text;
 import com.libdbm.bigdata.storage.Location;
@@ -75,11 +83,11 @@ public final class JSONWriter {
             case Double number -> number;
             case Float number -> Text.single(number);
             // Exact JSON numbers, at the decimal's scale.
-            case BigInteger unscaled when type == DataType.DECIMAL ->
-                    new BigDecimal(unscaled, field.scale() == null ? 0 : field.scale());
+            case BigInteger unscaled when type == DataType.DECIMAL -> new BigDecimal(unscaled,
+                    field.scale() == null ? 0 : field.scale());
             case Decimal decimal -> new BigDecimal(decimal.unscaled(), decimal.scale());
             case BigInteger number -> number;
-            case Instant _, Duration _, byte[] _, UUID _ -> Text.of(value, field);
+            case Instant _,Duration _,byte[] _,UUID _ -> Text.of(value, field);
             // JSON has no interval: its VARCHAR text.
             case Interval _ -> Text.of(value, field);
             case List<?> items when type == DataType.LIST && !children.isEmpty() -> {
@@ -194,7 +202,7 @@ public final class JSONWriter {
      * or options that fail {@link JSONOptions#check}
      */
     public Result<Void, ErrorDetails> write(final Storage storage, final Location location,
-                                            final Stream<Result<Table, ErrorDetails>> batches) {
+            final Stream<Result<Table, ErrorDetails>> batches) {
         final var checked = options.check();
         if (!checked.ok()) {
             return checked;
@@ -213,7 +221,7 @@ public final class JSONWriter {
      * that fail {@link JSONOptions#check}
      */
     public Result<Void, ErrorDetails> write(final OutputStream sink,
-                                            final Stream<Result<Table, ErrorDetails>> batches) {
+            final Stream<Result<Table, ErrorDetails>> batches) {
         final var checked = options.check();
         if (!checked.ok()) {
             return checked;
@@ -233,7 +241,7 @@ public final class JSONWriter {
     }
 
     private Result<Void, ErrorDetails> publish(final Storage storage, final Location location,
-                                               final Function<Function<String, Result<Void, ErrorDetails>>, Result<Void, ErrorDetails>> body) {
+            final Function<Function<String, Result<Void, ErrorDetails>>, Result<Void, ErrorDetails>> body) {
         final var charset = Encodings.resolve(options.encoding());
         if (!(charset instanceof Ok<Charset, ErrorDetails>(var encoding))) {
             return charset.cast();
@@ -263,7 +271,7 @@ public final class JSONWriter {
      * an indented array, each row as {@code JSON.write} writes it one level deep, so the text is the whole table's.
      */
     private Result<Void, ErrorDetails> stream(final Stream<Result<Table, ErrorDetails>> batches, final boolean lines,
-                                              final Function<String, Result<Void, ErrorDetails>> emit) {
+            final Function<String, Result<Void, ErrorDetails>> emit) {
         final var indent = !lines && options.pretty() ? "  " : null;
         try (batches) {
             final var out = new StringBuilder();
@@ -271,7 +279,7 @@ public final class JSONWriter {
                 out.append('[');
             }
             var wrote = false;
-            for (final var iterator = batches.iterator(); iterator.hasNext(); ) {
+            for (final var iterator = batches.iterator(); iterator.hasNext();) {
                 final var batch = iterator.next();
                 if (!(batch instanceof Ok<Table, ErrorDetails>(var table))) {
                     return batch.cast();

@@ -1,8 +1,20 @@
 package com.libdbm.bigdata.dataframe;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Limits;
-import com.libdbm.bigdata.dataframe.internal.*;
+import com.libdbm.bigdata.core.internal.Malformed;
+import com.libdbm.bigdata.dataframe.internal.Batches;
+import com.libdbm.bigdata.dataframe.internal.Context;
+import com.libdbm.bigdata.dataframe.internal.Operation;
+import com.libdbm.bigdata.dataframe.internal.Readers;
+import com.libdbm.bigdata.dataframe.internal.Views;
+import com.libdbm.bigdata.dataframe.internal.Writers;
 import com.libdbm.bigdata.format.csv.CSVOptions;
 import com.libdbm.bigdata.format.json.JSONOptions;
 import com.libdbm.bigdata.scan.Formats;
@@ -11,7 +23,11 @@ import com.libdbm.bigdata.scan.Sink;
 import com.libdbm.bigdata.scan.Source;
 import com.libdbm.bigdata.sql.EngineOptions;
 import com.libdbm.bigdata.sql.SQLEngine;
-import com.libdbm.bigdata.sql.internal.*;
+import com.libdbm.bigdata.sql.internal.Catalog;
+import com.libdbm.bigdata.sql.internal.Kernels;
+import com.libdbm.bigdata.sql.internal.Materializer;
+import com.libdbm.bigdata.sql.internal.PhysicalPlan;
+import com.libdbm.bigdata.sql.internal.Runner;
 import com.libdbm.bigdata.sql.internal.logical.LogicalExpression;
 import com.libdbm.bigdata.sql.internal.logical.LogicalPlan;
 import com.libdbm.bigdata.sql.internal.physical.PhysicalCount;
@@ -21,7 +37,15 @@ import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Storage;
 
 import java.io.IOException;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.function.UnaryOperator;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -88,7 +112,7 @@ public final class DataFrame {
      * @return the frame, or an Err as {@link Table#rows(String, List, Schema)} gives
      */
     public static Result<DataFrame, ErrorDetails> rows(final List<? extends Map<String, ?>> rows,
-                                                       final Schema schema) {
+            final Schema schema) {
         Objects.requireNonNull(rows, "rows");
         Objects.requireNonNull(schema, "schema");
         return Table.rows("dataframe", rows, schema).map(DataFrame::of);
@@ -143,7 +167,7 @@ public final class DataFrame {
     public static Result<DataFrame, ErrorDetails> read(final Storage storage, final Location location) {
         Objects.requireNonNull(storage, "storage");
         Objects.requireNonNull(location, "location");
-        return Readers.read(storage, location, DataFrame::lazy);
+        return Malformed.caught(() -> Readers.read(storage, location, DataFrame::lazy));
     }
 
     /**
@@ -179,12 +203,12 @@ public final class DataFrame {
      * no format this library reads
      */
     public static Result<DataFrame, ErrorDetails> read(final Storage storage, final Location location,
-                                                       final Source options, final ScanOptions scan) {
+            final Source options, final ScanOptions scan) {
         Objects.requireNonNull(storage, "storage");
         Objects.requireNonNull(location, "location");
         Objects.requireNonNull(options, "options");
         Objects.requireNonNull(scan, "scan");
-        return Readers.read(storage, location, options, scan, DataFrame::lazy);
+        return Malformed.caught(() -> Readers.read(storage, location, options, scan, DataFrame::lazy));
     }
 
     /**
@@ -198,7 +222,7 @@ public final class DataFrame {
      * @return the frames; close the stream
      */
     public static Stream<Result<DataFrame, ErrorDetails>> batches(final Location location, final Source options,
-                                                                  final int size) {
+            final int size) {
         return batches(new LocalStorage(), location, options, size, ScanOptions.defaults());
     }
 
@@ -219,7 +243,7 @@ public final class DataFrame {
      * no format this library reads; close the stream
      */
     public static Stream<Result<DataFrame, ErrorDetails>> batches(final Storage storage, final Location location,
-                                                                  final Source options, final int size, final ScanOptions scan) {
+            final Source options, final int size, final ScanOptions scan) {
         Objects.requireNonNull(storage, "storage");
         Objects.requireNonNull(location, "location");
         Objects.requireNonNull(options, "options");
@@ -240,7 +264,7 @@ public final class DataFrame {
     public static Result<DataFrame, ErrorDetails> csv(final String text, final CSVOptions options) {
         Objects.requireNonNull(text, "text");
         Objects.requireNonNull(options, "options");
-        return Readers.csv(text, options);
+        return Malformed.caught(() -> Readers.csv(text, options));
     }
 
     /**
@@ -256,7 +280,7 @@ public final class DataFrame {
     public static Result<DataFrame, ErrorDetails> json(final String text, final JSONOptions options) {
         Objects.requireNonNull(text, "text");
         Objects.requireNonNull(options, "options");
-        return Readers.json(text, options);
+        return Malformed.caught(() -> Readers.json(text, options));
     }
 
     /**
@@ -270,7 +294,7 @@ public final class DataFrame {
      * @return what the write gives, or an Err
      */
     public static <T> Result<T, ErrorDetails> write(final Location location,
-                                                    final Stream<Result<DataFrame, ErrorDetails>> frames, final Sink<T> options) {
+            final Stream<Result<DataFrame, ErrorDetails>> frames, final Sink<T> options) {
         return write(new LocalStorage(), location, frames, options);
     }
 
@@ -289,14 +313,14 @@ public final class DataFrame {
      * writer gives), with nothing published; UNSUPPORTED for options of no format this library writes
      */
     public static <T> Result<T, ErrorDetails> write(final Storage storage, final Location location,
-                                                    final Stream<Result<DataFrame, ErrorDetails>> frames, final Sink<T> options) {
+            final Stream<Result<DataFrame, ErrorDetails>> frames, final Sink<T> options) {
         Objects.requireNonNull(storage, "storage");
         Objects.requireNonNull(location, "location");
         Objects.requireNonNull(frames, "frames");
         Objects.requireNonNull(options, "options");
         final var none = new ScanOptions(null, null, null, null, null);
         try (var tables = frames.map(frame -> frame.then(found -> found.execute(none, EngineOptions.defaults())))) {
-            return Writers.write(storage, location, tables, options);
+            return Malformed.caught(() -> Writers.write(storage, location, tables, options));
         }
     }
 
@@ -560,7 +584,7 @@ public final class DataFrame {
             return null;
         }
         try {
-            return operation.shape(schema).or(null);
+            return Malformed.caught(() -> operation.shape(schema)).or(null);
         } catch (final StackOverflowError overflow) {
             return null;
         }
@@ -969,12 +993,12 @@ public final class DataFrame {
      * nothing published; UNSUPPORTED for options of no format this library writes
      */
     public <T> Result<T, ErrorDetails> write(final Storage storage, final Location location, final Sink<T> options,
-                                             final ScanOptions caps) {
+            final ScanOptions caps) {
         Objects.requireNonNull(storage, "storage");
         Objects.requireNonNull(location, "location");
         Objects.requireNonNull(options, "options");
         Objects.requireNonNull(caps, "caps");
-        return Writers.write(this, storage, location, options, caps);
+        return Malformed.caught(() -> Writers.write(this, storage, location, options, caps));
     }
 
     /**

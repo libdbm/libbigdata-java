@@ -37,8 +37,8 @@ public record Reply(int status, Map<String, String> headers, byte[] body) {
         }
         try {
             return LocalDateTime.of(Integer.parseInt(match.group(3)), month,
-                            Integer.parseInt(match.group(1)), Integer.parseInt(match.group(4)),
-                            Integer.parseInt(match.group(5)), Integer.parseInt(match.group(6)))
+                    Integer.parseInt(match.group(1)), Integer.parseInt(match.group(4)),
+                    Integer.parseInt(match.group(5)), Integer.parseInt(match.group(6)))
                     .toInstant(ZoneOffset.UTC);
         } catch (final DateTimeException error) {
             return Instant.EPOCH;

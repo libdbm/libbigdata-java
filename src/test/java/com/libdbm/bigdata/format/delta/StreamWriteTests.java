@@ -1,9 +1,12 @@
 package com.libdbm.bigdata.format.delta;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.format.delta.DeltaLog.Metadata;
 import com.libdbm.bigdata.format.delta.internal.Schemas;
 import com.libdbm.bigdata.format.parquet.ParquetOptions;
@@ -11,19 +14,29 @@ import com.libdbm.bigdata.sql.SQLInvariantEvaluator;
 import com.libdbm.bigdata.storage.Fault;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.MemoryStorage;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static com.libdbm.bigdata.format.delta.FixtureTests.*;
+import static com.libdbm.bigdata.format.delta.FixtureTests.LOCAL;
+import static com.libdbm.bigdata.format.delta.FixtureTests.ids;
+import static com.libdbm.bigdata.format.delta.FixtureTests.location;
+import static com.libdbm.bigdata.format.delta.FixtureTests.read;
 import static com.libdbm.bigdata.format.delta.PropertyTests.invariant;
 import static com.libdbm.bigdata.format.delta.ReaderTests.row;
 import static com.libdbm.bigdata.format.delta.ReaderTests.table;
@@ -31,6 +44,10 @@ import static com.libdbm.bigdata.format.delta.WriterTests.actions;
 import static com.libdbm.bigdata.format.delta.WriterTests.only;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The streamed write, {@code DeltaWriter.write(storage, root, schema, batches)}: a stream
@@ -179,8 +196,8 @@ class StreamWriteTests {
         final var stats = new AtomicInteger();
         final Fault fault = (operation, location) -> operation == Fault.Operation.STAT
                 && location.name().endsWith(".parquet") && stats.incrementAndGet() == 2
-                ? Optional.of(new Fault.Injection(new ErrorDetails(Kind.IO, "injected"), false))
-                : Optional.empty();
+                        ? Optional.of(new Fault.Injection(new ErrorDetails(Kind.IO, "injected"), false))
+                        : Optional.empty();
         final var storage = new MemoryStorage(fault);
         failsWith(writer(List.of("zone")).write(storage, root, ZONED, batches(zoned(0, 8), 3)), Kind.IO,
                 "injected");
@@ -205,7 +222,7 @@ class StreamWriteTests {
         final var schema = only().schema();
         failsWith(writer.write(LOCAL, location(path()), schema, Stream.of(Result.ok(only(3, 4)), Result.ok(only(5)),
                 Result.ok(only(6, -1, 0)))), Kind.INVALID, "Delta invariant violated on " + location(path())
-                + ": 2 row(s) fail \"id > 0\" (declared by column \"id\"): no data was committed");
+                        + ": 2 row(s) fail \"id > 0\" (declared by column \"id\"): no data was committed");
         assertEquals(1, parquets(path()));
         assertEquals(List.of(0L), versions());
         assertEquals(1L, ok(writer.write(LOCAL, location(path()), schema, Stream.of(Result.ok(only(3, 4)),
@@ -248,7 +265,7 @@ class StreamWriteTests {
                 "delta.invariants", "{\"expression\":{\"expression\":\"id > 3\"}}"))));
         final var writer = new DeltaWriter(DeltaOptions.builder().invariants(new SQLInvariantEvaluator()).build());
         failsWith(writer.write(LOCAL, location(path()), only().schema(), racing(() -> ok(log.commit(1, List.of(
-                        new Metadata(metadata.id(), null, Schemas.toJSON(stricter), List.of(), Map.of(), 0L)))))),
+                new Metadata(metadata.id(), null, Schemas.toJSON(stricter), List.of(), Map.of(), 0L)))))),
                 Kind.CONFLICT, "Delta write aborted on " + location(path()) + ": a concurrent commit changed the "
                         + "table's invariants since this write checked its rows (retry the write)");
         assertEquals(List.of(0L, 1L), versions());

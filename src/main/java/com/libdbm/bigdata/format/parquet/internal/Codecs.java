@@ -1,5 +1,11 @@
 package com.libdbm.bigdata.format.parquet.internal;
 
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.internal.Malformed;
+import com.libdbm.bigdata.format.parquet.ParquetCompression;
+import com.libdbm.bigdata.format.parquet.internal.thrift.CompressionCodec;
 import com.libdbm.compress.Codec;
 import com.libdbm.compress.deflate.GZIPCodec;
 import com.libdbm.compress.deflate.GZIPOptions;
@@ -12,12 +18,6 @@ import com.libdbm.compress.snappy.SnappyFormat;
 import com.libdbm.compress.snappy.SnappyOptions;
 import com.libdbm.compress.zstd.ZSTDCodec;
 import com.libdbm.compress.zstd.ZSTDOptions;
-import com.libdbm.bigdata.core.ErrorDetails;
-import com.libdbm.bigdata.core.Kind;
-import com.libdbm.bigdata.core.Result;
-import com.libdbm.bigdata.core.internal.Malformed;
-import com.libdbm.bigdata.format.parquet.ParquetCompression;
-import com.libdbm.bigdata.format.parquet.internal.thrift.CompressionCodec;
 
 import java.util.Locale;
 import java.util.Set;
@@ -103,7 +103,7 @@ public final class Codecs {
      * @return the decoded bytes, CORRUPT, LIMIT past {@code max}, or UNSUPPORTED
      */
     public static Result<byte[], ErrorDetails> decompress(final CompressionCodec codec, final long max,
-                                                          final byte[] payload) {
+            final byte[] payload) {
         return Malformed.result(codec(codec, max).decompress(payload));
     }
 

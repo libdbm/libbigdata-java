@@ -1,20 +1,32 @@
 package com.libdbm.bigdata.format.arrow;
 
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.StringColumn;
 import com.libdbm.bigdata.format.arrow.internal.Declared;
 import com.libdbm.bigdata.format.arrow.internal.Encoder;
 import com.libdbm.bigdata.format.arrow.internal.Messages.Node;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static com.libdbm.bigdata.format.arrow.DecoderTests.*;
+import static com.libdbm.bigdata.format.arrow.DecoderTests.declared;
+import static com.libdbm.bigdata.format.arrow.DecoderTests.decode;
+import static com.libdbm.bigdata.format.arrow.DecoderTests.little;
+import static com.libdbm.bigdata.format.arrow.DecoderTests.slices;
+import static com.libdbm.bigdata.format.arrow.DecoderTests.trip;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
  * Variable-width columns through {@link Encoder} and the decoder: STRING and BINARY with 32-bit offsets, each range
@@ -199,7 +211,7 @@ class VariableTests {
             final var large = declared(Field.of("s", DataType.STRING, true), Declared.LARGE_UTF8, 0,
                     false);
             failsWith(decode(large, new Node(rows, rows / 2), slices(0, validity.length, start, 8L * (rows + 1),
-                            start + 8L * (rows + 1), 4096), body), Kind.LIMIT,
+                    start + 8L * (rows + 1), 4096), body), Kind.LIMIT,
                     "Arrow column \"s\" holds 2147487744 bytes, more than a column can hold");
         }
 
@@ -220,7 +232,7 @@ class VariableTests {
         @Test
         void testAFixedSizeBinaryBufferTooShortIsCorrupt() {
             failsWith(decode(declared(Field.of("f", DataType.BINARY, true), Declared.FIXED_BINARY, 4,
-                            false), new Node(3, 0), slices(0, 0, 0, 8), new byte[16]), Kind.CORRUPT,
+                    false), new Node(3, 0), slices(0, 0, 0, 8), new byte[16]), Kind.CORRUPT,
                     "Arrow record batch buffer holds 8 bytes but the field node declares 3 32-bit values (12 bytes)");
         }
     }

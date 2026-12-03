@@ -1,12 +1,26 @@
 package com.libdbm.bigdata.format.json;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Decimal;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.util.JSON;
 
 import java.math.BigInteger;
 import java.time.Instant;
-import java.util.*;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.NoSuchElementException;
+import java.util.Objects;
+import java.util.Set;
 import java.util.function.IntFunction;
 import java.util.function.Predicate;
 
@@ -167,7 +181,7 @@ final class Batches implements Iterator<Result<Table, ErrorDetails>> {
         final var columns = sample.values(sample.rows());
         final var inferred = given != null ? Result.<Schema, ErrorDetails>ok(given)
                 : options.infer() ? Records.infer(columns, options.maxColumns())
-                : Result.<Schema, ErrorDetails>ok(Records.strings(columns));
+                        : Result.<Schema, ErrorDetails>ok(Records.strings(columns));
         if (!(inferred instanceof Ok<Schema, ErrorDetails>(var found))) {
             return inferred.cast();
         }

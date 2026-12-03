@@ -77,19 +77,62 @@ record Ranges(long[] starts, long[] ends) {
     }
 
     /**
-     * Whether any row from {@code from} to {@code to} is in these ranges.
+     * Which pages hold a row of these ranges, the pages and the ranges walked together: page {@code i} holds the rows
+     * from {@code firsts[i]} to the next page's first, or to {@code rows} for the last.
      *
-     * @param from the first row
-     * @param to   the row after the last
-     * @return whether they overlap
+     * @param firsts each page's first row, ascending
+     * @param rows   the group's rows
+     * @return for each page, whether it holds a row of these ranges
      */
-    boolean overlaps(final long from, final long to) {
-        for (var i = 0; i < starts.length; i++) {
-            if (starts[i] < to && from < ends[i]) {
-                return true;
+    boolean[] pages(final long[] firsts, final long rows) {
+        final var held = new boolean[firsts.length];
+        var at = 0;
+        for (var i = 0; i < firsts.length; i++) {
+            final var to = i + 1 < firsts.length ? firsts[i + 1] : rows;
+            while (at < starts.length && ends[at] <= firsts[i]) {
+                at++;
             }
+            held[i] = at < starts.length && starts[at] < to;
         }
-        return false;
+        return held;
+    }
+
+    /**
+     * Ranges added in ascending order, a range that meets or overlaps the last joined to it.
+     */
+    static final class Builder {
+
+        private long[] starts = new long[8];
+        private long[] ends = new long[8];
+        private int count;
+
+        /**
+         * Adds the rows from {@code from} to {@code to}, which start at or after the last range's start.
+         *
+         * @param from the first row
+         * @param to   the row after the last
+         */
+        void add(final long from, final long to) {
+            if (count > 0 && from <= ends[count - 1]) {
+                ends[count - 1] = Math.max(ends[count - 1], to);
+                return;
+            }
+            if (count == starts.length) {
+                starts = Arrays.copyOf(starts, count * 2);
+                ends = Arrays.copyOf(ends, count * 2);
+            }
+            starts[count] = from;
+            ends[count++] = to;
+        }
+
+        /**
+         * The ranges added.
+         *
+         * @return the ranges
+         */
+        Ranges build() {
+            return new Ranges(Arrays.copyOf(starts, count), Arrays.copyOf(ends, count));
+        }
     }
 
     /**

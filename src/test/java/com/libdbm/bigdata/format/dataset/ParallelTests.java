@@ -1,11 +1,5 @@
 package com.libdbm.bigdata.format.dataset;
 
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Counters;
@@ -13,6 +7,12 @@ import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.Fault;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.MemoryStorage;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -21,11 +21,15 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.LongStream;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static com.libdbm.bigdata.format.dataset.DiscoveryTests.*;
+import static com.libdbm.bigdata.format.dataset.DiscoveryTests.LOCAL;
+import static com.libdbm.bigdata.format.dataset.DiscoveryTests.ids;
+import static com.libdbm.bigdata.format.dataset.DiscoveryTests.parquet;
+import static com.libdbm.bigdata.format.dataset.DiscoveryTests.sorted;
+import static com.libdbm.bigdata.format.dataset.DiscoveryTests.values;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The eager read with both caps off, the files read in parallel: unbounded caps, every open going through the given

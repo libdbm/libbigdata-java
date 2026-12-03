@@ -1,17 +1,28 @@
 package com.libdbm.bigdata.format.avro;
 
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.format.avro.internal.Definition;
 import com.libdbm.bigdata.format.avro.internal.Parser;
-import com.libdbm.bigdata.format.avro.internal.Type.*;
+import com.libdbm.bigdata.format.avro.internal.Type.Array;
+import com.libdbm.bigdata.format.avro.internal.Type.Enumeration;
+import com.libdbm.bigdata.format.avro.internal.Type.Fixed;
+import com.libdbm.bigdata.format.avro.internal.Type.Mapping;
+import com.libdbm.bigdata.format.avro.internal.Type.Member;
+import com.libdbm.bigdata.format.avro.internal.Type.Primitive;
+import com.libdbm.bigdata.format.avro.internal.Type.Reference;
+import com.libdbm.bigdata.format.avro.internal.Type.Struct;
+import com.libdbm.bigdata.format.avro.internal.Type.Union;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The schema parser: nesting, named types and namespaces.
@@ -258,8 +269,8 @@ class SchemaTests {
         @Test
         void testANestedTypeOfTheSameFullNameIsCorrupt() {
             corrupt("""
-                            {"type":"record","name":"R","fields":[
-                              {"name":"a","type":{"type":"enum","name":"R","symbols":["A"]}}]}""",
+                    {"type":"record","name":"R","fields":[
+                      {"name":"a","type":{"type":"enum","name":"R","symbols":["A"]}}]}""",
                     "Avro schema defines the named type R twice");
         }
 
@@ -267,14 +278,14 @@ class SchemaTests {
         void testEachNamedTypeDefinedTwiceIsCorrupt() {
             // Records, enums and fixeds, by full name; one name in two namespaces is two.
             corrupt("""
-                            {"type":"record","name":"r","fields":[
-                              {"name":"a","type":{"type":"fixed","name":"F","namespace":"n","size":1}},
-                              {"name":"b","type":{"type":"fixed","name":"n.F","size":2}}]}""",
+                    {"type":"record","name":"r","fields":[
+                      {"name":"a","type":{"type":"fixed","name":"F","namespace":"n","size":1}},
+                      {"name":"b","type":{"type":"fixed","name":"n.F","size":2}}]}""",
                     "Avro schema defines the named type n.F twice");
             corrupt("""
-                            {"type":"record","name":"r","fields":[
-                              {"name":"a","type":{"type":"enum","name":"E","symbols":["A"]}},
-                              {"name":"b","type":{"type":"enum","name":"E","symbols":["B"]}}]}""",
+                    {"type":"record","name":"r","fields":[
+                      {"name":"a","type":{"type":"enum","name":"E","symbols":["A"]}},
+                      {"name":"b","type":{"type":"enum","name":"E","symbols":["B"]}}]}""",
                     "Avro schema defines the named type E twice");
             final var schema = parse("""
                     {"type":"record","name":"r","fields":[
@@ -304,12 +315,15 @@ class SchemaTests {
         @Test
         void testABadRecordIsCorrupt() {
             corrupt("{\"type\":\"record\",\"fields\":[]}", "Avro schema: \"name\" is null, expected string");
-            corrupt("{\"type\":\"record\",\"name\":1,\"fields\":[]}", "Avro schema: \"name\" is integer, expected string");
+            corrupt("{\"type\":\"record\",\"name\":1,\"fields\":[]}",
+                    "Avro schema: \"name\" is integer, expected string");
             corrupt("{\"type\":\"record\",\"name\":\"r\"}", "Avro schema: \"fields\" is null, expected array");
             corrupt("{\"type\":\"record\",\"name\":\"r\",\"fields\":{}}",
                     "Avro schema: \"fields\" is object, expected array");
-            corrupt("{\"type\":\"record\",\"name\":\"r\",\"fields\":[1]}", "Avro schema: a field is integer, expected object");
-            corrupt("{\"type\":\"record\",\"name\":\"r\",\"fields\":[[]]}", "Avro schema: a field is array, expected object");
+            corrupt("{\"type\":\"record\",\"name\":\"r\",\"fields\":[1]}",
+                    "Avro schema: a field is integer, expected object");
+            corrupt("{\"type\":\"record\",\"name\":\"r\",\"fields\":[[]]}",
+                    "Avro schema: a field is array, expected object");
             corrupt("{\"type\":\"record\",\"name\":\"r\",\"fields\":[{\"type\":\"int\"}]}",
                     "Avro schema: \"name\" is null, expected string");
             corrupt("{\"type\":\"record\",\"name\":\"r\",\"fields\":[{\"name\":\"a\"}]}",
@@ -344,8 +358,10 @@ class SchemaTests {
 
         @Test
         void testABadNamespaceOrLogicalTypeIsCorrupt() {
-            corrupt("{\"type\":\"int\",\"namespace\":3}", "Avro schema: \"namespace\" is integer, expected string or null");
-            corrupt("{\"type\":\"int\",\"logicalType\":5}", "Avro schema: \"logicalType\" is integer, expected string or null");
+            corrupt("{\"type\":\"int\",\"namespace\":3}",
+                    "Avro schema: \"namespace\" is integer, expected string or null");
+            corrupt("{\"type\":\"int\",\"logicalType\":5}",
+                    "Avro schema: \"logicalType\" is integer, expected string or null");
             corrupt("{\"type\":\"long\",\"logicalType\":\"x\",\"precision\":\"a\"}",
                     "Avro schema: \"precision\" is string, expected integer or null");
             corrupt("{\"type\":\"long\",\"logicalType\":\"x\",\"scale\":\"a\"}",

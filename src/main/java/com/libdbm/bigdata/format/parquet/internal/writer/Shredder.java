@@ -51,7 +51,7 @@ final class Shredder {
      * which the node's parent is present.
      */
     private static Node build(final Field field, final List<String> path, final int repetition,
-                              final int definition) {
+            final int definition) {
         final var optional = field.nullable();
         final var present = definition + (optional ? 1 : 0);
         switch (field.type()) {
@@ -116,7 +116,7 @@ final class Shredder {
      * ancestors entered so far.
      */
     private static void dissect(final Node node, final Object value, final int repetition, final int definition,
-                                final int depth) {
+            final int depth) {
         switch (node) {
             case Scalar(final var stripe) -> {
                 if (value == null && !stripe.optional) {
@@ -220,7 +220,7 @@ final class Shredder {
      * @param signed      whether its fixed-length bytes order as signed two's complement (a decimal)
      */
     record Leaf(List<String> path, ParquetType type, List<Object> values, int[] repetitions, int[] definitions,
-                int repeat, int width, boolean signed) {
+            int repeat, int width, boolean signed) {
     }
 
     /**
@@ -242,7 +242,7 @@ final class Shredder {
          * {@code repetition} and {@code definition} as its maximum levels.
          */
         private Stripe(final List<String> path, final Field field, final boolean optional, final int repetition,
-                       final int definition) {
+                final int definition) {
             this.path = path;
             this.field = field;
             this.optional = optional;

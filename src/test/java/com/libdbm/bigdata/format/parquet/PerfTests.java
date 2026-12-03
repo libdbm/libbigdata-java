@@ -1,11 +1,12 @@
 package com.libdbm.bigdata.format.parquet;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.RegisterExtension;
-import org.junit.jupiter.api.io.TempDir;
 import com.libdbm.bigdata.Measured;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.BoolColumn;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FloatColumn;
+import com.libdbm.bigdata.core.StringColumn;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Counters;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.sql.EngineOptions;
@@ -13,6 +14,10 @@ import com.libdbm.bigdata.sql.Results;
 import com.libdbm.bigdata.sql.SQLEngine;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.api.io.TempDir;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -21,10 +26,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
+import static com.libdbm.bigdata.sql.Results.ok;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
-import static com.libdbm.bigdata.sql.Results.ok;
 
 /**
  * Parquet tests over more than a million rows: they check results at scale and log their timings, asserting no time.
@@ -68,10 +73,10 @@ class PerfTests {
             flag.add(random.nextBoolean());
         }
         return Written.table(List.of(Written.longs("id", DataType.INT64, id, false),
-                        Written.longs("key", DataType.INT64, key, false),
-                        ok(FloatColumn.of("amount", DataType.FLOAT64, amount, false)),
-                        ok(FloatColumn.of("score", DataType.FLOAT64, score, true)),
-                        ok(StringColumn.of("category", category, false)), ok(BoolColumn.of("flag", flag))),
+                Written.longs("key", DataType.INT64, key, false),
+                ok(FloatColumn.of("amount", DataType.FLOAT64, amount, false)),
+                ok(FloatColumn.of("score", DataType.FLOAT64, score, true)),
+                ok(StringColumn.of("category", category, false)), ok(BoolColumn.of("flag", flag))),
                 Field.of("id", DataType.INT64, false), Field.of("key", DataType.INT64, false),
                 Field.of("amount", DataType.FLOAT64, false), Field.of("score", DataType.FLOAT64),
                 Field.of("category", DataType.STRING, false), Field.of("flag", DataType.BOOLEAN));
@@ -127,7 +132,7 @@ class PerfTests {
         final var path = parquet();
         final var start = System.nanoTime();
         try (var engine = ok(SQLEngine.open(EngineOptions.builder().external(true).build()));
-             var stream = engine.stream("SELECT id FROM '" + path + "'")) {
+                var stream = engine.stream("SELECT id FROM '" + path + "'")) {
             assertEquals(ROWS, stream.map(Results::ok).mapToInt(Table::size).sum());
         }
         LOGGER.info("executeStream: {}ms", millis(start));

@@ -1,9 +1,5 @@
 package com.libdbm.bigdata.format.parquet;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
 import com.libdbm.bigdata.core.ErrorDetails;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Result;
@@ -13,9 +9,29 @@ import com.libdbm.bigdata.format.parquet.internal.reader.Footer;
 import com.libdbm.bigdata.format.parquet.internal.schema.Converter;
 import com.libdbm.bigdata.format.parquet.internal.schema.Layout;
 import com.libdbm.bigdata.format.parquet.internal.schema.Tree;
-import com.libdbm.bigdata.format.parquet.internal.thrift.*;
+import com.libdbm.bigdata.format.parquet.internal.thrift.ColumnChunk;
+import com.libdbm.bigdata.format.parquet.internal.thrift.ColumnMetaData;
+import com.libdbm.bigdata.format.parquet.internal.thrift.CompactWriter;
+import com.libdbm.bigdata.format.parquet.internal.thrift.CompressionCodec;
+import com.libdbm.bigdata.format.parquet.internal.thrift.FileMetaData;
+import com.libdbm.bigdata.format.parquet.internal.thrift.ParquetType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.Repetition;
+import com.libdbm.bigdata.format.parquet.internal.thrift.RowGroup;
+import com.libdbm.bigdata.format.parquet.internal.thrift.SchemaElement;
+import com.libdbm.bigdata.format.parquet.internal.thrift.Struct;
 import com.libdbm.bigdata.scan.ScanOptions;
-import com.libdbm.bigdata.storage.*;
+import com.libdbm.bigdata.storage.Entry;
+import com.libdbm.bigdata.storage.Fault;
+import com.libdbm.bigdata.storage.Input;
+import com.libdbm.bigdata.storage.LocalStorage;
+import com.libdbm.bigdata.storage.Location;
+import com.libdbm.bigdata.storage.MemoryStorage;
+import com.libdbm.bigdata.storage.Output;
+import com.libdbm.bigdata.storage.Storage;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -23,14 +39,19 @@ import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Reading and checking the footer: the schema limits and footer checks, the magic and footer length, the
@@ -290,7 +311,7 @@ class FooterTests {
          */
         private byte[] footer(final int size) {
             final var varint = new ArrayList<Byte>();
-            for (var value = size; ; value >>>= 7) {
+            for (var value = size;; value >>>= 7) {
                 if ((value & ~0x7F) == 0) {
                     varint.add((byte) value);
                     break;

@@ -1,6 +1,13 @@
 package com.libdbm.bigdata.sql;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.BoolColumn;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FloatColumn;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.StringColumn;
+import com.libdbm.bigdata.core.Table;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -44,13 +51,14 @@ final class Synth {
             flag.add((random.next() & 1) == 1);
         }
         final var schema = new Schema(List.of(Field.of("id", DataType.INT64, false), Field.of("key", DataType.INT64,
-                        false), Field.of("amount", DataType.FLOAT64, false), Field.of("score", DataType.FLOAT64),
+                false), Field.of("amount", DataType.FLOAT64, false), Field.of("score", DataType.FLOAT64),
                 Field.of("category", DataType.STRING, false), Field.of("flag", DataType.BOOLEAN, false)));
         return ok(Table.of("fact", List.of(ok(IntegerColumn.of("id", DataType.INT64, id, false)),
                 ok(IntegerColumn.of("key", DataType.INT64, key, false)),
                 ok(FloatColumn.of("amount", DataType.FLOAT64, amount, false)),
                 ok(FloatColumn.of("score", DataType.FLOAT64, score, true)), ok(StringColumn.of("category", category,
-                        false)), ok(BoolColumn.of("flag", flag, false))), schema));
+                        false)),
+                ok(BoolColumn.of("flag", flag, false))), schema));
     }
 
     /**
@@ -67,8 +75,9 @@ final class Synth {
             label.add("label_" + i);
         }
         return ok(Table.of("dim", List.of(ok(IntegerColumn.of("key", DataType.INT64, key, false)),
-                ok(StringColumn.of("label", label, false))), new Schema(List.of(Field.of("key", DataType.INT64,
-                false), Field.of("label", DataType.STRING, false)))));
+                ok(StringColumn.of("label", label, false))),
+                new Schema(List.of(Field.of("key", DataType.INT64,
+                        false), Field.of("label", DataType.STRING, false)))));
     }
 
     /**

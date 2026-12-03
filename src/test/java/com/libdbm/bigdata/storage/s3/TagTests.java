@@ -1,8 +1,5 @@
 package com.libdbm.bigdata.storage.s3;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
 import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.format.iceberg.IcebergOptions;
 import com.libdbm.bigdata.format.iceberg.IcebergWriter;
@@ -11,6 +8,9 @@ import com.libdbm.bigdata.format.iceberg.internal.Metadata;
 import com.libdbm.bigdata.storage.Entry;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.MemoryStorage;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -19,10 +19,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.LongStream;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static com.libdbm.bigdata.sql.Results.ok;
 import static com.libdbm.bigdata.storage.s3.FakeS3.at;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 /**
  * The version tag and the whole-second times, on the in-process {@link FakeS3}: an object's {@code ETag} as its

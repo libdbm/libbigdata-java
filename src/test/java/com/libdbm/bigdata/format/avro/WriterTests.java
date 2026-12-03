@@ -1,10 +1,5 @@
 package com.libdbm.bigdata.format.avro;
 
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import com.libdbm.bigdata.core.ErrorDetails;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.format.avro.internal.Cursor;
@@ -14,16 +9,29 @@ import com.libdbm.bigdata.storage.Fault;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.MemoryStorage;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.*;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The OCF writer over local files: round trips of each type, namespaces and time formats, and the codec, failure and
@@ -31,8 +39,7 @@ import static com.libdbm.bigdata.sql.Results.ok;
  */
 class WriterTests {
 
-    private static final String LONGS =
-            "{\"type\":\"record\",\"name\":\"r\",\"fields\":[{\"name\":\"v\",\"type\":\"long\"}]}";
+    private static final String LONGS = "{\"type\":\"record\",\"name\":\"r\",\"fields\":[{\"name\":\"v\",\"type\":\"long\"}]}";
 
     private static final LocalStorage LOCAL = new LocalStorage();
 
@@ -109,7 +116,7 @@ class WriterTests {
             ok(new AvroWriter(AvroOptions.defaults()).write(LOCAL, location, SCHEMA, records()));
             // A tiny compressed-input budget aborts before decoding the whole file.
             failsWith(new AvroReader(AvroOptions.builder().compressed(4L).build()).read(LOCAL, location), Kind.LIMIT,
-                    "maxCompressedBytes");
+                    "compressed=");
             assertEquals(2, ok(READER.read(LOCAL, location)).size());
         }
 

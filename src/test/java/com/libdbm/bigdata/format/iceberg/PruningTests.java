@@ -1,33 +1,57 @@
 package com.libdbm.bigdata.format.iceberg;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.RegisterExtension;
 import com.libdbm.bigdata.Measured;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Conversions;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Decimal;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FilterOp;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Counters;
-import com.libdbm.bigdata.format.iceberg.internal.*;
+import com.libdbm.bigdata.format.iceberg.internal.Murmur;
+import com.libdbm.bigdata.format.iceberg.internal.Plan;
 import com.libdbm.bigdata.format.iceberg.internal.Plan.DataFile;
 import com.libdbm.bigdata.format.iceberg.internal.Plan.Summary;
+import com.libdbm.bigdata.format.iceberg.internal.Planner;
+import com.libdbm.bigdata.format.iceberg.internal.Pruning;
+import com.libdbm.bigdata.format.iceberg.internal.Schemas;
+import com.libdbm.bigdata.format.iceberg.internal.Specs;
+import com.libdbm.bigdata.format.iceberg.internal.Transform;
 import com.libdbm.bigdata.format.parquet.ParquetOptions;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.MemoryStorage;
 import com.libdbm.bigdata.util.JSON;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 
 import java.math.BigInteger;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.format.iceberg.Handmade.field;
 import static com.libdbm.bigdata.format.iceberg.Handmade.table;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Data skipping ({@link Pruning}, the filtered plan and the reconciliation of a filter with each file's columns) and
@@ -81,7 +105,7 @@ class PruningTests {
      * A data file entry with partition {@code p} and the id column's bounds, or none when they are null.
      */
     private static DataFile entry(final Location location, final long rows, final Long part, final byte[] lower,
-                                  final byte[] upper, final Map<Integer, Long> nans) {
+            final byte[] upper, final Map<Integer, Long> nans) {
         final var partition = new LinkedHashMap<String, Object>();
         if (part != null) {
             partition.put("p", part);
@@ -354,7 +378,8 @@ class PruningTests {
          */
         private Location grouped() {
             return made.data("a.parquet", table(List.of(field("id", DataType.INT64, 1),
-                            field("x", DataType.FLOAT64, 2), field("p", DataType.INT64, 3)), List.of(List.of(1L, 2L, 3L, 4L),
+                    field("x", DataType.FLOAT64, 2), field("p", DataType.INT64, 3)),
+                    List.of(List.of(1L, 2L, 3L, 4L),
                             List.of(1.0, 2.0, 3.0, 4.0), List.of(0L, 0L, 0L, 0L))),
                     ParquetOptions.builder().rows(2).build());
         }
@@ -415,8 +440,9 @@ class PruningTests {
         void testRowGroupsArePrunedWhenThePositionDeleteNamesAnotherFile() {
             final var data = grouped();
             final var deletes = made.data("d.parquet", table(List.of(field("file_path", DataType.STRING, 2147483546),
-                    field("pos", DataType.INT64, 2147483545)), List.of(List.of("mem://test/t/data/other.parquet"),
-                    List.of(0L))));
+                    field("pos", DataType.INT64, 2147483545)),
+                    List.of(List.of("mem://test/t/data/other.parquet"),
+                            List.of(0L))));
             final var other = new DataFile(Plan.POSITION, deletes.toString(), "PARQUET", Map.of(), 1, 100, null,
                     null, null, null, null, null, null, null, null, null, "mem://test/t/data/other.parquet", null,
                     null, null);
@@ -469,7 +495,7 @@ class PruningTests {
          * {@code id}.
          */
         private static DataFile bounded(final Map<String, Object> partition, final int id, final byte[] lower,
-                                        final byte[] upper) {
+                final byte[] upper) {
             return new DataFile(Plan.DATA, "mem://test/t/data/a.parquet", "PARQUET", partition, 2, 100, null, null,
                     null, null, lower == null ? null : Map.of(id, lower), upper == null ? null : Map.of(id, upper),
                     null, null, null, null, null, null, null, null);
@@ -544,11 +570,13 @@ class PruningTests {
             final var bucket = new Transform.Bucket(16);
             final var part = new Pruning.Part("u_bucket", "u", bucket);
             final var text = "f79c3e09-677c-4bbd-a479-3f349cb785e7";
-            final var file = unbounded(Map.of("u_bucket", bucket.apply(Conversions.bytes(UUID.fromString(text)), DataType.BINARY)));
+            final var file = unbounded(
+                    Map.of("u_bucket", bucket.apply(Conversions.bytes(UUID.fromString(text)), DataType.BINARY)));
             assertTrue(keeps(file, part, compare("u", FilterOp.EQ, text.toUpperCase(Locale.ROOT))));
             var other = "00000000-0000-0000-0000-000000000000";
-            for (var i = 1; bucket.apply(Conversions.bytes(UUID.fromString(other)), DataType.BINARY).equals(bucket.apply(
-                    Conversions.bytes(UUID.fromString(text)), DataType.BINARY)); i++) {
+            for (var i = 1; bucket.apply(Conversions.bytes(UUID.fromString(other)), DataType.BINARY)
+                    .equals(bucket.apply(
+                            Conversions.bytes(UUID.fromString(text)), DataType.BINARY)); i++) {
                 other = String.format("%08d-0000-0000-0000-000000000000", i);
             }
             assertFalse(keeps(file, part, compare("u", FilterOp.EQ, other)));

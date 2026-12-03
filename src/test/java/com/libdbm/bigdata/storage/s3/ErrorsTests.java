@@ -1,13 +1,16 @@
 package com.libdbm.bigdata.storage.s3;
 
-import org.junit.jupiter.api.Test;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.storage.s3.internal.Errors;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
 import static com.libdbm.bigdata.storage.s3.FakeS3.at;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The S3 error table, its messages, the transient set retried and the refusal of a DTD, on the kernel itself.
@@ -48,7 +51,8 @@ class ErrorsTests {
     @Test
     void testADTDIsRefusedAndOtherTextIsNotXML() {
         failsWith(Errors.parse("<?xml version=\"1.0\"?><!DOCTYPE x [<!ENTITY a \"b\">]><r>&a;</r>"), Kind.IO,
-                "S3 response has a DTD");
+                "S3 response is not XML: DOCTYPE is disallowed");
+        failsWith(Errors.parse("<!ENTITY a \"b\"><r/>"), Kind.IO, "S3 response is not XML: ");
         failsWith(Errors.parse("<r>"), Kind.IO, "S3 response is not XML: ");
         assertEquals("r", ok(Errors.parse("<r><k>v</k></r>")).getNodeName());
         assertNull(Errors.details("<html>not s3</html>").code());

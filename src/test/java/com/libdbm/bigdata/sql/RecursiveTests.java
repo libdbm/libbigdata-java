@@ -1,19 +1,23 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.Decimal;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Table;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import com.libdbm.bigdata.core.Decimal;
-import com.libdbm.bigdata.core.Kind;
-import com.libdbm.bigdata.core.Table;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * WITH RECURSIVE, each answer as DuckDB gives it, and its caps.
@@ -161,12 +165,13 @@ class RecursiveTests {
                 .message());
         assertEquals("ORDER BY, LIMIT or OFFSET in a recursive query is not allowed", failsWith(engine.execute(
                 "WITH RECURSIVE r(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM r WHERE n < 3 ORDER BY 1) "
-                        + "SELECT n FROM r"), Kind.INVALID).message());
+                        + "SELECT n FROM r"),
+                Kind.INVALID).message());
         assertEquals("The first query of recursive CTE r cannot read it", failsWith(engine.execute(
                 "WITH RECURSIVE r(n) AS (SELECT n FROM r UNION ALL SELECT 1) SELECT n FROM r"), Kind.INVALID)
                 .message());
         assertEquals("Recursive CTE r has 1 columns, not 2", failsWith(engine.execute(
-                        "WITH RECURSIVE r(n, m) AS (SELECT 1 UNION ALL SELECT n + 1 FROM r WHERE n < 3) SELECT n FROM r"),
+                "WITH RECURSIVE r(n, m) AS (SELECT 1 UNION ALL SELECT n + 1 FROM r WHERE n < 3) SELECT n FROM r"),
                 Kind.INVALID).message());
         assertEquals("Set operations can only apply to expressions with the same number of result columns",
                 failsWith(engine.execute("WITH RECURSIVE r(n) AS (SELECT 1 UNION ALL SELECT n + 1, 2 FROM r "
@@ -206,7 +211,8 @@ class RecursiveTests {
                     + "SELECT n + 1 FROM r WHERE n < 50) SELECT COUNT(*) c FROM r"));
             assertEquals("A recursive CTE produced more than maxOutputRows=50 rows", failsWith(capped.execute(
                     "WITH RECURSIVE r(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM r WHERE n < 60) "
-                            + "SELECT COUNT(*) c FROM r"), Kind.LIMIT).message());
+                            + "SELECT COUNT(*) c FROM r"),
+                    Kind.LIMIT).message());
         }
     }
 }

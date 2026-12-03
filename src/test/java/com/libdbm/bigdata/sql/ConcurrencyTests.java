@@ -1,13 +1,21 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.StringColumn;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.sql.internal.Catalog;
+import com.libdbm.bigdata.storage.Location;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.sql.internal.Catalog;
-import com.libdbm.bigdata.storage.Location;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -21,9 +29,13 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.LongStream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * One engine called from several threads: concurrent queries, catalog registration beside an in-flight query, the
@@ -42,7 +54,7 @@ class ConcurrencyTests {
     private static Table fact(final int base, final int n) {
         final var ids = LongStream.range(base, base + n).boxed().toList();
         return ok(Table.of("t", List.of(ok(IntegerColumn.of("id", DataType.INT64, ids, false)),
-                        ok(StringColumn.of("cat", ids.stream().map(id -> "c" + id % 5).toList(), false))),
+                ok(StringColumn.of("cat", ids.stream().map(id -> "c" + id % 5).toList(), false))),
                 new Schema(List.of(Field.of("id", DataType.INT64, false), Field.of("cat", DataType.STRING, false)))));
     }
 

@@ -1,9 +1,5 @@
 package com.libdbm.bigdata.format.parquet;
 
-import org.junit.jupiter.api.Tag;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
 import com.libdbm.bigdata.core.DataType;
 import com.libdbm.bigdata.core.Field;
 import com.libdbm.bigdata.core.Schema;
@@ -12,6 +8,10 @@ import com.libdbm.bigdata.core.internal.Version;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.util.JSON;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.math.BigInteger;
 import java.nio.file.Path;
@@ -22,9 +22,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import static com.libdbm.bigdata.sql.Results.ok;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static com.libdbm.bigdata.sql.Results.ok;
 
 /**
  * Spark ({@code pyspark} under a JDK 21 or 17, found as {@link InteropTests#spark()} finds it) reads Parquet files
@@ -140,9 +140,10 @@ public class SparkTests {
     @Test
     void testSparkReadsFlatParquetAllTypesInclDecimal() {
         final var path = write("flat.parquet", List.of(required("i64", DataType.INT64),
-                Field.decimal("dec", 10, 2).withNullable(false), required("s", DataType.STRING)), List.of(
-                Map.of("i64", 10L, "dec", BigInteger.valueOf(12345), "s", "alpha"),
-                Map.of("i64", 20L, "dec", BigInteger.valueOf(-99), "s", "beta")));
+                Field.decimal("dec", 10, 2).withNullable(false), required("s", DataType.STRING)),
+                List.of(
+                        Map.of("i64", 10L, "dec", BigInteger.valueOf(12345), "s", "alpha"),
+                        Map.of("i64", 20L, "dec", BigInteger.valueOf(-99), "s", "beta")));
         final var rows = read("parquet", path, Map.of()).by("i64");
         assertEquals("123.45", rows.get(10L).get("dec"));
         assertEquals("-0.99", rows.get(20L).get("dec"));
@@ -168,11 +169,13 @@ public class SparkTests {
     @Test
     void testSparkReadsMultiLevelNestedParquet() {
         final var path = write("deep.parquet", List.of(required("id", DataType.INT64), nested("matrix",
-                        DataType.LIST, nested("element", DataType.LIST, Field.of("element", DataType.INT64))),
-                nested("people", DataType.LIST, info("element"))), List.of(
-                Map.of("id", 1L, "matrix", List.of(List.of(1L, 2L), List.of(3L)), "people", List.of(Map.of("a",
-                        1L, "b", "x"))),
-                Map.of("id", 2L, "matrix", List.of(List.of(4L)), "people", List.of(Map.of("a", 2L, "b", "y")))));
+                DataType.LIST, nested("element", DataType.LIST, Field.of("element", DataType.INT64))),
+                nested("people", DataType.LIST, info("element"))),
+                List.of(
+                        Map.of("id", 1L, "matrix", List.of(List.of(1L, 2L), List.of(3L)), "people", List.of(Map.of("a",
+                                1L, "b", "x"))),
+                        Map.of("id", 2L, "matrix", List.of(List.of(4L)), "people",
+                                List.of(Map.of("a", 2L, "b", "y")))));
         final var read = read("parquet", path, Map.of());
         assertTrue(read.schema().contains("array<array<"), read.schema());
         assertEquals(List.of(List.of(1L, 2L), List.of(3L)), read.by("id").get(1L).get("matrix"));
@@ -191,8 +194,8 @@ public class SparkTests {
         final var path = write("required_nested.parquet", List.of(nested("s", DataType.STRUCT, required("a",
                 DataType.INT64))), rows);
         final var read = read("parquet", path, Map.of());
-        assertEquals(List.of(100L, 200L, 300L, 400L, 500L, 600L, 700L, 800L), read.rows().stream().map(row ->
-                ((Map<?, ?>) row.get("s")).get("a")).toList());
+        assertEquals(List.of(100L, 200L, 300L, 400L, 500L, 600L, 700L, 800L),
+                read.rows().stream().map(row -> ((Map<?, ?>) row.get("s")).get("a")).toList());
     }
 
     /**

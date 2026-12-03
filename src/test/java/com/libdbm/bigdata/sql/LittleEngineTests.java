@@ -1,11 +1,18 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Decimal;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.storage.Location;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.storage.Location;
 
 import java.io.IOException;
 import java.math.BigInteger;
@@ -17,9 +24,12 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * End-to-end SQL cases taken from another query engine's planner tests: SQL with expected rows over CSV fixtures,
@@ -62,7 +72,7 @@ class LittleEngineTests {
      * The row whose {@code key} column holds {@code value}.
      */
     private static Map<String, Object> find(final List<Map<String, Object>> rows, final String key,
-                                            final Object value) {
+            final Object value) {
         return rows.stream().filter(row -> value.equals(row.get(key))).findFirst().orElseThrow();
     }
 
@@ -125,12 +135,12 @@ class LittleEngineTests {
                 6,Pen,1.99,Stationery
                 """);
         ok(engine.register("users", ok(Table.of("users", List.of(
-                        ok(IntegerColumn.of("id", DataType.INT64, List.of(1L, 2L, 3L, 4L, 5L, 6L), false)),
-                        text("name", "Alice", "Bob", "Charlie", "Diana", "Eve", "Frank"),
-                        text("email", "alice@example.com", null, "charlie@example.com", "diana@example.com", null,
-                                "frank@example.com"),
-                        text("phone", "555-1234", "555-5678", null, "555-9012", null, "555-3456"),
-                        text("city", "New York", "Boston", "San Francisco", null, null, "Chicago")),
+                ok(IntegerColumn.of("id", DataType.INT64, List.of(1L, 2L, 3L, 4L, 5L, 6L), false)),
+                text("name", "Alice", "Bob", "Charlie", "Diana", "Eve", "Frank"),
+                text("email", "alice@example.com", null, "charlie@example.com", "diana@example.com", null,
+                        "frank@example.com"),
+                text("phone", "555-1234", "555-5678", null, "555-9012", null, "555-3456"),
+                text("city", "New York", "Boston", "San Francisco", null, null, "Chicago")),
                 new Schema(List.of(Field.of("id", DataType.INT64, false), Field.of("name", DataType.STRING),
                         Field.of("email", DataType.STRING), Field.of("phone", DataType.STRING),
                         Field.of("city", DataType.STRING)))))));

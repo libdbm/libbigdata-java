@@ -93,14 +93,16 @@ public final class Limits {
      * cap. {@code label} names the reader in the message. Null caps are none.
      */
     public static Result<Void, ErrorDetails> enforce(final long rows, final long bytes, final Long max,
-                                                     final Long budget, final String label) {
+            final Long budget, final String label) {
         if (max != null && rows > max) {
-            return Result.fail(Kind.LIMIT, label + " exceeds maxRows=" + max + "; pass maxRows: null to allow it, or "
-                    + "use a streaming/batched API (readBatches / executeStream) for bounded memory");
+            return Result.fail(Kind.LIMIT, label + " exceeds maxRows=" + max + "; pass "
+                    + "ScanOptions.builder().maxRows(null) to allow it, or read in batches (a reader's batches, "
+                    + "SQLEngine.stream) for bounded memory");
         }
         if (over(bytes, budget)) {
-            return Result.fail(Kind.LIMIT, label + " exceeds maxBytes=" + budget + "; pass maxBytes: null to allow "
-                    + "it, or use a streaming/batched API (readBatches / executeStream) for bounded memory");
+            return Result.fail(Kind.LIMIT, label + " exceeds maxBytes=" + budget + "; pass "
+                    + "ScanOptions.builder().maxBytes(null) to allow it, or read in batches (a reader's batches, "
+                    + "SQLEngine.stream) for bounded memory");
         }
         return Result.ok(null);
     }

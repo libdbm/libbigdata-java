@@ -1,9 +1,9 @@
 package com.libdbm.bigdata.storage.s3;
 
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
 import com.libdbm.bigdata.storage.s3.internal.Escapes;
 import com.libdbm.bigdata.storage.s3.internal.Signer;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;

@@ -1,11 +1,13 @@
 package com.libdbm.bigdata.sql.internal.expression;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.MethodSource;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.sql.EngineOptions;
 import com.libdbm.bigdata.sql.internal.Batch;
 import com.libdbm.bigdata.sql.internal.BinaryOperator;
@@ -13,16 +15,35 @@ import com.libdbm.bigdata.sql.internal.Catalog;
 import com.libdbm.bigdata.sql.internal.physical.PhysicalProjection;
 import com.libdbm.bigdata.sql.internal.planner.QueryPlanner;
 import com.libdbm.bigdata.sql.parser.SQLParser;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import java.math.BigInteger;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Random;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.LongStream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.ok;
-import static com.libdbm.bigdata.sql.internal.Fixtures.*;
+import static com.libdbm.bigdata.sql.internal.Fixtures.bools;
+import static com.libdbm.bigdata.sql.internal.Fixtures.decimals;
+import static com.libdbm.bigdata.sql.internal.Fixtures.doubles;
+import static com.libdbm.bigdata.sql.internal.Fixtures.ints;
+import static com.libdbm.bigdata.sql.internal.Fixtures.strings;
+import static com.libdbm.bigdata.sql.internal.Fixtures.text;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Tests the column, literal and binary expressions over one batch, the columns an expression reads, and the
@@ -47,12 +68,12 @@ class PhysicalExpressionTests {
     }
 
     private static PhysicalBinaryExpression binary(final PhysicalExpression left, final BinaryOperator operator,
-                                                   final PhysicalExpression right, final DataType type) {
+            final PhysicalExpression right, final DataType type) {
         return new PhysicalBinaryExpression(left, operator, right, type);
     }
 
     private static PhysicalBinaryExpression test(final PhysicalExpression left, final BinaryOperator operator,
-                                                 final PhysicalExpression right) {
+            final PhysicalExpression right) {
         return binary(left, operator, right, DataType.BOOLEAN);
     }
 
@@ -115,8 +136,10 @@ class PhysicalExpressionTests {
         }
         // The values are drawn a row at a time.
         return ok(Table.rows("t", records, new Schema(List.of(Field.of("i", DataType.INT64), Field.of("j",
-                DataType.INT64), Field.of("d", DataType.FLOAT64), Field.of("s", DataType.STRING), Field.decimal("m",
-                18, 2), Field.of("b", DataType.BOOLEAN)))));
+                DataType.INT64), Field.of("d", DataType.FLOAT64), Field.of("s", DataType.STRING),
+                Field.decimal("m",
+                        18, 2),
+                Field.of("b", DataType.BOOLEAN)))));
     }
 
     @SafeVarargs
@@ -142,11 +165,12 @@ class PhysicalExpressionTests {
         final var alone = new ArrayList<Object>();
         var failed = false;
         for (var i = 0; i < batch.rows(); i++) {
-            final var row = expression.column(batch.slice(i, i + 1));
+            final var slice = batch.slice(i, i + 1);
+            final var row = Malformed.caught(() -> expression.column(slice));
             failed |= !row.ok();
             alone.add(row.ok() ? row.value().value(0) : null);
         }
-        final var whole = expression.column(batch);
+        final var whole = Malformed.caught(() -> expression.column(batch));
         assertEquals(failed, !whole.ok(), () -> "failure differs for " + sql + ": " + (whole.ok() ? "" : whole
                 .error().message()));
         if (!whole.ok()) {
@@ -199,7 +223,7 @@ class PhysicalExpressionTests {
         assertEquals("ERR division by zero",
                 text(binary(A, BinaryOperator.DIVIDE, literal(0L, DataType.INT64), DataType.FLOAT64).column(batch)));
         assertEquals("ERR integer overflow in \"expr\": 9223372036854775807 + 1 exceeds the signed 64-bit range "
-                        + "(cast an operand to a wider/decimal type)",
+                + "(cast an operand to a wider/decimal type)",
                 text(binary(M, BinaryOperator.PLUS, A, DataType.INT64).column(batch)));
         final var product = binary(D, BinaryOperator.TIMES, D, DataType.DECIMAL);
         assertEquals("decimal[big:22500,big:40000,null,big:625]", text(product.column(batch)));

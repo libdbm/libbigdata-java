@@ -1,17 +1,23 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import com.libdbm.bigdata.core.*;
 
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * Temporal literals, casts to temporal types, and comparisons of temporal values with strings.
@@ -24,11 +30,11 @@ class TemporalTests {
     void setup() {
         engine = ok(SQLEngine.open(EngineOptions.defaults()));
         ok(engine.register("t", ok(Table.of("t", List.of(
-                        ok(IntegerColumn.of("id", DataType.INT64, List.of(1L, 2L, 3L), false)),
-                        ok(ListColumn.of("ts", DataType.TIMESTAMP, List.of(Instant.parse("2024-05-31T23:00:00Z"),
-                                Instant.parse("2024-06-01T12:00:00Z"), Instant.parse("2024-07-01T00:00:00Z")), false)),
-                        ok(ListColumn.of("d", DataType.DATE, List.of(Instant.parse("2024-05-31T00:00:00Z"),
-                                Instant.parse("2024-06-01T00:00:00Z"), Instant.parse("2024-07-01T00:00:00Z")), false))),
+                ok(IntegerColumn.of("id", DataType.INT64, List.of(1L, 2L, 3L), false)),
+                ok(ListColumn.of("ts", DataType.TIMESTAMP, List.of(Instant.parse("2024-05-31T23:00:00Z"),
+                        Instant.parse("2024-06-01T12:00:00Z"), Instant.parse("2024-07-01T00:00:00Z")), false)),
+                ok(ListColumn.of("d", DataType.DATE, List.of(Instant.parse("2024-05-31T00:00:00Z"),
+                        Instant.parse("2024-06-01T00:00:00Z"), Instant.parse("2024-07-01T00:00:00Z")), false))),
                 new Schema(List.of(Field.of("id", DataType.INT64), Field.of("ts", DataType.TIMESTAMP),
                         Field.of("d", DataType.DATE)))))));
     }
@@ -130,6 +136,7 @@ class TemporalTests {
 
     @Test
     void testAColumnNamedDateStillParses() {
-        assertEquals(3, query("SELECT d AS date FROM t ORDER BY id").column("date").value().orElseThrow().values().size());
+        assertEquals(3,
+                query("SELECT d AS date FROM t ORDER BY id").column("date").value().orElseThrow().values().size());
     }
 }

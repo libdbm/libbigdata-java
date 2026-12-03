@@ -1,6 +1,13 @@
 package com.libdbm.bigdata.sql.internal.physical;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FloatColumn;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.StringColumn;
 import com.libdbm.bigdata.core.internal.Access;
 import com.libdbm.bigdata.core.internal.Columns;
 import com.libdbm.bigdata.core.internal.Internals;
@@ -250,8 +257,8 @@ final class Lanes {
             case StringColumn text when texts[k] != null -> texts[k].number(text, add);
             // A double by its bits, NaN as one value and -0.0 as 0.0, as Key compares them.
             case FloatColumn floats when type.floating() -> new View(bits(ACCESS.range(floats)), nulls, null);
-            case Column primitive when ACCESS.primitive(primitive) && primitive.type() == type ->
-                    new View((long[]) ACCESS.range(primitive), nulls, null);
+            case Column primitive when ACCESS.primitive(primitive) && primitive.type() == type -> new View(
+                    (long[]) ACCESS.range(primitive), nulls, null);
             default -> null;
         };
     }

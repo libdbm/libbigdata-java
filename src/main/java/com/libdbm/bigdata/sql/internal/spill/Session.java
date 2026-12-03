@@ -9,7 +9,11 @@ import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.file.*;
+import java.nio.file.DirectoryStream;
+import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.FileTime;
 import java.time.Duration;
 import java.time.Instant;
@@ -186,8 +190,9 @@ public record Session(Path directory, SpillBudget budget) {
                     // A staging directory is renamed as soon as it has its marker, so only one a crash left is
                     // older than the ttl.
                     final var stale = staging ? Duration.between(Files.getLastModifiedTime(entry).toInstant(), now)
-                            .compareTo(ttl) > 0 : !Files.exists(marker) || Duration.between(
-                            Files.getLastModifiedTime(marker).toInstant(), now).compareTo(ttl) > 0;
+                            .compareTo(ttl) > 0 : !Files.exists(marker)
+                                    || Duration.between(
+                                            Files.getLastModifiedTime(marker).toInstant(), now).compareTo(ttl) > 0;
                     if (stale) {
                         delete(entry);
                         TOUCHED.remove(entry);

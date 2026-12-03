@@ -1,6 +1,10 @@
 package com.libdbm.bigdata.format.iceberg;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Columns;
 import com.libdbm.bigdata.format.avro.AvroOptions;
 import com.libdbm.bigdata.format.iceberg.internal.Manifests;
@@ -67,7 +71,7 @@ final class Handmade {
      * A file of {@code content} at {@code location}, of the given partition, format and equality ids.
      */
     static DataFile file(final int content, final Location location, final long records,
-                         final Map<String, Object> partition, final String format, final List<Integer> equality) {
+            final Map<String, Object> partition, final String format, final List<Integer> equality) {
         return new DataFile(content, location.toString(), format, partition, records, 100, null, null, null, null,
                 null, null, null, null, equality, null, null, null, null, null);
     }
@@ -83,7 +87,7 @@ final class Handmade {
      * A manifest-list record for the manifest at {@code location}.
      */
     static Manifest listed(final Location location, final int content, final int spec,
-                           final List<Summary> partitions) {
+            final List<Summary> partitions) {
         return new Manifest(location.toString(), 100, spec, content, 1, 1, 1, 1, 0, 0, 1L, 0L, 0L, partitions, null,
                 null);
     }
@@ -119,7 +123,7 @@ final class Handmade {
      * The manifest {@code metadata/<name>} of {@code entries}, carrying {@code referenced_data_file} or not.
      */
     Location manifest(final String name, final List<Specs.Partition> spec, final boolean referenced,
-                      final List<Entry> entries) {
+            final List<Entry> entries) {
         final var location = at("metadata/" + name);
         Manifests.write(storage, location, AVRO, spec, referenced, entries);
         return location;

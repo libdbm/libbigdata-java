@@ -1,11 +1,10 @@
 package com.libdbm.bigdata.format.arrow.internal;
 
-import com.libdbm.compress.Codec;
-import com.libdbm.compress.lz4.LZ4Codec;
-import com.libdbm.compress.lz4.LZ4Options;
-import com.libdbm.compress.zstd.ZSTDCodec;
-import com.libdbm.compress.zstd.ZSTDOptions;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.Err;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
 import com.libdbm.bigdata.core.internal.Limits;
 import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.format.arrow.internal.Messages.Batch;
@@ -13,10 +12,19 @@ import com.libdbm.bigdata.format.arrow.internal.Messages.Block;
 import com.libdbm.bigdata.format.arrow.internal.Messages.Node;
 import com.libdbm.bigdata.format.arrow.internal.Messages.Slice;
 import com.libdbm.bigdata.storage.Input;
+import com.libdbm.compress.Codec;
+import com.libdbm.compress.lz4.LZ4Codec;
+import com.libdbm.compress.lz4.LZ4Options;
+import com.libdbm.compress.zstd.ZSTDCodec;
+import com.libdbm.compress.zstd.ZSTDOptions;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * Decodes the record batches of an Arrow IPC file. A dictionary batch is decoded as a record batch of one column, its
@@ -51,11 +59,12 @@ public final class Bodies {
      *                   for a block outside the file, and as {@link #batch}; the storage's failure for a read that fails
      */
     public static List<Column> read(final Input input, final Block block, final List<Declared> fields,
-                                    final Set<String> keep, final Long cap, final Map<Long, Column> dictionaries) {
+            final Set<String> keep, final Long cap, final Map<Long, Column> dictionaries) {
         final var length = block.metadata() + block.body();
         if (cap != null && length > cap) {
             throw new Malformed(new ErrorDetails(Kind.LIMIT, "Arrow record batch is " + length + " bytes, exceeds "
-                    + "maxBlockBytes=" + cap + "; pass maxBlockBytes: null to allow it"));
+                    + "maxBytes=" + cap + "; pass ScanOptions.builder().maxBytes(null), or an ArrowScan's "
+                    + "block(null), to allow it"));
         }
         range(block.offset(), length, input.length(), "footer block");
         if (length > LONGEST) {
@@ -88,8 +97,8 @@ public final class Bodies {
      *                   LIMIT as {@link Decoder#tree} and {@link #decompress}
      */
     public static List<Column> batch(final byte[] bytes, final int offset, final long body,
-                                     final List<Declared> fields, final Set<String> keep, final Long budget,
-                                     final Map<Long, Column> dictionaries) {
+            final List<Declared> fields, final Set<String> keep, final Long budget,
+            final Map<Long, Column> dictionaries) {
         range(offset, 8, bytes.length, "batch header");
         final var view = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
         if (view.getInt(offset) != -1) {
@@ -105,7 +114,7 @@ public final class Bodies {
         final var dictionary = message.type() == Messages.DICTIONARY ? Messages.dictionary(flat, message.header())
                 : null;
         if (message.type() != Messages.RECORD && dictionary == null) {
-            throw Malformed.corrupt("Expected a RecordBatch message at block offset " + offset);
+            throw Malformed.corrupt("Expected a RecordBatch message in a record batch block");
         }
         final var decoding = dictionary == null ? fields : List.of(value(fields, dictionary.id()));
         final var kept = dictionary == null ? keep : null;
@@ -117,7 +126,7 @@ public final class Bodies {
         // decompressed.
         final Body decoded = batch.codec() < 0
                 ? new Body(bytes, batch.slices().stream().map(slice -> new Slice(base + slice.offset(),
-                slice.length())).toList())
+                        slice.length())).toList())
                 : decompress(bytes, base, body, batch.slices(), batch.codec(), budget);
         rows(batch.nodes(), batch.codec() < 0 ? body : decoded.bytes().length);
         // The schema decides how many nodes and buffers the decode walks; a batch declaring fewer would index past
@@ -194,7 +203,7 @@ public final class Bodies {
      *                   body past what a byte array holds
      */
     public static Body decompress(final byte[] bytes, final int base, final long body, final List<Slice> slices,
-                                  final int code, final Long budget) {
+            final int code, final Long budget) {
         final var view = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
         // Each buffer decompressed, then the body assembled in one array of its known size, rather than a growing
         // stream copied as it grows and once more at its end.
@@ -241,7 +250,8 @@ public final class Bodies {
             // The per-buffer bound does not bound the sum: buffers stored raw count against the budget too.
             if (budget != null && (long) offset + decompressed.length > budget) {
                 throw Malformed.corrupt("Arrow batch decompresses to more than " + budget + " bytes (compression "
-                        + "bomb); pass maxBlockBytes: null to allow it");
+                        + "bomb); pass ScanOptions.builder().maxBytes(null), or an ArrowScan's block(null), to "
+                        + "allow it");
             }
             if (decompressed.length > LONGEST - offset - 8) {
                 throw longest();

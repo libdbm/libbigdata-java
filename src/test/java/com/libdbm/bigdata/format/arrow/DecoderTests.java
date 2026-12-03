@@ -1,12 +1,25 @@
 package com.libdbm.bigdata.format.arrow;
 
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.BoolColumn;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FloatColumn;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.core.internal.Malformed;
-import com.libdbm.bigdata.format.arrow.internal.*;
+import com.libdbm.bigdata.format.arrow.internal.Declared;
+import com.libdbm.bigdata.format.arrow.internal.Decoder;
+import com.libdbm.bigdata.format.arrow.internal.Encoder;
+import com.libdbm.bigdata.format.arrow.internal.Flat;
+import com.libdbm.bigdata.format.arrow.internal.Messages;
 import com.libdbm.bigdata.format.arrow.internal.Messages.Node;
 import com.libdbm.bigdata.format.arrow.internal.Messages.Slice;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayOutputStream;
 import java.math.BigInteger;
@@ -16,9 +29,13 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Validity bitmaps and fixed-width columns through {@link Encoder} and {@link Decoder}: each type round-trips with
@@ -52,7 +69,7 @@ class DecoderTests {
     }
 
     static Result<Column, ErrorDetails> decode(final Declared declared, final Node node, final List<Slice> slices,
-                                               final byte[] body) {
+            final byte[] body) {
         return Malformed.capture(() -> Decoder.column(declared, node, slices, body));
     }
 
@@ -269,7 +286,7 @@ class DecoderTests {
         @Test
         void testAWidenedBufferTooShortIsCorrupt() {
             failsWith(decode(declared(Field.of("a", DataType.INT64, true), Declared.INT, 32, false),
-                            new Node(3, 0), slices(0, 0, 0, 8), new byte[16]), Kind.CORRUPT,
+                    new Node(3, 0), slices(0, 0, 0, 8), new byte[16]), Kind.CORRUPT,
                     "Arrow record batch buffer holds 8 bytes but the field node declares 3 32-bit values (12 bytes)");
             failsWith(decode(declared(Field.of("a", DataType.FLOAT32, true), Declared.FLOAT, 16, false),
                     new Node(3, 0), slices(0, 0, 0, 4), new byte[16]), Kind.CORRUPT);

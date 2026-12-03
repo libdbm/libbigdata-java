@@ -5,6 +5,7 @@ import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Ok;
 import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.core.internal.Doubles;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.sql.internal.Kernels;
 
 import java.math.BigDecimal;
@@ -67,7 +68,7 @@ final class Formats {
     }
 
     private static <T> Result<T, ErrorDetails> invalid(final PhysicalFunctionExpression call, final int index,
-                                                       final char type) {
+            final char type) {
         return Result.fail(Kind.INVALID, "Invalid type specifier \"" + type + "\" for formatting a value of type "
                 + call.arguments().get(index).type().label());
     }
@@ -122,10 +123,7 @@ final class Formats {
                 return Result.fail(Kind.INVALID, "Argument index \"" + (position == null ? index : position)
                         + "\" out of range");
             }
-            final var formatted = specified(call, values, (int) (position + 1), spec);
-            if (!(formatted instanceof Ok<String, ErrorDetails>(var written))) {
-                return formatted.cast();
-            }
+            final var written = Malformed.unwrap(specified(call, values, (int) (position + 1), spec));
             out.append(written);
             i = close;
         }
@@ -189,7 +187,7 @@ final class Formats {
      * Argument {@code index} by a FORMAT {@code spec}.
      */
     private static Result<String, ErrorDetails> specified(final PhysicalFunctionExpression call,
-                                                          final List<Object> values, final int index, final String written) {
+            final List<Object> values, final int index, final String written) {
         final var spec = spec(written);
         if (spec == null) {
             return Result.fail(Kind.INVALID, "FORMAT: invalid spec {:" + written + "}");
@@ -295,7 +293,7 @@ final class Formats {
      * {@code precision} digits (6 by default).
      */
     private static Result<String, ErrorDetails> real(final double value, final char type, final Long precision,
-                                                     final String name) {
+            final String name) {
         final long digits = precision == null ? 6 : precision;
         if (digits > Strings.LONGEST) {
             return tooLong(name);
@@ -364,14 +362,14 @@ final class Formats {
                 case 'c' -> integer ? character(number.longValue()) : invalid(call, index, type);
                 case 'f', 'F', 'e', 'E', 'g', 'G' -> number == null ? invalid(call, index, type)
                         : Character.isUpperCase(type)
-                        ? real(number.doubleValue(), Character.toLowerCase(type), precision, "PRINTF")
-                        .map(written -> written.toUpperCase(Locale.ROOT))
-                        : real(number.doubleValue(), type, precision, "PRINTF");
+                                ? real(number.doubleValue(), Character.toLowerCase(type), precision, "PRINTF")
+                                        .map(written -> written.toUpperCase(Locale.ROOT))
+                                : real(number.doubleValue(), type, precision, "PRINTF");
                 default -> {
                     final var text = text(call, values, index);
                     yield Result.ok(precision == null || precision >= text.length() ? text
                             : text.codePoints().limit(precision).collect(StringBuilder::new,
-                            StringBuilder::appendCodePoint, StringBuilder::append).toString());
+                                    StringBuilder::appendCodePoint, StringBuilder::append).toString());
                 }
             };
             if (!(made instanceof Ok<String, ErrorDetails>(var body))) {

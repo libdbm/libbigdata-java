@@ -1,16 +1,20 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Table;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import com.libdbm.bigdata.core.Kind;
-import com.libdbm.bigdata.core.Table;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * {@code * EXCLUDE}, {@code * REPLACE} and {@code COLUMNS('regex')}, each answer as DuckDB gives it; then the
@@ -148,7 +152,7 @@ class StarModifierTests {
         assertEquals(answer(List.of("id", "dept"), values(1L, "Eng"), values(2L, "Eng"), values(3L, "HR"),
                 values(4L, null)), run("SELECT * EXCLUDE (tag) FROM g GROUP BY id, dept ORDER BY id"));
         assertEquals(answer(List.of("id", "dept", "COUNT"), values(1L, "Eng", 1L), values(2L, "Eng", 1L),
-                        values(3L, "HR", 1L), values(4L, null, 1L)),
+                values(3L, "HR", 1L), values(4L, null, 1L)),
                 run("SELECT COLUMNS('d'), COUNT(*) FROM g GROUP BY ALL ORDER BY ALL"));
         assertEquals(answer(List.of("id", "dept"), values(1L, "Eng"), values(3L, "HR"), values(4L, null)),
                 run("SELECT DISTINCT ON (dept) * EXCLUDE (tag) FROM g ORDER BY dept, id"));
@@ -163,11 +167,12 @@ class StarModifierTests {
     @Test
     void testOverGroupingSetsTheModifiersAnswerAsDuckDB() {
         assertEquals(GroupingPassTests.answer(engine, "SELECT id, dept FROM g GROUP BY id, dept UNION ALL "
-                        + "SELECT id, NULL FROM g GROUP BY id UNION ALL SELECT NULL, NULL"),
+                + "SELECT id, NULL FROM g GROUP BY id UNION ALL SELECT NULL, NULL"),
                 GroupingPassTests.answer(engine, "SELECT * EXCLUDE (tag) FROM g GROUP BY ROLLUP (id, dept)"));
         assertEquals(GroupingPassTests.answer(engine, "SELECT id * 10, dept, tag FROM g GROUP BY id, dept, tag "
-                + "UNION ALL SELECT NULL, NULL, NULL"), GroupingPassTests.answer(engine, "SELECT g.* REPLACE (id * 10 "
-                + "AS id) FROM g GROUP BY GROUPING SETS ((id, dept, tag), ())"));
+                + "UNION ALL SELECT NULL, NULL, NULL"), GroupingPassTests.answer(engine,
+                        "SELECT g.* REPLACE (id * 10 "
+                                + "AS id) FROM g GROUP BY GROUPING SETS ((id, dept, tag), ())"));
         assertEquals(12, ok(engine.execute("SELECT COLUMNS('d') FROM g GROUP BY CUBE (id, dept)")).rows().size());
         failsWith(engine.execute("SELECT * EXCLUDE (dept) FROM g GROUP BY ROLLUP (id, dept)"), Kind.INVALID,
                 "Column \"tag\" must appear in the GROUP BY clause or be used in an aggregate function");

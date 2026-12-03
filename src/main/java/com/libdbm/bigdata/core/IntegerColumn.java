@@ -2,7 +2,11 @@ package com.libdbm.bigdata.core;
 
 import com.libdbm.bigdata.core.internal.Internals;
 
-import java.util.*;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 
 /**
  * A column of int8, int16, int32 or int64 values, held in a {@code byte[]}, {@code short[]}, {@code int[]} or
@@ -24,7 +28,7 @@ public final class IntegerColumn implements Column {
     private final boolean nulls;
 
     private IntegerColumn(final String name, final DataType type, final Object data, final byte[] bitmap,
-                          final int start, final int size) {
+            final int start, final int size) {
         this.name = name;
         this.type = type;
         this.data = data;
@@ -44,7 +48,7 @@ public final class IntegerColumn implements Column {
      * @return the nullable column, or an Err of kind INVALID for a value outside the range of {@code type}
      */
     public static Result<IntegerColumn, ErrorDetails> of(final String name, final DataType type,
-                                                         final List<Long> values) {
+            final List<Long> values) {
         return of(name, type, values, true);
     }
 
@@ -61,7 +65,7 @@ public final class IntegerColumn implements Column {
      * @return the column, or an Err of kind INVALID for a value out of range or a null when {@code nullable} is false
      */
     public static Result<IntegerColumn, ErrorDetails> of(final String name, final DataType type,
-                                                         final List<Long> values, final boolean nullable) {
+            final List<Long> values, final boolean nullable) {
         if (!type.integer()) {
             throw new IllegalArgumentException("Not an integer type: " + type);
         }

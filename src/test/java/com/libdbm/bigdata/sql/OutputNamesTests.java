@@ -1,21 +1,26 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.dataframe.DataFrame;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.dataframe.DataFrame;
 
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static com.libdbm.bigdata.sql.CTETests.row;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
  * A repeated output name is numbered ({@code k_1}) at the top level and in derived tables alike, and
@@ -74,8 +79,10 @@ class OutputNamesTests {
     @Test
     void testRowKeysEveryColumnByItsNumberedName() {
         final var table = ok(Table.of("t", List.of(IntegerColumn.of("a", DataType.INT64, List.of(1L), true).value(),
-                IntegerColumn.of("a", DataType.INT64, List.of(2L), true).value()), new Schema(List.of(
-                Field.of("a", DataType.INT64).withQualifier("x"), Field.of("a", DataType.INT64).withQualifier("y")))));
+                IntegerColumn.of("a", DataType.INT64, List.of(2L), true).value()),
+                new Schema(List.of(
+                        Field.of("a", DataType.INT64).withQualifier("x"),
+                        Field.of("a", DataType.INT64).withQualifier("y")))));
         assertEquals(Map.of("a", 1L, "a_1", 2L), table.row(0));
         assertEquals(List.of(Map.of("a", 1L, "a_1", 2L)), table.rows());
     }

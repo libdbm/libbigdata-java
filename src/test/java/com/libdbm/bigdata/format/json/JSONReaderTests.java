@@ -1,10 +1,14 @@
 package com.libdbm.bigdata.format.json;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Decimal;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FilterOp;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Internals;
 import com.libdbm.bigdata.dataframe.DataFrame;
 import com.libdbm.bigdata.scan.ScanOptions;
@@ -12,6 +16,10 @@ import com.libdbm.bigdata.sql.EngineOptions;
 import com.libdbm.bigdata.sql.SQLEngine;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -25,8 +33,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Tests the JSON reader on text: inference, flattening, caps, projection, depth and malformed input. A
@@ -45,7 +57,7 @@ class JSONReaderTests {
     private static final LocalStorage DISK = new LocalStorage();
 
     private static Result<Table, ErrorDetails> attempt(final JSONOptions options, final String text,
-                                                       final ScanOptions scan) {
+            final ScanOptions scan) {
         return new JSONReader(options).read(text, scan);
     }
 
@@ -612,7 +624,7 @@ class JSONReaderTests {
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {"float|2.5", "string|\"x\""})
     void testALateKindInAnIntegerColumnIsASchemaError(final String kind, final String late,
-                                                      @TempDir final Path directory) throws IOException {
+            @TempDir final Path directory) throws IOException {
         final var path = directory.resolve("late_" + kind + ".jsonl");
         final var lines = new ArrayList<String>();
         for (var id = 0; id < 1100; id++) {
@@ -729,8 +741,9 @@ class JSONReaderTests {
         rows.set(20, "{\"a\":}");
         final var permissive = new JSONReader(JSONOptions.builder().strict(false).build());
         for (final var entry : List.of(Map.entry(file(directory, "t.jsonl", String.join("\n", rows) + "\n"),
-                "on line 21"), Map.entry(file(directory, "t.json", "[" + String.join(",", rows) + "]"),
-                "at array element 21"))) {
+                "on line 21"),
+                Map.entry(file(directory, "t.json", "[" + String.join(",", rows) + "]"),
+                        "at array element 21"))) {
             final var read = permissive.read(DISK, entry.getKey(), ScanOptions.defaults()).value();
             assertEquals(expected, column(read, "a"));
             failsWith(new JSONReader(JSONOptions.defaults()).read(DISK, entry.getKey(), ScanOptions.defaults()),

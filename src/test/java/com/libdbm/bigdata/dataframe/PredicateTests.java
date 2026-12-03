@@ -1,15 +1,15 @@
 package com.libdbm.bigdata.dataframe;
 
+import com.libdbm.bigdata.core.Kind;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import com.libdbm.bigdata.core.Kind;
 
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.dataframe.DataFrameTests.row;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * Filter predicates over names that need quoting.

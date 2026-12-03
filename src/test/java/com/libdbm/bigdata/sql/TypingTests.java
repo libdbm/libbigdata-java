@@ -1,21 +1,28 @@
 package com.libdbm.bigdata.sql;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.sql.internal.Catalog;
 import com.libdbm.bigdata.sql.internal.PhysicalPlan;
 import com.libdbm.bigdata.sql.internal.planner.QueryPlanner;
 import com.libdbm.bigdata.sql.parser.SQLParser;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 import java.util.Collections;
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * The typing rules and the types of bound expressions. Types are resolved while the physical plan is built, so each
@@ -60,7 +67,8 @@ class TypingTests {
      * @return the plan, or the planning failure
      */
     private Result<PhysicalPlan, ErrorDetails> plan(final String sql) {
-        return new QueryPlanner(catalog, EngineOptions.defaults()).plan(ok(new SQLParser().parse(sql)));
+        final var parsed = ok(new SQLParser().parse(sql));
+        return Malformed.caught(() -> new QueryPlanner(catalog, EngineOptions.defaults()).plan(parsed));
     }
 
     /**
@@ -71,7 +79,7 @@ class TypingTests {
      */
     private List<String> typed(final String sql) {
         return ok(plan(sql)).schema().fields().stream().map(field -> field.type() == DataType.DECIMAL
-                        ? field.type() + "(" + field.precision() + "," + field.scale() + ")" : field.type().toString())
+                ? field.type() + "(" + field.precision() + "," + field.scale() + ")" : field.type().toString())
                 .toList();
     }
 

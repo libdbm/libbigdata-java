@@ -1,10 +1,14 @@
 package com.libdbm.bigdata.format.delta;
 
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Decimal;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FloatColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.format.delta.DeltaLog.Metadata;
 import com.libdbm.bigdata.format.delta.DeltaLog.Protocol;
 import com.libdbm.bigdata.format.delta.DeltaLog.Remove;
@@ -14,6 +18,10 @@ import com.libdbm.bigdata.storage.Fault;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.MemoryStorage;
 import com.libdbm.bigdata.util.JSON;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.lang.reflect.Method;
@@ -24,15 +32,30 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static com.libdbm.bigdata.format.delta.FixtureTests.*;
+import static com.libdbm.bigdata.format.delta.FixtureTests.LOCAL;
+import static com.libdbm.bigdata.format.delta.FixtureTests.ids;
+import static com.libdbm.bigdata.format.delta.FixtureTests.location;
+import static com.libdbm.bigdata.format.delta.FixtureTests.read;
 import static com.libdbm.bigdata.format.delta.ReaderTests.row;
 import static com.libdbm.bigdata.format.delta.ReaderTests.table;
 import static com.libdbm.bigdata.format.delta.ReplayTests.fixtures;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link DeltaWriter#write(com.libdbm.bigdata.storage.Storage, Location, Table)}, the whole-table writer:
@@ -123,8 +146,9 @@ class WriterTests {
     @Test
     void testARowLevelChangeIsDeltaMutationsAlone() {
         // Row-level changes are DeltaMutations': the writer only writes.
-        final var names = Arrays.stream(DeltaWriter.class.getMethods()).filter(method -> method.getDeclaringClass()
-                == DeltaWriter.class).map(Method::getName).distinct().toList();
+        final var names = Arrays.stream(DeltaWriter.class.getMethods())
+                .filter(method -> method.getDeclaringClass() == DeltaWriter.class).map(Method::getName).distinct()
+                .toList();
         assertEquals(List.of("write"), names);
         assertTrue(Arrays.stream(DeltaMutations.class.getMethods()).map(Method::getName).toList()
                 .containsAll(List.of("delete", "update", "merge")));
@@ -500,8 +524,8 @@ class WriterTests {
             final var root = Location.parse("mem://test/table").value();
             final Fault fault = (operation, location) -> operation == Fault.Operation.STAT
                     && location.name().endsWith(".parquet")
-                    ? Optional.of(new Fault.Injection(new ErrorDetails(Kind.IO, "injected"), false))
-                    : Optional.empty();
+                            ? Optional.of(new Fault.Injection(new ErrorDetails(Kind.IO, "injected"), false))
+                            : Optional.empty();
             final var storage = new MemoryStorage(fault);
             failsWith(WRITER.write(storage, root, ids(1)), Kind.IO, "injected");
             try (var entries = storage.list(root)) {
@@ -519,8 +543,10 @@ class WriterTests {
                     + "delta.invariants");
             final var counting = new DeltaWriter(DeltaOptions.builder()
                     .invariants((table, predicate) -> Result.ok(predicate.equals("id > 0")
-                            ? table.column("id").value().orElseThrow().values().stream().filter(id -> (Long) id <= 0).count()
-                            : -1L)).build());
+                            ? table.column("id").value().orElseThrow().values().stream().filter(id -> (Long) id <= 0)
+                                    .count()
+                            : -1L))
+                    .build());
             failsWith(counting.write(LOCAL, location(path()), only(5, 0, -1)), Kind.INVALID, "Delta invariant "
                     + "violated on " + location(path()) + ": 2 row(s) fail \"id > 0\" (declared by column \"id\"): no "
                     + "data was committed");

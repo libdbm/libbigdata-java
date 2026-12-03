@@ -1,6 +1,12 @@
 package com.libdbm.bigdata.format.parquet.internal.writer;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Encodings;
 import com.libdbm.bigdata.core.internal.Internals;
 import com.libdbm.bigdata.core.internal.Malformed;
@@ -8,7 +14,15 @@ import com.libdbm.bigdata.core.internal.Version;
 import com.libdbm.bigdata.format.parquet.ParquetOptions;
 import com.libdbm.bigdata.format.parquet.internal.encoding.Plain;
 import com.libdbm.bigdata.format.parquet.internal.schema.Converter;
-import com.libdbm.bigdata.format.parquet.internal.thrift.*;
+import com.libdbm.bigdata.format.parquet.internal.thrift.ColumnChunk;
+import com.libdbm.bigdata.format.parquet.internal.thrift.ColumnOrder;
+import com.libdbm.bigdata.format.parquet.internal.thrift.CompactWriter;
+import com.libdbm.bigdata.format.parquet.internal.thrift.FileMetaData;
+import com.libdbm.bigdata.format.parquet.internal.thrift.KeyValue;
+import com.libdbm.bigdata.format.parquet.internal.thrift.ParquetType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.RowGroup;
+import com.libdbm.bigdata.format.parquet.internal.thrift.SchemaElement;
+import com.libdbm.bigdata.format.parquet.internal.thrift.Struct;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Output;
 import com.libdbm.bigdata.storage.Storage;
@@ -57,7 +71,7 @@ public final class Writer {
     private int buffered;
 
     private Writer(final Output output, final Schema schema, final List<SchemaElement> elements,
-                   final ParquetOptions options) {
+            final ParquetOptions options) {
         this.output = output;
         this.schema = schema;
         this.elements = elements;
@@ -76,7 +90,7 @@ public final class Writer {
      * @return the writer
      */
     public static Writer begin(final Storage storage, final Location location, final Schema schema,
-                               final ParquetOptions options) {
+            final ParquetOptions options) {
         // A file with no columns has a schema no reader accepts.
         if (schema.fields().isEmpty()) {
             throw Malformed.invalid("A Parquet file needs at least one column");
@@ -181,7 +195,7 @@ public final class Writer {
                 if (width != null && !(value instanceof byte[] bytes && bytes.length == width)) {
                     throw Malformed.invalid("Column \"" + field.name() + "\" is fixed[" + width + "], and a value is "
                             + (value instanceof byte[] bytes ? bytes.length + " bytes"
-                            : value.getClass().getSimpleName()));
+                                    : value.getClass().getSimpleName()));
                 }
                 yield value instanceof byte[] ? value : mistyped(field, "byte[]", value);
             }

@@ -1,15 +1,23 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Decimal;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Table;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import com.libdbm.bigdata.core.*;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * The conditional and numeric functions and the arithmetic and bitwise operators: their types, values and messages.
@@ -74,7 +82,7 @@ class NumericFunctionsTests {
         assertEquals(List.of(1.0, 0.0, 2.0, 3.0, 2.0, 3.0, 3.0, -2.0),
                 row("EXP(0), LN(1), LOG(100), LOG(2, 8), LOG10(100), LOG2(8), CBRT(27), CBRT(-8)"));
         assertEquals(List.of(3.141592653589793, 0.0, 1.0, 0.0, 1.5707963267948966, 0.0, 0.7853981633974483,
-                        0.7853981633974483),
+                0.7853981633974483),
                 row("PI(), SIN(0), COS(0), TAN(0), ASIN(1), ACOS(1), ATAN(1), ATAN2(1, 1)"));
         assertEquals(List.of(Double.POSITIVE_INFINITY), row("EXP(1000)"));
         fails("LN(0)", "logarithm of zero");
@@ -104,20 +112,20 @@ class NumericFunctionsTests {
     void testTheConditionalFunctionsAreTypedAndFail() {
         // NULLIF, IFNULL, IF and IIF are CASE and COALESCE.
         assertEquals(List.of("NULLIF:decimal", "NULLIF_2:string", "IFNULL:decimal", "IF:decimal", "IF_5:string",
-                        "nullif:int32"),
+                "nullif:int32"),
                 fields("NULLIF(1.5, 2), NULLIF('a', 'a'), IFNULL(1, 2.5), IF(TRUE, 1, 2.5), IF(FALSE, 'a', NULL), "
                         + "nullif(2, 1)"));
         assertEquals(Arrays.asList("1.5", null, "1.0", "1.0", null, 2L),
                 row("NULLIF(1.5, 2), NULLIF('a', 'a'), IFNULL(1, 2.5), IF(TRUE, 1, 2.5), IF(FALSE, 'a', NULL), "
                         + "nullif(2, 1)"));
         assertEquals(List.of("DECIMAL(11,1)", "INTEGER", "INTEGER", "DECIMAL(11,1)", "DECIMAL(11,1)", "DOUBLE",
-                        "DOUBLE", "BIGINT", "TINYINT"),
+                "DOUBLE", "BIGINT", "TINYINT"),
                 row("TYPEOF(GREATEST(1, 2.5)), TYPEOF(LEAST(CAST(1 AS TINYINT), 2)), TYPEOF(NULLIF(1, 2)), "
                         + "TYPEOF(IF(TRUE, 1, 2.5)), TYPEOF(IFNULL(1, 2.5)), TYPEOF(LN(1)), TYPEOF(PI()), "
                         + "TYPEOF(GCD(1, 2)), TYPEOF(SIGN(2.5))"));
         assertEquals(List.of("2.50", 1L, 2.5, true, 5L, "int16", "date"),
                 Arrays.asList(row("GREATEST(1.25, 2.5)").getFirst(), row("LEAST(CAST(1 AS TINYINT), CAST(2 AS "
-                                + "SMALLINT))").getFirst(), row("GREATEST(1, CAST(2.5 AS DOUBLE))").getFirst(),
+                        + "SMALLINT))").getFirst(), row("GREATEST(1, CAST(2.5 AS DOUBLE))").getFirst(),
                         row("GREATEST(TRUE, FALSE)").getFirst(), row("GREATEST(5)").getFirst(),
                         fields("LEAST(CAST(1 AS TINYINT), CAST(2 AS SMALLINT)) AS v").getFirst().substring(2),
                         fields("GREATEST(DATE '2024-01-01', DATE '2023-01-01') AS v").getFirst().substring(2)));
@@ -134,14 +142,14 @@ class NumericFunctionsTests {
     @Test
     void testTheNumericFunctionsAnswerAndFail() {
         assertEquals(Arrays.asList(null, 0L, -1L, null, null, 2.9999999999999996, 2.9999999999999996,
-                        1.2599210498948732, 0.0, Double.POSITIVE_INFINITY, 4.0, Double.NaN, Double.NaN,
-                        Double.POSITIVE_INFINITY, 0.0, null),
+                1.2599210498948732, 0.0, Double.POSITIVE_INFINITY, 4.0, Double.NaN, Double.NaN,
+                Double.POSITIVE_INFINITY, 0.0, null),
                 row("SIGN(NULL), SIGN(CAST('NaN' AS DOUBLE)), SIGN(CAST(-3 AS DOUBLE)), LN(NULL), LOG(NULL, 2), "
                         + "LOG(1000), LOG10(1000), CBRT(2), CBRT(0), CBRT(CAST('Infinity' AS DOUBLE)), CBRT(64), "
                         + "LN(CAST('NaN' AS DOUBLE)), ASIN(CAST('NaN' AS DOUBLE)), LN(CAST('Infinity' AS DOUBLE)), "
                         + "EXP(-1000), ATAN2(NULL, 1)"));
         assertEquals(List.of(0.8414709848078965, 0.5403023058681398, -2.356194490192345, 0.6931471805599453,
-                        3.3219280948873626, 2.095903274289385),
+                3.3219280948873626, 2.095903274289385),
                 row("SIN(1), COS(1), ATAN2(-1, -1), LN(2), LOG2(10), LOG(3, 10)"));
         fails("LOG(2, 0)", "cannot take logarithm of zero");
         fails("ACOS(-1.5)", "ACOS is undefined outside [-1,1]");
@@ -162,7 +170,7 @@ class NumericFunctionsTests {
     void testTRUNCKeepsTypes() {
         // TRUNC's values and types.
         assertEquals(Arrays.asList("1.756", null, null, 1.75, -0.0, "120", 5L, "TINYINT", "DECIMAL(38,2)",
-                        "DECIMAL(38,0)", "DOUBLE", -10L, "1.750"),
+                "DECIMAL(38,0)", "DOUBLE", -10L, "1.750"),
                 row("TRUNC(1.756, 5), TRUNC(1.756, NULL), TRUNC(NULL, 1), TRUNC(CAST(1.756 AS DOUBLE), 2), "
                         + "TRUNC(CAST(-1.756 AS DOUBLE), -1), TRUNC(123.45, -1), TRUNC(CAST(5 AS TINYINT)), "
                         + "TYPEOF(TRUNC(CAST(5 AS TINYINT))), TYPEOF(TRUNC(1.756, 2)), TYPEOF(TRUNC(1.756)), "
@@ -209,8 +217,9 @@ class NumericFunctionsTests {
     void testTheOperatorsAreTypedAndNamed() {
         // The operators' names, types and values.
         assertEquals(List.of("a:int32", "b:int32", "expr:int32", "XOR:int32", "<<:int32", ">>:int32", "//:float64",
-                "//_8:float64", "//_9:int64", "POWER:float64"), fields("7 // 2 AS a, 5 & 3 AS b, ~5, XOR(5, 3), "
-                + "1 << 2, -8 >> 1, 7.5 // 2, 7 // 2.0, CAST(7 AS BIGINT) // 2, 2 ** 3 ** 2"));
+                "//_8:float64", "//_9:int64", "POWER:float64"),
+                fields("7 // 2 AS a, 5 & 3 AS b, ~5, XOR(5, 3), "
+                        + "1 << 2, -8 >> 1, 7.5 // 2, 7 // 2.0, CAST(7 AS BIGINT) // 2, 2 ** 3 ** 2"));
         assertEquals(List.of(3L, 1L, -6L, 6L, 4L, -4L, 3.75, 3.5, 3L, 64.0), row("7 // 2 AS a, 5 & 3 AS b, ~5, "
                 + "XOR(5, 3), 1 << 2, -8 >> 1, 7.5 // 2, 7 // 2.0, CAST(7 AS BIGINT) // 2, 2 ** 3 ** 2"));
         final var narrow = "CAST(1 AS SMALLINT) & CAST(3 AS TINYINT) AS a, CAST(1 AS TINYINT) << 3 AS b, "

@@ -1,11 +1,25 @@
 package com.libdbm.bigdata.format.dataset.internal;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.ColumnBounds;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Counters;
 import com.libdbm.bigdata.core.internal.Partitions;
 import com.libdbm.bigdata.storage.Location;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * The Hive partitions of a dataset's files. The {@code key=value} directories below the

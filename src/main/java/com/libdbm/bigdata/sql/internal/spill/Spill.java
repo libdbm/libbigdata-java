@@ -1,8 +1,13 @@
 package com.libdbm.bigdata.sql.internal.spill;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
 import com.libdbm.bigdata.core.internal.Ids;
 import com.libdbm.bigdata.core.internal.Key;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.sql.internal.Batch;
 import com.libdbm.bigdata.sql.internal.MemoryManager;
 import org.slf4j.Logger;
@@ -82,7 +87,7 @@ public final class Spill implements AutoCloseable {
      * @return the spill
      */
     public static Spill open(final Path directory, final Schema schema, final SpillBudget budget,
-                             final Codec codec) {
+            final Codec codec) {
         Objects.requireNonNull(schema, "schema");
         Objects.requireNonNull(budget, "budget");
         return new Spill(directory.resolve("spill-" + Ids.token() + codec.extension()), nullable(schema), budget,
@@ -113,7 +118,7 @@ public final class Spill implements AutoCloseable {
      * @return Ok, or the first Err of an {@link #add}
      */
     public static Result<Void, ErrorDetails> route(final Batch batch, final List<Spill> spills,
-                                                   final IntFunction<Object> key, final int salt, final Schema schema) {
+            final IntFunction<Object> key, final int salt, final Schema schema) {
         final var parts = new int[batch.rows()];
         final var counts = new int[spills.size()];
         for (var row = 0; row < batch.rows(); row++) {
@@ -136,11 +141,8 @@ public final class Spill implements AutoCloseable {
                 continue;
             }
             final var indices = Arrays.copyOfRange(order, starts[part], starts[part + 1]);
-            final var added = spills.get(part).add(new Batch(batch.gather(indices).columns(), schema,
-                    indices.length));
-            if (!added.ok()) {
-                return added;
-            }
+            Malformed.unwrap(spills.get(part).add(new Batch(batch.gather(indices).columns(), schema,
+                    indices.length)));
         }
         return Result.ok(null);
     }
@@ -198,10 +200,7 @@ public final class Spill implements AutoCloseable {
             return hold(batch);
         }
         for (var start = 0; start < rows; start += step) {
-            final var held = hold(batch.slice(start, Math.min(rows, start + step)));
-            if (!held.ok()) {
-                return held;
-            }
+            Malformed.unwrap(hold(batch.slice(start, Math.min(rows, start + step))));
         }
         return Result.ok(null);
     }
@@ -228,10 +227,7 @@ public final class Spill implements AutoCloseable {
         }
         if (!held.isEmpty() && (!same(held.getFirst(), batch) || rows + batch.rows() > ROWS
                 || size + estimate > BYTES)) {
-            final var written = write();
-            if (!written.ok()) {
-                return written;
-            }
+            Malformed.unwrap(write());
         }
         held.add(batch);
         rows += batch.rows();
@@ -239,10 +235,7 @@ public final class Spill implements AutoCloseable {
         // Past what the memory manager gives, the batches and the codec's buffer go to the file now.
         final var kept = reservation.within(estimate);
         if (!kept || rows >= ROWS || size >= BYTES) {
-            final var written = write();
-            if (!written.ok()) {
-                return written;
-            }
+            Malformed.unwrap(write());
         }
         if (!kept) {
             final var flushed = writer.flush();
@@ -265,7 +258,7 @@ public final class Spill implements AutoCloseable {
             batch = held.getFirst();
         } else {
             // Under the spill's schema, every field nullable, as one piece's may say a field holds no NULL.
-            final var joined = Batch.concat(held, schema);
+            final var joined = Malformed.caught(() -> Batch.concat(held, schema));
             if (!(joined instanceof Ok<Batch, ErrorDetails>(var value))) {
                 return failed(joined.cast());
             }
@@ -299,10 +292,7 @@ public final class Spill implements AutoCloseable {
             throw new IllegalStateException("Spill \"" + path + "\" is " + (finished ? "finished" : "closed"));
         }
         if (writer != null) {
-            final var written = write();
-            if (!written.ok()) {
-                return written.cast();
-            }
+            Malformed.unwrap(write());
             final var done = writer.finish();
             if (!done.ok()) {
                 return failed(done.cast());

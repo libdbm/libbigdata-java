@@ -1,15 +1,36 @@
 package com.libdbm.bigdata.scan.internal;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.BoolColumn;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.ColumnBounds;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Decimal;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FilterOp;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Columns;
 import com.libdbm.bigdata.core.internal.Key;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.core.internal.Stats;
 import com.libdbm.bigdata.scan.Mutations;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.math.BigInteger;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
 
@@ -25,7 +46,8 @@ public final class Rows {
 
     /**
      * What {@code callback}, a call of a caller's {@link Mutations.Where}, {@link Mutations.Setter} or
-     * {@link Mutations.Pair}, gives, or what it throws as an Err: of kind INVALID (UNSUPPORTED for an
+     * {@link Mutations.Pair}, gives, or what it throws as an Err: a {@link Malformed}'s own details, or else of kind
+     * INVALID (UNSUPPORTED for an
      * {@link UnsupportedOperationException}) with the exception's message and the exception as its cause, logged
      * with its stack trace, as an unexpected error in a statement is reported.
      *
@@ -36,6 +58,9 @@ public final class Rows {
     public static <T> Result<T, ErrorDetails> guard(final Supplier<Result<T, ErrorDetails>> callback) {
         try {
             return callback.get();
+        } catch (final Malformed error) {
+            // A failure the library's own code throws rather than returns: an answer, not an unexpected error.
+            return Result.err(error.details());
         } catch (final RuntimeException error) {
             LOGGER.warn("Unexpected failure: {}", error.getMessage(), error);
             return Result.err(ErrorDetails.of(error, Kind.INVALID));
@@ -90,7 +115,7 @@ public final class Rows {
      * the failure to build a column of the new values
      */
     public static Result<Table, ErrorDetails> assign(final Table rows, final int[] picks,
-                                                     final Map<String, Mutations.Setter> set) {
+            final Map<String, Mutations.Setter> set) {
         final var columns = new ArrayList<>(rows.columns());
         if (picks.length > 0) {
             final var chosen = picks.length == rows.size() ? rows : pick(rows, picks);
@@ -261,5 +286,116 @@ public final class Rows {
             columns.add(column);
         }
         return Table.of("rows", columns, schema);
+    }
+
+    /**
+     * {@code where} over {@code rows}, which must answer each row.
+     *
+     * @param where the predicate
+     * @param rows  the rows
+     * @return one answer per row
+     * @throws Malformed the predicate's own failure, or what it throws as {@link #guard} gives it
+     * @throws Malformed INVALID for a different number of answers than rows
+     */
+    public static BoolColumn matches(final Mutations.Where where, final Table rows) {
+        final var matched = Malformed.unwrap(guard(() -> where.apply(rows)));
+        if (matched.size() != rows.size()) {
+            throw new Malformed(new ErrorDetails(Kind.INVALID, "A Where gave " + matched.size() + " answers for "
+                    + rows.size() + " rows"));
+        }
+        return matched;
+    }
+
+    /**
+     * Refuses an UPDATE assigning to one of {@code columns} that {@code schema} lacks. A typo would otherwise be
+     * dropped when the rows are rebuilt against the schema, committing a version that changed nothing.
+     *
+     * @param columns the assigned columns
+     * @param schema  the table's schema
+     * @param table   the table, for the message
+     * @throws Malformed INVALID "Update assigns to "&lt;column&gt;", which is not a column of &lt;table&gt;
+     *                   (&lt;columns&gt;)"
+     */
+    public static void assignable(final Set<String> columns, final Schema schema, final String table) {
+        final var names = schema.names();
+        for (final var column : columns) {
+            if (!names.contains(column)) {
+                throw new Malformed(new ErrorDetails(Kind.INVALID, "Update assigns to \"" + column + "\", which is "
+                        + "not a column of " + table + " (" + String.join(", ", names) + ")"));
+            }
+        }
+    }
+
+    /**
+     * Refuses {@code table} when it holds a null where one of {@code fields} is not nullable, at any depth: a
+     * field, a struct's child, a list's element or a map's value.
+     *
+     * @param format the format's name, which starts the message
+     * @param root   the table, for the message
+     * @param fields the committed fields
+     * @param table  the rows being written
+     * @param word   what the message calls a non-nullable column
+     * @throws Malformed INVALID "&lt;format&gt; NOT NULL constraint violated on &lt;root&gt;: N row(s) hold a null in
+     *                   &lt;word&gt; column "&lt;path&gt;": no data was committed"
+     */
+    public static void nulls(final String format, final String root, final List<Field> fields, final Table table,
+            final String word) {
+        for (final var field : fields) {
+            final var column = Malformed.unwrap(table.column(field.name()));
+            if (column.isEmpty() || field.nullable() && field.children().isEmpty()
+                    || field.children().isEmpty() && !column.get().nulls()) {
+                continue;
+            }
+            final var holes = new LinkedHashMap<String, Long>();
+            for (final var value : column.get().values()) {
+                final var hole = hole(field, value, field.name());
+                if (hole != null) {
+                    holes.merge(hole, 1L, Long::sum);
+                }
+            }
+            if (!holes.isEmpty()) {
+                final var first = holes.entrySet().iterator().next();
+                throw new Malformed(new ErrorDetails(Kind.INVALID, format + " NOT NULL constraint violated on " + root
+                        + ": " + first.getValue() + " row(s) hold a null in " + word + " column \"" + first.getKey()
+                        + "\": no data was committed"));
+            }
+        }
+    }
+
+    /**
+     * The dotted path of the first place in {@code value} (a value of {@code field}, named by {@code path}) holding a
+     * null where {@code field} or a field nested in it is not nullable, or null when there is none.
+     */
+    private static String hole(final Field field, final Object value, final String path) {
+        if (value == null) {
+            return field.nullable() ? null : path;
+        }
+        final var found = new ArrayList<String>();
+        switch (field.type()) {
+            case STRUCT -> {
+                if (value instanceof Map<?, ?> map) {
+                    for (final var child : field.children()) {
+                        found.add(hole(child, map.get(child.name()), path + "." + child.name()));
+                    }
+                }
+            }
+            case LIST -> {
+                if (value instanceof List<?> list) {
+                    for (final var item : list) {
+                        found.add(hole(field.children().getFirst(), item, path + ".element"));
+                    }
+                }
+            }
+            case MAP -> {
+                if (value instanceof Map<?, ?> map) {
+                    for (final var item : map.values()) {
+                        found.add(hole(field.children().getFirst().children().get(1), item, path + ".value"));
+                    }
+                }
+            }
+            default -> {
+            }
+        }
+        return found.stream().filter(item -> item != null).findFirst().orElse(null);
     }
 }

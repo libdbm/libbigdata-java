@@ -11,6 +11,7 @@ import com.libdbm.bigdata.scan.Sink;
 import com.libdbm.bigdata.scan.Source;
 
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -55,12 +56,20 @@ import java.util.Objects;
  *                      a mutation), after the writer's own, such as the watermark a commit covers; none by default. A
  *                      key the writer sets ({@code operation}, and the {@code added-}, {@code deleted-},
  *                      {@code removed-}, {@code changed-} and {@code total-} keys) is INVALID
+ * @param sort          the table's sort order, set by every commit when not empty, as Iceberg records it: the order
+ *                      becomes the default, reusing an equal order the table has, else added with the next
+ *                      {@code order-id}; earlier orders are kept, and rows are not reordered. Empty by default, which
+ *                      leaves the table's order as it is. A column the committed schema lacks, a nested column or an
+ *                      interval column is INVALID at the commit; a column named twice is INVALID here
  */
 public record IcebergOptions(Long snapshot, Instant asOf, boolean external, IcebergWriteMode mode,
-                             List<String> partitions, Integer maxPartitions, Long entries, long budget, long ceiling,
-                             boolean oversized,
-                             IcebergBackend backend, ParquetOptions parquet,
-                             AvroOptions avro, Map<String, String> summary) implements Source, Sink<Long> {
+        List<String> partitions, Integer maxPartitions, Long entries, long budget, long ceiling,
+        boolean oversized,
+        IcebergBackend backend, ParquetOptions parquet,
+        AvroOptions avro, Map<String, String> summary, List<SortField> sort)
+        implements
+            Source,
+            Sink<Long> {
 
     /**
      * The prefixes of the summary keys the writer sets itself, after {@code operation}.
@@ -85,6 +94,7 @@ public record IcebergOptions(Long snapshot, Instant asOf, boolean external, Iceb
      * @param parquet       how the data and delete files are read and written
      * @param avro          how the manifests and manifest lists are read and written
      * @param summary       the snapshot summary properties, copied; null for none
+     * @param sort          the sort order, copied; null for none
      */
     public IcebergOptions {
         Objects.requireNonNull(mode, "mode");
@@ -92,6 +102,7 @@ public record IcebergOptions(Long snapshot, Instant asOf, boolean external, Iceb
         Objects.requireNonNull(parquet, "parquet");
         Objects.requireNonNull(avro, "avro");
         summary = summary == null ? Map.of() : Map.copyOf(summary);
+        sort = sort == null ? List.of() : List.copyOf(sort);
     }
 
     private static Result<Void, ErrorDetails> least(final String name, final long value) {
@@ -142,6 +153,13 @@ public record IcebergOptions(Long snapshot, Instant asOf, boolean external, Iceb
                         + "\", which the writer sets");
             }
         }
+        final var named = new HashSet<String>();
+        for (final var field : sort) {
+            if (!named.add(field.column())) {
+                return Result.fail(Kind.INVALID, "IcebergOptions.sort names column \"" + field.column()
+                        + "\" twice");
+            }
+        }
         return Result.ok(null);
     }
 
@@ -167,6 +185,7 @@ public record IcebergOptions(Long snapshot, Instant asOf, boolean external, Iceb
         builder.parquet = parquet;
         builder.avro = avro;
         builder.summary = summary;
+        builder.sort = sort;
         return builder;
     }
 
@@ -192,6 +211,7 @@ public record IcebergOptions(Long snapshot, Instant asOf, boolean external, Iceb
         // The manifests' codec.
         private AvroOptions avro = AvroOptions.builder().codec(AvroCodec.DEFLATE).build();
         private Map<String, String> summary = Map.of();
+        private List<SortField> sort = List.of();
 
         private Builder() {
         }
@@ -351,13 +371,24 @@ public record IcebergOptions(Long snapshot, Instant asOf, boolean external, Iceb
         }
 
         /**
+         * Sets {@link IcebergOptions#sort}.
+         *
+         * @param value the table's sort order, or empty to leave it as it is
+         * @return this builder
+         */
+        public Builder sort(final List<SortField> value) {
+            sort = value;
+            return this;
+        }
+
+        /**
          * The options.
          *
          * @return the options as set
          */
         public IcebergOptions build() {
             return new IcebergOptions(snapshot, asOf, external, mode, partitions, maxPartitions, entries, budget,
-                    ceiling, oversized, backend, parquet, avro, summary);
+                    ceiling, oversized, backend, parquet, avro, summary, sort);
         }
     }
 }

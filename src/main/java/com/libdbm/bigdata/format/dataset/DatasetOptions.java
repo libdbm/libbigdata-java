@@ -59,7 +59,8 @@ import java.util.function.Supplier;
  *                    rewritten to the same length is not told apart
  */
 public record DatasetOptions(int concurrency, Schema schema, Formats formats, long ahead, long footers)
-        implements Source {
+        implements
+            Source {
 
     /**
      * The default {@link #ahead}: 32 MiB of batches a file in flight.

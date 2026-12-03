@@ -1,17 +1,17 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.Table;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import com.libdbm.bigdata.core.Table;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import static com.libdbm.bigdata.sql.Results.ok;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static com.libdbm.bigdata.sql.Results.ok;
 
 /**
  * An uncorrelated scalar subquery or EXISTS runs once and is a constant of the plan, as EXPLAIN shows. The other

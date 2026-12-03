@@ -1,15 +1,19 @@
 package com.libdbm.bigdata.format.parquet;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.RegisterExtension;
-import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import com.libdbm.bigdata.Measured;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.BoolColumn;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Decimal;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FloatColumn;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.StringColumn;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Counters;
 import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.dataframe.DataFrame;
@@ -22,9 +26,31 @@ import com.libdbm.bigdata.format.parquet.internal.reader.Footer;
 import com.libdbm.bigdata.format.parquet.internal.reader.Reader;
 import com.libdbm.bigdata.format.parquet.internal.schema.Converter;
 import com.libdbm.bigdata.format.parquet.internal.schema.Tree;
-import com.libdbm.bigdata.format.parquet.internal.thrift.*;
+import com.libdbm.bigdata.format.parquet.internal.thrift.ColumnChunk;
+import com.libdbm.bigdata.format.parquet.internal.thrift.ColumnMetaData;
+import com.libdbm.bigdata.format.parquet.internal.thrift.CompactReader;
+import com.libdbm.bigdata.format.parquet.internal.thrift.CompactWriter;
+import com.libdbm.bigdata.format.parquet.internal.thrift.ConvertedType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.Encoding;
+import com.libdbm.bigdata.format.parquet.internal.thrift.FileMetaData;
+import com.libdbm.bigdata.format.parquet.internal.thrift.ParquetType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.Repetition;
+import com.libdbm.bigdata.format.parquet.internal.thrift.RowGroup;
 import com.libdbm.bigdata.scan.ScanOptions;
-import com.libdbm.bigdata.storage.*;
+import com.libdbm.bigdata.storage.Fault;
+import com.libdbm.bigdata.storage.LocalStorage;
+import com.libdbm.bigdata.storage.Location;
+import com.libdbm.bigdata.storage.MemoryStorage;
+import com.libdbm.bigdata.storage.Storage;
+import com.libdbm.bigdata.storage.Stores;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -36,16 +62,27 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.function.IntFunction;
 import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link ParquetReader}: the read cap, bounded batches, external files, booleans and strings, streamed batches against
@@ -83,7 +120,7 @@ class ReaderTests {
     }
 
     private static Result<Table, ErrorDetails> read(final String name, final ParquetOptions options,
-                                                    final ScanOptions scan) {
+            final ScanOptions scan) {
         return new ParquetReader(options).read(LOCAL, file(name), scan);
     }
 
@@ -776,7 +813,8 @@ class ReaderTests {
          */
         @ParameterizedTest
         @ValueSource(strings = {"streaming_v2.parquet", "strings_v2.parquet", "strings_pages.parquet",
-                "dictionary_numeric.parquet", "byte_stream_split_nulls.parquet", "booleans_pages.parquet", "iris.parquet"})
+                "dictionary_numeric.parquet", "byte_stream_split_nulls.parquet", "booleans_pages.parquet",
+                "iris.parquet"})
         void testStreamedBatchesMatchAnEagerRead(final String name) {
             final var whole = ok(read(name));
             final var batches = batches(name, 61, ParquetOptions.defaults());
@@ -1281,7 +1319,7 @@ class ReaderTests {
          * {@code projection} the columns projected, or null.
          */
         private static List<String> lines(final String file, final ParquetOptions options,
-                                          final List<String> projection, final List<String> reference) {
+                final List<String> projection, final List<String> reference) {
             final var location = Chunks.fixture(file);
             final var reader = new ParquetReader(options);
             final var out = new ArrayList<String>();
@@ -1442,7 +1480,7 @@ class ReaderTests {
                 // A nested file is also read with every leaf projected: INVALID, a dotted leaf not being a column.
                 final var projection = key[1].equals("projected")
                         ? Converter.leaves(Footer.read(LOCAL, Chunks.fixture(file)).value().schema()).stream()
-                        .map(leaf -> Tree.name(leaf.name())).toList()
+                                .map(leaf -> Tree.name(leaf.name())).toList()
                         : null;
                 final var reference = entry.getValue();
                 final var actual = lines(file, options, projection, reference);

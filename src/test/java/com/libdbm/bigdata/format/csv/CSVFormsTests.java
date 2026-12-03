@@ -1,17 +1,17 @@
 package com.libdbm.bigdata.format.csv;
 
-import org.junit.jupiter.api.Test;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.scan.ScanOptions;
+import org.junit.jupiter.api.Test;
 
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The CSV reader's record forms: a repeated header name is renamed as DuckDB renames it, spaces and tabs after a
@@ -59,7 +59,7 @@ class CSVFormsTests {
                 ScanOptions.defaults()), Kind.LIMIT);
         // Past the inference sample, on the unquoted fast path, a ragged row is held to the cap as well.
         failsWith(new CSVReader(CSVOptions.builder().maxColumns(3).ragged(true).sample(2).build()).read(
-                        "a,b,c\n1,2,3\n1,2,3\n1,2,3\n1,2,3,4,5,6,7,8,9,10\n", ScanOptions.defaults()), Kind.LIMIT,
+                "a,b,c\n1,2,3\n1,2,3\n1,2,3\n1,2,3,4,5,6,7,8,9,10\n", ScanOptions.defaults()), Kind.LIMIT,
                 "more than the 3 fields");
     }
 }

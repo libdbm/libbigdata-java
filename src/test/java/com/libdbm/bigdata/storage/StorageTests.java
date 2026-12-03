@@ -1,8 +1,16 @@
 package com.libdbm.bigdata.storage;
 
-import org.junit.jupiter.api.*;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Err;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.storage.s3.LiveStores;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -17,7 +25,9 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.stream.Collectors;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 /**
@@ -144,7 +154,7 @@ class StorageTests {
             }
             put("a.bin", text.toString());
             try (var input = storage().open(at("a.bin")).value();
-                 var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+                    var executor = Executors.newVirtualThreadPerTaskExecutor()) {
                 final var reads = new ArrayList<Future<byte[]>>();
                 for (var offset = 0; offset < 1000; offset += 100) {
                     final var start = offset;

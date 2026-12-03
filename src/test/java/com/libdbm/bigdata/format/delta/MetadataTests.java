@@ -1,12 +1,16 @@
 package com.libdbm.bigdata.format.delta;
 
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.format.delta.internal.Schemas;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.util.JSON;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -17,12 +21,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.UnaryOperator;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.format.delta.FixtureTests.LOCAL;
 import static com.libdbm.bigdata.format.delta.FixtureTests.location;
 import static com.libdbm.bigdata.format.delta.WriterTests.only;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * Field metadata through the writer's overwrite; its schema round trip is in {@code SchemaTests}. Each test patches
@@ -44,7 +48,8 @@ class MetadataTests {
         final var lines = Files.readAllLines(file, StandardCharsets.UTF_8).stream().map(line -> {
             if (ok(JSON.parse(line, true)) instanceof Map<?, ?> action
                     && action.get("metaData") instanceof Map<?, ?> metadata) {
-                @SuppressWarnings("unchecked") final var copy = new LinkedHashMap<>((Map<String, Object>) metadata);
+                @SuppressWarnings("unchecked")
+                final var copy = new LinkedHashMap<>((Map<String, Object>) metadata);
                 return JSON.write(Map.of("metaData", edit.apply(copy)));
             }
             return line;

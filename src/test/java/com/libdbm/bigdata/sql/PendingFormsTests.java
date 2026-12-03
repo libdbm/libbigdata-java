@@ -1,20 +1,20 @@
 package com.libdbm.bigdata.sql;
 
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.sql.parser.Expression;
 import com.libdbm.bigdata.sql.parser.SQLParser;
 import com.libdbm.bigdata.sql.parser.Statement;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.CTETests.row;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * {@code ROLLUP (...)} in GROUP BY and {@code COLUMNS(...)} in a SELECT list each parse to their own node, a grouping

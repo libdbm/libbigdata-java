@@ -1,15 +1,15 @@
 package com.libdbm.bigdata.sql;
 
-import org.junit.jupiter.api.Test;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.dataframe.DataFrame;
 import com.libdbm.bigdata.storage.Location;
+import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * A scan of a corrupt file names it: a reader's CORRUPT, reached through a file scan, is

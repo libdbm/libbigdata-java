@@ -1,13 +1,21 @@
 package com.libdbm.bigdata.format.parquet;
 
+import com.libdbm.bigdata.core.BoolColumn;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Err;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FloatColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.StringColumn;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.scan.ScanOptions;
+import com.libdbm.bigdata.storage.LocalStorage;
+import com.libdbm.bigdata.storage.Location;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.scan.ScanOptions;
-import com.libdbm.bigdata.storage.LocalStorage;
-import com.libdbm.bigdata.storage.Location;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -15,15 +23,23 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * Parquet fuzzing: the hostile Parquet fixtures (the Avro ones are in {@code format.avro.FuzzTests}), and a run of
@@ -95,7 +111,7 @@ class FuzzTests {
         final var d = IntStream.range(0, rows).mapToObj(n -> n % 3 == 0 ? null : n / 7.0).toList();
         final var b = IntStream.range(0, rows).mapToObj(n -> n % 4 == 0 ? null : n % 2 == 0).toList();
         return Written.table(List.of(Written.longs("i", DataType.INT64, i, true), ok(StringColumn.of("s", s)),
-                        ok(FloatColumn.of("d", DataType.FLOAT64, d)), ok(BoolColumn.of("b", b))),
+                ok(FloatColumn.of("d", DataType.FLOAT64, d)), ok(BoolColumn.of("b", b))),
                 Field.of("i", DataType.INT64), Field.of("s", DataType.STRING), Field.of("d", DataType.FLOAT64),
                 Field.of("b", DataType.BOOLEAN));
     }
@@ -148,7 +164,7 @@ class FuzzTests {
     @MethodSource("names")
     void testNameIsRejected(final String name) {
         failsWith(new ParquetReader(ParquetOptions.defaults()).read(LOCAL,
-                        Location.file(hostile().resolve(name).toString()), ScanOptions.defaults()), Kind.CORRUPT,
+                Location.file(hostile().resolve(name).toString()), ScanOptions.defaults()), Kind.CORRUPT,
                 EXPECTED.get(name));
     }
 
@@ -180,9 +196,9 @@ class FuzzTests {
             Files.write(target, input);
             final var start = System.nanoTime();
             try {
-                if (reader.read(LOCAL, Location.file(target.toString()), ScanOptions.defaults()) instanceof Err<Table, ErrorDetails>(
-                        ErrorDetails error
-                ) && !ACCEPTED.contains(error.kind())) {
+                if (reader.read(LOCAL, Location.file(target.toString()),
+                        ScanOptions.defaults()) instanceof Err<Table, ErrorDetails>(ErrorDetails error)
+                        && !ACCEPTED.contains(error.kind())) {
                     fail("run " + run + ": " + error + "; input saved to " + keep(input, run));
                 }
             } catch (final RuntimeException error) {

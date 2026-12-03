@@ -1,11 +1,14 @@
 package com.libdbm.bigdata.dataframe;
 
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.scan.Context;
 import com.libdbm.bigdata.scan.Formats;
 import com.libdbm.bigdata.scan.ScanOptions;
@@ -14,20 +17,43 @@ import com.libdbm.bigdata.sql.SQLEngine;
 import com.libdbm.bigdata.sql.internal.physical.PhysicalLimit;
 import com.libdbm.bigdata.sql.internal.physical.PhysicalTopN;
 import com.libdbm.bigdata.sql.internal.spill.Session;
-import com.libdbm.bigdata.storage.*;
+import com.libdbm.bigdata.storage.Entry;
+import com.libdbm.bigdata.storage.Input;
+import com.libdbm.bigdata.storage.LocalStorage;
+import com.libdbm.bigdata.storage.Location;
+import com.libdbm.bigdata.storage.Output;
+import com.libdbm.bigdata.storage.Storage;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.math.BigInteger;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static com.libdbm.bigdata.sql.Results.*;
+import static com.libdbm.bigdata.sql.Results.err;
+import static com.libdbm.bigdata.sql.Results.failsWith;
+import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The frame, its execution and its single-input operations: decimal columns keeping their scale, construction,
@@ -229,9 +255,9 @@ class DataFrameTests {
         @Test
         void testFilterComparesATemporalColumnWithAString() {
             final var events = DataFrame.of(ok(Table.of("e", List.of(
-                            ok(IntegerColumn.of("id", DataType.INT64, List.of(1L, 2L), false)),
-                            ok(ListColumn.of("t", DataType.TIMESTAMP, List.of(Instant.parse("2024-05-01T00:00:00Z"),
-                                    Instant.parse("2024-07-01T00:00:00Z"))))),
+                    ok(IntegerColumn.of("id", DataType.INT64, List.of(1L, 2L), false)),
+                    ok(ListColumn.of("t", DataType.TIMESTAMP, List.of(Instant.parse("2024-05-01T00:00:00Z"),
+                            Instant.parse("2024-07-01T00:00:00Z"))))),
                     new Schema(List.of(Field.of("id", DataType.INT64), Field.of("t", DataType.TIMESTAMP))))));
             final var table = ok(events.filter("t > '2024-06-01'").execute());
             assertEquals(List.of(2L), table.column("id").value().orElseThrow().values());
@@ -452,8 +478,8 @@ class DataFrameTests {
             final var schema = new Schema(List.of(Field.of("id", DataType.INT64, false),
                     Field.of("Dept Name", DataType.STRING, false)));
             return DataFrame.of(ok(Table.of("t", List.of(
-                            ok(IntegerColumn.of("id", DataType.INT64, List.of(1L, 2L, 3L, 4L, 5L), false)),
-                            ok(ListColumn.of("Dept Name", DataType.STRING, List.of("x", "x", "y", "y", "z"), false))),
+                    ok(IntegerColumn.of("id", DataType.INT64, List.of(1L, 2L, 3L, 4L, 5L), false)),
+                    ok(ListColumn.of("Dept Name", DataType.STRING, List.of("x", "x", "y", "y", "z"), false))),
                     schema)));
         }
 
@@ -513,8 +539,8 @@ class DataFrameTests {
             @Test
             void testDedupesRowsPreservingFirstSeenOrderTypedKey() {
                 final var frame = DataFrame.of(ok(Table.of("t", List.of(
-                                ok(IntegerColumn.of("a", DataType.INT64, List.of(1L, 1L, 2L, 2L), false)),
-                                ok(ListColumn.of("b", DataType.STRING, List.of("p", "p", "q", "q"), false))),
+                        ok(IntegerColumn.of("a", DataType.INT64, List.of(1L, 1L, 2L, 2L), false)),
+                        ok(ListColumn.of("b", DataType.STRING, List.of("p", "p", "q", "q"), false))),
                         new Schema(List.of(Field.of("a", DataType.INT64, false),
                                 Field.of("b", DataType.STRING, false))))));
                 final var table = ok(frame.distinct().execute());

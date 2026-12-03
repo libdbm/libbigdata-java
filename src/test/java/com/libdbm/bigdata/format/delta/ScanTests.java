@@ -1,10 +1,13 @@
 package com.libdbm.bigdata.format.delta;
 
-import org.junit.jupiter.api.*;
-import org.junit.jupiter.api.extension.RegisterExtension;
-import org.junit.jupiter.api.io.TempDir;
 import com.libdbm.bigdata.Measured;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FilterOp;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Counters;
 import com.libdbm.bigdata.format.parquet.ParquetOptions;
 import com.libdbm.bigdata.format.parquet.ParquetWriter;
@@ -16,14 +19,26 @@ import com.libdbm.bigdata.sql.EngineOptions;
 import com.libdbm.bigdata.sql.SQLEngine;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.MemoryStorage;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.net.URISyntaxException;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.OptionalLong;
+import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.LongStream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.format.delta.DeleteTests.id;
 import static com.libdbm.bigdata.format.delta.FixtureTests.LOCAL;
 import static com.libdbm.bigdata.format.delta.FixtureTests.location;
@@ -33,6 +48,9 @@ import static com.libdbm.bigdata.format.delta.ReplayTests.fixtures;
 import static com.libdbm.bigdata.format.delta.WriterTests.ids;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link DeltaScan} and {@link DeltaFormat}: a scan pruning by partition and statistics, a nested column selected by
@@ -83,7 +101,7 @@ class ScanTests {
 
     private List<Long> counts(final String from) {
         return List.of("f >= 0", "f = 0", "f <= 0").stream().map(where -> (Long) ok(engine.execute(
-                        "SELECT COUNT(*) AS n FROM " + from + " WHERE " + where)).column("n").value().orElseThrow().value(0))
+                "SELECT COUNT(*) AS n FROM " + from + " WHERE " + where)).column("n").value().orElseThrow().value(0))
                 .toList();
     }
 
@@ -249,8 +267,10 @@ class ScanTests {
             assertEquals(expected.stream().sorted().toList(), batches.stream().flatMap(batch -> batch.rows().stream())
                     .map(row -> "" + row.get("part") + row.get("v")).sorted().toList());
             // Only a partition column: its value on every row of every file.
-            final var values = batches(List.of("part")).stream().flatMap(batch -> batch.column("part").value().orElseThrow()
-                    .values().stream()).map(String.class::cast).sorted().toList();
+            final var values = batches(List.of("part")).stream()
+                    .flatMap(batch -> batch.column("part").value().orElseThrow()
+                            .values().stream())
+                    .map(String.class::cast).sorted().toList();
             final var all = new ArrayList<String>();
             for (final var part : parts) {
                 all.addAll(Collections.nCopies(10, part));

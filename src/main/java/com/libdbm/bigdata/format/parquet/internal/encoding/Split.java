@@ -36,7 +36,7 @@ public final class Split {
      * @return the values
      */
     public static List<Object> decode(final ParquetType type, final SchemaElement schema, final byte[] data,
-                                      final int offset, final int length, final int count) {
+            final int offset, final int length, final int count) {
         final var width = check(width(type, schema), length, count);
         final var values = new ArrayList<Object>(count);
         // Sized by the count, which the page bounds, not by a type length alone.
@@ -68,7 +68,7 @@ public final class Split {
      * @param start  the index in {@code out} of the first value
      */
     public static void ints(final byte[] data, final int offset, final int length, final int count, final int[] out,
-                            final int start) {
+            final int start) {
         joined(data, offset, length, count, 4).asIntBuffer().get(out, start, count);
     }
 
@@ -83,7 +83,7 @@ public final class Split {
      * @param start  the index in {@code out} of the first value
      */
     public static void longs(final byte[] data, final int offset, final int length, final int count,
-                             final long[] out, final int start) {
+            final long[] out, final int start) {
         joined(data, offset, length, count, 8).asLongBuffer().get(out, start, count);
     }
 
@@ -98,7 +98,7 @@ public final class Split {
      * @param start  the index in {@code out} of the first value
      */
     public static void floats(final byte[] data, final int offset, final int length, final int count,
-                              final float[] out, final int start) {
+            final float[] out, final int start) {
         joined(data, offset, length, count, 4).asFloatBuffer().get(out, start, count);
     }
 
@@ -113,7 +113,7 @@ public final class Split {
      * @param start  the index in {@code out} of the first value
      */
     public static void doubles(final byte[] data, final int offset, final int length, final int count,
-                               final double[] out, final int start) {
+            final double[] out, final int start) {
         joined(data, offset, length, count, 8).asDoubleBuffer().get(out, start, count);
     }
 
@@ -121,7 +121,7 @@ public final class Split {
      * The planes of {@code count} values of {@code width} bytes joined back into little-endian values.
      */
     private static ByteBuffer joined(final byte[] data, final int offset, final int length, final int count,
-                                     final int width) {
+            final int width) {
         check(width, length, count);
         final var bytes = new byte[count * width];
         for (var j = 0; j < width; j++) {

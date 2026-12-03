@@ -1,6 +1,10 @@
 package com.libdbm.bigdata.storage.s3.internal;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Err;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.storage.Entry;
 import com.libdbm.bigdata.storage.Location;
 import org.w3c.dom.Element;
@@ -9,7 +13,16 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
-import java.util.*;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.NoSuchElementException;
+import java.util.Set;
+import java.util.Spliterator;
+import java.util.Spliterators;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 
@@ -50,7 +63,7 @@ public final class Listing implements Iterator<Result<Entry, ErrorDetails>> {
      * @return the entries, lazily; a failure ends the stream with an Err
      */
     public static Stream<Result<Entry, ErrorDetails>> of(final Client client, final Location prefix,
-                                                         final boolean recursive) {
+            final boolean recursive) {
         return StreamSupport.stream(Spliterators.spliteratorUnknownSize(new Listing(client, prefix, recursive),
                 Spliterator.ORDERED | Spliterator.NONNULL), false);
     }

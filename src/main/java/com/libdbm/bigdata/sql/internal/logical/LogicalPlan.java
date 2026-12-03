@@ -70,7 +70,8 @@ public sealed interface LogicalPlan {
      * @param filter     the row-group pruning filter, or null (set by filter pushdown)
      */
     record Scan(String table, String alias, Schema source, List<String> projection, RowFilter filter)
-            implements LogicalPlan {
+            implements
+                LogicalPlan {
 
         /**
          * Checks the components. Throws {@link IllegalArgumentException} for a projected name not in
@@ -133,7 +134,8 @@ public sealed interface LogicalPlan {
      * @param aliases     the output names, one per expression
      */
     record Projection(LogicalPlan input, List<LogicalExpression> expressions, List<String> aliases)
-            implements LogicalPlan {
+            implements
+                LogicalPlan {
 
         /**
          * Checks the components. Throws {@link IllegalArgumentException} when the lists differ in length.
@@ -220,7 +222,7 @@ public sealed interface LogicalPlan {
      * @param sides     the qualifiers given to each side's unqualified columns, or null to leave both as they are
      */
     record Join(LogicalPlan left, LogicalPlan right, Type type, LogicalExpression condition, List<String> using,
-                Sides sides) implements LogicalPlan {
+            Sides sides) implements LogicalPlan {
 
         /**
          * Checks the components and copies the USING list.
@@ -411,7 +413,7 @@ public sealed interface LogicalPlan {
      * @param probe     the comparison the mark is the OR of, or null for EXISTS
      */
     record Mark(LogicalPlan left, LogicalPlan right, String name, LogicalExpression condition,
-                LogicalExpression probe) implements LogicalPlan {
+            LogicalExpression probe) implements LogicalPlan {
 
         /**
          * The qualifier of every mark column.
@@ -471,7 +473,7 @@ public sealed interface LogicalPlan {
      *                   the one set of every key
      */
     record Aggregate(LogicalPlan input, List<LogicalExpression> groups, List<LogicalExpression.Aggregate> aggregates,
-                     List<String> aliases, List<List<Integer>> sets) implements LogicalPlan {
+            List<String> aliases, List<List<Integer>> sets) implements LogicalPlan {
 
         /**
          * Checks the input and copies the lists.
@@ -499,7 +501,7 @@ public sealed interface LogicalPlan {
          * @param aliases    the aggregates' names
          */
         public Aggregate(final LogicalPlan input, final List<LogicalExpression> groups,
-                         final List<LogicalExpression.Aggregate> aggregates, final List<String> aliases) {
+                final List<LogicalExpression.Aggregate> aggregates, final List<String> aliases) {
             this(input, groups, aggregates, aliases, null);
         }
 
@@ -538,7 +540,8 @@ public sealed interface LogicalPlan {
      * @param calls      the window calls, in order
      */
     record Window(LogicalPlan input, List<LogicalExpression> partitions, List<Order> orders, List<Call> calls)
-            implements LogicalPlan {
+            implements
+                LogicalPlan {
 
         /**
          * The qualifier of every window column.
@@ -645,7 +648,7 @@ public sealed interface LogicalPlan {
          * @param high   the end's RANGE bound, or null
          */
         public record Frame(boolean rows, Bound start, LogicalExpression before, Bound end, LogicalExpression after,
-                            Range low, Range high) {
+                Range low, Range high) {
 
             /**
              * No frame written, with an ORDER BY: from the partition's start to the current row's last peer.
@@ -759,7 +762,8 @@ public sealed interface LogicalPlan {
      * @param percent whether the limit is a percentage of the rows, after the offset
      */
     record Limit(LogicalPlan input, LogicalExpression limit, LogicalExpression offset, boolean percent)
-            implements LogicalPlan {
+            implements
+                LogicalPlan {
 
         /**
          * Checks the input.
@@ -893,7 +897,8 @@ public sealed interface LogicalPlan {
      * @param schema   the fields of the rows
      */
     record Recursive(LogicalPlan anchor, LogicalPlan step, String key, boolean distinct, Schema schema)
-            implements LogicalPlan {
+            implements
+                LogicalPlan {
 
         /**
          * Checks the components.

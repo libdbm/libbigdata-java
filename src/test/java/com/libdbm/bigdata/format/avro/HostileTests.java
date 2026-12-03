@@ -1,12 +1,12 @@
 package com.libdbm.bigdata.format.avro;
 
+import com.libdbm.bigdata.format.Bounded;
+import com.libdbm.bigdata.format.avro.internal.Blocks;
+import com.libdbm.bigdata.format.avro.internal.Sink;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.format.Bounded;
-import com.libdbm.bigdata.format.avro.internal.Blocks;
-import com.libdbm.bigdata.format.avro.internal.Sink;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;

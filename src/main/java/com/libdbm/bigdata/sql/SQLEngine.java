@@ -1,18 +1,39 @@
 package com.libdbm.bigdata.sql;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.StringColumn;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Durations;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.dataframe.DataFrame;
 import com.libdbm.bigdata.dataframe.internal.Views;
 import com.libdbm.bigdata.scan.Caches;
 import com.libdbm.bigdata.scan.ScanOptions;
-import com.libdbm.bigdata.sql.internal.*;
+import com.libdbm.bigdata.sql.internal.Batch;
+import com.libdbm.bigdata.sql.internal.Bindings;
+import com.libdbm.bigdata.sql.internal.Catalog;
+import com.libdbm.bigdata.sql.internal.Cleanup;
+import com.libdbm.bigdata.sql.internal.Cursor;
+import com.libdbm.bigdata.sql.internal.DML;
+import com.libdbm.bigdata.sql.internal.Deadline;
+import com.libdbm.bigdata.sql.internal.Kernels;
+import com.libdbm.bigdata.sql.internal.Materializer;
+import com.libdbm.bigdata.sql.internal.MemoryManager;
+import com.libdbm.bigdata.sql.internal.Runner;
+import com.libdbm.bigdata.sql.internal.Sources;
+import com.libdbm.bigdata.sql.internal.Started;
+import com.libdbm.bigdata.sql.internal.Worker;
 import com.libdbm.bigdata.sql.internal.planner.Converter;
 import com.libdbm.bigdata.sql.internal.planner.LogicalPlanBuilder;
 import com.libdbm.bigdata.sql.internal.planner.QueryPlanner;
 import com.libdbm.bigdata.sql.internal.spill.Session;
 import com.libdbm.bigdata.sql.internal.spill.SpillBudget;
-import com.libdbm.bigdata.sql.parser.Expression;
 import com.libdbm.bigdata.sql.parser.SQLParser;
 import com.libdbm.bigdata.sql.parser.Statement;
 import com.libdbm.bigdata.storage.Location;
@@ -22,7 +43,16 @@ import org.slf4j.LoggerFactory;
 import java.lang.ref.Cleaner;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.Spliterator;
+import java.util.Spliterators;
+import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -122,7 +152,7 @@ public final class SQLEngine implements AutoCloseable {
      * @return the engine, or an Err of kind IO when the spill session directory cannot be created
      */
     public static Result<SQLEngine, ErrorDetails> open(final EngineOptions options) {
-        return open(options, false);
+        return Malformed.caught(() -> open(options, false));
     }
 
     /**
@@ -141,10 +171,7 @@ public final class SQLEngine implements AutoCloseable {
         Objects.requireNonNull(options, "options");
         final var base = options.directory() != null ? options.directory() : Session.base();
         final var disk = options.disk();
-        final var opened = Session.open(base, new SpillBudget(disk == null ? Long.MAX_VALUE : disk));
-        if (!(opened instanceof Ok<Session, ErrorDetails>(var session))) {
-            return opened.cast();
-        }
+        final var session = Malformed.unwrap(Session.open(base, new SpillBudget(disk == null ? Long.MAX_VALUE : disk)));
         session.sweeper();
         return Result.ok(new SQLEngine(options, session, shared));
     }
@@ -155,10 +182,7 @@ public final class SQLEngine implements AutoCloseable {
     private static Result<Table, ErrorDetails> empty(final String name, final List<Statement.Definition> columns) {
         final var fields = new ArrayList<Field>(columns.size());
         for (final var definition : columns) {
-            final var field = Converter.field(definition);
-            if (!(field instanceof Ok<Field, ErrorDetails>(var value))) {
-                return field.cast();
-            }
+            final var value = Malformed.unwrap(Converter.field(definition));
             fields.add(value);
         }
         return Schema.of(fields, Map.of()).map(schema -> Table.empty(name, schema));
@@ -240,7 +264,7 @@ public final class SQLEngine implements AutoCloseable {
      * @return the result, its columns named as the SELECT list names them, or an Err (see the class description)
      */
     public Result<Table, ErrorDetails> execute(final String sql, final List<?> parameters, final ScanOptions caps,
-                                               final Duration timeout) {
+            final Duration timeout) {
         Objects.requireNonNull(sql, "sql");
         Objects.requireNonNull(parameters, "parameters");
         Objects.requireNonNull(caps, "caps");
@@ -346,12 +370,12 @@ public final class SQLEngine implements AutoCloseable {
      * CREATE or DROP VIEW gives its one status table, and DML its one version table
      */
     public Stream<Result<Table, ErrorDetails>> stream(final String sql, final List<?> parameters,
-                                                      final Duration timeout) {
+            final Duration timeout) {
         return stream(sql, parameters, timeout, null);
     }
 
     private Stream<Result<Table, ErrorDetails>> stream(final String sql, final List<?> parameters,
-                                                       final Duration timeout, final Consumer<Schema> planned) {
+            final Duration timeout, final Consumer<Schema> planned) {
         Objects.requireNonNull(sql, "sql");
         Objects.requireNonNull(parameters, "parameters");
         // Here, not when first read, so the check and the deadline both count from the call.
@@ -380,14 +404,22 @@ public final class SQLEngine implements AutoCloseable {
         // As one change too, so a query copying the catalog meanwhile sees the name's old entry or its new one.
         return Runner.report(() -> serialized(() -> {
         }, () -> {
-            synchronized (catalog) {
-                catalog.removeFrame(name);
-                // A file registered lazily under the name would otherwise still be scanned in place of the table.
-                catalog.removeSource(name);
-                catalog.register(name, table);
-            }
+            put(name, table);
             return Result.ok(null);
         }));
+    }
+
+    /**
+     * Puts {@code table} in the catalog as {@code name}, in place of whatever the name held, as one change: a query
+     * copying the catalog meanwhile sees the name's old entry or its new one. The caller holds the engine lock.
+     */
+    private void put(final String name, final Table table) {
+        synchronized (catalog) {
+            catalog.removeFrame(name);
+            // A file registered lazily under the name would otherwise still be scanned in place of the table.
+            catalog.removeSource(name);
+            catalog.register(name, table);
+        }
     }
 
     /**
@@ -620,7 +652,7 @@ public final class SQLEngine implements AutoCloseable {
      * the waiting thread. An {@link Error} the body throws while waited for is rethrown here.
      */
     private <T> Result<T, ErrorDetails> deep(final Worker worker, final Deadline deadline,
-                                             final Function<Runnable, Result<T, ErrorDetails>> body, final Consumer<T> late) {
+            final Function<Runnable, Result<T, ErrorDetails>> body, final Consumer<T> late) {
         return deep(worker, deadline, body, late, "during setup");
     }
 
@@ -628,7 +660,7 @@ public final class SQLEngine implements AutoCloseable {
      * {@link #deep}, answering past the deadline with TIMEOUT {@code Query exceeded its deadline <stage>}.
      */
     private <T> Result<T, ErrorDetails> deep(final Worker worker, final Deadline deadline,
-                                             final Function<Runnable, Result<T, ErrorDetails>> body, final Consumer<T> late, final String stage) {
+            final Function<Runnable, Result<T, ErrorDetails>> body, final Consumer<T> late, final String stage) {
         final var result = new AtomicReference<Result<T, ErrorDetails>>();
         final var failure = new AtomicReference<Throwable>();
         // RUNNING until the body returns to a waiting caller (DONE) or the caller stops waiting (ABANDONED).
@@ -730,11 +762,8 @@ public final class SQLEngine implements AutoCloseable {
      * is bounded by the query's deadline and by the lock timeout, whichever is sooner.
      */
     private <T> Result<T, ErrorDetails> serialized(final Runnable locked,
-                                                   final Supplier<Result<T, ErrorDetails>> body) {
-        final var acquired = acquire();
-        if (!acquired.ok()) {
-            return acquired.cast();
-        }
+            final Supplier<Result<T, ErrorDetails>> body) {
+        Malformed.unwrap(acquire());
         try {
             locked.run();
             return body.get();
@@ -773,14 +802,8 @@ public final class SQLEngine implements AutoCloseable {
      * Parse, bind, check, plan and run one statement: the body of {@code execute}.
      */
     private Result<Table, ErrorDetails> run(final String sql, final List<?> parameters, final ScanOptions caps) {
-        final var parsed = parser.parse(sql);
-        if (!(parsed instanceof Ok<Statement, ErrorDetails>(var statement))) {
-            return parsed.cast();
-        }
-        final var bound = Bindings.of(statement, parameters);
-        if (!(bound instanceof Ok<Map<Expression.Parameter, Object>, ErrorDetails>(var values))) {
-            return bound.cast();
-        }
+        final var statement = Malformed.unwrap(parser.parse(sql));
+        final var values = Malformed.unwrap(Bindings.of(statement, parameters));
         return Bindings.run(values, () -> run(statement, caps));
     }
 
@@ -788,17 +811,14 @@ public final class SQLEngine implements AutoCloseable {
      * Check, plan and run one parsed statement, its parameters bound.
      */
     private Result<Table, ErrorDetails> run(final Statement statement, final ScanOptions caps) {
-        final var writable = writable(statement);
-        if (!writable.ok()) {
-            return writable.cast();
-        }
+        Malformed.unwrap(writable(statement));
         return switch (statement) {
             case Statement.Select select -> new Materializer(catalog, options).run(List.of(), select,
                     caps.maxRows(), caps.maxBytes());
             case Statement.Query query -> new Materializer(catalog, options).run(query.ctes(),
                     query.select(), caps.maxRows(), caps.maxBytes());
-            case Statement.Insert _, Statement.Update _, Statement.Delete _, Statement.Merge _ ->
-                    new DML(catalog, options).run(statement);
+            case Statement.Insert _,Statement.Update _,Statement.Delete _,Statement.Merge _ -> new DML(catalog, options)
+                    .run(statement);
             case Statement.CreateView view -> create(view);
             case Statement.DropView view -> drop(view);
             case Statement.CreateTable table -> create(table);
@@ -813,14 +833,8 @@ public final class SQLEngine implements AutoCloseable {
      * parameters bound, so its operators hold their values as literals.
      */
     private Result<Opened, ErrorDetails> open(final String sql, final List<?> parameters) {
-        final var parsed = parser.parse(sql);
-        if (!(parsed instanceof Ok<Statement, ErrorDetails>(var statement))) {
-            return parsed.cast();
-        }
-        final var bound = Bindings.of(statement, parameters);
-        if (!(bound instanceof Ok<Map<Expression.Parameter, Object>, ErrorDetails>(var values))) {
-            return bound.cast();
-        }
+        final var statement = Malformed.unwrap(parser.parse(sql));
+        final var values = Malformed.unwrap(Bindings.of(statement, parameters));
         return Bindings.run(values, () -> open(statement));
     }
 
@@ -828,17 +842,14 @@ public final class SQLEngine implements AutoCloseable {
      * Check one parsed statement, its parameters bound, and run it or open its operators, as {@link #open}.
      */
     private Result<Opened, ErrorDetails> open(final Statement statement) {
-        final var writable = writable(statement);
-        if (!writable.ok()) {
-            return writable.cast();
-        }
+        Malformed.unwrap(writable(statement));
         return switch (statement) {
             case Statement.Select select -> new Materializer(catalog, options).open(List.of(), select)
                     .map(cursor -> new Opened(null, cursor));
             case Statement.Query query -> new Materializer(catalog, options).open(query.ctes(),
                     query.select()).map(cursor -> new Opened(null, cursor));
-            case Statement.Insert _, Statement.Update _, Statement.Delete _, Statement.Merge _ ->
-                    new DML(catalog, options).run(statement).map(table -> new Opened(table, null));
+            case Statement.Insert _,Statement.Update _,Statement.Delete _,Statement.Merge _ -> new DML(catalog, options)
+                    .run(statement).map(table -> new Opened(table, null));
             case Statement.CreateView view -> create(view).map(table -> new Opened(table, null));
             case Statement.DropView view -> drop(view).map(table -> new Opened(table, null));
             case Statement.CreateTable table -> create(table).map(created -> new Opened(created, null));
@@ -856,9 +867,8 @@ public final class SQLEngine implements AutoCloseable {
             return Result.ok(null);
         }
         return switch (statement) {
-            case Statement.Insert _, Statement.Update _, Statement.Delete _, Statement.Merge _,
-                 Statement.CreateView _, Statement.DropView _, Statement.CreateTable _, Statement.DropTable _ ->
-                    Result.fail(Kind.DENIED,
+            case Statement.Insert _,Statement.Update _,Statement.Delete _,Statement.Merge _,Statement.CreateView _,Statement.DropView _,Statement.CreateTable _,Statement.DropTable _ -> Result
+                    .fail(Kind.DENIED,
                             "Access denied: " + LogicalPlanBuilder.name(statement) + " on a read-only engine");
             default -> Result.ok(null);
         };
@@ -884,10 +894,7 @@ public final class SQLEngine implements AutoCloseable {
         }
         // The body is planned now, over the catalog as it stands: a new view over itself names
         // an unknown table, and a replacement that makes two views read each other is stored and fails when read.
-        final var checked = new Materializer(catalog, options).check(statement);
-        if (!checked.ok()) {
-            return checked.cast();
-        }
+        Malformed.unwrap(new Materializer(catalog, options).check(statement));
         catalog.register(statement.name(), statement);
         return status("CREATE VIEW " + statement.name());
     }
@@ -935,7 +942,9 @@ public final class SQLEngine implements AutoCloseable {
         if (!(made instanceof Ok<Table, ErrorDetails>(var table))) {
             return made.cast();
         }
-        register(name, table);
+        // The statement holds the engine lock, so the table goes in directly: taking the lock again would fail on an
+        // interrupted worker after the query ran.
+        put(name, table);
         return status("CREATE TABLE " + name);
     }
 
@@ -967,8 +976,8 @@ public final class SQLEngine implements AutoCloseable {
      */
     private static final class Shared {
 
-        private static final Result<SQLEngine, ErrorDetails> ENGINE = open(
-                EngineOptions.builder().lock(Duration.ofSeconds(30)).build(), true);
+        private static final Result<SQLEngine, ErrorDetails> ENGINE = Malformed.caught(() -> open(
+                EngineOptions.builder().lock(Duration.ofSeconds(30)).build(), true));
     }
 
     /**

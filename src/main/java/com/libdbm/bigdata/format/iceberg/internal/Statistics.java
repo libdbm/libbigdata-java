@@ -1,6 +1,13 @@
 package com.libdbm.bigdata.format.iceberg.internal;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.Conversions;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Columns;
 import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.core.internal.Stats;
@@ -8,7 +15,12 @@ import com.libdbm.bigdata.format.parquet.ParquetFile;
 import com.libdbm.bigdata.format.parquet.ParquetWriter;
 import com.libdbm.bigdata.format.parquet.internal.schema.Converter;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 /**
  * The per-column statistics of one data file, accumulated across batches so a streamed write need not hold the
@@ -186,7 +198,7 @@ public final class Statistics {
      * single-value form, a string's truncated as {@link #truncated} gives them; a null one is left out.
      */
     private static void bounds(final Map<Integer, byte[]> lower, final Map<Integer, byte[]> upper, final int id,
-                               final Object least, final Object most, final DataType type) {
+            final Object least, final Object most, final DataType type) {
         var low = least;
         var high = most;
         if (type == DataType.STRING && low instanceof String first && high instanceof String last) {
@@ -285,7 +297,7 @@ public final class Statistics {
      * @param upper  the upper bounds
      */
     public record Counts(Map<Integer, Long> values, Map<Integer, Long> nulls, Map<Integer, Long> nans,
-                         Map<Integer, byte[]> lower, Map<Integer, byte[]> upper) {
+            Map<Integer, byte[]> lower, Map<Integer, byte[]> upper) {
     }
 
     /**

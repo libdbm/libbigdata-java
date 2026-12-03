@@ -2,6 +2,7 @@ package com.libdbm.bigdata.format.delta.internal;
 
 import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Roaring;
+import com.libdbm.bigdata.scan.internal.Changes;
 
 import java.util.Arrays;
 
@@ -15,7 +16,7 @@ import java.util.Arrays;
  * @param first the file position of the batch's first row
  * @param kept  the batch indexes of the rows left, ascending, or null when no row of the batch is deleted
  */
-public record Live(Table rows, long first, int[] kept) {
+public record Live(Table rows, long first, int[] kept) implements Changes.Live {
 
     /**
      * The rows of {@code batch}, the rows of a data file from position {@code first} on, that {@code deleted} does
@@ -61,6 +62,7 @@ public record Live(Table rows, long first, int[] kept) {
      * @param index the row, from 0 to {@code rows().size() - 1}
      * @return its position in the file
      */
+    @Override
     public long position(final int index) {
         return kept == null ? first + index : first + kept[index];
     }

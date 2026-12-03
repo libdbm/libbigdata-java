@@ -1,8 +1,18 @@
 package com.libdbm.bigdata.sql.internal;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.internal.Malformed;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 
 /**
  * The rows the engine's operators pass, one column per field. It is the engine's own type, separate from the core
@@ -82,10 +92,7 @@ public record Batch(List<Column> columns, Schema schema, int rows, int[] selecti
             for (final var batch : batches) {
                 pieces.add(batch.columns().get(i));
             }
-            final var joined = Kernels.concat(pieces);
-            if (!(joined instanceof Ok<Column, ErrorDetails>(var column))) {
-                return joined.cast();
-            }
+            final var column = Malformed.unwrap(Kernels.concat(pieces));
             merged.add(column);
         }
         var rows = 0;
@@ -168,10 +175,7 @@ public record Batch(List<Column> columns, Schema schema, int rows, int[] selecti
         final var fields = new ArrayList<Field>(names.size());
         for (final var name : names) {
             // An ambiguous bare name (a join's collision) fails rather than silently picking the left input.
-            final var resolved = schema.resolve(name);
-            if (!(resolved instanceof Ok<Integer, ErrorDetails>(var index))) {
-                return resolved.cast();
-            }
+            final var index = Malformed.unwrap(schema.resolve(name));
             if (index < 0) {
                 return Result.fail(Kind.INVALID, "Field not found: " + name);
             }

@@ -279,7 +279,7 @@ public final class CompactWriter {
      * @param element writes one element
      */
     public <T> void list(final int id, final int type, final List<T> values,
-                         final BiConsumer<CompactWriter, T> element) {
+            final BiConsumer<CompactWriter, T> element) {
         if (values != null) {
             field(TType.LIST, id);
             list(type, values.size());

@@ -1,6 +1,10 @@
 package com.libdbm.bigdata.format.delta;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.scan.Scan;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.Location;
@@ -96,7 +100,7 @@ public final class DeltaScan implements Scan {
      */
     @Override
     public Stream<Result<Table, ErrorDetails>> batches(final int size, final List<String> projection,
-                                                       final RowFilter filter) {
+            final RowFilter filter) {
         final RowFilter both;
         if (this.filter == null) {
             both = filter;

@@ -44,7 +44,7 @@ class FixedColumnSQLTests {
      * {@code count} keys of {@code value(i)}, as a fixed or a boxed column.
      */
     private static Column column(final String name, final int count, final boolean fixed,
-                                 final LongUnaryOperator value) {
+            final LongUnaryOperator value) {
         if (fixed) {
             final var data = new byte[count * 16];
             for (var i = 0; i < count; i++) {
@@ -72,7 +72,8 @@ class FixedColumnSQLTests {
                 false)));
         return ok(Table.of("u", List.of(column("k", 100, fixed, i -> i),
                 ok(IntegerColumn.of("w", DataType.INT64, LongStream.range(0, 100).map(i -> i * 10).boxed().toList(),
-                        false))), schema));
+                        false))),
+                schema));
     }
 
     /**

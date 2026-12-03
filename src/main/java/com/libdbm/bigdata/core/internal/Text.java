@@ -15,6 +15,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+import static com.libdbm.bigdata.core.internal.Calendar.DAY;
+
 /**
  * The one text form of a value: the form {@code CAST(... AS VARCHAR)} gives, which the string functions read
  * and the writers share.
@@ -22,7 +24,6 @@ import java.util.stream.Collectors;
 public final class Text {
 
     private static final String HEX = "0123456789ABCDEF";
-    private static final long DAY = 86_400_000_000L;
 
     private Text() {
     }
@@ -56,8 +57,8 @@ public final class Text {
             case Double number when type == DataType.FLOAT32 -> number(single(number));
             case Double number -> number(number);
             case Float number -> number(single(number));
-            case BigInteger unscaled when type == DataType.DECIMAL ->
-                    Conversions.format(unscaled, field.scale() == null ? 0 : field.scale());
+            case BigInteger unscaled when type == DataType.DECIMAL -> Conversions.format(unscaled,
+                    field.scale() == null ? 0 : field.scale());
             case Instant at when type == DataType.DATE -> day(at);
             case Instant at -> day(at) + " "
                     + Calendar.clock(Conversions.time(Math.floorMod(Conversions.micros(at), DAY)), false);
@@ -130,7 +131,7 @@ public final class Text {
     public static boolean part(final int c) {
         return switch (Character.getType(c)) {
             case Character.NON_SPACING_MARK, Character.ENCLOSING_MARK, Character.COMBINING_SPACING_MARK,
-                 Character.DECIMAL_DIGIT_NUMBER, Character.LETTER_NUMBER, Character.OTHER_NUMBER -> true;
+                    Character.DECIMAL_DIGIT_NUMBER, Character.LETTER_NUMBER, Character.OTHER_NUMBER -> true;
             default -> initial(c);
         };
     }

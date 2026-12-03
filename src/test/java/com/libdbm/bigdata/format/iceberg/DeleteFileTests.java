@@ -1,9 +1,5 @@
 package com.libdbm.bigdata.format.iceberg;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
 import com.libdbm.bigdata.core.DataType;
 import com.libdbm.bigdata.core.Field;
 import com.libdbm.bigdata.core.Kind;
@@ -19,20 +15,29 @@ import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.util.JSON;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static com.libdbm.bigdata.format.iceberg.Handmade.table;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Position and equality deletes, added as another engine would, over tables written here, with the rule for a NULL
@@ -135,7 +140,7 @@ class DeleteFileTests {
      * {@code sequence} (null to inherit), naming {@code equality} field ids.
      */
     private Location deletes(final String name, final int content, final Location file, final long records,
-                             final Long sequence, final List<Integer> equality) {
+            final Long sequence, final List<Integer> equality) {
         final var location = Location.file(path.resolve("metadata/" + name).toString());
         final var delete = new DataFile(content, file.toString(), "PARQUET", Map.of(), records, size(file), null,
                 null, null, null, null, null, null, null, equality, null, null, null, null, null);

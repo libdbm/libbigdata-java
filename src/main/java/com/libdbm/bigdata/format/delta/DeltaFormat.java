@@ -2,7 +2,11 @@ package com.libdbm.bigdata.format.delta;
 
 import com.libdbm.bigdata.core.ErrorDetails;
 import com.libdbm.bigdata.core.Result;
-import com.libdbm.bigdata.scan.*;
+import com.libdbm.bigdata.scan.Context;
+import com.libdbm.bigdata.scan.External;
+import com.libdbm.bigdata.scan.Format;
+import com.libdbm.bigdata.scan.Mutations;
+import com.libdbm.bigdata.scan.Scan;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Storage;
 

@@ -35,7 +35,7 @@ public final class Dictionary {
      * @param count  the number of values
      */
     public Dictionary(final ParquetType type, final SchemaElement schema, final byte[] data, final int offset,
-                      final int length, final int count) {
+            final int length, final int count) {
         this.type = type;
         this.values = List.copyOf(Plain.decode(type, schema, false, data, offset, length, count));
         final var size = values.size();
@@ -66,7 +66,7 @@ public final class Dictionary {
      * @return how many indices the page held, 0 for an empty page
      */
     public static int indices(final byte[] data, final int offset, final int length, final int count,
-                              final int[] into) {
+            final int[] into) {
         if (length == 0) {
             return 0;
         }
@@ -154,7 +154,7 @@ public final class Dictionary {
      * @throws IllegalStateException for a dictionary of another type, a programming error
      */
     public void ints(final byte[] data, final int offset, final int length, final int count, final int[] out,
-                     final int start) {
+            final int start) {
         final var indices = gather(ParquetType.INT32, data, offset, length, count);
         for (var i = 0; i < count; i++) {
             out[start + i] = ints[indices[i]];
@@ -173,7 +173,7 @@ public final class Dictionary {
      * @throws IllegalStateException for a dictionary of another type, a programming error
      */
     public void longs(final byte[] data, final int offset, final int length, final int count, final long[] out,
-                      final int start) {
+            final int start) {
         final var indices = gather(ParquetType.INT64, data, offset, length, count);
         for (var i = 0; i < count; i++) {
             out[start + i] = longs[indices[i]];
@@ -192,7 +192,7 @@ public final class Dictionary {
      * @throws IllegalStateException for a dictionary of another type, a programming error
      */
     public void floats(final byte[] data, final int offset, final int length, final int count, final float[] out,
-                       final int start) {
+            final int start) {
         final var indices = gather(ParquetType.FLOAT, data, offset, length, count);
         for (var i = 0; i < count; i++) {
             out[start + i] = floats[indices[i]];
@@ -211,7 +211,7 @@ public final class Dictionary {
      * @throws IllegalStateException for a dictionary of another type, a programming error
      */
     public void doubles(final byte[] data, final int offset, final int length, final int count,
-                        final double[] out, final int start) {
+            final double[] out, final int start) {
         final var indices = gather(ParquetType.DOUBLE, data, offset, length, count);
         for (var i = 0; i < count; i++) {
             out[start + i] = doubles[indices[i]];
@@ -274,7 +274,7 @@ public final class Dictionary {
      * The {@code count} indices of a typed decode, each checked against the dictionary.
      */
     private int[] gather(final ParquetType expected, final byte[] data, final int offset, final int length,
-                         final int count) {
+            final int count) {
         if (type != expected) {
             throw new IllegalStateException("typed " + expected + " decode of a " + type + " dictionary");
         }

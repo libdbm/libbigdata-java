@@ -1,11 +1,5 @@
 package com.libdbm.bigdata.format.dataset;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import com.libdbm.bigdata.core.DataType;
 import com.libdbm.bigdata.core.Field;
 import com.libdbm.bigdata.core.Schema;
@@ -14,13 +8,30 @@ import com.libdbm.bigdata.format.dataset.internal.Hive;
 import com.libdbm.bigdata.scan.Scan;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.Location;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.nio.file.Path;
-import java.util.*;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static com.libdbm.bigdata.format.dataset.DiscoveryTests.*;
+import static com.libdbm.bigdata.format.dataset.DiscoveryTests.LOCAL;
+import static com.libdbm.bigdata.format.dataset.DiscoveryTests.READER;
+import static com.libdbm.bigdata.format.dataset.DiscoveryTests.ids;
+import static com.libdbm.bigdata.format.dataset.DiscoveryTests.parquet;
+import static com.libdbm.bigdata.format.dataset.DiscoveryTests.read;
+import static com.libdbm.bigdata.format.dataset.DiscoveryTests.values;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Hive partitions: partition columns exposed from every file, null partitions, {@code key=value} directories above

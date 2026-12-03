@@ -1,21 +1,21 @@
 package com.libdbm.bigdata.storage.s3;
 
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import com.libdbm.bigdata.core.Kind;
-import com.libdbm.bigdata.core.Result;
 
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
 import static com.libdbm.bigdata.storage.s3.FakeS3.at;
 import static com.libdbm.bigdata.storage.s3.ReadTests.bytes;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Tests the publish of an {@link S3Storage}: a conditional PUT, its conflicts, retries and indeterminate outcomes.
@@ -78,7 +78,7 @@ class PublishTests {
     void testAConcurrentConditionalWriteIsAConflict() {
         fake.fault(request -> FakeS3.error(409, "ConditionalRequestConflict"));
         assertEquals("S3 publish of s3://bucket/k met a concurrent conditional write (ConditionalRequestConflict) on"
-                        + " every attempt: whether it exists now is unknown",
+                + " every attempt: whether it exists now is unknown",
                 failsWith(storage.publish(at("k"), bytes("x")), Kind.INDETERMINATE).message());
         assertEquals(3, fake.log().size());
     }

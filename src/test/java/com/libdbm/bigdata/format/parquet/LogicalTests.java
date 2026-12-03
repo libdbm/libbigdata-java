@@ -1,22 +1,36 @@
 package com.libdbm.bigdata.format.parquet;
 
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Conversions;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FilterOp;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.StringColumn;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.format.parquet.internal.Bounds;
 import com.libdbm.bigdata.format.parquet.internal.thrift.Statistics;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
  * Parquet logical types: FLOAT16 reads as FLOAT, as DuckDB reads it; a codec this library
@@ -47,7 +61,7 @@ class LogicalTests {
      * The values of column {@code name} read in batches of {@code size} under {@code scan}.
      */
     private static List<Object> batched(final Location location, final String name, final int size,
-                                        final ScanOptions scan) {
+            final ScanOptions scan) {
         final var out = new ArrayList<Object>();
         try (var batches = new ParquetReader(ParquetOptions.defaults()).batches(LOCAL, location, size, scan)) {
             batches.forEach(batch -> out.addAll(values(ok(batch), name)));
@@ -72,7 +86,7 @@ class LogicalTests {
     @Test
     void testACodecThisLibraryDoesNotDecodeIsUnsupported() {
         failsWith(new ParquetReader(ParquetOptions.defaults()).read(LOCAL,
-                        Chunks.fixture(DATA + "large_string_map.brotli.parquet"), ScanOptions.defaults()),
+                Chunks.fixture(DATA + "large_string_map.brotli.parquet"), ScanOptions.defaults()),
                 Kind.UNSUPPORTED, "brotli");
     }
 
@@ -162,7 +176,7 @@ class LogicalTests {
             final var list = Field.nested("l", DataType.LIST, List.of(Field.of("element", DataType.STRING)
                     .withMetadata(marked)));
             final var table = ok(Table.of("t", List.of(ok(StringColumn.of("u", Arrays.asList(SPEC.toUpperCase(),
-                            null), true)), ok(ListColumn.of("l", DataType.LIST, List.of(List.of(SPEC), List.of()), true))),
+                    null), true)), ok(ListColumn.of("l", DataType.LIST, List.of(List.of(SPEC), List.of()), true))),
                     ok(Schema.of(List.of(u, list)))));
             ok(new ParquetWriter(ParquetOptions.defaults()).write(LOCAL, location, table));
             final var back = read(location);
@@ -188,7 +202,7 @@ class LogicalTests {
         void testAUUIDStatisticIsItsUUIDAndAnyOtherLengthIsNoBound() {
             final var hex = HexFormat.of();
             final var bounds = Bounds.of(new Statistics(null, null, 0L, null,
-                            hex.parseHex("ffffffffffffffffffffffffffffffff"), hex.parseHex("f79c3e09677c4bbda4793f349cb785e7")),
+                    hex.parseHex("ffffffffffffffffffffffffffffffff"), hex.parseHex("f79c3e09677c4bbda4793f349cb785e7")),
                     DataType.UUID, 2, null);
             assertEquals(UUID.fromString(SPEC), bounds.min());
             assertEquals(UUID.fromString("ffffffff-ffff-ffff-ffff-ffffffffffff"), bounds.max());

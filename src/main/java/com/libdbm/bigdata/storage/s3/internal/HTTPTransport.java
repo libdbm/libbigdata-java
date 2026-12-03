@@ -17,7 +17,12 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.concurrent.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Flow;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -84,8 +89,8 @@ public final class HTTPTransport implements Transport {
         request.headers().forEach(builder::header);
         builder.method(request.method(), request.count() == 0 && !"PUT".equals(request.method())
                 && !"POST".equals(request.method()) ? HttpRequest.BodyPublishers.noBody()
-                : new Counted(HttpRequest.BodyPublishers.ofByteArray(request.body(), request.offset(),
-                request.count()), progress));
+                        : new Counted(HttpRequest.BodyPublishers.ofByteArray(request.body(), request.offset(),
+                                request.count()), progress));
         // The request's own timeout stops at the headers; one deadline covers the whole exchange, so the exchange
         // is cancelled when it passes, or when it makes no progress for the idle bound, and a body too slow to arrive
         // stops arriving.
@@ -149,7 +154,8 @@ public final class HTTPTransport implements Transport {
      * A request body's publisher that marks progress as each of its buffers is taken to be sent.
      */
     private record Counted(HttpRequest.BodyPublisher publisher, AtomicLong progress)
-            implements HttpRequest.BodyPublisher {
+            implements
+                HttpRequest.BodyPublisher {
 
         @Override
         public long contentLength() {

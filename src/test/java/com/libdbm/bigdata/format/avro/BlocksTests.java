@@ -1,9 +1,5 @@
 package com.libdbm.bigdata.format.avro;
 
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import com.libdbm.bigdata.core.ErrorDetails;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Result;
@@ -12,16 +8,20 @@ import com.libdbm.bigdata.format.avro.internal.Sink;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.MemoryStorage;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * OCF blocks: a block's record count is checked against what it can hold, and a count of 0 is an empty block; and,
@@ -115,7 +115,7 @@ class BlocksTests {
                 "Avro OCF block declares 3 records in 2 bytes");
         failsWith(reader.read(file("[{\"name\":\"n\",\"type\":\"null\"}]", List.of(Map.entry(1L << 40,
                 new byte[0])))), Kind.LIMIT, "Avro OCF block declares 1099511627776 records that take no bytes, over "
-                + "the 10000000-row cap");
+                        + "the 10000000-row cap");
     }
 
     @Nested

@@ -1,12 +1,18 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.StringColumn;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.scan.ScanOptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.scan.ScanOptions;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -17,9 +23,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.LongStream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Resource probes (a join residual that rejects every pair is in {@link OperatorLimitsTests}): a CPU-bound sort or
@@ -49,7 +57,7 @@ class ResourceTests {
         private static Table rows(final String name) {
             final var n = 3_000_000;
             return ok(Table.of(name, List.of(ok(IntegerColumn.of("v", DataType.INT64, LongStream.range(0, n)
-                            .map(i -> i * 7919 % 2000003).boxed().toList(), false)), ok(StringColumn.of("s",
+                    .map(i -> i * 7919 % 2000003).boxed().toList(), false)), ok(StringColumn.of("s",
                             LongStream.range(0, n).mapToObj(i -> "x" + i * 31 % 99991).toList(), true))),
                     new Schema(List.of(Field.of("v", DataType.INT64, false), Field.of("s", DataType.STRING, true)))));
         }
@@ -189,7 +197,7 @@ class ResourceTests {
          */
         private static Table hot(final String name, final int n) {
             return ok(Table.of(name, List.of(ok(IntegerColumn.of("k", DataType.INT64, Collections.nCopies(n, 0L),
-                            false)), ok(IntegerColumn.of("v", DataType.INT64, LongStream.range(0, n).boxed().toList(), false))),
+                    false)), ok(IntegerColumn.of("v", DataType.INT64, LongStream.range(0, n).boxed().toList(), false))),
                     new Schema(List.of(Field.of("k", DataType.INT64, false), Field.of("v", DataType.INT64, false)))));
         }
 

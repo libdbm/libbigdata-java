@@ -1,21 +1,34 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FloatColumn;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.StringColumn;
+import com.libdbm.bigdata.core.Table;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import com.libdbm.bigdata.core.*;
 
 import java.math.BigInteger;
 import java.time.Duration;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * IN, LIKE, BETWEEN and IS: three-valued IN and NOT IN over value lists, LIKE across line terminators, without
@@ -138,7 +151,7 @@ class PredicatesTests {
     void testINMatchesADecimalColumnAndAgreesWith() {
         three();
         ok(engine.register("d", ok(Table.of("d", List.of(ok(ListColumn.of("n", DataType.DECIMAL,
-                        List.of(BigInteger.valueOf(100), BigInteger.valueOf(250)), false))),
+                List.of(BigInteger.valueOf(100), BigInteger.valueOf(250)), false))),
                 new Schema(List.of(new Field("n", DataType.DECIMAL, false, Map.of(), null, List.of(), 10, 2,
                         null)))))));
         assertEquals(List.of(true, false), truth("SELECT n IN (1.00) AS r FROM d"));
@@ -166,10 +179,10 @@ class PredicatesTests {
     @Test
     void testTheComparisonPathAgrees() {
         ok(engine.register("p", ok(Table.of("p", List.of(
-                        ok(IntegerColumn.of("a", DataType.INT64, List.of(1L, 2L, 3L, 4L), false)),
-                        ok(FloatColumn.of("f", DataType.FLOAT64, List.of(1.0, -0.0, Double.NaN, 2.5), false)),
-                        ok(ListColumn.of("d", DataType.DECIMAL, List.of(BigInteger.valueOf(100), BigInteger.valueOf(250),
-                                BigInteger.valueOf(1000), BigInteger.valueOf(5)), false))),
+                ok(IntegerColumn.of("a", DataType.INT64, List.of(1L, 2L, 3L, 4L), false)),
+                ok(FloatColumn.of("f", DataType.FLOAT64, List.of(1.0, -0.0, Double.NaN, 2.5), false)),
+                ok(ListColumn.of("d", DataType.DECIMAL, List.of(BigInteger.valueOf(100), BigInteger.valueOf(250),
+                        BigInteger.valueOf(1000), BigInteger.valueOf(5)), false))),
                 new Schema(List.of(Field.of("a", DataType.INT64, false), Field.of("f", DataType.FLOAT64, false),
                         new Field("d", DataType.DECIMAL, false, Map.of(), null, List.of(), 10, 2, null)))))));
         assertEquals(List.of(true, true, false, false), truth("SELECT f IN (0, 1) AS r FROM p"));
@@ -294,8 +307,8 @@ class PredicatesTests {
 
     private void coercion() {
         ok(engine.register("t", ok(Table.of("t", List.of(
-                        ok(IntegerColumn.of("n", DataType.INT64, List.of(1L, 2L, 3L), false)),
-                        ok(StringColumn.of("s", List.of("1", "2", "3")))),
+                ok(IntegerColumn.of("n", DataType.INT64, List.of(1L, 2L, 3L), false)),
+                ok(StringColumn.of("s", List.of("1", "2", "3")))),
                 new Schema(List.of(Field.of("n", DataType.INT64), Field.of("s", DataType.STRING)))))));
     }
 

@@ -1,6 +1,10 @@
 package com.libdbm.bigdata.format.dataset.internal;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
 import com.libdbm.bigdata.scan.Scan;
 
 import java.util.ArrayList;
@@ -44,7 +48,7 @@ public record Pushdown(List<String> projection, RowFilter filter) {
      * @return the pushdown, or the failure to read the file's schema
      */
     public static Result<Pushdown, ErrorDetails> of(final Scan scan, final Set<String> keys,
-                                                    final List<String> projection, final RowFilter filter) {
+            final List<String> projection, final RowFilter filter) {
         if (projection == null && filter == null) {
             return Result.ok(NONE);
         }
@@ -66,7 +70,7 @@ public record Pushdown(List<String> projection, RowFilter filter) {
      * @return the pushdown
      */
     public static Pushdown of(final List<String> names, final Set<String> keys, final List<String> projection,
-                              final RowFilter filter) {
+            final RowFilter filter) {
         return new Pushdown(projection(projection, names, keys), filter(filter, names, keys));
     }
 
@@ -75,7 +79,7 @@ public record Pushdown(List<String> projection, RowFilter filter) {
      * row count survives; null (all) for no projection or a file with no columns.
      */
     private static List<String> projection(final List<String> projection, final List<String> names,
-                                           final Set<String> keys) {
+            final Set<String> keys) {
         if (projection == null) {
             return null;
         }

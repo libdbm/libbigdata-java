@@ -1,18 +1,27 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.scan.ScanOptions;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.scan.ScanOptions;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.LongStream;
 
+import static com.libdbm.bigdata.sql.Results.err;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 /**
  * Every failure is an Err, from {@link SQLEngine#execute} and from {@link SQLEngine#stream} alike. A kernel returns
@@ -71,6 +80,22 @@ class FailureTests {
     @Test
     void testKindUnsupportedSELECTStarFROMTLATERALSELECTTNXUNIONALLSELECT1S() {
         fails("SELECT * FROM t, LATERAL (SELECT t.n x UNION ALL SELECT 1) s", Kind.UNSUPPORTED);
+    }
+
+    /**
+     * A failure found as a batch is read (a pattern a row holds, compiled then) keeps its kind and text, from execute
+     * and as the stream's last element.
+     */
+    @Test
+    void testAFailureReadingABatchKeepsItsText() {
+        ok(engine.register("p", ok(Table.rows("p", List.of(Map.of("s", "a", "r", "("))))));
+        final var sql = "SELECT REGEXP_MATCHES(s, r) AS m FROM p";
+        final var executed = err(engine.execute(sql));
+        assertEquals(Kind.INVALID, executed.kind());
+        assertFalse(executed.message().startsWith("internal error"), executed.message());
+        try (var batches = engine.stream(sql)) {
+            assertEquals(executed, err(batches.reduce((first, second) -> second).orElseThrow()));
+        }
     }
 
     @Test

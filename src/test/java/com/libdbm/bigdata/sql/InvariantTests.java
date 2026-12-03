@@ -1,15 +1,23 @@
 package com.libdbm.bigdata.sql;
 
-import org.junit.jupiter.api.Test;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Columns;
+import org.junit.jupiter.api.Test;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link SQLInvariantEvaluator}: violations counted, a column predicate only, trailing input refused, then
@@ -127,8 +135,9 @@ class InvariantTests {
         assertEquals("Delta invariant \"COUNT(*) > 0\" cannot be evaluated: An aggregate function is not allowed "
                 + "in WHERE; use HAVING", failsWith(evaluator.violations(t, "COUNT(*) > 0"), Kind.INVALID).message());
         assertEquals("Delta invariant \"nope > 0\" cannot be evaluated: Unknown column: nope (for the string "
-                + "'nope', use single quotes)", failsWith(evaluator.violations(t, "nope > 0"), Kind.INVALID)
-                .message());
+                + "'nope', use single quotes)",
+                failsWith(evaluator.violations(t, "nope > 0"), Kind.INVALID)
+                        .message());
         assertEquals("Delta invariant \"t.id > 0\" cannot be evaluated: Unknown column: t.id",
                 failsWith(evaluator.violations(t, "t.id > 0"), Kind.INVALID).message());
         for (final var predicate : List.of("id > 0 ORDER BY id", "", "id >")) {

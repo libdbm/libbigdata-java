@@ -1,27 +1,52 @@
 package com.libdbm.bigdata.sql;
 
-import org.junit.jupiter.api.Assumptions;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.StringColumn;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.sql.internal.MemoryManager;
 import com.libdbm.bigdata.sql.internal.PhysicalPlan;
 import com.libdbm.bigdata.sql.internal.logical.LogicalPlan;
 import com.libdbm.bigdata.sql.internal.physical.PhysicalHashJoin;
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
 import java.util.stream.LongStream;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static com.libdbm.bigdata.sql.JoinResidualTests.*;
+import static com.libdbm.bigdata.sql.JoinResidualTests.brute;
+import static com.libdbm.bigdata.sql.JoinResidualTests.expected;
+import static com.libdbm.bigdata.sql.JoinResidualTests.ids;
+import static com.libdbm.bigdata.sql.JoinResidualTests.less;
+import static com.libdbm.bigdata.sql.JoinResidualTests.numbers;
+import static com.libdbm.bigdata.sql.JoinResidualTests.pairs;
+import static com.libdbm.bigdata.sql.JoinResidualTests.side;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The grace hash join, the block nested loop and the cross join's spill: the grace hash join matches the join in
@@ -51,7 +76,7 @@ class JoinSpillTests {
     Path directory;
 
     private static Table ints(final String name, final List<String> columns, final List<List<Long>> values,
-                              final List<Boolean> nullable) {
+            final List<Boolean> nullable) {
         final var built = new ArrayList<Column>();
         final var fields = new ArrayList<Field>();
         for (var i = 0; i < columns.size(); i++) {
@@ -76,7 +101,7 @@ class JoinSpillTests {
             lv.add("l" + x % 5);
         }
         return ok(Table.of("l", List.of(ok(IntegerColumn.of("id", DataType.INT64, id, false)),
-                        ok(IntegerColumn.of("k", DataType.INT64, k, true)), ok(StringColumn.of("lv", lv, false))),
+                ok(IntegerColumn.of("k", DataType.INT64, k, true)), ok(StringColumn.of("lv", lv, false))),
                 new Schema(List.of(Field.of("id", DataType.INT64, false), Field.of("k", DataType.INT64, true),
                         Field.of("lv", DataType.STRING, false)))));
     }
@@ -94,8 +119,9 @@ class JoinSpillTests {
             rv.add("r" + x % 6);
         }
         return ok(Table.of("r", List.of(ok(IntegerColumn.of("rk", DataType.INT64, rk, true)),
-                ok(StringColumn.of("rv", rv, false))), new Schema(List.of(Field.of("rk", DataType.INT64, true),
-                Field.of("rv", DataType.STRING, false)))));
+                ok(StringColumn.of("rv", rv, false))),
+                new Schema(List.of(Field.of("rk", DataType.INT64, true),
+                        Field.of("rv", DataType.STRING, false)))));
     }
 
     private static Map<String, Table> sides() {
@@ -133,7 +159,7 @@ class JoinSpillTests {
 
     private static Table decimals(final String name, final List<Long> unscaled, final int scale) {
         return ok(Table.of(name, List.of(ok(ListColumn.of("d", DataType.DECIMAL,
-                        unscaled.stream().map(BigInteger::valueOf).toList(), false))),
+                unscaled.stream().map(BigInteger::valueOf).toList(), false))),
                 new Schema(List.of(Field.decimal("d", 10, scale).withNullable(false)))));
     }
 
@@ -154,14 +180,16 @@ class JoinSpillTests {
         }
         return ok(Table.of(name, List.of(ok(IntegerColumn.of(prefix + "k", DataType.INT64, LongStream.range(0, n)
                 .map(i -> n - i).boxed().toList(), false)), ok(ListColumn.of(prefix + "payload", DataType.LIST,
-                payload, true))), new Schema(List.of(Field.of(prefix + "k", DataType.INT64, false),
-                Field.nested(prefix + "payload", DataType.LIST, List.of(Field.of("element", DataType.INT64)))))));
+                        payload, true))),
+                new Schema(List.of(Field.of(prefix + "k", DataType.INT64, false),
+                        Field.nested(prefix + "payload", DataType.LIST,
+                                List.of(Field.of("element", DataType.INT64)))))));
     }
 
     // cross join spill
 
     private static PhysicalHashJoin join(final PhysicalPlan left, final PhysicalPlan right,
-                                         final LogicalPlan.Join.Type type, final EngineOptions options) {
+            final LogicalPlan.Join.Type type, final EngineOptions options) {
         return new PhysicalHashJoin(left, right, List.of(new PhysicalHashJoin.Equality(new PhysicalHashJoin.Reference(
                 left.schema().fields().getFirst().name(), null), new PhysicalHashJoin.Reference("k", null))), type,
                 null, false, options);
@@ -244,7 +272,7 @@ class JoinSpillTests {
     void testUSINGKDedupsTheKeyColumnUnderSpill() throws IOException {
         final var keys = LongStream.range(0, 50).boxed().toList();
         final var dim = ok(Table.of("d", List.of(ok(IntegerColumn.of("k", DataType.INT64, keys, false)),
-                        ok(StringColumn.of("dv", keys.stream().map(i -> "d" + i).toList(), false))),
+                ok(StringColumn.of("dv", keys.stream().map(i -> "d" + i).toList(), false))),
                 new Schema(List.of(Field.of("k", DataType.INT64, false), Field.of("dv", DataType.STRING, false)))));
         final var tables = Map.of("l", left(3000), "d", dim);
         final var sql = "SELECT * FROM l JOIN d USING (k)";
@@ -695,6 +723,15 @@ class JoinSpillTests {
         assertEquals(0, SortSpillTests.files(directory));
     }
 
+    /**
+     * A spilled partition of either join, hash or mark, may hold the threshold in memory, but never less than 1 MiB.
+     */
+    @Test
+    void testAPartitionHoldsTheThresholdButNeverLessThanAMebibyte() {
+        assertEquals(EngineOptions.PARTITION, EngineOptions.builder().threshold(1000).build().partition());
+        assertEquals(8L << 20, EngineOptions.builder().threshold(8L << 20).build().partition());
+    }
+
     @Test
     void testASpilledJoinWhoseInputFailsReturnsItsRuns() {
         // The build side's 5,000 rows pass the 20,000-byte threshold and are partitioned before its input returns
@@ -702,11 +739,11 @@ class JoinSpillTests {
         final var manager = new MemoryManager(1L << 30, false);
         final var schema = Inputs.schema("k", false);
         final var plan = join(Inputs.feed(0, 10, 1000, Inputs.schema("j", true)), Inputs.failing(schema,
-                        Inputs.batch(schema, LongStream.range(0, 5000).boxed().toList())), LogicalPlan.Join.Type.INNER,
+                Inputs.batch(schema, LongStream.range(0, 5000).boxed().toList())), LogicalPlan.Join.Type.INNER,
                 EngineOptions.builder().threshold(20000).build());
         Inputs.run(directory, manager, () -> {
             final var operator = plan.execute();
-            failsWith(operator.next(), Kind.IO, Inputs.FAILED);
+            failsWith(Malformed.caught(operator::next), Kind.IO, Inputs.FAILED);
             assertTrue(Inputs.spilled(directory) > 0, "the build side is partitioned");
             operator.close();
             assertEquals(0, manager.used());

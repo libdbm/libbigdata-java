@@ -1,6 +1,10 @@
 package com.libdbm.bigdata.core;
 
-import java.util.*;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.function.IntUnaryOperator;
 
 /**
@@ -19,12 +23,12 @@ public final class BoolColumn implements Column {
     private final boolean nulls;
 
     private BoolColumn(final String name, final int size, final byte[] bits, final byte[] bitmap,
-                       final boolean nullable) {
+            final boolean nullable) {
         this(name, size, bits, bitmap, nullable, 0);
     }
 
     private BoolColumn(final String name, final int size, final byte[] bits, final byte[] bitmap,
-                       final boolean nullable, final int start) {
+            final boolean nullable, final int start) {
         this.name = name;
         this.size = size;
         this.bits = bits;
@@ -54,7 +58,7 @@ public final class BoolColumn implements Column {
      * @return the column, or an Err of kind INVALID for a null when {@code nullable} is false
      */
     public static Result<BoolColumn, ErrorDetails> of(final String name, final List<Boolean> values,
-                                                      final boolean nullable) {
+            final boolean nullable) {
         final var count = values.size();
         final var bits = Bitmap.allocate(count);
         final var bitmap = nullable ? Bitmap.allocate(count) : null;

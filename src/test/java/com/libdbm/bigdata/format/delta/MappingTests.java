@@ -1,31 +1,53 @@
 package com.libdbm.bigdata.format.delta;
 
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.BoolColumn;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FilterOp;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.format.delta.internal.Schemas;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.sql.EngineOptions;
 import com.libdbm.bigdata.sql.SQLEngine;
 import com.libdbm.bigdata.storage.MemoryStorage;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URISyntaxException;
 import java.nio.file.Path;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.TimeZone;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static com.libdbm.bigdata.format.delta.ReaderTests.*;
+import static com.libdbm.bigdata.format.delta.ReaderTests.READER;
 import static com.libdbm.bigdata.format.delta.ReaderTests.add;
-import static com.libdbm.bigdata.format.delta.ReplayTests.*;
+import static com.libdbm.bigdata.format.delta.ReaderTests.metadata;
+import static com.libdbm.bigdata.format.delta.ReaderTests.parquet;
+import static com.libdbm.bigdata.format.delta.ReaderTests.protocol;
+import static com.libdbm.bigdata.format.delta.ReaderTests.read;
+import static com.libdbm.bigdata.format.delta.ReaderTests.row;
+import static com.libdbm.bigdata.format.delta.ReaderTests.schema;
+import static com.libdbm.bigdata.format.delta.ReaderTests.table;
+import static com.libdbm.bigdata.format.delta.ReplayTests.ROOT;
+import static com.libdbm.bigdata.format.delta.ReplayTests.commit;
+import static com.libdbm.bigdata.format.delta.ReplayTests.fixtures;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The {@code columnMapping} (name mode) and {@code timestampNtz} reads. Over tables built at test time (Parquet files
@@ -191,7 +213,7 @@ class MappingTests {
                 parquet(storage, "a.parquet", table(plain, List.of(row("id", 1L, "other", 2L))));
                 // The fields' physical names (each the other's name) are ignored without name mode.
                 commit(storage, 0, protocol(2, 5, null, null), metadata(schema(mapped(Field.of("id",
-                                DataType.INT64), 1, "other"), mapped(Field.of("other", DataType.INT64), 2, "id")), List.of(),
+                        DataType.INT64), 1, "other"), mapped(Field.of("other", DataType.INT64), 2, "id")), List.of(),
                         configuration), add("a.parquet"));
                 assertEquals(List.of(row("id", 1L, "other", 2L)), read(storage, ScanOptions.defaults()).rows());
             }
@@ -221,8 +243,10 @@ class MappingTests {
             final var root = FixtureTests.location(FixtureTests.copy("spark_mapped", directory.resolve("t")));
             failsWith(new DeltaWriter(DeltaOptions.defaults()).write(FixtureTests.LOCAL, root, ok(Table.rows("t",
                     List.of(Map.of("id", 5L))))), Kind.UNSUPPORTED);
-            failsWith(new DeltaMutations(FixtureTests.LOCAL, root, DeltaOptions.defaults()).delete(rows ->
-                    BoolColumn.of("w", Collections.nCopies(rows.size(), true)), null), Kind.UNSUPPORTED);
+            failsWith(
+                    new DeltaMutations(FixtureTests.LOCAL, root, DeltaOptions.defaults())
+                            .delete(rows -> BoolColumn.of("w", Collections.nCopies(rows.size(), true)), null),
+                    Kind.UNSUPPORTED);
             assertEquals(4, ok(new DeltaReader(DeltaOptions.defaults()).read(FixtureTests.LOCAL, root,
                     ScanOptions.defaults())).size());
         }
@@ -276,7 +300,7 @@ class MappingTests {
         void testWritesAreRefused(@TempDir final Path directory) throws IOException, URISyntaxException {
             final var root = FixtureTests.location(FixtureTests.copy("rs_ntz", directory.resolve("t")));
             failsWith(new DeltaWriter(DeltaOptions.defaults()).write(FixtureTests.LOCAL, root, ok(Table.rows("t",
-                            List.of(Map.of("id", 3L, "ts", Instant.parse("2024-01-01T00:00:00Z")))))), Kind.UNSUPPORTED,
+                    List.of(Map.of("id", 3L, "ts", Instant.parse("2024-01-01T00:00:00Z")))))), Kind.UNSUPPORTED,
                     "timestampNtz");
         }
 
@@ -286,7 +310,8 @@ class MappingTests {
             assertEquals(DataType.TIMESTAMP, table.schema().field("ts").orElseThrow().type());
             assertEquals(6000, table.size());
             assertEquals(List.of(Instant.parse("2020-01-01T00:00:00Z"), Instant.parse("2020-01-01T00:00:37Z"),
-                    Instant.parse("2020-01-01T00:01:14Z")), table.column("ts").value().orElseThrow().values().subList(0, 3));
+                    Instant.parse("2020-01-01T00:01:14Z")),
+                    table.column("ts").value().orElseThrow().values().subList(0, 3));
         }
 
         @Test
@@ -305,8 +330,9 @@ class MappingTests {
         void testANestedTimestampNtzNeedsTheFeature() {
             final var storage = new MemoryStorage();
             final var schema = schema(Field.nested("info", DataType.STRUCT, List.of(Field.of("at",
-                    DataType.TIMESTAMP))), Field.nested("tags", DataType.LIST, List.of(Field.of("element",
-                    DataType.TIMESTAMP))));
+                    DataType.TIMESTAMP))), Field.nested("tags", DataType.LIST, List.of(
+                            Field.of("element",
+                                    DataType.TIMESTAMP))));
             commit(storage, 0, protocol(1, 2, null, null), metadata(schema).replace("\\\"timestamp\\\"",
                     "\\\"timestamp_ntz\\\""));
             failsWith(READER.schema(storage, ROOT), Kind.UNSUPPORTED, "column \"info.at\" is timestamp_ntz");

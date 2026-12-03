@@ -1,28 +1,45 @@
 package com.libdbm.bigdata.format.arrow;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FilterOp;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Limits;
 import com.libdbm.bigdata.scan.Context;
 import com.libdbm.bigdata.scan.Formats;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.math.BigInteger;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.stream.LongStream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The arrow format's registration and {@link ArrowScan}: the three extensions, the format found by its magic
@@ -54,8 +71,9 @@ class ScanTests {
         final var ids = LongStream.range(0, count).boxed().map(Object.class::cast).toList();
         final var names = LongStream.range(0, count).mapToObj(i -> (Object) ("n" + i)).toList();
         return ok(Table.of("t", List.of(ok(ListColumn.of("id", DataType.INT64, ids, false)),
-                ok(ListColumn.of("name", DataType.STRING, names, false))), new Schema(List.of(
-                Field.of("id", DataType.INT64, false), Field.of("name", DataType.STRING, false)))));
+                ok(ListColumn.of("name", DataType.STRING, names, false))),
+                new Schema(List.of(
+                        Field.of("id", DataType.INT64, false), Field.of("name", DataType.STRING, false)))));
     }
 
     static ArrowWriter writer(final boolean stream) {
@@ -91,7 +109,7 @@ class ScanTests {
                 Field.nested("st", DataType.STRUCT, List.of(Field.of("a", DataType.INT64, true),
                         Field.of("z", DataType.STRING, true))),
                 Field.nested("m", DataType.MAP, List.of(Field.nested("key_value", DataType.STRUCT,
-                                List.of(Field.of("key", DataType.STRING, false), Field.of("value", DataType.INT64, true)))
+                        List.of(Field.of("key", DataType.STRING, false), Field.of("value", DataType.INT64, true)))
                         .withNullable(false))));
         final var columns = List.of(column("n", DataType.NULL, null, null, null),
                 column("b", DataType.BOOLEAN, true, null, false), column("i8", DataType.INT8, -128L, null, 127L),
@@ -288,7 +306,7 @@ class ScanTests {
     void testTheBlockCapRefusesALargeBatchBeforeItIsRead() {
         // A record batch over the block is LIMIT, with the reader's message.
         try (var batches = ArrowScan.builder(LOCAL, file).block(64L).build().batches(10, null, null)) {
-            failsWith(batches.toList().getFirst(), Kind.LIMIT, "exceeds maxBlockBytes=64");
+            failsWith(batches.toList().getFirst(), Kind.LIMIT, "exceeds maxBytes=64");
         }
         try (var batches = ArrowScan.builder(LOCAL, stream).block(64L).build().batches(10, null, null)) {
             failsWith(batches.toList().getFirst(), Kind.LIMIT, "exceeds maxBytes=64");
@@ -304,7 +322,7 @@ class ScanTests {
         }
         // A read is the batches collected, so the block bounds it too.
         failsWith(ArrowScan.builder(LOCAL, file).block(64L).build().read(ScanOptions.defaults()), Kind.LIMIT,
-                "exceeds maxBlockBytes=64");
+                "exceeds maxBytes=64");
     }
 
     /**
@@ -329,8 +347,7 @@ class ScanTests {
             failsWith(ArrowScan.builder(LOCAL, location).build().read(ScanOptions.builder().maxBytes(100_000L)
                     .build()), Kind.LIMIT, "Arrow file exceeds maxBytes=100000");
             failsWith(ArrowScan.builder(LOCAL, location).block(100_000L).build().read(ScanOptions.builder()
-                    .maxBytes(null).projection(List.of("b")).build()), Kind.LIMIT, "exceeds max"
-                    + (stream ? "Bytes" : "BlockBytes") + "=100000");
+                    .maxBytes(null).projection(List.of("b")).build()), Kind.LIMIT, "exceeds maxBytes=100000");
         }
     }
 

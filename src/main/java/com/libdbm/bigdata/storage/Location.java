@@ -77,7 +77,7 @@ public final class Location {
      * {@code result}, with a failure restated as a corrupt table path.
      */
     private static Result<Location, ErrorDetails> table(final String reference,
-                                                        final Result<Location, ErrorDetails> result) {
+            final Result<Location, ErrorDetails> result) {
         if (result instanceof Ok) {
             return result;
         }

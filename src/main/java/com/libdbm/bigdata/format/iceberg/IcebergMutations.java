@@ -1,18 +1,48 @@
 package com.libdbm.bigdata.format.iceberg;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.Err;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Backoff;
 import com.libdbm.bigdata.core.internal.Binding;
+import com.libdbm.bigdata.core.internal.Columns;
 import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.core.internal.Roaring;
-import com.libdbm.bigdata.format.iceberg.internal.*;
-import com.libdbm.bigdata.scan.*;
+import com.libdbm.bigdata.format.iceberg.internal.Commits;
+import com.libdbm.bigdata.format.iceberg.internal.Deletes;
+import com.libdbm.bigdata.format.iceberg.internal.Files;
+import com.libdbm.bigdata.format.iceberg.internal.Metadata;
+import com.libdbm.bigdata.format.iceberg.internal.Output;
+import com.libdbm.bigdata.format.iceberg.internal.Paths;
+import com.libdbm.bigdata.format.iceberg.internal.Planner;
+import com.libdbm.bigdata.format.iceberg.internal.Rewrites;
+import com.libdbm.bigdata.format.iceberg.internal.Schemas;
+import com.libdbm.bigdata.format.iceberg.internal.Specs;
+import com.libdbm.bigdata.scan.Context;
+import com.libdbm.bigdata.scan.External;
+import com.libdbm.bigdata.scan.Mutations;
+import com.libdbm.bigdata.scan.Reads;
+import com.libdbm.bigdata.scan.ScanOptions;
+import com.libdbm.bigdata.scan.internal.Changes;
 import com.libdbm.bigdata.scan.internal.Rows;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Storage;
 import com.libdbm.bigdata.storage.internal.Staging;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.OptionalLong;
 import java.util.function.Function;
 import java.util.stream.Stream;
 
@@ -94,7 +124,7 @@ public final class IcebergMutations implements Mutations {
      * {@code staged}.
      */
     private static Result<OptionalLong, ErrorDetails> drive(final List<Location> staged, final Run run,
-                                                            final Changes.Change change) {
+            final Changes.Change change) {
         final boolean changed;
         try {
             changed = Changes.drive(run, change);
@@ -192,12 +222,12 @@ public final class IcebergMutations implements Mutations {
      */
     @Override
     public Result<OptionalLong, ErrorDetails> update(final Where where, final Map<String, Setter> set,
-                                                     final Reads reads) {
+            final Reads reads) {
         Objects.requireNonNull(where, "where");
         Objects.requireNonNull(set, "set");
         return statement(staged -> {
             final var scan = scan(reads == null ? null : reads.filter());
-            Changes.assignable(set.keySet(), scan.schema(), root.toString());
+            Rows.assignable(set.keySet(), scan.schema(), root.toString());
             if (scan.snapshot() == null) {
                 return Result.ok(OptionalLong.empty());
             }
@@ -223,8 +253,8 @@ public final class IcebergMutations implements Mutations {
      */
     @Override
     public Result<OptionalLong, ErrorDetails> merge(final Table source, final List<String> on,
-                                                    final Map<String, Pair> update, final boolean delete, final boolean insert, final Pair condition,
-                                                    final Inserting inserting) {
+            final Map<String, Pair> update, final boolean delete, final boolean insert, final Pair condition,
+            final Inserting inserting) {
         return merge(source, on, update, delete, insert, condition, inserting, ScanOptions.defaults());
     }
 
@@ -252,7 +282,7 @@ public final class IcebergMutations implements Mutations {
      * source before merging"; LIMIT for a source over a cap
      */
     public Result<OptionalLong, ErrorDetails> merge(final Table source, final List<String> on,
-                                                    final Map<String, Pair> update, final boolean delete, final boolean insert, final ScanOptions caps) {
+            final Map<String, Pair> update, final boolean delete, final boolean insert, final ScanOptions caps) {
         return merge(source, on, update, delete, insert, null, null, caps);
     }
 
@@ -260,8 +290,8 @@ public final class IcebergMutations implements Mutations {
      * The merge of {@link #merge(Table, List, Map, boolean, boolean, ScanOptions)} with its condition and inserts.
      */
     private Result<OptionalLong, ErrorDetails> merge(final Table source, final List<String> on,
-                                                     final Map<String, Pair> update, final boolean delete, final boolean insert, final Pair condition,
-                                                     final Inserting inserting, final ScanOptions caps) {
+            final Map<String, Pair> update, final boolean delete, final boolean insert, final Pair condition,
+            final Inserting inserting, final ScanOptions caps) {
         Objects.requireNonNull(source, "source");
         Objects.requireNonNull(on, "on");
         Objects.requireNonNull(caps, "caps");
@@ -270,7 +300,8 @@ public final class IcebergMutations implements Mutations {
             final var metadata = head();
             final var schema = Planner.bind(metadata.json(), null, null, name).schema();
             Malformed.unwrap(binding.check(schema, "Iceberg", name));
-            final var lookup = new Changes.Lookup(source, on, schema, name, update, delete, insert, caps.maxRows(),
+            final var lookup = new Changes.Lookup("Iceberg", source, on, schema, name, update, delete, insert,
+                    caps.maxRows(),
                     caps.maxBytes(), condition, inserting);
             // A target file whose bounds lie outside the source's key range holds no match, so it is passed over.
             final var scan = scan(metadata, Rows.range(lookup.rows(), on, schema).orElse(null));
@@ -345,7 +376,7 @@ public final class IcebergMutations implements Mutations {
      * only the identity fields of the file's own spec count.
      */
     private Changes.Decision decide(final Planner.Scan scan, final Planner.File file, final Where where,
-                                    final Reads reads) {
+            final Reads reads) {
         if (reads == null) {
             return Changes.Decision.READ;
         }
@@ -364,8 +395,40 @@ public final class IcebergMutations implements Mutations {
         return Changes.decide(where, reads, sources.keySet(), scan.schema(), open -> {
             final var values = new HashMap<String, Object>();
             sources.forEach((column, field) -> values.put(column, partition.get(field)));
-            return Changes.row(open, values);
+            return row(open, values);
         });
+    }
+
+    /**
+     * Whether the table property {@code property} of {@code json} chooses merge-on-read, rather than copy-on-write
+     * (the default, as Iceberg's).
+     *
+     * @throws Malformed UNSUPPORTED "Iceberg &lt;property&gt; is &lt;value&gt;; copy-on-write and merge-on-read are
+     *                   supported" for any other value
+     */
+    private static boolean reads(final Map<String, Object> json, final String property) {
+        final var value = json.get("properties") instanceof Map<?, ?> properties ? properties.get(property) : null;
+        if (value == null || "copy-on-write".equals(value)) {
+            return false;
+        }
+        if ("merge-on-read".equals(value)) {
+            return true;
+        }
+        throw Malformed.unsupported("Iceberg " + property + " is " + value + "; copy-on-write and merge-on-read are "
+                + "supported");
+    }
+
+    /**
+     * A one-row table of {@code values} over {@code schema}, a value it lacks NULL.
+     *
+     * @throws Malformed INVALID for a value its column cannot hold
+     */
+    private static Table row(final Schema schema, final Map<String, Object> values) {
+        final var columns = new ArrayList<Column>(schema.size());
+        for (final var field : schema.fields()) {
+            columns.add(Malformed.unwrap(Columns.of(field, Collections.singletonList(values.get(field.name())))));
+        }
+        return Malformed.unwrap(Table.of(Files.NAME, columns, schema));
     }
 
     /**
@@ -389,11 +452,11 @@ public final class IcebergMutations implements Mutations {
         private final List<Planner.File> removed = new ArrayList<>();
 
         Run(final Planner.Scan scan, final String property, final Function<Planner.File, Changes.Decision> decider,
-            final Where where) {
+                final Where where) {
             final var name = root.toString();
             final var json = scan.metadata().json();
             this.scan = scan;
-            this.marks = property != null && Changes.mode(json, property) == Changes.Mode.READ;
+            this.marks = property != null && reads(json, property);
             this.decider = decider;
             this.where = where;
             this.committed = Metadata.schema(json, name);
@@ -410,7 +473,7 @@ public final class IcebergMutations implements Mutations {
         }
 
         @Override
-        public boolean marks() {
+        public boolean marks(final boolean every) {
             return marks;
         }
 

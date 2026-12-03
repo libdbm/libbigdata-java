@@ -1,6 +1,10 @@
 package com.libdbm.bigdata.format.avro.internal;
 
-import java.util.*;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * A parsed Avro schema, without decoding state. It is immutable, so one parse serves

@@ -1,6 +1,12 @@
 package com.libdbm.bigdata.dataframe.internal;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.sql.internal.Catalog;
 import com.libdbm.bigdata.sql.internal.Kernels;
 import com.libdbm.bigdata.sql.internal.logical.LogicalExpression;

@@ -1,15 +1,15 @@
 package com.libdbm.bigdata.storage.s3;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
 import com.libdbm.bigdata.core.ErrorDetails;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.storage.s3.internal.Client;
 import com.libdbm.bigdata.storage.s3.internal.Reply;
 import com.libdbm.bigdata.storage.s3.internal.Transport;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -19,16 +19,26 @@ import java.net.Socket;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.util.*;
-import java.util.concurrent.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
+import static com.libdbm.bigdata.sql.Results.err;
+import static com.libdbm.bigdata.sql.Results.failsWith;
+import static com.libdbm.bigdata.sql.Results.ok;
+import static com.libdbm.bigdata.storage.s3.FakeS3.at;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static com.libdbm.bigdata.sql.Results.*;
-import static com.libdbm.bigdata.storage.s3.FakeS3.at;
 
 /**
  * Tests the retries of an {@link S3Storage}, its retry budget and backoff, the hashing of request bodies and the

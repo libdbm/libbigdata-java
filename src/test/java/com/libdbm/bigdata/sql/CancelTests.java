@@ -1,9 +1,14 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -14,9 +19,11 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.LongStream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link SQLEngine#cancel}: the statements and streams in flight end, through their deadlines, so a dispose after it
@@ -37,7 +44,7 @@ class CancelTests {
         final var engine = ok(SQLEngine.open(EngineOptions.builder().directory(directory).unbounded(true)
                 .threshold(1 << 16).build()));
         ok(engine.register("b", ok(Table.of("b", List.of(ok(IntegerColumn.of("v", DataType.INT64,
-                        LongStream.range(0, ROWS).map(i -> i * 7919 % 4000037).boxed().toList(), false))),
+                LongStream.range(0, ROWS).map(i -> i * 7919 % 4000037).boxed().toList(), false))),
                 new Schema(List.of(Field.of("v", DataType.INT64, true)))))));
         return engine;
     }

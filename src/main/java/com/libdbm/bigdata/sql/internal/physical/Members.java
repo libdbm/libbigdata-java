@@ -27,7 +27,7 @@ final class Members {
     private final int mask;
 
     private Members(final DataType domain, final long low, final long high, final byte[] bits, final long[] slots,
-                    final byte[] used, final int mask) {
+            final byte[] used, final int mask) {
         this.domain = domain;
         this.low = low;
         this.high = high;

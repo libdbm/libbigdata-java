@@ -1,21 +1,37 @@
 package com.libdbm.bigdata.format.delta;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Backoff;
 import com.libdbm.bigdata.core.internal.Binding;
 import com.libdbm.bigdata.core.internal.Malformed;
-import com.libdbm.bigdata.core.internal.Roaring;
-import com.libdbm.bigdata.format.delta.DeltaLog.Action;
-import com.libdbm.bigdata.format.delta.DeltaLog.Add;
 import com.libdbm.bigdata.format.delta.DeltaLog.Protocol;
-import com.libdbm.bigdata.format.delta.internal.*;
-import com.libdbm.bigdata.scan.*;
+import com.libdbm.bigdata.format.delta.internal.Commits;
+import com.libdbm.bigdata.format.delta.internal.Files;
+import com.libdbm.bigdata.format.delta.internal.Run;
+import com.libdbm.bigdata.format.delta.internal.Schemas;
+import com.libdbm.bigdata.format.delta.internal.Times;
+import com.libdbm.bigdata.scan.Context;
+import com.libdbm.bigdata.scan.External;
+import com.libdbm.bigdata.scan.InvariantEvaluator;
+import com.libdbm.bigdata.scan.Mutations;
+import com.libdbm.bigdata.scan.Reads;
+import com.libdbm.bigdata.scan.ScanOptions;
+import com.libdbm.bigdata.scan.internal.Changes;
 import com.libdbm.bigdata.scan.internal.Rows;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Storage;
 
-import java.util.*;
-import java.util.stream.IntStream;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.OptionalLong;
 
 /**
  * The row-level writes of the Delta table at one location: INSERT as an append
@@ -183,7 +199,7 @@ public final class DeltaMutations implements Mutations {
      */
     @Override
     public Result<OptionalLong, ErrorDetails> update(final Where where, final Map<String, Setter> set,
-                                                     final Reads reads) {
+            final Reads reads) {
         Objects.requireNonNull(where, "where");
         Objects.requireNonNull(set, "set");
         return run(written -> update(where, set, reads, written));
@@ -206,8 +222,8 @@ public final class DeltaMutations implements Mutations {
      */
     @Override
     public Result<OptionalLong, ErrorDetails> merge(final Table source, final List<String> on,
-                                                    final Map<String, Pair> update, final boolean delete, final boolean insert, final Pair condition,
-                                                    final Inserting inserting) {
+            final Map<String, Pair> update, final boolean delete, final boolean insert, final Pair condition,
+            final Inserting inserting) {
         return merge(source, on, update, delete, insert, condition, inserting, ScanOptions.defaults());
     }
 
@@ -215,7 +231,7 @@ public final class DeltaMutations implements Mutations {
      * {@link #merge(Table, List, Map, boolean, boolean)} with the source capped by {@code caps}.
      */
     Result<OptionalLong, ErrorDetails> merge(final Table source, final List<String> on, final Map<String, Pair> update,
-                                             final boolean delete, final boolean insert, final ScanOptions caps) {
+            final boolean delete, final boolean insert, final ScanOptions caps) {
         return merge(source, on, update, delete, insert, null, null, caps);
     }
 
@@ -223,13 +239,12 @@ public final class DeltaMutations implements Mutations {
      * {@link #merge(Table, List, Map, boolean, boolean, Pair, Inserting)} with the source capped by {@code caps}.
      */
     private Result<OptionalLong, ErrorDetails> merge(final Table source, final List<String> on,
-                                                     final Map<String, Pair> update, final boolean delete, final boolean insert, final Pair condition,
-                                                     final Inserting inserting, final ScanOptions caps) {
+            final Map<String, Pair> update, final boolean delete, final boolean insert, final Pair condition,
+            final Inserting inserting, final ScanOptions caps) {
         Objects.requireNonNull(source, "source");
         Objects.requireNonNull(on, "on");
         Objects.requireNonNull(caps, "caps");
-        return run(written -> Merges.merge(commits, log, source, on, update, delete, insert, condition, inserting,
-                caps.maxRows(), caps.maxBytes(), written, binding));
+        return run(written -> merge(source, on, update, delete, insert, condition, inserting, caps, written));
     }
 
     /**
@@ -275,229 +290,71 @@ public final class DeltaMutations implements Mutations {
     }
 
     private Result<OptionalLong, ErrorDetails> update(final Where where, final Map<String, Setter> set,
-                                                      final Reads reads, final List<String> written) {
+            final Reads reads, final List<String> written) {
         final var snapshot = Malformed.unwrap(log.snapshot(null, null));
         commits.writable(snapshot, false);
         final var physical = Schemas.fromJSON(snapshot.metadata().schema());
         check(physical);
-        // An assignment to a column the table lacks (a typo) would be dropped when the rows are rebuilt against the
-        // schema, committing a version that changed nothing.
-        final var names = physical.names();
-        for (final var column : set.keySet()) {
-            if (!names.contains(column)) {
-                throw new Malformed(new ErrorDetails(Kind.INVALID, "Update assigns to \"" + column + "\", which is "
-                        + "not a column of " + root + " (" + String.join(", ", names) + ")"));
-            }
-        }
-        final var now = System.currentTimeMillis();
-        final var version = Malformed.unwrap(log.versions()).getLast() + 1;
-        final var parts = new Parts(storage, root, options.parquet(), snapshot.metadata().partitions(), version, now,
-                options.maxPartitions());
-        final var vectors = Commits.vectors(snapshot);
+        Rows.assignable(set.keySet(), physical, root.toString());
         final var filter = Files.prunable(reads == null ? null : reads.filter(), physical);
-        final var pack = commits.pack(written);
-        final var actions = new ArrayList<Action>();
-        try {
-            for (final var add : snapshot.files()) {
-                final var skip = commits.skip(add, where, reads, filter, snapshot, physical);
-                if (skip == Commits.Skip.PASS) {
-                    continue;
-                }
-                if (skip == Commits.Skip.ALL) {
-                    // Every live row matches: the file is rewritten whole, with no predicate pass.
-                    try (var live = commits.live(add, physical, commits.deleted(add))) {
-                        final var rewritten = parts.write(live.map(part -> commits.checked(snapshot,
-                                Parts.stored(Malformed.unwrap(Rows.assign(part.rows(), IntStream.range(0,
-                                        part.rows().size()).toArray(), set)), physical))));
-                        actions.add(Commits.remove(add, now));
-                        actions.addAll(rewritten);
-                    }
-                    continue;
-                }
-                if (vectors) {
-                    actions.addAll(vectored(snapshot, add, where, set, physical, parts, now, pack));
-                    continue;
-                }
-                // Keyed by live-row ordinal, so the rewrite pass reuses each answer and where decides every row
-                // once.
-                final var matched = new Roaring();
-                final var ordinal = new long[1];
-                try (var live = commits.live(add, physical, commits.deleted(add))) {
-                    live.forEach(part -> {
-                        final var answers = Commits.matches(where, part.rows());
-                        for (var j = 0; j < part.rows().size(); j++) {
-                            if (Boolean.TRUE.equals(answers.value(j))) {
-                                matched.add(ordinal[0] + j);
-                            }
-                        }
-                        ordinal[0] += part.rows().size();
-                    });
-                }
-                if (matched.isEmpty()) {
-                    continue;
-                }
-                final var cursor = new long[1];
-                try (var live = commits.live(add, physical, commits.deleted(add))) {
-                    final var replacements = parts.write(live.map(part -> {
-                        final var rows = part.rows();
-                        final var start = cursor[0];
-                        cursor[0] += rows.size();
-                        final var picks = IntStream.range(0, rows.size()).filter(j -> matched.contains(start + j))
-                                .toArray();
-                        return commits.checked(snapshot, Parts.stored(Malformed.unwrap(Rows.assign(rows, picks,
-                                set)), physical));
-                    }));
-                    actions.add(Commits.remove(add, now));
-                    actions.addAll(replacements);
-                }
-            }
-        } finally {
-            // Recorded even when the update fails, so the cleanup removes the files already written.
-            written.addAll(parts.written());
-        }
-        if (actions.isEmpty()) {
-            return Result.ok(OptionalLong.empty());
-        }
-        return commits.mutate(log, actions, written, pack, snapshot, filter, physical).map(OptionalLong::of);
-    }
-
-    /**
-     * The actions that update {@code add} by its deletion vector, in one pass: each matched row goes into the
-     * vector, and its updated row to a new file (one per partition it now falls in). Empty when no row matches.
-     */
-    private List<Action> vectored(final DeltaLog.Snapshot snapshot, final Add add, final Where where,
-                                  final Map<String, Setter> set, final Schema physical, final Parts parts, final long now,
-                                  final Vectors.Pack pack) {
-        final var deleted = commits.deleted(add);
-        final List<Add> updated;
-        try (var live = commits.live(add, physical, deleted)) {
-            updated = parts.write(live.map(part -> {
-                final var rows = part.rows();
-                final var answers = Commits.matches(where, rows);
-                final var picks = IntStream.range(0, rows.size()).filter(j -> Boolean.TRUE.equals(answers.value(j)))
-                        .toArray();
-                for (final var j : picks) {
-                    deleted.add(part.position(j));
-                }
-                if (picks.length == 0) {
-                    return Table.empty("delta", physical);
-                }
-                final var chosen = picks.length == rows.size() ? rows : Rows.pick(rows, picks);
-                return commits.checked(snapshot, Parts.stored(Malformed.unwrap(Rows.assign(chosen,
-                        IntStream.range(0, picks.length).toArray(), set)), physical));
-            }));
-        }
-        // A file is written only when a row matched, which the vector then holds.
-        if (updated.isEmpty()) {
-            return List.of();
-        }
-        final var actions = new ArrayList<Action>();
-        actions.add(Commits.remove(add, now));
-        actions.add(commits.vector(add, deleted, pack));
-        actions.addAll(updated);
-        return actions;
-    }
-
-    /**
-     * The actions that delete {@code where}'s matches from {@code add} by copy-on-write: a predicate pass records the
-     * matches in a bitmap, keyed by live-row ordinal so {@code where} decides each row once, and a rewrite pass writes
-     * the file's other live rows as new files. Empty when no row matches.
-     */
-    private List<Action> rewritten(final Add add, final Where where, final Schema schema, final Parts parts,
-                                   final long now) {
-        final var matched = new Roaring();
-        final var ordinal = new long[1];
-        try (var live = commits.live(add, schema, commits.deleted(add))) {
-            live.forEach(part -> {
-                final var answers = Commits.matches(where, part.rows());
-                for (var j = 0; j < part.rows().size(); j++) {
-                    if (Boolean.TRUE.equals(answers.value(j))) {
-                        matched.add(ordinal[0] + j);
-                    }
-                }
-                ordinal[0] += part.rows().size();
-            });
-        }
-        if (matched.isEmpty()) {
-            return List.of();
-        }
-        final var cursor = new long[1];
-        final var actions = new ArrayList<Action>();
-        try (var live = commits.live(add, schema, commits.deleted(add))) {
-            final var kept = parts.write(live.map(part -> {
-                final var rows = part.rows();
-                final var start = cursor[0];
-                cursor[0] += rows.size();
-                final var picks = IntStream.range(0, rows.size()).filter(j -> !matched.contains(start + j))
-                        .toArray();
-                return Parts.stored(Rows.pick(rows, picks), schema);
-            }));
-            actions.add(Commits.remove(add, now));
-            actions.addAll(kept);
-        }
-        return actions;
+        final var run = new Run(commits, log, snapshot, physical, written, Commits.vectors(snapshot), true,
+                add -> commits.skip(add, where, reads, filter, snapshot, physical));
+        return drive(run, new Changes.Update(where, set), written, snapshot, filter, physical);
     }
 
     private Result<OptionalLong, ErrorDetails> delete(final Where where, final Reads reads,
-                                                      final List<String> written) {
+            final List<String> written) {
         final var snapshot = Malformed.unwrap(log.snapshot(null, null));
         // A DELETE writes no new row, so it cannot violate an invariant: allowed with or without an evaluator.
         commits.writable(snapshot, false, true);
-        final var now = System.currentTimeMillis();
-        final var schema = Schemas.fromJSON(snapshot.metadata().schema());
-        check(schema);
-        final var filter = Files.prunable(reads == null ? null : reads.filter(), schema);
-        final var marks = Commits.marked(snapshot);
-        final var version = Malformed.unwrap(log.versions()).getLast() + 1;
-        final var parts = new Parts(storage, root, options.parquet(), snapshot.metadata().partitions(), version, now,
-                options.maxPartitions());
-        final var pack = commits.pack(written);
-        final var actions = new ArrayList<Action>();
-        var vectored = false;
+        final var physical = Schemas.fromJSON(snapshot.metadata().schema());
+        check(physical);
+        final var filter = Files.prunable(reads == null ? null : reads.filter(), physical);
+        final var run = new Run(commits, log, snapshot, physical, written, Commits.marked(snapshot), false,
+                add -> commits.skip(add, where, reads, filter, snapshot, physical));
+        return drive(run, new Changes.Deletion(where), written, snapshot, filter, physical);
+    }
+
+    private Result<OptionalLong, ErrorDetails> merge(final Table source, final List<String> on,
+            final Map<String, Pair> update, final boolean delete,
+            final boolean insert, final Pair condition,
+            final Inserting inserting, final ScanOptions caps,
+            final List<String> written) {
+        final var snapshot = Malformed.unwrap(log.snapshot(null, null));
+        commits.writable(snapshot, false);
+        final var physical = Schemas.fromJSON(snapshot.metadata().schema());
+        final var schema = Times.logical(physical);
+        Malformed.unwrap(binding.check(schema, format(), root.toString()));
+        final var lookup = new Changes.Lookup(format(), source, on, schema, root.toString(), update, delete, insert,
+                caps.maxRows(), caps.maxBytes(), condition, inserting);
+        // A target file whose stats lie outside the source's key range holds no match, so it is passed over unread.
+        final var window = Files.prunable(Rows.range(lookup.rows(), on, schema).orElse(null), physical);
+        final var run = new Run(commits, log, snapshot, physical, written, Commits.vectors(snapshot), true,
+                add -> window != null && !Files.mayMatch(add, window, physical) ? Changes.Decision.PASS
+                        : Changes.Decision.READ);
+        return drive(run, lookup, written, snapshot, window, physical);
+    }
+
+    /**
+     * Drives {@code change} over {@code run}'s files and commits what changed, recording every file written in
+     * {@code written}. The first deletion vector of a table without the feature upgrades its protocol in the same
+     * commit.
+     */
+    private Result<OptionalLong, ErrorDetails> drive(final Run run, final Changes.Change change,
+            final List<String> written, final DeltaLog.Snapshot snapshot,
+            final RowFilter filter, final Schema physical) {
+        final boolean changed;
         try {
-            for (final var add : snapshot.files()) {
-                final var skip = commits.skip(add, where, reads, filter, snapshot, schema);
-                if (skip == Commits.Skip.PASS) {
-                    continue;
-                }
-                if (skip == Commits.Skip.ALL) {
-                    // Every live row matches: the file goes whole, with no deletion vector.
-                    actions.add(Commits.remove(add, now));
-                    continue;
-                }
-                if (!marks) {
-                    actions.addAll(rewritten(add, where, schema, parts, now));
-                    continue;
-                }
-                final var deleted = commits.deleted(add);
-                final var original = deleted.cardinality();
-                // Every position added here is one the read has passed, so the bitmap can grow while the file is
-                // read.
-                try (var live = commits.live(add, schema, deleted)) {
-                    live.forEach(part -> {
-                        final var answers = Commits.matches(where, part.rows());
-                        for (var i = 0; i < part.rows().size(); i++) {
-                            if (Boolean.TRUE.equals(answers.value(i))) {
-                                deleted.add(part.position(i));
-                            }
-                        }
-                    });
-                }
-                if (deleted.cardinality() == original) {
-                    continue;
-                }
-                actions.add(Commits.remove(add, now));
-                actions.add(commits.vector(add, deleted, pack));
-                vectored = true;
-            }
+            changed = Changes.drive(run, change);
         } finally {
-            // Recorded even when the delete fails, so the cleanup removes the files already written.
-            written.addAll(parts.written());
+            // Recorded even when the run fails, so the cleanup removes the files already written.
+            written.addAll(run.written());
         }
-        if (actions.isEmpty()) {
+        if (!changed) {
             return Result.ok(OptionalLong.empty());
         }
-        if (vectored && !Commits.vectors(snapshot)) {
+        final var actions = run.actions();
+        if (run.marked() && !Commits.vectors(snapshot)) {
             // Writer version 7 lists its features, so it names those writer version 2 implied, as Spark requires.
             actions.addFirst(new Protocol(3, 7, List.of("deletionVectors"), List.of("appendOnly", "invariants",
                     "deletionVectors")));
@@ -507,7 +364,7 @@ public final class DeltaMutations implements Mutations {
             configuration.put("delta.enableDeletionVectors", "true");
             actions.add(1, metadata.with(metadata.schema(), metadata.partitions(), configuration));
         }
-        return commits.mutate(log, actions, written, pack, snapshot, filter, schema).map(OptionalLong::of);
+        return commits.mutate(log, actions, written, run.pack(), snapshot, filter, physical).map(OptionalLong::of);
     }
 
     /**

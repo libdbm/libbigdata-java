@@ -5,7 +5,15 @@ import com.libdbm.bigdata.core.internal.Stats;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.time.Instant;
-import java.util.*;
+import java.util.Arrays;
+import java.util.HexFormat;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
 
 /**
  * A format-neutral predicate for pruning scan units (Parquet row groups, partition files) by column statistics. It

@@ -1,8 +1,12 @@
 package com.libdbm.bigdata.cli;
 
-import com.libdbm.bigdata.cli.internal.*;
+import com.libdbm.bigdata.cli.internal.Options;
+import com.libdbm.bigdata.cli.internal.REPL;
+import com.libdbm.bigdata.cli.internal.Script;
+import com.libdbm.bigdata.cli.internal.Shell;
 import com.libdbm.bigdata.cli.internal.Shell.Outcome;
 import com.libdbm.bigdata.cli.internal.Shell.Settings;
+import com.libdbm.bigdata.cli.internal.Sink;
 import com.libdbm.bigdata.core.ErrorDetails;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Ok;
@@ -14,7 +18,13 @@ import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Mount;
 
-import java.io.*;
+import java.io.BufferedOutputStream;
+import java.io.FileDescriptor;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
@@ -101,7 +111,7 @@ public final class Main {
      * @return the exit code: 0; 1 for an argument error, a failure or a failed write
      */
     public static int run(final List<String> arguments, final InputStream input, final OutputStream output,
-                          final PrintStream error, final Terminal terminal) {
+            final PrintStream error, final Terminal terminal) {
         return run(arguments, input, output, error, terminal, EngineOptions.defaults(), false, false);
     }
 
@@ -118,7 +128,7 @@ public final class Main {
      * @return the exit code
      */
     static int run(final List<String> arguments, final InputStream input, final OutputStream output,
-                   final PrintStream error, final Terminal terminal, final EngineOptions defaults) {
+            final PrintStream error, final Terminal terminal, final EngineOptions defaults) {
         return run(arguments, input, output, error, terminal, defaults, false, false);
     }
 
@@ -136,7 +146,7 @@ public final class Main {
      * @return the exit code
      */
     static int run(final List<String> arguments, final InputStream input, final OutputStream output,
-                   final PrintStream error, final Terminal terminal, final EngineOptions defaults, final boolean pipe) {
+            final PrintStream error, final Terminal terminal, final EngineOptions defaults, final boolean pipe) {
         return run(arguments, input, output, error, terminal, defaults, false, pipe);
     }
 
@@ -146,8 +156,8 @@ public final class Main {
      * session, and flush the output ({@link #stop}): the process's own run, never a test's.
      */
     private static int run(final List<String> arguments, final InputStream input, final OutputStream output,
-                           final PrintStream error, final Terminal terminal, final EngineOptions defaults, final boolean signals,
-                           final boolean pipe) {
+            final PrintStream error, final Terminal terminal, final EngineOptions defaults, final boolean signals,
+            final boolean pipe) {
         final var sink = new Sink(output, pipe);
         final var printer = new PrintStream(new BufferedOutputStream(sink, 1 << 16), false, StandardCharsets.UTF_8);
         try {
@@ -182,7 +192,7 @@ public final class Main {
      * Load each of {@code specs} in order, stopping at the first that fails.
      */
     private static Result<Void, ErrorDetails> load(final Shell shell, final List<String> specs, final String format,
-                                                   final String extension, final boolean verbose) {
+            final String extension, final boolean verbose) {
         for (final var spec : specs) {
             final var loaded = shell.load(spec, format, extension, verbose);
             if (!loaded.ok()) {
@@ -236,7 +246,7 @@ public final class Main {
     }
 
     private static int execute(final List<String> arguments, final InputStream input, final PrintStream output,
-                               final PrintStream error, final Terminal terminal, final EngineOptions defaults, final boolean signals) {
+            final PrintStream error, final Terminal terminal, final EngineOptions defaults, final boolean signals) {
         final var parsed = Options.parse(arguments);
         if (!(parsed instanceof Ok<Options, ErrorDetails>(final var options))) {
             error.println("Error: " + parsed.error().message());
@@ -316,7 +326,7 @@ public final class Main {
      * The loads, then {@code -e}, {@code -f}, the REPL or the rest, on the open {@code engine}.
      */
     private static int execute(final SQLEngine engine, final Options options, final InputStream input,
-                               final PrintStream output, final PrintStream error, final Terminal terminal) {
+            final PrintStream output, final PrintStream error, final Terminal terminal) {
         final var shell = new Shell(engine, output, error, terminal == Terminal.YES);
         final var settings = new Settings(options.output(), options.timing(), options.verbose());
         // Every CSV file, then every Parquet file; the first that fails ends the run.

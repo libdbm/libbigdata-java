@@ -1,6 +1,10 @@
 package com.libdbm.bigdata.format;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Err;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.format.avro.AvroOptions;
 import com.libdbm.bigdata.format.avro.AvroReader;
 import com.libdbm.bigdata.format.csv.CSVOptions;
@@ -111,7 +115,7 @@ public final class Bounded {
     public static String read(final String how, final Path file) {
         final var java = ProcessHandle.current().info().command().orElseThrow();
         final var path = Stream.of(System.getProperty("java.class.path", ""),
-                        System.getProperty("jdk.module.path", ""))
+                System.getProperty("jdk.module.path", ""))
                 .flatMap(entries -> Arrays.stream(entries.split(File.pathSeparator)))
                 .filter(entry -> !entry.isEmpty()).collect(Collectors.joining(File.pathSeparator));
         try {

@@ -1,19 +1,24 @@
 package com.libdbm.bigdata.sql.parser;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.sql.parser.Expression.Binary;
 import com.libdbm.bigdata.sql.parser.Expression.Column;
 import com.libdbm.bigdata.sql.parser.Expression.Literal;
 import com.libdbm.bigdata.sql.parser.Statement.Select;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.ArrayList;
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Tests {@link SQLParser#parse} on statements: list productions, VALUES tables, join conditions, clause keywords and

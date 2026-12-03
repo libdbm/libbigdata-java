@@ -19,7 +19,7 @@ final class Installer implements StorageAccess {
 
     @Override
     public <T> Result<T, ErrorDetails> lock(final Location location, final Duration timeout,
-                                            final Supplier<Result<T, ErrorDetails>> body) {
+            final Supplier<Result<T, ErrorDetails>> body) {
         return Locks.lock(location, timeout, body);
     }
 }

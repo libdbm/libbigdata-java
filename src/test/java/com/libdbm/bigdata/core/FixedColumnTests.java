@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 
 import static com.libdbm.bigdata.sql.Results.failsWith;
@@ -160,5 +161,17 @@ class FixedColumnTests {
         assertEquals(0x090A0B0C0D0E0F10L, column.word(0, 8));
         assertFalse(column.nulls());
         assertThrows(IndexOutOfBoundsException.class, () -> column.word(0, 9));
+    }
+
+    @Test
+    void testAConcatPastAnArrayIsInvalid() {
+        // One piece of 1,024 rows 4,096 bytes wide, listed 600 times: 2.5 GB, refused before anything is copied.
+        final var piece = ok(FixedColumn.of("k", 4096, new byte[1024 * 4096], null));
+        failsWith(Column.concat(Collections.nCopies(600, (Column) piece)), Kind.INVALID,
+                "would hold 614400 rows of 2516582400 fixed-width bytes");
+        // Rows alone: 2,200 references to a column of 2^20 rows.
+        final var rows = ok(IntegerColumn.of("k", DataType.INT64, Collections.nCopies(1 << 20, 1L)));
+        failsWith(Column.concat(Collections.nCopies(2200, (Column) rows)), Kind.INVALID,
+                "would hold 2306867200 rows");
     }
 }

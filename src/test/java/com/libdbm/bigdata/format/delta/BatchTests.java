@@ -1,18 +1,23 @@
 package com.libdbm.bigdata.format.delta;
 
+import com.libdbm.bigdata.Measured;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.core.internal.Counters;
+import com.libdbm.bigdata.scan.ScanOptions;
+import com.libdbm.bigdata.storage.Location;
+import com.libdbm.bigdata.storage.MemoryStorage;
+import com.libdbm.bigdata.storage.Storage;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import com.libdbm.bigdata.Measured;
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.core.internal.Counters;
-import com.libdbm.bigdata.scan.ScanOptions;
-import com.libdbm.bigdata.storage.Location;
-import com.libdbm.bigdata.storage.MemoryStorage;
-import com.libdbm.bigdata.storage.Storage;
 
 import java.net.URISyntaxException;
 import java.time.Duration;
@@ -20,15 +25,22 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static com.libdbm.bigdata.format.delta.FixtureTests.LOCAL;
 import static com.libdbm.bigdata.format.delta.FixtureTests.location;
-import static com.libdbm.bigdata.format.delta.ReaderTests.*;
+import static com.libdbm.bigdata.format.delta.ReaderTests.READER;
 import static com.libdbm.bigdata.format.delta.ReaderTests.add;
-import static com.libdbm.bigdata.format.delta.ReplayTests.*;
+import static com.libdbm.bigdata.format.delta.ReaderTests.metadata;
+import static com.libdbm.bigdata.format.delta.ReaderTests.parquet;
+import static com.libdbm.bigdata.format.delta.ReaderTests.row;
+import static com.libdbm.bigdata.format.delta.ReaderTests.schema;
+import static com.libdbm.bigdata.format.delta.ReaderTests.table;
+import static com.libdbm.bigdata.format.delta.ReplayTests.ROOT;
+import static com.libdbm.bigdata.format.delta.ReplayTests.commit;
+import static com.libdbm.bigdata.format.delta.ReplayTests.fixtures;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link DeltaReader#batches}: a deletion vector
@@ -46,7 +58,7 @@ class BatchTests {
      * Every element of {@code root}'s batches.
      */
     static List<Result<Table, ErrorDetails>> drain(final Storage storage, final Location root, final int size,
-                                                   final ScanOptions scan) {
+            final ScanOptions scan) {
         try (var stream = READER.batches(storage, root, size, scan)) {
             return stream.toList();
         }
@@ -75,7 +87,8 @@ class BatchTests {
             for (final var size : List.of(1, 3, 4, 100)) {
                 final var tables = batches(LOCAL, root, size, ScanOptions.defaults());
                 assertTrue(tables.stream().allMatch(table -> table.size() > 0 && table.size() <= size));
-                final var ids = tables.stream().flatMap(table -> table.column("id").value().orElseThrow().values().stream())
+                final var ids = tables.stream()
+                        .flatMap(table -> table.column("id").value().orElseThrow().values().stream())
                         .map(value -> (Long) value).sorted().toList();
                 assertEquals(List.of(1L, 3L, 5L, 7L, 9L, 100L, 101L, 102L, 103L, 104L), ids, "size " + size);
                 assertTrue(tables.stream().allMatch(table -> table.name().equals("delta")));
@@ -134,7 +147,8 @@ class BatchTests {
             final var tables = batches(storage, ROOT, 2, ScanOptions.defaults());
             assertEquals(List.of(2, 1), tables.stream().map(Table::size).toList());
             assertEquals(List.of(Duration.ofNanos(1000), Duration.ofNanos(2000), Duration.ofNanos(3000)),
-                    tables.stream().flatMap(table -> table.column("at").value().orElseThrow().values().stream()).toList());
+                    tables.stream().flatMap(table -> table.column("at").value().orElseThrow().values().stream())
+                            .toList());
         }
 
         @Test

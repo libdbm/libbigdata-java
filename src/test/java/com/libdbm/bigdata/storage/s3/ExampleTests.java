@@ -1,9 +1,5 @@
 package com.libdbm.bigdata.storage.s3;
 
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.Tag;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
 import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.format.delta.DeltaOptions;
 import com.libdbm.bigdata.format.delta.DeltaWriter;
@@ -11,13 +7,17 @@ import com.libdbm.bigdata.sql.EngineOptions;
 import com.libdbm.bigdata.sql.SQLEngine;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Mount;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 import java.util.List;
 import java.util.Map;
 
+import static com.libdbm.bigdata.sql.Results.ok;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
-import static com.libdbm.bigdata.sql.Results.ok;
 
 /**
  * The README's object storage example on the first

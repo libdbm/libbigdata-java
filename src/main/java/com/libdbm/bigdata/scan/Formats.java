@@ -7,7 +7,13 @@ import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Storage;
 
-import java.util.*;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.OptionalInt;
+import java.util.ServiceLoader;
+import java.util.Set;
 
 /**
  * The registry of {@link Format}s: the one place a format is chosen for a location, so every entry point (SQL scans,
@@ -217,14 +223,14 @@ public final class Formats {
      * to look
      */
     public Result<Mutations, ErrorDetails> mutations(final Storage storage, final Location location,
-                                                     final Context context) {
+            final Context context) {
         final var table = holder(storage, location);
         if (!(table instanceof Ok<Format, ErrorDetails>(var format))) {
             return table.cast();
         }
         final var writer = format != null ? format.mutations(storage, location, context)
                 : formats.stream().filter(candidate -> candidate.name().equals(WRITER)).findFirst()
-                .flatMap(candidate -> candidate.mutations(storage, location, context));
+                        .flatMap(candidate -> candidate.mutations(storage, location, context));
         return writer.<Result<Mutations, ErrorDetails>>map(Result::ok).orElseGet(() -> Result.fail(Kind.UNSUPPORTED,
                 "No registered format can write rows at " + location));
     }

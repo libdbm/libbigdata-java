@@ -1,13 +1,26 @@
 package com.libdbm.bigdata.core.internal;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.Conversions;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 
 import java.io.ByteArrayOutputStream;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Locale;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 
@@ -101,7 +114,7 @@ public final class Partitions {
      * @return the table, or the failure to build a column of a value that does not fit its field
      */
     public static Result<Table, ErrorDetails> constants(final Table table, final List<Field> fields,
-                                                        final Function<Field, Object> value) {
+            final Function<Field, Object> value) {
         final var columns = new ArrayList<Column>(table.columns());
         final var schema = new ArrayList<Field>(table.schema().fields());
         for (final var field : fields) {
@@ -299,17 +312,17 @@ public final class Partitions {
      * {@link Kind#UNSUPPORTED}, naming it, rather than a string in a column of that type. {@code column} may be null.
      */
     public static Result<Object, ErrorDetails> decode(final String value, final DataType type, final int scale,
-                                                      final String column) {
+            final String column) {
         if (isNullValue(value)) {
             return Result.ok(null);
         }
         return switch (type) {
             case INT8, INT16, INT32, INT64 -> !INTEGER.matcher(value).matches() ? bad(value, type, column)
                     : Conversions.integral(value).<Result<Object, ErrorDetails>>map(Result::ok)
-                    .orElseGet(() -> bad(value, type, column));
+                            .orElseGet(() -> bad(value, type, column));
             case FLOAT32, FLOAT64 -> !value.strip().equals(value) ? bad(value, type, column)
                     : Conversions.floating(value).<Result<Object, ErrorDetails>>map(Result::ok)
-                    .orElseGet(() -> bad(value, type, column));
+                            .orElseGet(() -> bad(value, type, column));
             case BOOLEAN -> value.equals("true") ? Result.ok(true)
                     : value.equals("false") ? Result.ok(false) : bad(value, type, column);
             case DATE -> !DATE.matcher(value).matches() ? bad(value, type, column) : Conversions.parse(value)

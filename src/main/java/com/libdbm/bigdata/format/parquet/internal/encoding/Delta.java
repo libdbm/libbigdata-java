@@ -39,7 +39,7 @@ public final class Delta {
      * @return the values, none for an empty stream or a count of 0
      */
     public static long[] decode(final byte[] data, final int offset, final int length, final int count,
-                                final int bits) {
+            final int bits) {
         if (length == 0 || count == 0) {
             return new long[0];
         }
@@ -111,7 +111,7 @@ public final class Delta {
      * @return how many values were written, 0 for an empty stream or a count of 0
      */
     public static int decode(final byte[] data, final int offset, final int length, final int count,
-                             final long[] into, final int start, final int bits) {
+            final long[] into, final int start, final int bits) {
         if (length == 0 || count == 0) {
             return 0;
         }
@@ -184,7 +184,7 @@ public final class Delta {
      * @param bits   the column's width, 32 for an INT32 column read into longs, else 64
      */
     public static void longs(final byte[] data, final int offset, final int length, final int count,
-                             final long[] out, final int start, final int bits) {
+            final long[] out, final int start, final int bits) {
         full(decode(data, offset, length, count, out, start, bits), count);
     }
 
@@ -201,7 +201,7 @@ public final class Delta {
      * @param start  the index in {@code out} of the first value
      */
     public static void ints(final byte[] data, final int offset, final int length, final int count, final int[] out,
-                            final int start) {
+            final int start) {
         final var values = new long[count];
         full(decode(data, offset, length, count, values, 0, 32), count);
         for (var i = 0; i < count; i++) {

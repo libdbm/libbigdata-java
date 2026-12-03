@@ -1,19 +1,38 @@
 package com.libdbm.bigdata.sql.internal.physical;
 
-import org.junit.jupiter.api.Test;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FloatColumn;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.sql.EngineOptions;
 import com.libdbm.bigdata.sql.SQLEngine;
 import com.libdbm.bigdata.sql.internal.BinaryOperator;
 import com.libdbm.bigdata.sql.internal.PhysicalPlan;
-import com.libdbm.bigdata.sql.internal.expression.*;
+import com.libdbm.bigdata.sql.internal.expression.Builtin;
+import com.libdbm.bigdata.sql.internal.expression.Functions;
+import com.libdbm.bigdata.sql.internal.expression.PhysicalAggregateExpression;
+import com.libdbm.bigdata.sql.internal.expression.PhysicalBinaryExpression;
+import com.libdbm.bigdata.sql.internal.expression.PhysicalCaseExpression;
+import com.libdbm.bigdata.sql.internal.expression.PhysicalCastExpression;
+import com.libdbm.bigdata.sql.internal.expression.PhysicalColumnExpression;
+import com.libdbm.bigdata.sql.internal.expression.PhysicalExpression;
+import com.libdbm.bigdata.sql.internal.expression.PhysicalFunctionExpression;
+import com.libdbm.bigdata.sql.internal.expression.PhysicalLiteralExpression;
+import org.junit.jupiter.api.Test;
 
 import java.math.BigInteger;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
+import static com.libdbm.bigdata.sql.Results.ok;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static com.libdbm.bigdata.sql.Results.ok;
 
 /**
  * The aggregate and the projection over hand-built plans: grouping and global aggregates, CASE, CAST and functions,
@@ -26,7 +45,7 @@ class OperatorTests {
     }
 
     private static PhysicalAggregateExpression aggregate(final String function, final PhysicalExpression argument,
-                                                         final Builtin.Signature signature) {
+            final Builtin.Signature signature) {
         return new PhysicalAggregateExpression(function, argument, false, null, signature);
     }
 
@@ -63,8 +82,10 @@ class OperatorTests {
     void testTypedNumericGroupingGroupKeyStaysNumericColumn() {
         final var plan = new PhysicalAggregate(new PhysicalTableScan("people", SortTests.people(), null),
                 List.of(column("grp", DataType.INT64)), List.of(aggregate("COUNT", null,
-                Builtin.Signature.of(DataType.INT64)), aggregate("SUM", column("age", DataType.INT64),
-                new Builtin.Signature(DataType.DECIMAL, 38, 0))), List.of("c", "s"), EngineOptions.defaults());
+                        Builtin.Signature.of(DataType.INT64)),
+                        aggregate("SUM", column("age", DataType.INT64),
+                                new Builtin.Signature(DataType.DECIMAL, 38, 0))),
+                List.of("c", "s"), EngineOptions.defaults());
         final var firsts = new HashMap<String, Column>();
         final var rows = run(plan, firsts);
         assertEquals(2, rows.get("grp").size());
@@ -83,8 +104,10 @@ class OperatorTests {
         final var age = column("age", DataType.INT64);
         final var plan = new PhysicalAggregate(new PhysicalTableScan("people", SortTests.people(), null), List.of(),
                 List.of(aggregate("COUNT", null, Builtin.Signature.of(DataType.INT64)), aggregate("AVG", age,
-                                Builtin.Signature.of(DataType.FLOAT64)), aggregate("MIN", age, Builtin.Signature.of(DataType.INT64)),
-                        aggregate("MAX", age, Builtin.Signature.of(DataType.INT64))), List.of("c", "a", "mn", "mx"),
+                        Builtin.Signature.of(DataType.FLOAT64)),
+                        aggregate("MIN", age, Builtin.Signature.of(DataType.INT64)),
+                        aggregate("MAX", age, Builtin.Signature.of(DataType.INT64))),
+                List.of("c", "a", "mn", "mx"),
                 EngineOptions.defaults());
         final var rows = run(plan);
         assertEquals(List.of(5L), rows.get("c"));
@@ -124,7 +147,7 @@ class OperatorTests {
     @Test
     void testSELECTIdFROMTWHEREId2KeepsNumericColumn() {
         final var table = ok(Table.of("t", List.of(ok(IntegerColumn.of("id", DataType.INT64, List.of(1L, 2L, 3L, 4L,
-                        5L), false)), ok(FloatColumn.of("v", DataType.FLOAT64, List.of(1.0, 2.0, 3.0, 4.0, 5.0), false))),
+                5L), false)), ok(FloatColumn.of("v", DataType.FLOAT64, List.of(1.0, 2.0, 3.0, 4.0, 5.0), false))),
                 new Schema(List.of(Field.of("id", DataType.INT64, false), Field.of("v", DataType.FLOAT64, false)))));
         try (var engine = ok(SQLEngine.open(EngineOptions.defaults()))) {
             ok(engine.register("t", table));

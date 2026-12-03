@@ -1,11 +1,19 @@
 package com.libdbm.bigdata.cli.internal;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.sql.SQLEngine;
 import com.libdbm.bigdata.storage.Location;
 
 import java.io.PrintStream;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Locale;
+import java.util.OptionalInt;
+import java.util.Spliterator;
+import java.util.Spliterators;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
@@ -35,7 +43,7 @@ public record Shell(SQLEngine engine, PrintStream output, PrintStream error, boo
      * engine's for a file it cannot register
      */
     public Result<Void, ErrorDetails> load(final String spec, final String format, final String extension,
-                                           final boolean verbose) {
+            final boolean verbose) {
         final var colon = spec.indexOf(':');
         if (colon <= 0 || colon == spec.length() - 1) {
             return Result.fail(Kind.INVALID, format + " spec must be in format name:path");

@@ -1,22 +1,22 @@
 package com.libdbm.bigdata.sql.internal.physical;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
 import com.libdbm.bigdata.core.DataType;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.sql.internal.Deadline;
 import com.libdbm.bigdata.sql.internal.expression.Builtin;
 import com.libdbm.bigdata.sql.internal.expression.PhysicalAggregateExpression;
 import com.libdbm.bigdata.sql.internal.expression.PhysicalColumnExpression;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.LockSupport;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * The held aggregates check the deadline as their result sorts or loops over the values they hold, as
@@ -35,7 +35,7 @@ class AccumulatorTests {
     }
 
     private static Accumulator accumulator(final String function, final DataType type,
-                                           final List<PhysicalSort.Key> order) {
+            final List<PhysicalSort.Key> order) {
         final var argument = new PhysicalColumnExpression("x", type, null);
         final var aggregate = new PhysicalAggregateExpression(function, argument, false, null,
                 Builtin.Signature.of(type), List.of(), order);

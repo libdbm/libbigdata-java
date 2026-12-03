@@ -1,9 +1,5 @@
 package com.libdbm.bigdata.format;
 
-import org.junit.jupiter.api.Tag;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import com.libdbm.bigdata.core.DataType;
 import com.libdbm.bigdata.format.csv.CSVOptions;
 import com.libdbm.bigdata.format.csv.CSVReader;
@@ -13,6 +9,10 @@ import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.util.JSON;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -21,9 +21,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
+import static com.libdbm.bigdata.sql.Results.ok;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
-import static com.libdbm.bigdata.sql.Results.ok;
 
 /**
  * The types this library infers for the temporal fixtures are DuckDB's:
@@ -58,7 +58,8 @@ class InferenceInteropTests {
             if (out.isEmpty()) {
                 return List.of();
             }
-            @SuppressWarnings("unchecked") final var rows = (List<Map<String, Object>>) ok(JSON.parse(out));
+            @SuppressWarnings("unchecked")
+            final var rows = (List<Map<String, Object>>) ok(JSON.parse(out));
             return rows;
         } catch (final IOException | InterruptedException error) {
             throw new IllegalStateException(error);

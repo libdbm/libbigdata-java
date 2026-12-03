@@ -1,13 +1,12 @@
 package com.libdbm.bigdata.format.iceberg;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.condition.DisabledOnOs;
-import org.junit.jupiter.api.condition.OS;
-import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.format.delta.DeltaCoordinator;
 import com.libdbm.bigdata.format.delta.DeltaOptions;
 import com.libdbm.bigdata.format.delta.DeltaReader;
@@ -17,20 +16,33 @@ import com.libdbm.bigdata.storage.LocalCatalog;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Storage;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.format.iceberg.Handmade.table;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The writer's commits through each backend: the commit coordinator, the reader resolving through an injected
@@ -105,13 +117,13 @@ class CommitCoordinatorTests {
         return new IcebergBackend() {
             @Override
             public Result<Optional<IcebergMetadata>, ErrorDetails> current(final Storage storage,
-                                                                           final Location root, final boolean oversized) {
+                    final Location root, final boolean oversized) {
                 return IcebergCatalog.filesystem().current(storage, root, oversized);
             }
 
             @Override
             public Result<Long, ErrorDetails> commit(final Storage storage, final Location root,
-                                                     final IcebergBackend.Build build, final boolean oversized) {
+                    final IcebergBackend.Build build, final boolean oversized) {
                 return commit.run(this, storage, root, build);
             }
         };
@@ -132,13 +144,13 @@ class CommitCoordinatorTests {
         final var none = new IcebergBackend() {
             @Override
             public Result<Optional<IcebergMetadata>, ErrorDetails> current(final Storage storage, final Location root,
-                                                                           final boolean oversized) {
+                    final boolean oversized) {
                 return Result.ok(Optional.empty());
             }
 
             @Override
             public Result<Long, ErrorDetails> commit(final Storage storage, final Location root,
-                                                     final IcebergBackend.Build build, final boolean oversized) {
+                    final IcebergBackend.Build build, final boolean oversized) {
                 return Result.fail(Kind.UNSUPPORTED, "read only");
             }
         };
@@ -149,7 +161,7 @@ class CommitCoordinatorTests {
     @FunctionalInterface
     private interface Commit {
         Result<Long, ErrorDetails> run(IcebergBackend backend, Storage storage, Location root,
-                                       IcebergBackend.Build build);
+                IcebergBackend.Build build);
     }
 
     /**
@@ -162,13 +174,13 @@ class CommitCoordinatorTests {
 
         @Override
         public Result<Optional<IcebergMetadata>, ErrorDetails> current(final Storage storage, final Location root,
-                                                                       final boolean oversized) {
+                final boolean oversized) {
             return inner.current(storage, root, oversized);
         }
 
         @Override
         public Result<Long, ErrorDetails> commit(final Storage storage, final Location root,
-                                                 final IcebergBackend.Build build, final boolean oversized) {
+                final IcebergBackend.Build build, final boolean oversized) {
             final var outcome = inner.commit(storage, root, build, oversized);
             if (outcome instanceof Ok<Long, ErrorDetails>(var version)) {
                 versions.add(version);
@@ -231,13 +243,13 @@ class CommitCoordinatorTests {
             final var sealing = new IcebergBackend() {
                 @Override
                 public Result<Optional<IcebergMetadata>, ErrorDetails> current(final Storage storage,
-                                                                               final Location root, final boolean oversized) {
+                        final Location root, final boolean oversized) {
                     return inner.current(storage, root, oversized);
                 }
 
                 @Override
                 public Result<Long, ErrorDetails> commit(final Storage storage, final Location root,
-                                                         final IcebergBackend.Build build, final boolean oversized) {
+                        final IcebergBackend.Build build, final boolean oversized) {
                     return inner.commit(storage, root, (previous, version) -> {
                         final var staged = build.metadata(previous, version);
                         permissions(registry, "r-xr-xr-x");

@@ -32,7 +32,7 @@ public final class Shape {
      * @return the schema, or an Err as {@code build} and the physical builder give
      */
     public static Result<Schema, ErrorDetails> of(final List<Schema> schemas,
-                                                  final Function<List<LogicalPlan>, Result<LogicalPlan, ErrorDetails>> build) {
+            final Function<List<LogicalPlan>, Result<LogicalPlan, ErrorDetails>> build) {
         final var catalog = new Catalog();
         final var scans = new ArrayList<LogicalPlan>(schemas.size());
         for (var i = 0; i < schemas.size(); i++) {

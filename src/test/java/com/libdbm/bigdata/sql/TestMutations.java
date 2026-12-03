@@ -1,12 +1,24 @@
 package com.libdbm.bigdata.sql;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.BoolColumn;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Key;
 import com.libdbm.bigdata.scan.Mutations;
 import com.libdbm.bigdata.scan.Reads;
 import com.libdbm.bigdata.scan.internal.Rows;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.OptionalLong;
+import java.util.Set;
 import java.util.stream.IntStream;
 
 /**
@@ -107,7 +119,7 @@ final class TestMutations implements Mutations {
 
     @Override
     public Result<OptionalLong, ErrorDetails> update(final Where where, final Map<String, Setter> set,
-                                                     final Reads reads) {
+            final Reads reads) {
         calls.add(new Call("update", Set.copyOf(set.keySet()), reads, null, List.of(), false, false));
         for (final var column : set.keySet()) {
             if (table.schema().field(column).isEmpty()) {
@@ -127,8 +139,8 @@ final class TestMutations implements Mutations {
 
     @Override
     public Result<OptionalLong, ErrorDetails> merge(final Table source, final List<String> on,
-                                                    final Map<String, Pair> update, final boolean delete, final boolean insert, final Pair condition,
-                                                    final Inserting inserting) {
+            final Map<String, Pair> update, final boolean delete, final boolean insert, final Pair condition,
+            final Inserting inserting) {
         if (condition != null || inserting != null) {
             return Result.fail(Kind.UNSUPPORTED, "no MERGE condition or INSERT VALUES here");
         }
@@ -229,6 +241,6 @@ final class TestMutations implements Mutations {
      * @param insert    whether a merge inserts unmatched source rows
      */
     record Call(String operation, Set<String> columns, Reads reads, Table rows, List<String> on, boolean delete,
-                boolean insert) {
+            boolean insert) {
     }
 }

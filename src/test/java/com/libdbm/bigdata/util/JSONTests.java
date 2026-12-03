@@ -1,13 +1,21 @@
 package com.libdbm.bigdata.util;
 
-import org.junit.jupiter.api.Test;
 import com.libdbm.bigdata.core.Decimal;
 import com.libdbm.bigdata.core.Kind;
+import org.junit.jupiter.api.Test;
 
 import java.math.BigInteger;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * Tests {@link JSON}'s reading and writing, against expected values captured from a reference JSON codec.
@@ -52,7 +60,7 @@ class JSONTests {
         map.put("a", Arrays.asList(1L, true, null, "x\"\\\n\t\b\f\r\u0001\u001f/\u00e9\ud83d\ude00\u2028"));
         map.put("b", Map.of());
         assertEquals("{\"a\":[1,true,null,\"x\\\"\\\\\\n\\t\\b\\f\\r\\u0001\\u001f/"
-                        + "\u00e9\ud83d\ude00\u2028\"],\"b\":{}}",
+                + "\u00e9\ud83d\ude00\u2028\"],\"b\":{}}",
                 JSON.write(map));
     }
 

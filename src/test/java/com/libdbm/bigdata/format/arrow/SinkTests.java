@@ -1,12 +1,19 @@
 package com.libdbm.bigdata.format.arrow;
 
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.scan.ScanOptions;
+import com.libdbm.bigdata.storage.Location;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.scan.ScanOptions;
-import com.libdbm.bigdata.storage.Location;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -19,10 +26,22 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static com.libdbm.bigdata.format.arrow.WriterTests.*;
+import static com.libdbm.bigdata.format.arrow.WriterTests.LOCAL;
+import static com.libdbm.bigdata.format.arrow.WriterTests.READER;
+import static com.libdbm.bigdata.format.arrow.WriterTests.WRITER;
+import static com.libdbm.bigdata.format.arrow.WriterTests.bad;
+import static com.libdbm.bigdata.format.arrow.WriterTests.blocks;
+import static com.libdbm.bigdata.format.arrow.WriterTests.extended;
+import static com.libdbm.bigdata.format.arrow.WriterTests.good;
+import static com.libdbm.bigdata.format.arrow.WriterTests.nested;
+import static com.libdbm.bigdata.format.arrow.WriterTests.sample;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link ArrowWriter.Sink} and the stream-of-tables write: round trips batch by batch, the IPC framing, the atomic
@@ -86,8 +105,10 @@ class SinkTests {
                 ok(sink.write(table));
                 ok(sink.close());
                 final var back = read(location);
-                assertEquals(table.column("dec").value().orElseThrow().values(), back.column("dec").value().orElseThrow().values());
-                assertEquals(table.column("d").value().orElseThrow().values(), back.column("d").value().orElseThrow().values());
+                assertEquals(table.column("dec").value().orElseThrow().values(),
+                        back.column("dec").value().orElseThrow().values());
+                assertEquals(table.column("d").value().orElseThrow().values(),
+                        back.column("d").value().orElseThrow().values());
             }
         }
 
@@ -101,8 +122,9 @@ class SinkTests {
                 final var sink = ok(WRITER.open(LOCAL, location, table.schema()));
                 ok(sink.write(table));
                 ok(sink.close());
-                assertEquals(table.column("m").value().orElseThrow().values(), read(location).column("m").value().orElseThrow()
-                        .values());
+                assertEquals(table.column("m").value().orElseThrow().values(),
+                        read(location).column("m").value().orElseThrow()
+                                .values());
             }
         }
 
@@ -122,7 +144,8 @@ class SinkTests {
                 assertEquals(1300, back.size());
                 assertEquals(table.schema().names(), back.schema().names());
                 for (final var name : table.schema().names()) {
-                    assertEquals(table.column(name).value().orElseThrow().values(), back.column(name).value().orElseThrow().values(),
+                    assertEquals(table.column(name).value().orElseThrow().values(),
+                            back.column(name).value().orElseThrow().values(),
                             name);
                 }
             }
@@ -239,8 +262,9 @@ class SinkTests {
                         ok(IntegerColumn.of("b", DataType.INT64, List.of(2L)))), schema))));
                 // The second batch has its two columns reordered (b, a): the same types, the wrong order.
                 final var reordered = ok(Table.of("t", List.of(ok(IntegerColumn.of("b", DataType.INT64, List.of(3L))),
-                        ok(IntegerColumn.of("a", DataType.INT64, List.of(4L)))), new Schema(List.of(
-                        Field.of("b", DataType.INT64), Field.of("a", DataType.INT64)))));
+                        ok(IntegerColumn.of("a", DataType.INT64, List.of(4L)))),
+                        new Schema(List.of(
+                                Field.of("b", DataType.INT64), Field.of("a", DataType.INT64)))));
                 failsWith(sink.write(reordered), Kind.INVALID, "Batch schema does not match the Arrow writer schema");
                 sink.abort();
                 assertFalse(exists(location));
@@ -345,7 +369,7 @@ class SinkTests {
             final var location = at("err.arrow");
             final var closed = new AtomicBoolean();
             final var batches = Stream.of(Result.<Table, ErrorDetails>ok(good()),
-                            Result.<Table>fail(Kind.IO, "upstream gone"), Result.<Table, ErrorDetails>ok(good()))
+                    Result.<Table>fail(Kind.IO, "upstream gone"), Result.<Table, ErrorDetails>ok(good()))
                     .onClose(() -> closed.set(true));
             failsWith(WRITER.write(LOCAL, location, null, batches), Kind.IO, "upstream gone");
             assertTrue(closed.get());

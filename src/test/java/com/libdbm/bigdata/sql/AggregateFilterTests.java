@@ -1,19 +1,23 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Table;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import com.libdbm.bigdata.core.Kind;
-import com.libdbm.bigdata.core.Table;
 
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * {@code agg(x) FILTER (WHERE c)} aggregates only the rows where c holds, for every aggregate, with DISTINCT, grouped
@@ -50,10 +54,12 @@ class AggregateFilterTests {
                     + "COUNT(CASE WHEN v < 3 THEN n END) AS b, SUM(CASE WHEN g = 1 THEN v END) AS c, "
                     + "AVG(CASE WHEN g = 1 THEN v END) AS d, MIN(CASE WHEN v = 9 THEN n END) AS e, "
                     + "MAX(CASE WHEN v = 9 THEN n END) AS f, COUNT(DISTINCT CASE WHEN g = 2 THEN v END) AS h FROM t"))
-                    .row(0), ok(engine.execute("SELECT COUNT(*) FILTER (WHERE v < 3) AS a, "
-                    + "COUNT(n) FILTER (WHERE v < 3) AS b, SUM(v) FILTER (WHERE g = 1) AS c, "
-                    + "AVG(v) FILTER (WHERE g = 1) AS d, MIN(n) FILTER (WHERE v = 9) AS e, "
-                    + "MAX(n) FILTER (WHERE v = 9) AS f, COUNT(DISTINCT v) FILTER (WHERE g = 2) AS h FROM t")).row(0));
+                    .row(0),
+                    ok(engine.execute("SELECT COUNT(*) FILTER (WHERE v < 3) AS a, "
+                            + "COUNT(n) FILTER (WHERE v < 3) AS b, SUM(v) FILTER (WHERE g = 1) AS c, "
+                            + "AVG(v) FILTER (WHERE g = 1) AS d, MIN(n) FILTER (WHERE v = 9) AS e, "
+                            + "MAX(n) FILTER (WHERE v = 9) AS f, COUNT(DISTINCT v) FILTER (WHERE g = 2) AS h FROM t"))
+                            .row(0));
         }
     }
 

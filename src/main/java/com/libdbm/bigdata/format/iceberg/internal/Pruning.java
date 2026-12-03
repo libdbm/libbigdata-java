@@ -1,13 +1,27 @@
 package com.libdbm.bigdata.format.iceberg.internal;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.ColumnBounds;
+import com.libdbm.bigdata.core.Conversions;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Decimal;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FilterOp;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
 import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.format.iceberg.internal.Plan.DataFile;
 import com.libdbm.bigdata.format.iceberg.internal.Plan.Summary;
 
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import java.util.regex.Pattern;
 
 /**
@@ -42,7 +56,7 @@ public final class Pruning {
      * @throws Malformed as {@link Specs#specs} fails
      */
     public static Map<Integer, List<Part>> specs(final Map<String, Object> json, final Map<Integer, String> names,
-                                                 final String table) {
+            final String table) {
         final var specs = new LinkedHashMap<Integer, List<Part>>();
         for (final var spec : Specs.specs(json, table)) {
             final var parts = new ArrayList<Part>(spec.fields().size());
@@ -90,7 +104,7 @@ public final class Pruning {
      * @return false only when the manifest cannot hold a matching row
      */
     public static boolean summaries(final List<Summary> summaries, final List<Part> fields, final RowFilter filter,
-                                    final Schema schema, final Set<Integer> uuids, final Set<Integer> nanos) {
+            final Schema schema, final Set<Integer> uuids, final Set<Integer> nanos) {
         if (summaries == null || fields == null) {
             return true;
         }
@@ -147,8 +161,8 @@ public final class Pruning {
      * @return false only when the file cannot hold a matching row
      */
     public static boolean file(final DataFile file, final List<Part> fields, final RowFilter filter,
-                               final Schema schema, final Map<String, ColumnBounds> known, final Set<Integer> uuids,
-                               final Set<Integer> nanos) {
+            final Schema schema, final Map<String, ColumnBounds> known, final Set<Integer> uuids,
+            final Set<Integer> nanos) {
         final long rows = file.records();
         final var partition = file.partition();
         final var bounds = new HashMap<String, ColumnBounds>();
@@ -217,7 +231,7 @@ public final class Pruning {
      * when its transform gives none.
      */
     private static ColumnBounds projected(final Part part, final Field field, final Object low, final Object high,
-                                          final long rows, final Long nulls) {
+            final long rows, final Long nulls) {
         final var transform = part.transform();
         if (transform == null || low == null || high == null) {
             return null;
@@ -239,7 +253,7 @@ public final class Pruning {
      * as its 16 bytes; a value the column's type does not hold keeps the unit.
      */
     private static boolean bucketed(final Part part, final Field field, final RowFilter filter, final Object low,
-                                    final Object high, final Set<Integer> uuids) {
+            final Object high, final Set<Integer> uuids) {
         if (!(part.transform() instanceof Transform.Bucket bucket) || !(low instanceof Long least)
                 || !(high instanceof Long most)) {
             return true;

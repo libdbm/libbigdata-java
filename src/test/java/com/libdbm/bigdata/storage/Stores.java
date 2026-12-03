@@ -1,8 +1,8 @@
 package com.libdbm.bigdata.storage;
 
+import com.libdbm.bigdata.storage.s3.LiveStores;
 import org.junit.jupiter.api.extension.AfterEachCallback;
 import org.junit.jupiter.api.extension.ExtensionContext;
-import com.libdbm.bigdata.storage.s3.LiveStores;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;

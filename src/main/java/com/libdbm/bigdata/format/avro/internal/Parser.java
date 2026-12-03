@@ -1,12 +1,20 @@
 package com.libdbm.bigdata.format.avro.internal;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Conversions;
+import com.libdbm.bigdata.core.Err;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.core.internal.Doubles;
 import com.libdbm.bigdata.core.internal.Limits;
 import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.util.JSON;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -57,7 +65,7 @@ public final class Parser {
     }
 
     private static Type parse(final Object json, final Map<String, Type> named, final String namespace,
-                              final int depth) {
+            final int depth) {
         if (depth > Limits.DEPTH) {
             throw Malformed.corrupt("Avro schema nesting exceeds depth " + Limits.DEPTH);
         }
@@ -167,7 +175,7 @@ public final class Parser {
         return switch (logical) {
             case "date", "time-millis" -> type.equals("int");
             case "time-micros", "timestamp-millis", "timestamp-micros", "local-timestamp-millis",
-                 "local-timestamp-micros" -> type.equals("long");
+                    "local-timestamp-micros" -> type.equals("long");
             case "decimal" -> type.equals("bytes");
             case "uuid" -> type.equals("string");
             default -> PRIMITIVES.contains(type);

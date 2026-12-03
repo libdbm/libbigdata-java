@@ -1,6 +1,11 @@
 package com.libdbm.bigdata.core;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 /**
  * A named, typed column in a {@link Schema}.
@@ -22,7 +27,7 @@ import java.util.*;
  * @param id        the column field id written into Parquet (used by Iceberg), or null
  */
 public record Field(String name, DataType type, boolean nullable, Map<String, Object> metadata, String qualifier,
-                    List<Field> children, Integer precision, Integer scale, Integer id) {
+        List<Field> children, Integer precision, Integer scale, Integer id) {
 
     /**
      * Validates and copies the components. Throws {@link NullPointerException} for a null {@code name} or

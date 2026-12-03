@@ -1,16 +1,31 @@
 package com.libdbm.bigdata.sql.internal.expression;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.core.internal.Doubles;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.core.internal.Text;
 import com.libdbm.bigdata.sql.internal.Batch;
 import com.libdbm.bigdata.sql.internal.BinaryOperator;
+import com.libdbm.bigdata.sql.internal.Deadline;
 import com.libdbm.bigdata.sql.internal.Kernels;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.math.RoundingMode;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 
 /**
@@ -43,11 +58,11 @@ public final class Functions {
                     Texts.vector(Texts::lengths, rows((call, values) -> values.getFirst() == null ? null
                             : text(call, values, 0).codePoints().count()))),
             new Builtin("UPPER", List.of(), 1, 1, fixed(DataType.STRING),
-                    Texts.vector((columns, rows) -> Texts.cased(columns, rows, true), rows((call, values) ->
-                            values.getFirst() == null ? null : cased(text(call, values, 0), true)))),
+                    Texts.vector((columns, rows) -> Texts.cased(columns, rows, true), rows(
+                            (call, values) -> values.getFirst() == null ? null : cased(text(call, values, 0), true)))),
             new Builtin("LOWER", List.of(), 1, 1, fixed(DataType.STRING),
-                    Texts.vector((columns, rows) -> Texts.cased(columns, rows, false), rows((call, values) ->
-                            values.getFirst() == null ? null : cased(text(call, values, 0), false)))),
+                    Texts.vector((columns, rows) -> Texts.cased(columns, rows, false), rows(
+                            (call, values) -> values.getFirst() == null ? null : cased(text(call, values, 0), false)))),
             new Builtin("TRIM", List.of(), 1, 2, fixed(DataType.STRING),
                     rows((call, values) -> Strings.strip(call, values, true, true))),
             new Builtin("LTRIM", List.of(), 1, 2, fixed(DataType.STRING),
@@ -255,7 +270,7 @@ public final class Functions {
      * DuckDB. Any other number sums to a float64.
      */
     private static Result<Builtin.Signature, ErrorDetails> sum(final String name,
-                                                               final List<PhysicalExpression> arguments) {
+            final List<PhysicalExpression> arguments) {
         if (arguments.getFirst().type() == DataType.BOOLEAN) {
             return Result.ok(new Builtin.Signature(DataType.DECIMAL, 38, 0));
         }
@@ -272,7 +287,7 @@ public final class Functions {
      * MIN and MAX return one of their argument's values, so they keep its type, precision and scale.
      */
     private static Result<Builtin.Signature, ErrorDetails> extreme(final String name,
-                                                                   final List<PhysicalExpression> arguments) {
+            final List<PhysicalExpression> arguments) {
         final var argument = arguments.getFirst();
         return Result.ok(new Builtin.Signature(argument.type(), argument.precision(), argument.scale()));
     }
@@ -281,7 +296,7 @@ public final class Functions {
      * BOOL_AND and BOOL_OR: a boolean of a boolean or NULL.
      */
     private static Result<Builtin.Signature, ErrorDetails> truth(final String name,
-                                                                 final List<PhysicalExpression> arguments) {
+            final List<PhysicalExpression> arguments) {
         final var type = arguments.getFirst().type();
         if (type != DataType.BOOLEAN && type != DataType.NULL) {
             return Result.fail(Kind.INVALID, name + " takes a boolean, not " + type.label());
@@ -293,7 +308,7 @@ public final class Functions {
      * STDDEV, VARIANCE and PRODUCT: a double of a number.
      */
     private static Result<Builtin.Signature, ErrorDetails> spread(final String name,
-                                                                  final List<PhysicalExpression> arguments) {
+            final List<PhysicalExpression> arguments) {
         return numeric(name, arguments).map(valid -> Builtin.Signature.of(DataType.FLOAT64));
     }
 
@@ -303,7 +318,7 @@ public final class Functions {
      * {@link #quantiled}'s, continuous for QUANTILE_CONT.
      */
     private static Result<Builtin.Signature, ErrorDetails> quantile(final String name,
-                                                                    final List<PhysicalExpression> arguments) {
+            final List<PhysicalExpression> arguments) {
         final var fraction = arguments.get(1);
         if (!fraction.type().numeric()) {
             return Result.fail(Kind.INVALID, name + " takes a fraction between 0 and 1 as its second argument, not "
@@ -313,10 +328,7 @@ public final class Functions {
         if (fraction instanceof PhysicalLiteralExpression(var value, var type, var _, var _)
                 && value instanceof Number number
                 && (type.integer() || type.floating())) {
-            final var checked = fraction(name, number.doubleValue());
-            if (!checked.ok()) {
-                return checked.cast();
-            }
+            Malformed.unwrap(fraction(name, number.doubleValue()));
         }
         final var continuous = name.equals("QUANTILE_CONT");
         final var argument = arguments.getFirst();
@@ -375,10 +387,7 @@ public final class Functions {
             }
             for (final var index : numeric) {
                 if (index < arguments.size()) {
-                    final var refused = number(name, arguments, index);
-                    if (!refused.ok()) {
-                        return refused.cast();
-                    }
+                    Malformed.unwrap(number(name, arguments, index));
                 }
             }
             return Result.ok(Builtin.Signature.of(type));
@@ -389,7 +398,7 @@ public final class Functions {
      * Ok when argument {@code index} is a number or NULL; otherwise an Err of kind INVALID.
      */
     private static Result<Void, ErrorDetails> number(final String name, final List<PhysicalExpression> arguments,
-                                                     final int index) {
+            final int index) {
         final var type = arguments.get(index).type();
         if (type.numeric() || type == DataType.NULL) {
             return Result.ok(null);
@@ -405,10 +414,7 @@ public final class Functions {
     private static Builtin.Rule numbers(final DataType type) {
         return (name, arguments) -> {
             for (var i = 0; i < arguments.size(); i++) {
-                final var refused = number(name, arguments, i);
-                if (!refused.ok()) {
-                    return refused.cast();
-                }
+                Malformed.unwrap(number(name, arguments, i));
             }
             return Result.ok(Builtin.Signature.of(type));
         };
@@ -419,7 +425,7 @@ public final class Functions {
      * type, else a float64.
      */
     private static Result<Builtin.Signature, ErrorDetails> truncation(final String name,
-                                                                      final List<PhysicalExpression> arguments) {
+            final List<PhysicalExpression> arguments) {
         final var first = arguments.getFirst();
         if (first.type() == DataType.DECIMAL) {
             return rounding(name, arguments);
@@ -431,7 +437,7 @@ public final class Functions {
      * GCD and LCM: an INT64 of integers, any other argument but NULL refused as {@link #integers} refuses it.
      */
     private static Result<Builtin.Signature, ErrorDetails> divisors(final String name,
-                                                                    final List<PhysicalExpression> arguments) {
+            final List<PhysicalExpression> arguments) {
         return integers(name, arguments).map(valid -> Builtin.Signature.of(DataType.INT64));
     }
 
@@ -441,7 +447,7 @@ public final class Functions {
      * as DuckDB refuses it.
      */
     private static Result<Builtin.Signature, ErrorDetails> positions(final String name,
-                                                                     final List<PhysicalExpression> arguments) {
+            final List<PhysicalExpression> arguments) {
         for (var i = 1; i < arguments.size(); i++) {
             final var type = arguments.get(i).type();
             if (!type.integer() && type != DataType.NULL) {
@@ -497,16 +503,14 @@ public final class Functions {
 
     /**
      * A kernel that evaluates each argument once over the batch, then {@code row} over each row's values. A value
-     * under a float type is stored as a double, so the column's values match its type.
+     * under a float type is stored as a double, so the column's values match its type. A row that checks the
+     * deadline as it runs (a regular expression) ends the batch with TIMEOUT once past it.
      */
     private static Builtin.Kernel checked(final Row row) {
-        return (call, batch) -> {
+        return (call, batch) -> Deadline.bounded(() -> {
             final var columns = new ArrayList<Column>(call.arguments().size());
             for (final var argument : call.arguments()) {
-                final var evaluated = argument.column(batch);
-                if (!(evaluated instanceof Ok<Column, ErrorDetails>(var column))) {
-                    return evaluated;
-                }
+                final var column = Malformed.unwrap(argument.column(batch));
                 columns.add(column);
             }
             final var floating = call.type().floating();
@@ -516,14 +520,11 @@ public final class Functions {
                 for (final var column : columns) {
                     values.add(column.value(i));
                 }
-                final var applied = row.apply(call, values);
-                if (!(applied instanceof Ok<Object, ErrorDetails>(var value))) {
-                    return applied.cast();
-                }
+                final var value = Malformed.unwrap(row.apply(call, values));
                 data.add(floating && value != null ? ((Number) value).doubleValue() : value);
             }
             return Kernels.values("expr", call.type(), data);
-        };
+        });
     }
 
     /**
@@ -615,7 +616,7 @@ public final class Functions {
      * points, as in SUBSTR.
      */
     private static Result<Object, ErrorDetails> side(final PhysicalFunctionExpression call,
-                                                     final List<Object> values, final boolean left) {
+            final List<Object> values, final boolean left) {
         if (values.stream().anyMatch(value -> value == null)) {
             return Result.ok(null);
         }
@@ -637,7 +638,7 @@ public final class Functions {
      * @return the integer, or an INVALID Err for a value that is not integral
      */
     static Result<Long, ErrorDetails> whole(final PhysicalFunctionExpression call, final List<Object> values,
-                                            final int index) {
+            final int index) {
         if (call.arguments().get(index).type().integer()) {
             return Result.ok(((Number) values.get(index)).longValue());
         }
@@ -655,21 +656,15 @@ public final class Functions {
      * an error. Positions count code points, so a surrogate pair is never split.
      */
     private static Result<Object, ErrorDetails> substr(final PhysicalFunctionExpression call,
-                                                       final List<Object> values) {
+            final List<Object> values) {
         if (values.stream().anyMatch(value -> value == null)) {
             return Result.ok(null);
         }
         final var points = text(call, values, 0).codePoints().toArray();
-        final var first = whole(call, values, 1);
-        if (!(first instanceof Ok<Long, ErrorDetails>(var start))) {
-            return first.cast();
-        }
+        final var start = Malformed.unwrap(whole(call, values, 1));
         final long end; // 1-based, exclusive
         if (values.size() > 2) {
-            final var counted = whole(call, values, 2);
-            if (!(counted instanceof Ok<Long, ErrorDetails>(var length))) {
-                return counted.cast();
-            }
+            final var length = Malformed.unwrap(whole(call, values, 2));
             if (length < 0) {
                 return Result.fail(Kind.INVALID, "SUBSTR length must not be negative: " + length);
             }
@@ -690,12 +685,9 @@ public final class Functions {
      * Any other number rounds to a float64.
      */
     private static Result<Builtin.Signature, ErrorDetails> rounding(final String name,
-                                                                    final List<PhysicalExpression> arguments) {
+            final List<PhysicalExpression> arguments) {
         for (var i = 0; i < arguments.size(); i++) {
-            final var refused = number(name, arguments, i);
-            if (!refused.ok()) {
-                return refused.cast();
-            }
+            Malformed.unwrap(number(name, arguments, i));
         }
         final var first = arguments.getFirst();
         if (first.type() != DataType.DECIMAL) {
@@ -720,14 +712,12 @@ public final class Functions {
      * in standard SQL.
      */
     private static Result<Object, ErrorDetails> round(final PhysicalFunctionExpression call,
-                                                      final List<Object> values) {
+            final List<Object> values) {
         if (values.stream().anyMatch(value -> value == null)) {
             return Result.ok(null);
         }
-        final var counted = values.size() > 1 ? whole(call, values, 1) : Result.<Long, ErrorDetails>ok(null);
-        if (!(counted instanceof Ok<Long, ErrorDetails>(var digits))) {
-            return counted.cast();
-        }
+        final var digits = Malformed
+                .unwrap(values.size() > 1 ? whole(call, values, 1) : Result.<Long, ErrorDetails>ok(null));
         if (values.getFirst() instanceof BigInteger unscaled) {
             final var exact = new BigDecimal(unscaled, scale(call.arguments().getFirst()));
             // Past the argument's scale rounding changes nothing, and past its digits it gives zero.
@@ -754,7 +744,7 @@ public final class Functions {
      * FLOOR, CEIL and CEILING: a decimal at scale 0 of a decimal, else a float64.
      */
     private static Result<Builtin.Signature, ErrorDetails> whole(final String name,
-                                                                 final List<PhysicalExpression> arguments) {
+            final List<PhysicalExpression> arguments) {
         return number(name, arguments, 0).map(valid -> arguments.getFirst().type() == DataType.DECIMAL
                 ? new Builtin.Signature(DataType.DECIMAL, 38, 0) : Builtin.Signature.of(DataType.FLOAT64));
     }
@@ -763,7 +753,7 @@ public final class Functions {
      * FLOOR ({@code mode} FLOOR) or CEIL: a decimal exactly, as an unscaled value at scale 0.
      */
     private static Object bound(final PhysicalFunctionExpression call, final List<Object> values,
-                                final RoundingMode mode) {
+            final RoundingMode mode) {
         final var value = values.getFirst();
         if (value == null) {
             return null;
@@ -779,7 +769,7 @@ public final class Functions {
      * SQRT: a negative number is INVALID, as in DuckDB and PostgreSQL; -0.0 and NaN are their own roots.
      */
     private static Result<Object, ErrorDetails> root(final PhysicalFunctionExpression call,
-                                                     final List<Object> values) {
+            final List<Object> values) {
         if (values.getFirst() == null) {
             return Result.ok(null);
         }
@@ -796,7 +786,7 @@ public final class Functions {
      * PostgreSQL (DuckDB gives NaN).
      */
     private static Result<Object, ErrorDetails> power(final PhysicalFunctionExpression call,
-                                                      final List<Object> values) {
+            final List<Object> values) {
         if (values.getFirst() == null || values.get(1) == null) {
             return Result.ok(null);
         }
@@ -816,7 +806,7 @@ public final class Functions {
      * double of any other.
      */
     private static Result<Builtin.Signature, ErrorDetails> abs(final String name,
-                                                               final List<PhysicalExpression> arguments) {
+            final List<PhysicalExpression> arguments) {
         final var first = arguments.getFirst();
         return number(name, arguments, 0).map(valid -> first.type() == DataType.DECIMAL
                 ? new Builtin.Signature(DataType.DECIMAL, 38, scale(first))
@@ -824,7 +814,7 @@ public final class Functions {
     }
 
     private static Result<Object, ErrorDetails> abs(final PhysicalFunctionExpression call,
-                                                    final List<Object> values) {
+            final List<Object> values) {
         if (values.getFirst() == null) {
             return Result.ok(null);
         }
@@ -849,7 +839,7 @@ public final class Functions {
      * MOD is typed as {@code a % b} is: an integer for two integers, a decimal for a decimal, else a double.
      */
     private static Result<Builtin.Signature, ErrorDetails> mod(final String name,
-                                                               final List<PhysicalExpression> arguments) {
+            final List<PhysicalExpression> arguments) {
         return number(name, arguments, 0).then(first -> number(name, arguments, 1))
                 .map(valid -> widest(Kernels.type(arguments.getFirst().type(), arguments.get(1).type(),
                         BinaryOperator.MODULO), arguments));
@@ -859,7 +849,7 @@ public final class Functions {
      * MOD through the arithmetic kernel's twin, so a decimal operand gives an unscaled value at the scale.
      */
     private static Result<Object, ErrorDetails> mod(final PhysicalFunctionExpression call,
-                                                    final List<Object> values) {
+            final List<Object> values) {
         if (values.getFirst() == null || values.get(1) == null) {
             return Result.ok(null);
         }
@@ -874,7 +864,7 @@ public final class Functions {
      * arguments' common type, or the first argument's for a shift and {@code ~}.
      */
     private static Result<Builtin.Signature, ErrorDetails> integers(final String name,
-                                                                    final List<PhysicalExpression> arguments) {
+            final List<PhysicalExpression> arguments) {
         for (final var argument : arguments) {
             final var type = argument.type();
             if (!type.integer() && type != DataType.NULL) {
@@ -892,17 +882,17 @@ public final class Functions {
      * numbers, as in DuckDB.
      */
     private static Result<Builtin.Signature, ErrorDetails> quotient(final String name,
-                                                                    final List<PhysicalExpression> arguments) {
+            final List<PhysicalExpression> arguments) {
         return number(name, arguments, 0).then(first -> number(name, arguments, 1)).then(valid -> arguments.stream()
                 .allMatch(argument -> argument.type().integer() || argument.type() == DataType.NULL)
-                ? unified(name, arguments) : Result.ok(Builtin.Signature.of(DataType.FLOAT64)));
+                        ? unified(name, arguments) : Result.ok(Builtin.Signature.of(DataType.FLOAT64)));
     }
 
     /**
      * The common type of integer {@code arguments}, INVALID when there is none.
      */
     private static Result<Builtin.Signature, ErrorDetails> unified(final String name,
-                                                                   final List<PhysicalExpression> arguments) {
+            final List<PhysicalExpression> arguments) {
         var type = arguments.getFirst().type();
         for (final var argument : arguments.subList(1, arguments.size())) {
             final var common = DataType.common(type, argument.type());
@@ -932,7 +922,7 @@ public final class Functions {
      * the type's width or more, or out of the type's range is INVALID, as in DuckDB.
      */
     private static Result<Object, ErrorDetails> bits(final PhysicalFunctionExpression call,
-                                                     final List<Object> values) {
+            final List<Object> values) {
         if (values.contains(null)) {
             return Result.ok(null);
         }
@@ -979,7 +969,7 @@ public final class Functions {
      * {@code /} is.
      */
     private static Result<Object, ErrorDetails> divide(final PhysicalFunctionExpression call,
-                                                       final List<Object> values) {
+            final List<Object> values) {
         if (values.contains(null)) {
             return Result.ok(null);
         }
@@ -1008,7 +998,7 @@ public final class Functions {
      * in standard SQL.
      */
     private static Result<Builtin.Signature, ErrorDetails> coalesce(final String name,
-                                                                    final List<PhysicalExpression> arguments) {
+            final List<PhysicalExpression> arguments) {
         var type = arguments.getFirst().type();
         for (final var argument : arguments.subList(1, arguments.size())) {
             final var common = DataType.common(type, argument.type());
@@ -1044,10 +1034,7 @@ public final class Functions {
             }
             final var input = remaining.length == rows ? Result.<Batch, ErrorDetails>ok(batch)
                     : PhysicalExpression.subset(batch, remaining, argument);
-            final var evaluated = input.then(argument::column);
-            if (!(evaluated instanceof Ok<Column, ErrorDetails>(var values))) {
-                return evaluated;
-            }
+            final var values = Malformed.unwrap(input.then(argument::column));
             final var next = new int[remaining.length];
             var left = 0;
             for (var j = 0; j < remaining.length; j++) {
@@ -1056,10 +1043,7 @@ public final class Functions {
                     next[left++] = remaining[j];
                     continue;
                 }
-                final var coerced = Kernels.coerce(value, scale(argument), call.type(), scale);
-                if (!(coerced instanceof Ok<Object, ErrorDetails>(var settled))) {
-                    return coerced.cast();
-                }
+                final var settled = Malformed.unwrap(Kernels.coerce(value, scale(argument), call.type(), scale));
                 out.set(remaining[j], settled);
             }
             remaining = Arrays.copyOf(next, left);

@@ -1,6 +1,13 @@
 package com.libdbm.bigdata.sql;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.scan.InvariantEvaluator;
 import com.libdbm.bigdata.sql.internal.Catalog;
 import com.libdbm.bigdata.sql.internal.planner.PhysicalPlanBuilder;
@@ -35,8 +42,10 @@ public final class SQLInvariantEvaluator implements InvariantEvaluator {
      */
     private static Result<DataType, ErrorDetails> typed(final Expression expression, final Schema schema) {
         final var planner = new QueryPlanner(new Catalog(), EngineOptions.defaults());
-        return planner.compileScalar(expression, schema).then(compiled -> new PhysicalPlanBuilder(new Catalog(),
-                EngineOptions.defaults()).validate(compiled, schema).map(_ -> compiled.type()));
+        return Malformed.caught(() -> planner.compileScalar(expression, schema)
+                .then(compiled -> new PhysicalPlanBuilder(new Catalog(), EngineOptions.defaults())
+                        .validate(compiled, schema)
+                        .map(_ -> compiled.type())));
     }
 
     private static ErrorDetails invalid(final String predicate, final String reason, final Object cause) {
@@ -50,7 +59,7 @@ public final class SQLInvariantEvaluator implements InvariantEvaluator {
      */
     private static boolean scalar(final Expression expression) {
         return switch (expression) {
-            case Expression.Column _, Expression.Literal _ -> true;
+            case Expression.Column _,Expression.Literal _ -> true;
             case Expression.Binary(var left, var _, var right) -> scalar(left) && scalar(right);
             case Expression.Unary(var _, var operand) -> scalar(operand);
             case Expression.Call call -> call.window() == null && (call.filter() == null || scalar(call.filter()))
@@ -62,9 +71,7 @@ public final class SQLInvariantEvaluator implements InvariantEvaluator {
                     && in.values().stream().allMatch(SQLInvariantEvaluator::scalar);
             case Expression.Cast cast -> scalar(cast.operand());
             case Expression.Row row -> row.values().stream().allMatch(SQLInvariantEvaluator::scalar);
-            case Expression.Exists _, Expression.Subquery _, Expression.Quantified _, Expression.Star _,
-                 Expression.QualifiedStar _, Expression.Grouping _, Expression.Columns _, Expression.All _,
-                 Expression.Parameter _ -> false;
+            case Expression.Exists _,Expression.Subquery _,Expression.Quantified _,Expression.Star _,Expression.QualifiedStar _,Expression.Grouping _,Expression.Columns _,Expression.All _,Expression.Parameter _ -> false;
         };
     }
 
@@ -108,8 +115,8 @@ public final class SQLInvariantEvaluator implements InvariantEvaluator {
             final var result = engine.execute("SELECT COUNT(*) AS n FROM " + RELATION + " WHERE NOT (" + predicate
                     + ")");
             return switch (result) {
-                case Ok<Table, ErrorDetails>(var value) ->
-                        Result.ok((Long) value.column("n").value().orElseThrow().value(0));
+                case Ok<Table, ErrorDetails>(var value) -> Result
+                        .ok((Long) value.column("n").value().orElseThrow().value(0));
                 // Whatever the engine reports, the invariant itself is what is wrong.
                 default -> Result.err(invalid(predicate, result.error().message(), result.error()));
             };

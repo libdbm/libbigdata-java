@@ -1,13 +1,15 @@
 package com.libdbm.bigdata.sql.parser;
 
-import org.junit.jupiter.api.Test;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.sql.EngineOptions;
 import com.libdbm.bigdata.sql.SQLEngine;
+import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Tests {@link Source}: the checks before parsing, comments blanked, and line and column numbers.
@@ -46,7 +48,8 @@ class SourceTests {
         assertEquals(dollar, Source.blank(dollar).value());
         assertEquals("SELECT E'a' AS s   ", Source.blank("SELECT E'a' AS s --").value());
         try (var engine = SQLEngine.open(EngineOptions.defaults()).value()) {
-            assertEquals(List.of("it's -- x"), engine.execute(escaped).value().column("s").value().orElseThrow().values());
+            assertEquals(List.of("it's -- x"),
+                    engine.execute(escaped).value().column("s").value().orElseThrow().values());
             assertEquals(List.of("a;-- b"), engine.execute(dollar).value().column("s").value().orElseThrow().values());
         }
     }

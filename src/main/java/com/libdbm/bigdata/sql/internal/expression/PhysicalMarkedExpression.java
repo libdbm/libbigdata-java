@@ -1,11 +1,27 @@
 package com.libdbm.bigdata.sql.internal.expression;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
 import com.libdbm.bigdata.core.internal.Columns;
-import com.libdbm.bigdata.sql.internal.*;
+import com.libdbm.bigdata.core.internal.Malformed;
+import com.libdbm.bigdata.sql.internal.Batch;
+import com.libdbm.bigdata.sql.internal.BoolMask;
+import com.libdbm.bigdata.sql.internal.Kernels;
+import com.libdbm.bigdata.sql.internal.Operator;
+import com.libdbm.bigdata.sql.internal.PhysicalPlan;
 import com.libdbm.bigdata.sql.internal.Runner.Scope;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalLong;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.LongStream;
 
@@ -24,7 +40,8 @@ import java.util.stream.LongStream;
  * @param scope      the spill session and memory budget the joins are opened and read under
  */
 public record PhysicalMarkedExpression(PhysicalPlan plan, Input input, PhysicalExpression expression, Scope scope)
-        implements PhysicalExpression {
+        implements
+            PhysicalExpression {
 
     /**
      * The name of the column numbering a batch's rows: it starts with a NUL, so no SQL text can write it.
@@ -111,11 +128,9 @@ public record PhysicalMarkedExpression(PhysicalPlan plan, Input input, PhysicalE
      * {@code batch}'s rows with what the plan adds, in the batch's order. One evaluation at a time holds the leaf.
      */
     private Result<Batch, ErrorDetails> rows(final Batch batch) {
-        final var numbers = IntegerColumn.of(INDEX, DataType.INT64, LongStream.range(0, batch.rows()).boxed()
-                .toList(), false);
-        if (!(numbers instanceof Ok<IntegerColumn, ErrorDetails>(var index))) {
-            return numbers.cast();
-        }
+        final var index = Malformed
+                .unwrap(IntegerColumn.of(INDEX, DataType.INT64, LongStream.range(0, batch.rows()).boxed()
+                        .toList(), false));
         final var columns = new ArrayList<Column>(batch.columns());
         columns.add(index);
         synchronized (input.batch()) {
@@ -135,10 +150,7 @@ public record PhysicalMarkedExpression(PhysicalPlan plan, Input input, PhysicalE
         final var batches = new ArrayList<Batch>();
         try (var operator = plan.execute()) {
             while (true) {
-                final var pulled = operator.next();
-                if (!(pulled instanceof Ok<Optional<Batch>, ErrorDetails>(var next))) {
-                    return pulled.cast();
-                }
+                final var next = Malformed.unwrap(operator.next());
                 if (next.isEmpty()) {
                     break;
                 }

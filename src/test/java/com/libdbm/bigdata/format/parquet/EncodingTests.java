@@ -1,28 +1,46 @@
 package com.libdbm.bigdata.format.parquet;
 
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.internal.Malformed;
+import com.libdbm.bigdata.format.parquet.internal.encoding.ByteReader;
+import com.libdbm.bigdata.format.parquet.internal.encoding.Decoder;
+import com.libdbm.bigdata.format.parquet.internal.encoding.Dictionary;
+import com.libdbm.bigdata.format.parquet.internal.encoding.Plain;
+import com.libdbm.bigdata.format.parquet.internal.encoding.RLE;
+import com.libdbm.bigdata.format.parquet.internal.thrift.ConvertedType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.DataPageHeader;
+import com.libdbm.bigdata.format.parquet.internal.thrift.Encoding;
+import com.libdbm.bigdata.format.parquet.internal.thrift.LogicalType.Tag;
+import com.libdbm.bigdata.format.parquet.internal.thrift.PageHeader;
+import com.libdbm.bigdata.format.parquet.internal.thrift.PageType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.ParquetType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.SchemaElement;
+import com.libdbm.bigdata.scan.ScanOptions;
+import com.libdbm.bigdata.storage.LocalStorage;
+import com.libdbm.bigdata.storage.Location;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import com.libdbm.bigdata.core.DataType;
-import com.libdbm.bigdata.core.IntegerColumn;
-import com.libdbm.bigdata.core.Kind;
-import com.libdbm.bigdata.core.internal.Malformed;
-import com.libdbm.bigdata.format.parquet.internal.encoding.*;
-import com.libdbm.bigdata.format.parquet.internal.encoding.Dictionary;
-import com.libdbm.bigdata.format.parquet.internal.thrift.*;
-import com.libdbm.bigdata.format.parquet.internal.thrift.LogicalType.Tag;
-import com.libdbm.bigdata.scan.ScanOptions;
-import com.libdbm.bigdata.storage.LocalStorage;
-import com.libdbm.bigdata.storage.Location;
 
 import java.io.ByteArrayOutputStream;
 import java.time.Duration;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeout;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * PLAIN, the RLE/bit-packed hybrid and dictionaries: a truncated ULEB128, deprecated BIT_PACKED levels, a truncated
@@ -453,7 +471,7 @@ class EncodingTests {
     class PlainValues {
 
         private static List<Object> plain(final ParquetType type, final SchemaElement schema, final byte[] data,
-                                          final int count) {
+                final int count) {
             return Plain.decode(type, schema, false, data, 0, data.length, count);
         }
 

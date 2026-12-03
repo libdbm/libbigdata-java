@@ -1,15 +1,15 @@
 package com.libdbm.bigdata.sql.internal.physical;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
 import com.libdbm.bigdata.core.DataType;
 import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.sql.EngineOptions;
 import com.libdbm.bigdata.sql.SQLEngine;
 import com.libdbm.bigdata.sql.internal.expression.PhysicalColumnExpression;
 import com.libdbm.bigdata.sql.internal.expression.PhysicalLiteralExpression;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -17,8 +17,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * The top-N against the full sort: 3000 rows in batches of 256, where v and s repeat (ties) and hold nulls and id is
@@ -81,7 +81,8 @@ class TopNTests {
     void testSQLORDERBYWithLIMITAndOFFSETMatchesTheFullSort() {
         try (var engine = ok(SQLEngine.open(EngineOptions.defaults()))) {
             ok(engine.register("t", TABLE));
-            final var full = ok(engine.execute("SELECT id FROM t ORDER BY s DESC, d")).column("id").value().orElseThrow()
+            final var full = ok(engine.execute("SELECT id FROM t ORDER BY s DESC, d")).column("id").value()
+                    .orElseThrow()
                     .values();
             final var page = ok(engine.execute("SELECT id FROM t ORDER BY s DESC, d LIMIT 25 OFFSET 7"));
             assertEquals(full.subList(7, 32), page.column("id").value().orElseThrow().values());

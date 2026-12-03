@@ -1,6 +1,10 @@
 package com.libdbm.bigdata.sql;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.scan.Context;
 import com.libdbm.bigdata.scan.Format;
 import com.libdbm.bigdata.scan.Mutations;
@@ -8,7 +12,11 @@ import com.libdbm.bigdata.scan.Scan;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Storage;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 
 /**
@@ -53,7 +61,7 @@ final class TestFormat implements Format {
 
     @Override
     public synchronized Result<Scan, ErrorDetails> open(final Storage storage, final Location location,
-                                                        final Context context) {
+            final Context context) {
         contexts.add(context);
         final var table = tables.get(location.toString()).table();
         return Result.ok(new Scan() {
@@ -64,7 +72,7 @@ final class TestFormat implements Format {
 
             @Override
             public Stream<Result<Table, ErrorDetails>> batches(final int size, final List<String> projection,
-                                                               final RowFilter filter) {
+                    final RowFilter filter) {
                 return table.chunks(size).stream().map(chunk -> Table.of("t", chunk.columns(), chunk.schema())
                         .then(batch -> projection == null ? Result.ok(batch) : batch.select(projection)));
             }
@@ -73,7 +81,7 @@ final class TestFormat implements Format {
 
     @Override
     public synchronized Optional<Mutations> mutations(final Storage storage, final Location location,
-                                                      final Context context) {
+            final Context context) {
         contexts.add(context);
         return Optional.of(tables.get(location.toString()));
     }

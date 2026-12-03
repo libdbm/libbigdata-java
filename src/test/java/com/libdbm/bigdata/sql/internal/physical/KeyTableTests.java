@@ -1,23 +1,39 @@
 package com.libdbm.bigdata.sql.internal.physical;
 
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Decimal;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.StringColumn;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.sql.EngineOptions;
+import com.libdbm.bigdata.sql.SQLEngine;
+import com.libdbm.bigdata.sql.internal.MemoryManager;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.sql.EngineOptions;
-import com.libdbm.bigdata.sql.SQLEngine;
-import com.libdbm.bigdata.sql.internal.MemoryManager;
 
 import java.math.BigInteger;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
 import java.util.stream.Collectors;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The aggregate groups integer, temporal, decimal and text keys in any combination on
@@ -250,7 +266,7 @@ class KeyTableTests {
                         columns.add(shape.get(k) == DataType.STRING
                                 ? ok(StringColumn.of("k" + k, values.stream().map(v -> (String) v).toList()))
                                 : ok(IntegerColumn.of("k" + k, shape.get(k), values.stream()
-                                .map(v -> (Long) v).toList())));
+                                        .map(v -> (Long) v).toList())));
                     }
                     final var ids = new int[n];
                     assertTrue(table.assign(columns, n, ids, bytes -> true));

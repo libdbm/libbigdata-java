@@ -1,10 +1,11 @@
 package com.libdbm.bigdata.format.iceberg;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.format.avro.AvroOptions;
 import com.libdbm.bigdata.format.iceberg.internal.Manifests;
 import com.libdbm.bigdata.format.iceberg.internal.Plan.DataFile;
@@ -12,7 +13,15 @@ import com.libdbm.bigdata.format.iceberg.internal.Plan.Entry;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.sql.EngineOptions;
 import com.libdbm.bigdata.sql.SQLEngine;
-import com.libdbm.bigdata.storage.*;
+import com.libdbm.bigdata.storage.Fault;
+import com.libdbm.bigdata.storage.LocalStorage;
+import com.libdbm.bigdata.storage.Location;
+import com.libdbm.bigdata.storage.MemoryStorage;
+import com.libdbm.bigdata.storage.Storage;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -20,16 +29,24 @@ import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.LongStream;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.format.iceberg.Handmade.table;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link IcebergWriter#expire}: the snapshots it keeps, the files it deletes, and its acceptance of the recovery
@@ -462,13 +479,13 @@ class ExpiryTests {
         final var vanishing = new IcebergBackend() {
             @Override
             public Result<Optional<IcebergMetadata>, ErrorDetails> current(final Storage storage,
-                                                                           final Location at, final boolean oversized) {
+                    final Location at, final boolean oversized) {
                 return IcebergBackend.filesystem().current(storage, at, oversized);
             }
 
             @Override
             public Result<Long, ErrorDetails> commit(final Storage storage, final Location at,
-                                                     final IcebergBackend.Build build, final boolean oversized) {
+                    final IcebergBackend.Build build, final boolean oversized) {
                 return build.metadata(Optional.empty(), 1).map(text -> 1L);
             }
         };
@@ -485,13 +502,13 @@ class ExpiryTests {
         final var racing = new IcebergBackend() {
             @Override
             public Result<Optional<IcebergMetadata>, ErrorDetails> current(final Storage storage,
-                                                                           final Location at, final boolean oversized) {
+                    final Location at, final boolean oversized) {
                 return inner.current(storage, at, oversized);
             }
 
             @Override
             public Result<Long, ErrorDetails> commit(final Storage storage, final Location at,
-                                                     final IcebergBackend.Build build, final boolean oversized) {
+                    final IcebergBackend.Build build, final boolean oversized) {
                 // A fifth snapshot lands between the expiry's read and its commit.
                 write(rows(5));
                 return inner.commit(storage, at, build, oversized);
@@ -509,8 +526,10 @@ class ExpiryTests {
     @Test
     void testFilesThatCannotBeDeletedAreIOAfterTheExpiryCommitted() {
         final Fault fault = (operation, location) -> operation == Fault.Operation.DELETE
-                && location.toString().endsWith(".avro") ? Optional.of(new Fault.Injection(new ErrorDetails(Kind.IO,
-                "refused"), false)) : Optional.empty();
+                && location.toString().endsWith(".avro")
+                        ? Optional.of(new Fault.Injection(new ErrorDetails(Kind.IO,
+                                "refused"), false))
+                        : Optional.empty();
         final var memory = new MemoryStorage(fault);
         final var at = Location.parse("mem://lake/t").value();
         for (var i = 1L; i <= 3; i++) {

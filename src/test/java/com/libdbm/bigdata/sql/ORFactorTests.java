@@ -1,17 +1,17 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.Table;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import com.libdbm.bigdata.core.Table;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import static com.libdbm.bigdata.sql.Results.ok;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static com.libdbm.bigdata.sql.Results.ok;
 
 /**
  * A conjunct every OR branch has is taken out of the OR, so a comma list joins on it.
@@ -25,7 +25,7 @@ class ORFactorTests {
 
     // A row with its columns in the order written.
     private static Map<String, Object> row(final String first, final Object one, final String second,
-                                           final Object two) {
+            final Object two) {
         final var out = new LinkedHashMap<String, Object>();
         out.put(first, one);
         out.put(second, two);

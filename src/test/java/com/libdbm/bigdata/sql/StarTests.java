@@ -1,19 +1,25 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.StringColumn;
+import com.libdbm.bigdata.core.Table;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import com.libdbm.bigdata.core.*;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * {@code t.*}: the columns of the table or alias {@code t}, in order, as {@code *} gives them, a repeated name
@@ -28,8 +34,8 @@ class StarTests {
     void setup() {
         engine = ok(SQLEngine.open(EngineOptions.defaults()));
         ok(engine.register("t", Table.of("t", List.of(IntegerColumn.of("a", DataType.INT64, List.of(1L, 2L), false)
-                                .value(), StringColumn.of("s", List.of("x", "y"), false).value()),
-                        new Schema(List.of(Field.of("a", DataType.INT64, false), Field.of("s", DataType.STRING, false))))
+                .value(), StringColumn.of("s", List.of("x", "y"), false).value()),
+                new Schema(List.of(Field.of("a", DataType.INT64, false), Field.of("s", DataType.STRING, false))))
                 .value()));
     }
 
@@ -85,8 +91,8 @@ class StarTests {
     @Test
     void testAQualifiedStarOverAJoinExpandsThatSidesColumns() {
         ok(engine.register("u", Table.of("u", List.of(IntegerColumn.of("a", DataType.INT64, List.of(2L, 3L), false)
-                                .value(), IntegerColumn.of("b", DataType.INT64, List.of(20L, 30L), false).value()),
-                        new Schema(List.of(Field.of("a", DataType.INT64, false), Field.of("b", DataType.INT64, false))))
+                .value(), IntegerColumn.of("b", DataType.INT64, List.of(20L, 30L), false).value()),
+                new Schema(List.of(Field.of("a", DataType.INT64, false), Field.of("b", DataType.INT64, false))))
                 .value()));
         final var result = query("SELECT t.*, u.b FROM t JOIN u ON t.a = u.a");
         assertEquals(List.of("a", "s", "b"), result.schema().names());

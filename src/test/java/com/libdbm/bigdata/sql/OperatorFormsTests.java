@@ -1,23 +1,28 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Table;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.Kind;
-import com.libdbm.bigdata.core.Table;
 
 import java.io.IOException;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static com.libdbm.bigdata.sql.CTETests.row;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Operator forms as DuckDB has them, each answer as DuckDB gives it: the cast forms, IS [NOT] DISTINCT FROM, the
@@ -78,9 +83,10 @@ class OperatorFormsTests {
         // A cast binds tighter than a sign, so `-1::VARCHAR` negates text.
         fails("-1::VARCHAR", "Cannot apply - to int64 and string");
         assertEquals(List.of("INTEGER", "DECIMAL(2,1)", "DOUBLE", "VARCHAR", "\"NULL\"", "DATE", "BOOLEAN", "DOUBLE",
-                "TIMESTAMP", "TIME", "BINARY"), values("TYPEOF(1), TYPEOF(1.5), TYPEOF(1e0), TYPEOF('a'), "
-                + "TYPEOF(NULL), TYPEOF(DATE '2024-01-01'), TYPEOF(TRUE), TYPEOF(CAST(1 AS FLOAT4)), "
-                + "TYPEOF(TIMESTAMP '2024-01-01 00:00:00'), TYPEOF(TIME '10:00'), TYPEOF(CAST('a' AS BYTEA))"));
+                "TIMESTAMP", "TIME", "BINARY"),
+                values("TYPEOF(1), TYPEOF(1.5), TYPEOF(1e0), TYPEOF('a'), "
+                        + "TYPEOF(NULL), TYPEOF(DATE '2024-01-01'), TYPEOF(TRUE), TYPEOF(CAST(1 AS FLOAT4)), "
+                        + "TYPEOF(TIMESTAMP '2024-01-01 00:00:00'), TYPEOF(TIME '10:00'), TYPEOF(CAST('a' AS BYTEA))"));
         // TRY_CAST is NULL for a value out of range, text that does not convert and a pair with no conversion.
         assertEquals(Arrays.asList(null, null, null, null, null, null), values("TRY_CAST('300' AS TINYINT), "
                 + "TRY_CAST(1e300 AS BIGINT), TRY_CAST('x' AS DATE), TRY_CAST(123.456 AS DECIMAL(4,2)), "
@@ -159,9 +165,10 @@ class OperatorFormsTests {
         assertEquals(List.of(row("id", 1L, "name", "a"), row("id", 3L, "name", "c")),
                 ok(engine.execute("SELECT id, name FROM t WHERE name SIMILAR TO '[a-c]' ORDER BY id")).rows());
         assertEquals(List.of(List.of(1L, true, false, true), Arrays.asList(2L, null, null, null),
-                List.of(3L, false, true, true)), ok(engine.execute("SELECT id, name ILIKE 'A', name NOT SIMILAR TO "
-                + "'a', name GLOB '?' FROM t ORDER BY id")).rows().stream()
-                .map(each -> new ArrayList<>(each.values())).toList());
+                List.of(3L, false, true, true)),
+                ok(engine.execute("SELECT id, name ILIKE 'A', name NOT SIMILAR TO "
+                        + "'a', name GLOB '?' FROM t ORDER BY id")).rows().stream()
+                        .map(each -> new ArrayList<>(each.values())).toList());
     }
 
     @Test
@@ -238,7 +245,7 @@ class OperatorFormsTests {
     void testISDISTINCTFROMTestsEachRowAndFilters() {
         departments();
         assertEquals(List.of(List.of(1L, false, false, false), List.of(2L, false, false, false),
-                        List.of(3L, true, true, false), List.of(4L, true, false, true), List.of(10L, true, true, false)),
+                List.of(3L, true, true, false), List.of(4L, true, false, true), List.of(10L, true, true, false)),
                 table("SELECT id, dept IS DISTINCT FROM 'Eng', dept IS NOT DISTINCT FROM 'HR', "
                         + "dept IS NOT DISTINCT FROM NULL FROM d ORDER BY id"));
         assertEquals(List.of(List.of(3L), List.of(4L), List.of(10L)),
@@ -260,14 +267,14 @@ class OperatorFormsTests {
         // A WHERE above a LEFT JOIN that a NULL passes does not make it inner.
         departments();
         assertEquals(List.of(Arrays.asList(1L, 2L), Arrays.asList(2L, null), Arrays.asList(3L, 10L),
-                        Arrays.asList(4L, null), Arrays.asList(10L, null)),
+                Arrays.asList(4L, null), Arrays.asList(10L, null)),
                 table("SELECT a.id, b.id FROM d a LEFT JOIN d b ON a.dept IS NOT DISTINCT FROM b.dept "
                         + "AND a.id < b.id ORDER BY a.id, b.id"));
         assertEquals(List.of(List.of(2L, 3L), List.of(3L, 4L)),
                 table("SELECT a.id, b.id FROM d a JOIN d b ON a.dept IS DISTINCT FROM b.dept AND a.id = b.id - 1 "
                         + "ORDER BY a.id"));
         assertEquals(List.of(List.of(1L, 1L), List.of(1L, 2L), List.of(2L, 1L), List.of(2L, 2L), List.of(3L, 3L),
-                        List.of(3L, 10L), List.of(10L, 3L), List.of(10L, 10L)),
+                List.of(3L, 10L), List.of(10L, 3L), List.of(10L, 10L)),
                 table("SELECT a.id, b.id FROM d a LEFT JOIN d b ON a.dept IS NOT DISTINCT FROM b.dept "
                         + "WHERE b.id IS DISTINCT FROM 4 ORDER BY a.id, b.id"));
         assertEquals(List.of(List.of(1L, 1L), List.of(2L, 2L), List.of(3L, 3L), List.of(4L, 4L), List.of(10L, 10L)),

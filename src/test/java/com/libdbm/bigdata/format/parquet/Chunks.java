@@ -7,7 +7,16 @@ import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.format.parquet.internal.encoding.RLE;
 import com.libdbm.bigdata.format.parquet.internal.reader.Columns;
 import com.libdbm.bigdata.format.parquet.internal.schema.Levels;
-import com.libdbm.bigdata.format.parquet.internal.thrift.*;
+import com.libdbm.bigdata.format.parquet.internal.thrift.ColumnMetaData;
+import com.libdbm.bigdata.format.parquet.internal.thrift.CompactWriter;
+import com.libdbm.bigdata.format.parquet.internal.thrift.CompressionCodec;
+import com.libdbm.bigdata.format.parquet.internal.thrift.DataPageHeader;
+import com.libdbm.bigdata.format.parquet.internal.thrift.Encoding;
+import com.libdbm.bigdata.format.parquet.internal.thrift.PageHeader;
+import com.libdbm.bigdata.format.parquet.internal.thrift.PageType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.Repetition;
+import com.libdbm.bigdata.format.parquet.internal.thrift.SchemaElement;
+import com.libdbm.bigdata.format.parquet.internal.thrift.Struct;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
@@ -18,7 +27,11 @@ import java.net.URISyntaxException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 /**
  * Reading the columns of a fixture through {@link ParquetReader}, and a hand-written chunk through {@link Columns};
@@ -74,7 +87,7 @@ final class Chunks {
      * is optional.
      */
     static Result<Column, ErrorDetails> read(final SchemaElement element, final byte[] values, final int count,
-                                             final long declared, final ParquetOptions options) {
+            final long declared, final ParquetOptions options) {
         final var nullable = element.repetition() == Repetition.OPTIONAL;
         final var present = new int[count];
         Arrays.fill(present, 1);

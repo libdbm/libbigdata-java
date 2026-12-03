@@ -1,6 +1,15 @@
 package com.libdbm.bigdata.sql.internal.planner;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Conversions;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Decimal;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Interval;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.sql.internal.BinaryOperator;
 import com.libdbm.bigdata.sql.internal.Bindings;
 import com.libdbm.bigdata.sql.internal.expression.Functions;
@@ -167,8 +176,8 @@ public final class Converter {
         return switch (value) {
             case null -> Result.ok(new LogicalExpression.Literal(null, DataType.NULL));
             case Integer whole -> Result.ok(new LogicalExpression.Literal(whole.longValue(), DataType.INT32));
-            case Boolean _, Long _, Double _, String _, Interval _ ->
-                    Result.ok(new LogicalExpression.Literal(value, infer(value)));
+            case Boolean _,Long _,Double _,String _,Interval _ -> Result
+                    .ok(new LogicalExpression.Literal(value, infer(value)));
             case Decimal decimal -> {
                 final var digits = decimal.unscaled().abs().toString().length();
                 final var precision = digits > decimal.scale() ? digits : decimal.scale() + 1;
@@ -180,8 +189,8 @@ public final class Converter {
             }
             case Instant at -> Result.ok(new LogicalExpression.Literal(at.truncatedTo(ChronoUnit.MICROS),
                     DataType.TIMESTAMP));
-            case Duration at when !at.isNegative() && at.compareTo(DAY) < 0 ->
-                    Result.ok(new LogicalExpression.Literal(at.truncatedTo(ChronoUnit.MICROS), DataType.TIME));
+            case Duration at when !at.isNegative() && at.compareTo(DAY) < 0 -> Result
+                    .ok(new LogicalExpression.Literal(at.truncatedTo(ChronoUnit.MICROS), DataType.TIME));
             case byte[] bytes -> Result.ok(new LogicalExpression.Literal(bytes.clone(), DataType.BINARY));
             case UUID uuid -> Result.ok(new LogicalExpression.Literal(uuid, DataType.UUID));
             default -> Result.fail(Kind.INVALID, "A parameter cannot be a " + value.getClass().getSimpleName()
@@ -229,8 +238,8 @@ public final class Converter {
      */
     public Result<LogicalExpression, ErrorDetails> convert(final Expression expression) {
         return switch (expression) {
-            case Expression.Column(var table, var name, var _) ->
-                    Result.ok(new LogicalExpression.Column(name, table, DataType.STRING, true));
+            case Expression.Column(var table, var name, var _) -> Result
+                    .ok(new LogicalExpression.Column(name, table, DataType.STRING, true));
             case Expression.Literal(BigInteger value) -> Result.ok(exact(value));
             case Expression.Literal(var value) -> Result.ok(new LogicalExpression.Literal(value, infer(value)));
             // A statement parameter is the literal its bound value is.
@@ -241,27 +250,29 @@ public final class Converter {
             case Expression.In in -> in(in);
             case Expression.Binary binary -> binary(binary);
             // Standard SQL allows FILTER on an aggregate only; the planner lifts aggregates out before conversion.
-            case Expression.Call call when call.filter() != null && !Functions.aggregate(call.name()) ->
-                    Result.fail(Kind.INVALID, "FILTER (WHERE ...) applies only to an aggregate function, not "
+            case Expression.Call call when call.filter() != null && !Functions.aggregate(call.name()) -> Result
+                    .fail(Kind.INVALID, "FILTER (WHERE ...) applies only to an aggregate function, not "
                             + call.name());
             // A window call is lifted out of the SELECT list and ORDER BY before conversion, so one here is misplaced.
             case Expression.Call call when call.window() != null -> Result.fail(Kind.INVALID, "A window function is "
                     + "not allowed here (" + call.name() + "): it may be in the SELECT list and ORDER BY");
-            case Expression.Call call when !call.orders().isEmpty() && !Functions.aggregate(call.name()) ->
-                    Result.fail(Kind.INVALID, "ORDER BY inside a call applies to an aggregate function, not "
+            case Expression.Call call when !call.orders().isEmpty() && !Functions.aggregate(call.name()) -> Result
+                    .fail(Kind.INVALID, "ORDER BY inside a call applies to an aggregate function, not "
                             + call.name());
             // `AGE(x)` is the span from x to today's midnight, as in DuckDB.
-            case Expression.Call call when call.arguments().size() == 1 && call.name().equalsIgnoreCase("AGE") ->
-                    convert(call.arguments().getFirst()).map(operand -> new LogicalExpression.Call("AGE", List.of(
-                            new LogicalExpression.Call("CURRENT_DATE", List.of(), DataType.STRING), operand),
-                            DataType.STRING));
+            case Expression.Call call when call.arguments().size() == 1
+                    && call.name().equalsIgnoreCase("AGE") -> convert(call.arguments().getFirst())
+                            .map(operand -> new LogicalExpression.Call("AGE", List.of(
+                                    new LogicalExpression.Call("CURRENT_DATE", List.of(), DataType.STRING), operand),
+                                    DataType.STRING));
             // NULLIF, IFNULL, IF and IIF are CASE and COALESCE, their types and errors too.
             case Expression.Call call when LOWERED.contains(call.name().toUpperCase(Locale.ROOT)) -> lowered(call);
             // `MOD(a, b)` is `a % b`, its types and errors too. Another count stays a call, for the
             // registry to refuse.
-            case Expression.Call call when call.arguments().size() == 2 && call.name().equalsIgnoreCase("MOD") ->
-                    binary(new Expression.Binary(call.arguments().getFirst(), Expression.Binary.Operator.MODULO,
-                            call.arguments().get(1)));
+            case Expression.Call call when call.arguments().size() == 2
+                    && call.name().equalsIgnoreCase("MOD") -> binary(
+                            new Expression.Binary(call.arguments().getFirst(), Expression.Binary.Operator.MODULO,
+                                    call.arguments().get(1)));
             case Expression.Call call -> all(call.arguments())
                     .map(arguments -> new LogicalExpression.Call(call.name(), arguments, DataType.STRING));
             case Expression.Case node -> choice(node);
@@ -275,8 +286,8 @@ public final class Converter {
             case Expression.Quantified quantified -> subqueries == null ? Result.fail(Kind.UNSUPPORTED, "A subquery "
                     + "is supported in WHERE, HAVING and the SELECT list, not here (ORDER BY, GROUP BY, a JOIN "
                     + "condition)") : subqueries.apply(quantified);
-            case Expression.Row _ ->
-                    Result.fail(Kind.INVALID, "A row value is supported only on the left of IN and in its list");
+            case Expression.Row _ -> Result.fail(Kind.INVALID,
+                    "A row value is supported only on the left of IN and in its list");
             case Expression.Star _ -> unsupported("StarExpression");
             // A SELECT list expands `t.*` before conversion, so reaching here means an expression was required.
             case Expression.QualifiedStar star -> Result.fail(Kind.INVALID,
@@ -314,10 +325,7 @@ public final class Converter {
     private Result<List<LogicalExpression>, ErrorDetails> all(final List<Expression> expressions) {
         final var out = new ArrayList<LogicalExpression>(expressions.size());
         for (final var expression : expressions) {
-            final var converted = convert(expression);
-            if (!(converted instanceof Ok<LogicalExpression, ErrorDetails>(var value))) {
-                return converted.cast();
-            }
+            final var value = Malformed.unwrap(convert(expression));
             out.add(value);
         }
         return Result.ok(out);
@@ -362,14 +370,8 @@ public final class Converter {
                 LogicalExpression every = null;
                 for (var i = 0; i < left.size(); i++) {
                     // Two rows of a list are equal when each position is not distinct, as DuckDB compares them.
-                    final var first = convert(left.get(i));
-                    if (!(first instanceof Ok<LogicalExpression, ErrorDetails>(var a))) {
-                        return first;
-                    }
-                    final var second = convert(right.get(i));
-                    if (!(second instanceof Ok<LogicalExpression, ErrorDetails>(var b))) {
-                        return second;
-                    }
+                    final var a = Malformed.unwrap(convert(left.get(i)));
+                    final var b = Malformed.unwrap(convert(right.get(i)));
                     final var equal = new LogicalExpression.Binary(a, BinaryOperator.NOTDISTINCT, b);
                     every = every == null ? equal : new LogicalExpression.Binary(every, BinaryOperator.AND, equal);
                 }
@@ -421,14 +423,11 @@ public final class Converter {
             final Result<LogicalExpression, ErrorDetails> condition = node.operand() == null
                     ? convert(when.condition())
                     : convert(node.operand()).then(operand -> convert(when.condition())
-                    .map(value -> new LogicalExpression.Binary(operand, BinaryOperator.EQUAL, value)));
+                            .map(value -> new LogicalExpression.Binary(operand, BinaryOperator.EQUAL, value)));
             if (!(condition instanceof Ok<LogicalExpression, ErrorDetails>(var test))) {
                 return condition;
             }
-            final var result = convert(when.result());
-            if (!(result instanceof Ok<LogicalExpression, ErrorDetails>(var value))) {
-                return result;
-            }
+            final var value = Malformed.unwrap(convert(when.result()));
             whens.add(new LogicalExpression.Case.When(test, value));
         }
         if (node.otherwise() == null) {
@@ -442,10 +441,7 @@ public final class Converter {
         Integer precision = null;
         Integer scale = null;
         if (target == DataType.DECIMAL) {
-            final var meta = decimal(cast.type());
-            if (!(meta instanceof Ok<Conversions.Meta, ErrorDetails>(var value))) {
-                return meta.cast();
-            }
+            final var value = Malformed.unwrap(decimal(cast.type()));
             precision = value.precision();
             scale = value.scale();
         }

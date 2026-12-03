@@ -1,6 +1,13 @@
 package com.libdbm.bigdata.format.iceberg.internal;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Backoff;
 import com.libdbm.bigdata.core.internal.Columns;
 import com.libdbm.bigdata.core.internal.Malformed;
@@ -12,10 +19,20 @@ import com.libdbm.bigdata.format.iceberg.internal.Plan.Manifest;
 import com.libdbm.bigdata.format.iceberg.internal.Plan.Summary;
 import com.libdbm.bigdata.format.parquet.ParquetWriter;
 import com.libdbm.bigdata.scan.Mutations;
+import com.libdbm.bigdata.scan.internal.Rows;
 import com.libdbm.bigdata.storage.Location;
 
 import java.nio.charset.StandardCharsets;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 
 /**
  * The commit of an Iceberg UPDATE, DELETE or MERGE, with the position delete file's schema. Failures throw a
@@ -80,8 +97,8 @@ public final class Rewrites {
      * @throws Malformed a failure before the commit
      */
     public static Result<Long, ErrorDetails> commit(final Commits commits, final Planner.Scan scan,
-                                                    final Output output, final List<Specs.Source> sources, final List<Marked> deleted,
-                                                    final List<Planner.File> removed, final List<Location> staged, final Mutations.Where where) {
+            final Output output, final List<Specs.Source> sources, final List<Marked> deleted,
+            final List<Planner.File> removed, final List<Location> staged, final Mutations.Where where) {
         final var storage = commits.storage();
         final var root = commits.root();
         final var name = root.toString();
@@ -148,59 +165,9 @@ public final class Rewrites {
         removed.forEach(file -> affected.add(file.manifest()));
         dropped.forEach(file -> affected.add(file.manifest()));
         final var external = options.external();
-        final var rewritten = new HashMap<Location, Manifest>();
-        var removedRows = 0L;
-        if (!affected.isEmpty()) {
-            final var prior = Manifests.prior(storage, root, json, options.avro(), external);
-            for (var index = 0; index < prior.size(); index++) {
-                final var record = prior.get(index);
-                final var source = Paths.confined(storage, root, record.path(), external);
-                if (!affected.contains(source)) {
-                    continue;
-                }
-                final var content = record.content();
-                final var entries = new ArrayList<Entry>();
-                var existing = 0;
-                var existingRows = 0L;
-                var deletedFiles = 0;
-                var deletedRows = 0L;
-                var low = record.sequence();
-                try (var listed = Manifests.entries(storage, source, options.avro(), record.sequence())) {
-                    for (final var iterator = listed.iterator(); iterator.hasNext(); ) {
-                        final var entry = iterator.next();
-                        if (entry.status() == Plan.DELETED) {
-                            continue;
-                        }
-                        final var file = entry.file();
-                        final var drop = (content == Plan.DATA ? gone : droppedPaths).contains(file.path());
-                        if (drop) {
-                            deletedFiles++;
-                            deletedRows += file.records();
-                            if (content == Plan.DATA) {
-                                removedRows += file.records();
-                            }
-                        } else {
-                            existing++;
-                            existingRows += file.records();
-                        }
-                        low = Math.min(low, entry.sequence());
-                        // Explicit: the rewritten manifest gets a new sequence number, which an entry left to inherit
-                        // one would take; so does the snapshot id, which the Iceberg spec inherits from the manifest
-                        // list.
-                        entries.add(new Entry(drop ? Plan.DELETED : Plan.EXISTING, drop ? Long.valueOf(snapshot)
-                                : Objects.requireNonNullElse(entry.snapshot(), record.snapshot()), entry.sequence(),
-                                entry.files(), file));
-                    }
-                }
-                final var path = Malformed.unwrap(metadata.child(commit + "-r" + index + ".avro"));
-                staged.add(path);
-                Manifests.write(storage, path, options.avro(), fields(json, schema, record.spec(), name),
-                        content != Plan.DATA, entries);
-                rewritten.put(source, new Manifest(Paths.reference(path), Output.size(storage, path), record.spec(),
-                        content, record.sequence(), low, record.snapshot(), 0, existing, deletedFiles, 0L,
-                        existingRows, deletedRows, record.partitions(), record.key(), record.first()));
-            }
-        }
+        final var rewrite = rewrite(commits, json, schema, gone, droppedPaths, affected, commit, snapshot, staged);
+        final var rewritten = rewrite.manifests();
+        final var removedRows = rewrite.rows();
 
         // The snapshot the changes were decided against; null for an empty table, whose metadata may also write that
         // as -1.
@@ -256,14 +223,7 @@ public final class Rewrites {
                 throw new Malformed(new ErrorDetails(Kind.CONFLICT, "Iceberg table " + name + " rewrote a manifest "
                         + "this change rewrites; retry"));
             }
-            for (var index = 0; index < carried.size(); index++) {
-                final var record = carried.get(index);
-                final var replaced = rewritten.get(listed.get(index));
-                records.add(replaced == null ? record : new Manifest(replaced.path(), replaced.length(),
-                        replaced.spec(), replaced.content(), sequence, replaced.minimum(), snapshot, replaced.added(),
-                        replaced.existing(), replaced.deleted(), replaced.rows(), replaced.kept(), replaced.removed(),
-                        replaced.partitions(), replaced.key(), replaced.first()));
-            }
+            carry(records, carried, listed, rewritten, sequence, snapshot);
             staged.add(list);
             Manifests.write(storage, list, options.avro(), records);
             final var claimed = Specs.resolve(prior, sources, name);
@@ -275,14 +235,265 @@ public final class Rewrites {
     }
 
     /**
+     * Commits a {@code replace} snapshot that removes the live data files {@code removed} (as the manifests reference
+     * them), with the position delete files that apply only to them, and adds the data files of {@code entries},
+     * under the default spec, in one manifest. Each attempt is built on the metadata the backend gives it: it is
+     * CONFLICT unless every snapshot since {@code base} is an append, or when the schema or spec moved since the
+     * entries were described; INVALID for a {@code base} the table never had or a removed file not live in it.
+     * Every file written is recorded in {@code staged}; an attempt's rewritten manifests are deleted when the backend
+     * calls again.
+     *
+     * @param commits the table's commits
+     * @param base    the snapshot the removed files were read at
+     * @param schema  the schema the entries were described under
+     * @param sources the spec the entries were described under
+     * @param output  the commit's names: its id, its snapshot and its resolved spec
+     * @param entries the added files' entries
+     * @param values  their partition values, in order
+     * @param removed the removed files, confined to the table as its planner places them
+     * @param staged  the files written, for the cleanup
+     * @return the committed version, or the backend's failure
+     * @throws Malformed a failure before the commit
+     */
+    public static Result<Long, ErrorDetails> replace(final Commits commits, final long base, final Schema schema,
+            final List<Specs.Source> sources, final Output output,
+            final List<Entry> entries,
+            final List<Map<String, Object>> values,
+            final List<Location> removed, final List<Location> staged) {
+        final var storage = commits.storage();
+        final var root = commits.root();
+        final var name = root.toString();
+        final var options = commits.options();
+        final var external = options.external();
+        final var commit = output.commit();
+        final var snapshot = output.snapshot();
+        final var resolved = output.resolved();
+        final var now = System.currentTimeMillis();
+        final var metadata = Malformed.unwrap(root.child("metadata"));
+        final var total = rows(entries);
+        final Location manifest;
+        final long length;
+        if (entries.isEmpty()) {
+            manifest = null;
+            length = 0;
+        } else {
+            manifest = Malformed.unwrap(metadata.child(commit + "-m0.avro"));
+            staged.add(manifest);
+            Manifests.write(storage, manifest, options.avro(), resolved.fields(), false, entries);
+            length = Output.size(storage, manifest);
+        }
+        final List<Summary> summaries = resolved.fields().isEmpty() ? null : resolved.fields().stream()
+                .map(field -> Statistics.summary(field, values.stream().map(value -> value.get(field.name()))
+                        .toList()))
+                .toList();
+        final var list = Malformed.unwrap(metadata.child("snap-" + snapshot + "-0-" + commit + ".avro"));
+        // The rewritten manifests of the latest attempt.
+        final var attempt = new ArrayList<Location>();
+        final IcebergBackend.Build build = (previous, version) -> Malformed.capture(() -> {
+            final var prior = previous.map(IcebergMetadata::json).orElseThrow(() -> new Malformed(new ErrorDetails(
+                    Kind.MISSING, "No Iceberg table at " + root + " to replace files in")));
+            Commits.writable(prior, name);
+            if (!Schemas.same(Metadata.schema(prior, name), Schemas.listed(prior), schema)) {
+                throw new Malformed(new ErrorDetails(Kind.CONFLICT, "Iceberg replace schema mismatch on " + root
+                        + ": the table schema changed concurrently; retry against the new schema"));
+            }
+            final var claimed = Specs.resolve(prior, sources, name);
+            if (claimed.id() != resolved.id() || !Specs.same(claimed.fields(), resolved.fields())) {
+                throw new Malformed(new ErrorDetails(Kind.CONFLICT, "Iceberg partition spec changed concurrently on "
+                        + root + " (resolved spec " + resolved.id() + ", now " + claimed.id() + "); retry"));
+            }
+            appended(prior, base, name);
+            for (final var location : attempt) {
+                storage.delete(location);
+            }
+            staged.removeAll(attempt);
+            attempt.clear();
+
+            final var scan = Planner.plan(storage, root, previous.get(), options, null);
+            final var live = new HashMap<Location, Planner.File>();
+            scan.data().forEach(file -> live.put(file.path(), file));
+            // Each removed file's path as its manifest records it.
+            final var gone = new HashSet<String>();
+            final var affected = new HashSet<Location>();
+            for (final var location : removed) {
+                final var file = live.get(location);
+                if (file == null) {
+                    throw new Malformed(new ErrorDetails(Kind.INVALID, "Iceberg replace of " + location + " in "
+                            + root + ": it is not a live data file of the table"));
+                }
+                gone.add(file.entry().file().path());
+                affected.add(file.manifest());
+            }
+            final var dropped = scan.positions().stream().filter(file -> gone.contains(target(file.entry().file())))
+                    .toList();
+            final var droppedPaths = new HashSet<String>();
+            dropped.forEach(file -> droppedPaths.add(file.entry().file().path()));
+            dropped.forEach(file -> affected.add(file.manifest()));
+            final var rewrite = rewrite(commits, prior, scan.schema(), gone, droppedPaths, affected, commit,
+                    snapshot, attempt);
+            staged.addAll(attempt);
+
+            final var sequence = Commits.whole(prior, "last-sequence-number", 0L, name) + 1;
+            final var records = new ArrayList<Manifest>();
+            if (manifest != null) {
+                records.add(Manifests.added(Paths.reference(manifest), length, snapshot, sequence, total,
+                        entries.size(), claimed.id(), summaries));
+            }
+            final var carried = Manifests.prior(storage, root, prior, options.avro(), external);
+            final var listed = new ArrayList<Location>();
+            for (final var record : carried) {
+                listed.add(Paths.confined(storage, root, record.path(), external));
+            }
+            carry(records, carried, listed, rewrite.manifests(), sequence, snapshot);
+            if (!staged.contains(list)) {
+                staged.add(list);
+            }
+            Manifests.write(storage, list, options.avro(), records);
+            final var summary = new LinkedHashMap<String, String>();
+            summary.put("operation", "replace");
+            summary.put("added-data-files", String.valueOf(entries.size()));
+            summary.put("deleted-data-files", String.valueOf(removed.size()));
+            summary.put("removed-delete-files", String.valueOf(dropped.size()));
+            summary.put("removed-position-delete-files", String.valueOf(dropped.size()));
+            summary.put("added-records", String.valueOf(total));
+            summary.put("deleted-records", String.valueOf(rewrite.rows()));
+            final var last = Math.toIntExact(Commits.whole(prior, "last-column-id", 0L, name));
+            return commits.publish(commits.metadata(previous.get(), new Commits.Change(schema, snapshot, sequence,
+                    now, Paths.reference(list), true, claimed, Map.of(), last, Commits.totals(summary, records))));
+        });
+        return Backends.of(options, storage).commit(storage, root, build, false);
+    }
+
+    /**
+     * Checks that every snapshot of {@code json} from its current one back to {@code base} is an append.
+     *
+     * @throws Malformed INVALID for a {@code base} the table does not list, CONFLICT for a commit since it that is not
+     *                   an append, or a current snapshot that does not descend from it
+     */
+    private static void appended(final Map<String, Object> json, final long base, final String name) {
+        final var snapshots = new HashMap<Object, Map<?, ?>>();
+        if (json.get("snapshots") instanceof List<?> list) {
+            for (final var item : list) {
+                if (item instanceof Map<?, ?> snapshot && snapshot.get("snapshot-id") instanceof Number id) {
+                    snapshots.put(id.longValue(), snapshot);
+                }
+            }
+        }
+        if (!snapshots.containsKey(base)) {
+            throw new Malformed(new ErrorDetails(Kind.INVALID, "Iceberg table " + name + " has no snapshot " + base
+                    + " to replace files from"));
+        }
+        final var conflict = new Malformed(new ErrorDetails(Kind.CONFLICT, "Iceberg table " + name + " changed since "
+                + "snapshot " + base + " by a commit other than an append; read it again and retry the replace"));
+        Object id = json.get("current-snapshot-id") instanceof Number number ? number.longValue() : null;
+        while (!Long.valueOf(base).equals(id)) {
+            final var snapshot = snapshots.get(id);
+            if (snapshot == null || !(snapshot.get("summary") instanceof Map<?, ?> summary)
+                    || !"append".equals(summary.get("operation"))) {
+                throw conflict;
+            }
+            id = snapshot.get("parent-snapshot-id") instanceof Number parent ? parent.longValue() : null;
+        }
+    }
+
+    /**
+     * Rewrites each manifest of {@code json} in {@code affected}: the data files in {@code gone} and the delete files
+     * in {@code dropped} DELETED, the others EXISTING, sequence numbers and snapshot ids made explicit. Each rewrite
+     * is written as {@code metadata/<commit>-r<index>.avro} and recorded in {@code staged}.
+     *
+     * @return the rewrites by the manifest each replaces, and the rows of the data files removed
+     */
+    static Rewritten rewrite(final Commits commits, final Map<String, Object> json, final Schema schema,
+            final Set<String> gone, final Set<String> dropped, final Set<Location> affected,
+            final String commit, final long snapshot, final List<Location> staged) {
+        final var storage = commits.storage();
+        final var root = commits.root();
+        final var name = root.toString();
+        final var options = commits.options();
+        final var external = options.external();
+        final var metadata = Malformed.unwrap(root.child("metadata"));
+        final var rewritten = new HashMap<Location, Manifest>();
+        var removedRows = 0L;
+        if (affected.isEmpty()) {
+            return new Rewritten(rewritten, removedRows);
+        }
+        final var prior = Manifests.prior(storage, root, json, options.avro(), external);
+        for (var index = 0; index < prior.size(); index++) {
+            final var record = prior.get(index);
+            final var source = Paths.confined(storage, root, record.path(), external);
+            if (!affected.contains(source)) {
+                continue;
+            }
+            final var content = record.content();
+            final var entries = new ArrayList<Entry>();
+            var existing = 0;
+            var existingRows = 0L;
+            var deletedFiles = 0;
+            var deletedRows = 0L;
+            var low = record.sequence();
+            try (var listed = Manifests.entries(storage, source, options.avro(), record.sequence())) {
+                for (final var iterator = listed.iterator(); iterator.hasNext();) {
+                    final var entry = iterator.next();
+                    if (entry.status() == Plan.DELETED) {
+                        continue;
+                    }
+                    final var file = entry.file();
+                    final var drop = (content == Plan.DATA ? gone : dropped).contains(file.path());
+                    if (drop) {
+                        deletedFiles++;
+                        deletedRows += file.records();
+                        if (content == Plan.DATA) {
+                            removedRows += file.records();
+                        }
+                    } else {
+                        existing++;
+                        existingRows += file.records();
+                    }
+                    low = Math.min(low, entry.sequence());
+                    // Explicit: the rewritten manifest gets a new sequence number, which an entry left to inherit
+                    // one would take; so does the snapshot id, which the Iceberg spec inherits from the manifest
+                    // list.
+                    entries.add(new Entry(drop ? Plan.DELETED : Plan.EXISTING, drop ? Long.valueOf(snapshot)
+                            : Objects.requireNonNullElse(entry.snapshot(), record.snapshot()), entry.sequence(),
+                            entry.files(), file));
+                }
+            }
+            final var path = Malformed.unwrap(metadata.child(commit + "-r" + index + ".avro"));
+            staged.add(path);
+            Manifests.write(storage, path, options.avro(), fields(json, schema, record.spec(), name),
+                    content != Plan.DATA, entries);
+            rewritten.put(source, new Manifest(Paths.reference(path), Output.size(storage, path), record.spec(),
+                    content, record.sequence(), low, record.snapshot(), 0, existing, deletedFiles, 0L,
+                    existingRows, deletedRows, record.partitions(), record.key(), record.first()));
+        }
+        return new Rewritten(rewritten, removedRows);
+    }
+
+    /**
+     * Adds to {@code records} each of the head's manifests {@code carried}, at {@code listed}, or its rewrite in
+     * {@code rewritten} under the new {@code sequence} and {@code snapshot}.
+     */
+    static void carry(final List<Manifest> records, final List<Manifest> carried, final List<Location> listed,
+            final Map<Location, Manifest> rewritten, final long sequence, final long snapshot) {
+        for (var index = 0; index < carried.size(); index++) {
+            final var record = carried.get(index);
+            final var replaced = rewritten.get(listed.get(index));
+            records.add(replaced == null ? record : new Manifest(replaced.path(), replaced.length(),
+                    replaced.spec(), replaced.content(), sequence, replaced.minimum(), snapshot, replaced.added(),
+                    replaced.existing(), replaced.deleted(), replaced.rows(), replaced.kept(), replaced.removed(),
+                    replaced.partitions(), replaced.key(), replaced.first()));
+        }
+    }
+
+    /**
      * Whether a commit decided against {@code scan}, whose snapshot is {@code head}, may land on {@code previous},
      * whose snapshot {@code latest} is newer. Every snapshot from {@code latest} back to
-     * {@code head} must be an {@code append}, and no live row of a data file {@code scan} did not read may match
+     * {@code head} must be an {@code append}, and no live row of a data file appended since may match
      * {@code where}; a chain that does not reach {@code head}, no {@code where} (a MERGE), or no {@code head} (an
      * empty table) is not isolated.
      */
     private static boolean isolated(final Commits commits, final Planner.Scan scan, final IcebergMetadata previous,
-                                    final Object latest, final Object head, final Mutations.Where where) {
+            final Object latest, final Object head, final Mutations.Where where) {
         if (where == null || head == null || !(latest instanceof Long)) {
             return false;
         }
@@ -294,7 +505,7 @@ public final class Rewrites {
                 }
             }
         }
-        for (Object id = latest; !Objects.equals(id, head); ) {
+        for (Object id = latest; !Objects.equals(id, head);) {
             final var snapshot = snapshots.get(id);
             // The chain to the base is gone, or a snapshot since did more than append.
             if (snapshot == null || !(snapshot.get("summary") instanceof Map<?, ?> summary)
@@ -303,19 +514,25 @@ public final class Rewrites {
             }
             id = snapshot.get("parent-snapshot-id");
         }
+        // A file at or below the head's sequence number was in the head, so the scan read it or pruned it: only the
+        // appended files, above it, are read. A format version 1 table has no sequence numbers: there every file the
+        // scan did not read is.
+        final var base = snapshots.get(head) != null
+                && snapshots.get(head).get("sequence-number") instanceof Number number ? number.longValue() : 0L;
         final var known = new HashSet<String>();
         scan.data().forEach(file -> known.add(file.entry().file().path()));
         final var storage = commits.storage();
         final var options = commits.options();
         final var now = Planner.plan(storage, commits.root(), previous, options, null);
         for (final var file : now.data()) {
-            if (known.contains(file.entry().file().path())) {
+            final var sequence = file.entry().sequence();
+            if (base > 0 && sequence != null && sequence <= base || known.contains(file.entry().file().path())) {
                 continue;
             }
             // An append adds no deletes, and no earlier delete applies to a file added after it.
             try (var rows = Files.live(storage, now, Deletes.NONE, file, null, null, options.parquet(), BATCH)) {
-                for (final var iterator = rows.iterator(); iterator.hasNext(); ) {
-                    final var matched = Changes.matches(where, iterator.next().rows());
+                for (final var iterator = rows.iterator(); iterator.hasNext();) {
+                    final var matched = Rows.matches(where, iterator.next().rows());
                     for (var i = 0; i < matched.size(); i++) {
                         if (Boolean.TRUE.equals(matched.value(i))) {
                             return false;
@@ -386,7 +603,7 @@ public final class Rewrites {
      * @throws Malformed CORRUPT for a spec the metadata does not declare, or as {@link Specs#current} fails
      */
     static List<Specs.Partition> fields(final Map<String, Object> json, final Schema schema, final int spec,
-                                        final String table) {
+            final String table) {
         final var sources = Specs.current(json, schema, table, spec);
         final var declared = Specs.specs(json, table).stream().filter(found -> found.id() == spec).findFirst()
                 .orElseThrow(() -> Malformed.corrupt("Iceberg table " + table + " declares no partition spec "
@@ -425,5 +642,14 @@ public final class Rewrites {
      * A manifest the commit writes, with what its manifest-list record needs once the sequence number is known.
      */
     private record Written(Location path, int spec, int content, int added, long rows, List<Summary> partitions) {
+    }
+
+    /**
+     * The manifests {@link #rewrite} wrote, by the manifest each replaces, and the rows of the data files it removed.
+     *
+     * @param manifests the rewrites
+     * @param rows      the removed rows
+     */
+    record Rewritten(Map<Location, Manifest> manifests, long rows) {
     }
 }

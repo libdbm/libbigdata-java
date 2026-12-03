@@ -1,11 +1,13 @@
 package com.libdbm.bigdata.format.csv;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.RegisterExtension;
-import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.MethodSource;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Columns;
 import com.libdbm.bigdata.core.internal.Text;
 import com.libdbm.bigdata.scan.ScanOptions;
@@ -13,6 +15,11 @@ import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.MemoryStorage;
 import com.libdbm.bigdata.storage.Stores;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -23,11 +30,20 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Tests {@link CSVWriter}: writer options, round trips of CSV values, null sentinels, streaming exports, writes
@@ -152,7 +168,7 @@ class CSVWriterTests {
     @Test
     void testWritesCSVWithNullValues() throws IOException {
         final var content = write(CSVOptions.defaults(), rows(List.of(row("id", 1L, "name", "Alice", "value", 100L),
-                        row("id", 2L, "name", null, "value", 200L), row("id", 3L, "name", "Charlie", "value", null))),
+                row("id", 2L, "name", null, "value", 200L), row("id", 3L, "name", "Charlie", "value", null))),
                 "o.csv");
         final var lines = content.strip().split("\n");
         assertEquals("2,,200", lines[2]);
@@ -356,8 +372,8 @@ class CSVWriterTests {
         final var ts = Field.of("ts", DataType.TIMESTAMP, false);
         final var decimal = Field.of("dec", DataType.DECIMAL, false).withDecimal(10, 2);
         final var table = Table.of("t", List.of(
-                        Columns.of(ts, List.of(Instant.parse("2021-03-15T10:30:15Z"))).value(),
-                        Columns.of(decimal, List.of(BigInteger.valueOf(12345))).value()), new Schema(List.of(ts, decimal)))
+                Columns.of(ts, List.of(Instant.parse("2021-03-15T10:30:15Z"))).value(),
+                Columns.of(decimal, List.of(BigInteger.valueOf(12345))).value()), new Schema(List.of(ts, decimal)))
                 .value();
         final var csv = write(CSVOptions.defaults(), table, "o.csv");
         assertTrue(csv.contains("123.45"));

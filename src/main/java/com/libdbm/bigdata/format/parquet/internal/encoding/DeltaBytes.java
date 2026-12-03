@@ -31,7 +31,7 @@ public final class DeltaBytes {
      * @return the values, none for an empty page or a count of 0
      */
     public static List<byte[]> decode(final byte[] data, final int offset, final int length, final int count,
-                                      final long limit) {
+            final long limit) {
         final var values = new ArrayList<byte[]>();
         if (length == 0 || count == 0) {
             return values;

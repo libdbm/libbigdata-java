@@ -1,13 +1,21 @@
 package com.libdbm.bigdata.format.iceberg.internal;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Err;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.core.internal.Backoff;
 import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.format.iceberg.IcebergBackend;
 import com.libdbm.bigdata.format.iceberg.IcebergCatalog;
 import com.libdbm.bigdata.format.iceberg.IcebergMetadata;
 import com.libdbm.bigdata.format.iceberg.IcebergOptions;
-import com.libdbm.bigdata.storage.*;
+import com.libdbm.bigdata.storage.CatalogEntry;
+import com.libdbm.bigdata.storage.LocalCatalog;
+import com.libdbm.bigdata.storage.LocalStorage;
+import com.libdbm.bigdata.storage.Location;
+import com.libdbm.bigdata.storage.Storage;
 import com.libdbm.bigdata.storage.internal.StorageInternals;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -102,7 +110,7 @@ public final class Backends {
      * The listing's current metadata: {@link IcebergCatalog#filesystem}.
      */
     private static Result<Optional<IcebergMetadata>, ErrorDetails> listed(final Storage storage, final Location root,
-                                                                          final boolean oversized) {
+            final boolean oversized) {
         return IcebergCatalog.filesystem().current(storage, root, oversized);
     }
 
@@ -113,15 +121,15 @@ public final class Backends {
      * lost publish end the loop unretried.
      */
     private static Result<Long, ErrorDetails> publish(final IcebergBackend backend,
-                                                      final IcebergBackend.Retries retries, final Storage storage, final Location root,
-                                                      final IcebergBackend.Build build, final boolean oversized) {
+            final IcebergBackend.Retries retries, final Storage storage, final Location root,
+            final IcebergBackend.Build build, final boolean oversized) {
         Objects.requireNonNull(build, "build");
         final var directory = root.child("metadata");
         if (!(directory instanceof Ok<Location, ErrorDetails>(var metadata))) {
             return directory.cast();
         }
         final var start = System.nanoTime();
-        for (var count = 0; ; count++) {
+        for (var count = 0;; count++) {
             final var read = backend.current(storage, root, oversized);
             if (!(read instanceof Ok<Optional<IcebergMetadata>, ErrorDetails>(var previous))) {
                 return read.cast();
@@ -207,7 +215,7 @@ public final class Backends {
 
         @Override
         public Result<Optional<IcebergMetadata>, ErrorDetails> current(final Storage storage, final Location root,
-                                                                       final boolean oversized) {
+                final boolean oversized) {
             Objects.requireNonNull(storage, "storage");
             Objects.requireNonNull(root, "root");
             if (!(storage instanceof LocalStorage)) {
@@ -239,13 +247,13 @@ public final class Backends {
 
         @Override
         public Result<Optional<IcebergMetadata>, ErrorDetails> current(final Storage storage, final Location root,
-                                                                       final boolean oversized) {
+                final boolean oversized) {
             return listed(storage, root, oversized);
         }
 
         @Override
         public Result<Long, ErrorDetails> commit(final Storage storage, final Location root,
-                                                 final IcebergBackend.Build build, final boolean oversized) {
+                final IcebergBackend.Build build, final boolean oversized) {
             return publish(this, retries, storage, root, build, oversized);
         }
     }
@@ -261,20 +269,21 @@ public final class Backends {
 
         @Override
         public Result<Optional<IcebergMetadata>, ErrorDetails> current(final Storage storage, final Location root,
-                                                                       final boolean oversized) {
+                final boolean oversized) {
             return listed(storage, root, oversized);
         }
 
         @Override
         public Result<Long, ErrorDetails> commit(final Storage storage, final Location root,
-                                                 final IcebergBackend.Build build, final boolean oversized) {
+                final IcebergBackend.Build build, final boolean oversized) {
             Objects.requireNonNull(build, "build");
             if (!(storage instanceof LocalStorage)) {
                 return Result.err(unsupported(storage, root));
             }
-            return root.child("metadata").then(metadata -> metadata.child("_commit.lock")).then(lock ->
-                    StorageInternals.access().lock(lock, timeout, () -> publish(this, retries, storage, root, build,
-                            oversized)));
+            return root.child("metadata").then(metadata -> metadata.child("_commit.lock"))
+                    .then(lock -> StorageInternals.access().lock(lock, timeout,
+                            () -> publish(this, retries, storage, root, build,
+                                    oversized)));
         }
     }
 
@@ -290,13 +299,13 @@ public final class Backends {
 
         @Override
         public Result<Optional<IcebergMetadata>, ErrorDetails> current(final Storage storage, final Location root,
-                                                                       final boolean oversized) {
+                final boolean oversized) {
             return new Pointer(catalog).current(storage, root, oversized);
         }
 
         @Override
         public Result<Long, ErrorDetails> commit(final Storage storage, final Location root,
-                                                 final IcebergBackend.Build build, final boolean oversized) {
+                final IcebergBackend.Build build, final boolean oversized) {
             Objects.requireNonNull(build, "build");
             if (!(storage instanceof LocalStorage)) {
                 return Result.err(unsupported(storage, root));

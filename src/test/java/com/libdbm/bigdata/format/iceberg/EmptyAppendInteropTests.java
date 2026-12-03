@@ -1,12 +1,12 @@
 package com.libdbm.bigdata.format.iceberg;
 
+import com.libdbm.bigdata.scan.ScanOptions;
+import com.libdbm.bigdata.storage.LocalStorage;
+import com.libdbm.bigdata.storage.Location;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.scan.ScanOptions;
-import com.libdbm.bigdata.storage.LocalStorage;
-import com.libdbm.bigdata.storage.Location;
 
 import java.io.IOException;
 import java.lang.ProcessBuilder.Redirect;
@@ -15,9 +15,9 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
+import static com.libdbm.bigdata.sql.Results.ok;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
-import static com.libdbm.bigdata.sql.Results.ok;
 
 /**
  * A pyiceberg table after an empty write reads, pyiceberg 0.11 writing the manifest list of an empty first append, and

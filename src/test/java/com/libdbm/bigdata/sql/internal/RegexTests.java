@@ -1,8 +1,8 @@
 package com.libdbm.bigdata.sql.internal;
 
+import com.libdbm.bigdata.core.Kind;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import com.libdbm.bigdata.core.Kind;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -11,10 +11,10 @@ import java.util.Random;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
  * Tests {@link Regex}, the regular-expression engine behind REGEXP_MATCHES, REGEXP_REPLACE and REGEXP_EXTRACT: RE2's
@@ -197,6 +197,25 @@ class RegexTests {
                 expected = null;
             }
             assertEquals(expected, find(source, text.toString()), "/" + source + "/ on \"" + text + "\"");
+        }
+    }
+
+    @Test
+    void testMatchingWithoutGroupsAgreesWithFind() {
+        final var random = new Random(125);
+        for (var n = 0; n < 2000; n++) {
+            final var source = (random.nextInt(4) == 0 ? "^" : "") + pattern(random, 2)
+                    + (random.nextInt(4) == 0 ? "$" : "");
+            final var text = new StringBuilder();
+            for (var i = random.nextInt(8); i > 0; i--) {
+                text.append("abc1".charAt(random.nextInt(4)));
+            }
+            final var regex = ok(Regex.compile(source));
+            final var runes = text.toString().codePoints().toArray();
+            for (final var anchored : new boolean[]{false, true}) {
+                assertEquals(regex.find(runes, 0, anchored, -1) != null, regex.matches(runes, anchored),
+                        "/" + source + "/ on \"" + text + "\", anchored " + anchored);
+            }
         }
     }
 }

@@ -1,5 +1,15 @@
 package com.libdbm.bigdata.format.parquet;
 
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.internal.Malformed;
+import com.libdbm.bigdata.format.parquet.internal.encoding.ByteReader;
+import com.libdbm.bigdata.format.parquet.internal.encoding.Delta;
+import com.libdbm.bigdata.format.parquet.internal.encoding.DeltaBytes;
+import com.libdbm.bigdata.format.parquet.internal.encoding.DeltaLengths;
+import com.libdbm.bigdata.format.parquet.internal.encoding.RLE;
+import com.libdbm.bigdata.format.parquet.internal.encoding.Split;
+import com.libdbm.bigdata.format.parquet.internal.thrift.ParquetType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.SchemaElement;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
@@ -7,24 +17,26 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import com.libdbm.bigdata.core.Kind;
-import com.libdbm.bigdata.core.internal.Malformed;
-import com.libdbm.bigdata.format.parquet.internal.encoding.*;
-import com.libdbm.bigdata.format.parquet.internal.thrift.ParquetType;
-import com.libdbm.bigdata.format.parquet.internal.thrift.SchemaElement;
 
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
-import java.util.*;
+import java.util.Arrays;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.stream.IntStream;
 import java.util.stream.LongStream;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeout;
 
 /**
  * DELTA_BINARY_PACKED, DELTA_LENGTH_BYTE_ARRAY, DELTA_BYTE_ARRAY and BYTE_STREAM_SPLIT: crafted headers, decoding into
@@ -640,7 +652,7 @@ class DeltaTests {
             assertEquals(List.of(-7818696092510710528L, -7312314882644173817L, -6805933672777637106L),
                     Split.decode(ParquetType.INT64, null, data, 0, 24, 3));
             final var floats = List.of("7.050360289361516e+37", "-1.0306335414080418e-35", "-1.7427275041194912e-31",
-                            "-2.943983638931123e-27", "-4.968747065528929e-23", "-8.37889447859504e-19").stream()
+                    "-2.943983638931123e-27", "-4.968747065528929e-23", "-8.37889447859504e-19").stream()
                     .map(text -> (Object) (float) Double.parseDouble(text)).toList();
             assertEquals(floats, Split.decode(ParquetType.FLOAT, null, data, 0, 24, 6));
             final var doubles = List.of("-8.821859044774095e-215", "-6.458251685553224e-181",

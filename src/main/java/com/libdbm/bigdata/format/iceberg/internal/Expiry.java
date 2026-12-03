@@ -11,7 +11,18 @@ import com.libdbm.bigdata.storage.Storage;
 import com.libdbm.bigdata.storage.internal.Staging;
 
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.stream.IntStream;
 
 /**
@@ -47,12 +58,12 @@ public final class Expiry {
      * {@code external}; IO when files could not be deleted after the expiry committed
      */
     public static Result<Integer, ErrorDetails> expire(final Storage storage, final Location root,
-                                                       final IcebergOptions options, final int retain, final Instant before) {
+            final IcebergOptions options, final int retain, final Instant before) {
         return Malformed.capture(() -> run(storage, root, options, retain, before));
     }
 
     private static int run(final Storage storage, final Location root, final IcebergOptions options,
-                           final int retain, final Instant before) {
+            final int retain, final Instant before) {
         final var backend = Backends.of(options, storage);
         final var existing = Malformed.unwrap(backend.current(storage, root, options.oversized())).orElseThrow(
                 () -> new Malformed(new ErrorDetails(Kind.MISSING, "Cannot expire snapshots: no Iceberg table at "
@@ -129,7 +140,7 @@ public final class Expiry {
      *
      */
     private static List<Map<String, Object>> survivors(final Map<String, Object> json,
-                                                       final List<Map<String, Object>> all, final int retain, final Instant before) {
+            final List<Map<String, Object>> all, final int retain, final Instant before) {
         final var ranked = IntStream.range(0, all.size()).boxed().sorted(Comparator
                 .<Integer>comparingLong(i -> stamp(all.get(i))).thenComparingInt(i -> i)).toList();
         final var newest = new HashSet<>(ranked.subList(Math.max(0, ranked.size() - retain), ranked.size()));
@@ -141,8 +152,8 @@ public final class Expiry {
                 if (!(value instanceof Map<?, ?> ref)) {
                     continue;
                 }
-                final var depth = "branch".equals(ref.get("type")) && ref.get("min-snapshots-to-keep")
-                        instanceof Number keep ? keep.longValue() : 1L;
+                final var depth = "branch".equals(ref.get("type"))
+                        && ref.get("min-snapshots-to-keep") instanceof Number keep ? keep.longValue() : 1L;
                 var id = ref.get("snapshot-id");
                 for (var n = 0L; n < depth && ids.containsKey(id); n++) {
                     named.add(id);
@@ -178,7 +189,7 @@ public final class Expiry {
      * list still reaches. Over-collecting only spares a file.
      */
     private static Set<Location> reachable(final Storage storage, final Location root, final IcebergOptions options,
-                                           final Paths.Home home, final Map<String, Object> snapshot, final Map<Location, Set<Location>> cache) {
+            final Paths.Home home, final Map<String, Object> snapshot, final Map<Location, Set<Location>> cache) {
         final var reached = new HashSet<Location>();
         final var name = root.toString();
         if (!(snapshot.get("manifest-list") instanceof String list)) {
@@ -209,7 +220,7 @@ public final class Expiry {
      * A missing manifest fails closed, as a missing manifest list does.
      */
     private static Set<Location> manifest(final Storage storage, final Location root, final IcebergOptions options,
-                                          final Paths.Home home, final Location path, final Map<Location, Set<Location>> cache) {
+            final Paths.Home home, final Location path, final Map<Location, Set<Location>> cache) {
         final var cached = cache.get(path);
         if (cached != null) {
             return cached;

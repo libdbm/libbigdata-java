@@ -1,27 +1,39 @@
 package com.libdbm.bigdata.sql;
 
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Decimal;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.scan.Context;
 import com.libdbm.bigdata.scan.Formats;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.MemoryStorage;
 import com.libdbm.bigdata.storage.Mount;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.math.BigInteger;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.stream.IntStream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * UPDATE, DELETE and INSERT through {@code scan.Mutations}, over in-memory tables a {@link TestFormat} holds: the
@@ -74,7 +86,7 @@ class DMLTests {
      * A writable engine over a memory mount whose tables are {@code tables}, by name under {@code mem://lake}.
      */
     static SQLEngine engine(final List<SQLEngine> engines, final Map<String, TestMutations> tables,
-                            final EngineOptions.Builder builder) {
+            final EngineOptions.Builder builder) {
         final var held = new HashMap<String, TestMutations>();
         tables.forEach((name, mutations) -> held.put(LAKE.child(name).value().toString(), mutations));
         final var engine = ok(SQLEngine.open(builder.mounts(List.of(new Mount(new MemoryStorage(), LAKE)))
@@ -245,8 +257,8 @@ class DMLTests {
         assertEquals(4, t.version());
         // Every read and write reached the format with the backend.
         assertTrue(format.contexts().size() >= 5);
-        assertTrue(format.contexts().stream().allMatch(context -> context.find(Backend.class).orElseThrow()
-                == backend));
+        assertTrue(
+                format.contexts().stream().allMatch(context -> context.find(Backend.class).orElseThrow() == backend));
     }
 
     @Test
@@ -261,7 +273,8 @@ class DMLTests {
     void testADeltaTableInMemoryReadsAndUpdates() {
         final var t = new TestMutations(rows(4));
         final var engine = engine(Map.of("delta", t));
-        assertEquals(1L, ok(engine.execute("SELECT COUNT(*) AS n FROM 'delta'")).column("n").value().orElseThrow().value(0));
+        assertEquals(1L,
+                ok(engine.execute("SELECT COUNT(*) AS n FROM 'delta'")).column("n").value().orElseThrow().value(0));
         ok(engine.execute("UPDATE 'delta' SET id = 5"));
         assertEquals(5L, t.table().column("id").value().orElseThrow().value(0));
     }
@@ -273,7 +286,8 @@ class DMLTests {
         for (final var statement : WRITES) {
             failsWith(engine.execute(statement), Kind.DENIED);
         }
-        assertEquals(1L, ok(engine.execute("SELECT COUNT(*) AS n FROM 't'")).column("n").value().orElseThrow().value(0));
+        assertEquals(1L,
+                ok(engine.execute("SELECT COUNT(*) AS n FROM 't'")).column("n").value().orElseThrow().value(0));
     }
 
     // The engine's decisions
@@ -286,7 +300,8 @@ class DMLTests {
         for (final var statement : WRITES) {
             ok(engine.execute(statement));
         }
-        assertEquals(3L, ok(engine.execute("SELECT COUNT(*) AS n FROM 't'")).column("n").value().orElseThrow().value(0));
+        assertEquals(3L,
+                ok(engine.execute("SELECT COUNT(*) AS n FROM 't'")).column("n").value().orElseThrow().value(0));
     }
 
     @Test
@@ -509,8 +524,9 @@ class DMLTests {
         final var t = new TestMutations(rows(1), "Delta", false);
         final var engine = engine(Map.of("t", t));
         assertEquals("INSERT target is not a Delta table: mem://lake/t (INSERT appends to an existing table; it "
-                + "does not create one)", failsWith(engine.execute("INSERT INTO 't' VALUES (2, 'b', 2)"),
-                Kind.MISSING).message());
+                + "does not create one)",
+                failsWith(engine.execute("INSERT INTO 't' VALUES (2, 'b', 2)"),
+                        Kind.MISSING).message());
         assertTrue(t.calls().isEmpty());
     }
 
@@ -587,8 +603,9 @@ class DMLTests {
         ok(engine.execute("INSERT INTO 't' (id, d) VALUES (3, 1.5), (4, -1.5), (5, 0.25)"));
         assertEquals(List.of("1.50", "-1.50", "0.25"), column(t.table().slice(2), "d"));
         assertEquals("INSERT into mem://lake/t: Column \"d\" has scale 2 but the value 1.234 needs 3 (storing it "
-                + "would drop digits)", failsWith(engine.execute("INSERT INTO 't' (id, d) VALUES (6, 1.234)"),
-                Kind.SCHEMA).message());
+                + "would drop digits)",
+                failsWith(engine.execute("INSERT INTO 't' (id, d) VALUES (6, 1.234)"),
+                        Kind.SCHEMA).message());
     }
 
     @Test

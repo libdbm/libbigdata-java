@@ -1,23 +1,27 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.scan.ScanOptions;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.Kind;
-import com.libdbm.bigdata.core.Table;
-import com.libdbm.bigdata.scan.ScanOptions;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * The LIMIT and FETCH forms, DISTINCT ON and SELECT ALL, sampling and the literal
@@ -146,6 +150,7 @@ class QueryFormsTests {
         messages.put(" LIMIT DATE '2020-01-01'", "LIMIT takes a number, not 2020-01-01 00:00:00.000Z");
         messages.put(" LIMIT id", "LIMIT takes a constant number");
         messages.put(" OFFSET name", "OFFSET takes a constant number");
+        messages.put(" LIMIT ABS(nosuch(1))", "LIMIT takes a constant number");
         messages.put(" LIMIT 101%", "LIMIT takes a percentage up to 100, not 101");
         messages.put(" LIMIT -1%", "LIMIT % must not be negative, got -1");
         messages.put(" LIMIT id%", "LIMIT % takes a constant number");
@@ -167,8 +172,8 @@ class QueryFormsTests {
         final var sql = "SELECT id FROM t LIMIT 50%";
         try (var capped = ok(SQLEngine.open(EngineOptions.builder().maxMaterializedRows(3L).build()))) {
             ok(capped.register("t", ok(engine.execute("SELECT * FROM t"))));
-            assertEquals("LIMIT percent input exceeds maxRows=3; pass maxRows: null to allow it, or use a "
-                            + "streaming/batched API (readBatches / executeStream) for bounded memory",
+            assertEquals("LIMIT percent input exceeds maxRows=3; pass ScanOptions.builder().maxRows(null) to allow "
+                    + "it, or read in batches (a reader's batches, SQLEngine.stream) for bounded memory",
                     failsWith(capped.execute(sql), Kind.LIMIT).message());
             assertEquals(1, ok(capped.execute("SELECT id FROM t LIMIT 1")).size());
         }

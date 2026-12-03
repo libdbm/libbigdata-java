@@ -1,14 +1,19 @@
 package com.libdbm.bigdata.core.internal;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Err;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
 
 import java.util.function.Supplier;
 
 /**
- * Bad input found deep inside a format's decoder or writer, including a limit passed or a feature not supported. A
- * decoder throws it rather than return a {@code Result} at every level; {@link #capture} at
- * each entry point turns it into an {@link Err}, so it never reaches a caller of the public API. One class for every
- * format, so a failure thrown by one format's code inside another's is captured by the other's entry point too.
+ * A failure found deep inside the library: bad input in a format's decoder or writer, including a limit passed or a
+ * feature not supported, or any failure inside the SQL engine and the DataFrame's internals. The code throws it
+ * rather than return a {@code Result} at every level; {@link #capture} or {@link #caught} at each entry point turns it
+ * into an {@link Err}, so it never reaches a caller of the public API. One class for the whole library, so a failure
+ * thrown by one part's code inside another's is captured by the other's entry point too.
  */
 public final class Malformed extends RuntimeException {
 
@@ -126,6 +131,22 @@ public final class Malformed extends RuntimeException {
     public static <T> Result<T, ErrorDetails> capture(final Supplier<T> body) {
         try {
             return Result.ok(body.get());
+        } catch (final Malformed error) {
+            return Result.err(error.details());
+        }
+    }
+
+    /**
+     * The result {@code body} returns, or the {@link Err} of the {@link Malformed} it throws: for a caller that tests a
+     * failure rather than passing it on, whether the code it calls returns its failures or throws them.
+     *
+     * @param <T>  the value type
+     * @param body the call
+     * @return what {@code body} returns, or the failure it threw as an Err
+     */
+    public static <T> Result<T, ErrorDetails> caught(final Supplier<Result<T, ErrorDetails>> body) {
+        try {
+            return body.get();
         } catch (final Malformed error) {
             return Result.err(error.details());
         }

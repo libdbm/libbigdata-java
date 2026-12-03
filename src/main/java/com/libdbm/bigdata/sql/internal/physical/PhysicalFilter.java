@@ -4,8 +4,14 @@ import com.libdbm.bigdata.core.ErrorDetails;
 import com.libdbm.bigdata.core.Ok;
 import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.core.internal.Profile;
-import com.libdbm.bigdata.sql.internal.*;
+import com.libdbm.bigdata.sql.internal.Batch;
+import com.libdbm.bigdata.sql.internal.Deadline;
+import com.libdbm.bigdata.sql.internal.Narrowing;
+import com.libdbm.bigdata.sql.internal.Operator;
+import com.libdbm.bigdata.sql.internal.PhysicalPlan;
+import com.libdbm.bigdata.sql.internal.Selectivity;
 import com.libdbm.bigdata.sql.internal.expression.PhysicalExpression;
 
 import java.util.Objects;
@@ -21,7 +27,8 @@ import java.util.OptionalLong;
  *                  {@link Batch#selection}, not gathered
  */
 public record PhysicalFilter(PhysicalPlan input, PhysicalExpression predicate, boolean selective)
-        implements PhysicalPlan {
+        implements
+            PhysicalPlan {
 
     /**
      * Checks the components.
@@ -118,10 +125,7 @@ public record PhysicalFilter(PhysicalPlan input, PhysicalExpression predicate, b
                     return pulled;
                 }
                 final var batch = next.get();
-                final var masked = predicate.mask(batch);
-                if (!(masked instanceof Ok<BoolMask, ErrorDetails>(var mask))) {
-                    return masked.cast();
-                }
+                final var mask = Malformed.unwrap(predicate.mask(batch));
                 final var selected = mask.selected();
                 if (selected.length == batch.rows()) {
                     return pulled; // every row passes: no copy

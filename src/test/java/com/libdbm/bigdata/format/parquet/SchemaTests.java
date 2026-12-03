@@ -1,15 +1,30 @@
 package com.libdbm.bigdata.format.parquet;
 
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
 import com.libdbm.bigdata.core.DataType;
 import com.libdbm.bigdata.core.Field;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Schema;
 import com.libdbm.bigdata.core.internal.Malformed;
-import com.libdbm.bigdata.format.parquet.internal.schema.*;
-import com.libdbm.bigdata.format.parquet.internal.thrift.*;
-import com.libdbm.bigdata.format.parquet.internal.thrift.LogicalType.*;
+import com.libdbm.bigdata.format.parquet.internal.schema.Converter;
+import com.libdbm.bigdata.format.parquet.internal.schema.Layout;
+import com.libdbm.bigdata.format.parquet.internal.schema.Leaf;
+import com.libdbm.bigdata.format.parquet.internal.schema.Levels;
+import com.libdbm.bigdata.format.parquet.internal.schema.Tree;
+import com.libdbm.bigdata.format.parquet.internal.thrift.CompactReader;
+import com.libdbm.bigdata.format.parquet.internal.thrift.CompactWriter;
+import com.libdbm.bigdata.format.parquet.internal.thrift.ConvertedType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.LogicalType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.LogicalType.DecimalType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.LogicalType.IntType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.LogicalType.Tag;
+import com.libdbm.bigdata.format.parquet.internal.thrift.LogicalType.TimeType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.LogicalType.TimestampType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.ParquetType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.Repetition;
+import com.libdbm.bigdata.format.parquet.internal.thrift.SchemaElement;
+import com.libdbm.bigdata.format.parquet.internal.thrift.TimeUnit;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
 
 import java.math.BigInteger;
 import java.util.ArrayList;
@@ -17,8 +32,12 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The schema mapping, tree, levels and layout: field ids and the schema layout built once per file, with the
@@ -159,7 +178,7 @@ class SchemaTests {
             final List<Integer> digits = new ArrayList<>();
             for (final var unit : List.of(TimeUnit.MILLIS, TimeUnit.MICROS, TimeUnit.NANOS)) {
                 digits.add(Converter.leaves(List.of(root, SchemaElement.builder().name("t").type(ParquetType.INT64)
-                                .repetition(Repetition.OPTIONAL).logical(new TimestampType(true, unit)).build())).getFirst()
+                        .repetition(Repetition.OPTIONAL).logical(new TimestampType(true, unit)).build())).getFirst()
                         .precision());
             }
             assertEquals(Arrays.asList(null, null, null), digits);
@@ -202,7 +221,7 @@ class SchemaTests {
             failsWith(Malformed.capture(() -> Converter.leaves(List.of(root, leaf.precision(77).scale(0).build()))),
                     Kind.CORRUPT, "Invalid decimal(77,0)");
             failsWith(Malformed.capture(() -> Converter.leaves(List.of(root,
-                            leaf.precision(null).scale(null).logical(new DecimalType(1, 0)).build()))), Kind.CORRUPT,
+                    leaf.precision(null).scale(null).logical(new DecimalType(1, 0)).build()))), Kind.CORRUPT,
                     "Invalid decimal(0,1)");
         }
     }
@@ -248,7 +267,7 @@ class SchemaTests {
                 element("e", ParquetType.DOUBLE, Repetition.OPTIONAL, null));
 
         private static SchemaElement element(final String name, final ParquetType type, final Repetition repetition,
-                                             final Integer children) {
+                final Integer children) {
             return SchemaElement.builder().name(name).type(type).repetition(repetition).children(children).build();
         }
 

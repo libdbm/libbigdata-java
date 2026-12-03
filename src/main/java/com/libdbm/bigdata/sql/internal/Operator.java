@@ -3,6 +3,7 @@ package com.libdbm.bigdata.sql.internal;
 import com.libdbm.bigdata.core.ErrorDetails;
 import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.internal.Malformed;
 
 import java.util.List;
 import java.util.Optional;
@@ -10,7 +11,9 @@ import java.util.function.Supplier;
 
 /**
  * A running physical plan that yields its rows one batch at a time. A caller pulls with {@link #next} until it reads
- * empty or an Err, which ends the stream, and then closes the operator.
+ * empty or a failure, which ends the stream, and then closes the operator. A failure is an Err or a thrown
+ * {@link Malformed}, as everywhere inside the engine; the statement's boundary ({@link Runner#report}) answers for
+ * either, and a caller that tests a failure calls through {@link Malformed#caught}.
  *
  * <p>{@link #close} releases what the operator holds (memory reservations, spill files, its inputs). It must be
  * idempotent, safe after a partial read and after an Err, and must not throw.
@@ -60,6 +63,7 @@ public interface Operator extends AutoCloseable {
      * The next batch.
      *
      * @return the batch, empty once there are no more, or an Err that ends the stream
+     * @throws Malformed a failure that ends the stream, as an Err would
      */
     Result<Optional<Batch>, ErrorDetails> next();
 

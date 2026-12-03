@@ -1,9 +1,14 @@
 package com.libdbm.bigdata.format.csv;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FilterOp;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.dataframe.DataFrame;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.sql.EngineOptions;
@@ -12,6 +17,9 @@ import com.libdbm.bigdata.storage.Fault;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.MemoryStorage;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.math.BigInteger;
@@ -21,10 +29,19 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Tests the typed values the CSV reader reads from text.
@@ -514,8 +531,8 @@ class CSVReaderTests {
         final var limit = new AtomicInteger(2);
         final var storage = new MemoryStorage((operation, location) -> operation == Fault.Operation.READ
                 && reads.incrementAndGet() > limit.get()
-                ? Optional.of(new Fault.Injection(new ErrorDetails(Kind.IO, "read past the sample"), false))
-                : Optional.empty());
+                        ? Optional.of(new Fault.Injection(new ErrorDetails(Kind.IO, "read past the sample"), false))
+                        : Optional.empty());
         final var location = Location.parse("mem://csv/late.csv").value();
         final var output = storage.create(location).value();
         final var body = new StringBuilder("id,v\n");

@@ -1,13 +1,21 @@
 package com.libdbm.bigdata.core;
 
+import com.libdbm.bigdata.util.JSON;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import com.libdbm.bigdata.util.JSON;
 
 import java.math.BigInteger;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Tests {@link Schema}, type inference from rows, and decimal fields.
@@ -156,8 +164,9 @@ class SchemaTests {
         assertEquals(Kind.INVALID, build(DataType.BOOLEAN, "true").error().kind());
         final var message = build(DataType.STRING, 9L).error().message();
         assertTrue(message.contains("a") && message.contains("string"), message);
-        assertEquals(Arrays.asList(null, "x"), build(DataType.STRING, null, "x").value().column("a").value().orElseThrow()
-                .values());
+        assertEquals(Arrays.asList(null, "x"),
+                build(DataType.STRING, null, "x").value().column("a").value().orElseThrow()
+                        .values());
         assertEquals(List.of(10.0, 10.5), build(DataType.FLOAT64, 10L, 10.5).value().column("a").value().orElseThrow()
                 .values());
     }
@@ -210,7 +219,7 @@ class SchemaTests {
     @Test
     void testDecimalStatisticsScaleByTheField() {
         final var table = Table.of("t", List.of(ListColumn.of("d", DataType.DECIMAL, Arrays.asList(
-                        BigInteger.valueOf(150), BigInteger.valueOf(-25), null, BigInteger.valueOf(150))).value()),
+                BigInteger.valueOf(150), BigInteger.valueOf(-25), null, BigInteger.valueOf(150))).value()),
                 schema(Field.decimal("d", 10, 2))).value();
         final var stats = table.stats().get("d").orElseThrow();
         assertEquals(-0.25, stats.min());
@@ -238,7 +247,8 @@ class SchemaTests {
             append = append.append(part).value();
         }
         assertEquals(List.of(1L, 2L, 3L, 4L, 5L, 6L), concat.column("n").value().orElseThrow().values());
-        assertEquals(append.column("n").value().orElseThrow().values(), concat.column("n").value().orElseThrow().values());
+        assertEquals(append.column("n").value().orElseThrow().values(),
+                concat.column("n").value().orElseThrow().values());
         assertEquals(List.of(9L), Table.concat(List.of(Table.rows("t", List.of(row("n", 9L))).value())).value()
                 .column("n").value().orElseThrow().values());
     }

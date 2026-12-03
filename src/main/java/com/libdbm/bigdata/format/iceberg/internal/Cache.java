@@ -94,7 +94,7 @@ public final class Cache {
      */
     @SuppressWarnings("unchecked")
     public Map<String, Object> metadata(final Location location, final long size, final Instant modified,
-                                        final String tag, final Supplier<Map<String, Object>> read) {
+            final String tag, final Supplier<Map<String, Object>> read) {
         return (Map<String, Object>) remember(new Metadata(location, size, modified, tag), read,
                 value -> Math.max(size, estimate(value)));
     }

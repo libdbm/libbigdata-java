@@ -1,9 +1,5 @@
 package com.libdbm.bigdata.format.iceberg;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
 import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.format.iceberg.internal.Cache;
 import com.libdbm.bigdata.format.iceberg.internal.Plan;
@@ -12,6 +8,10 @@ import com.libdbm.bigdata.sql.EngineOptions;
 import com.libdbm.bigdata.sql.SQLEngine;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -27,8 +27,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.LongStream;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * An SQL engine's Iceberg metadata cache: a table recreated at its path reads its new rows; another engine's commit and
@@ -49,7 +49,8 @@ class CacheTests {
     }
 
     private static List<Object> ids(final SQLEngine engine, final String root) {
-        return ok(engine.execute("SELECT id FROM '" + root + "' ORDER BY id")).column("id").value().orElseThrow().values();
+        return ok(engine.execute("SELECT id FROM '" + root + "' ORDER BY id")).column("id").value().orElseThrow()
+                .values();
     }
 
     private static Location at(final String name) {

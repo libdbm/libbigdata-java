@@ -1,13 +1,18 @@
 package com.libdbm.bigdata.cli;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
 import com.libdbm.bigdata.cli.Main.Terminal;
 import com.libdbm.bigdata.core.internal.Version;
 import com.libdbm.bigdata.sql.EngineOptions;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
-import java.io.*;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -54,7 +59,7 @@ class OutputTests {
      * fail {@code Broken pipe}; stderr returned.
      */
     private int run(final InputStream input, final OutputStream output, final OutputStream error,
-                    final String... arguments) {
+            final String... arguments) {
         return Main.run(List.of(arguments), input, output, new PrintStream(error, true, StandardCharsets.UTF_8),
                 Terminal.NO, EngineOptions.builder().directory(directory.resolve("spill")).build(), output == broken);
     }

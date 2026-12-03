@@ -1,8 +1,5 @@
 package com.libdbm.bigdata.format.parquet;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
 import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.format.parquet.internal.reader.Budget;
 import com.libdbm.bigdata.format.parquet.internal.reader.Pages;
@@ -13,17 +10,27 @@ import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.Fault;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.MemoryStorage;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.IntSupplier;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * A column chunk read in one storage read when it fits the page cap and the reader's read budget, and in none when it
+ * Read each by itself (a {@link ParquetOptions#gap} of -1; CoalesceTests reads them merged), a column chunk read in
+ * one storage read when it fits the page cap and the reader's read budget, and in none when it
  * lies in the file's last 64 KiB, which the footer's read reads too; and the read budget's own tests. Reads are
  * counted on a {@link MemoryStorage} whose fault counts {@link Fault.Operation#READ} while counting is on.
  */
@@ -124,7 +131,7 @@ class ChunkReadsTests {
             return start < length - (64 << 10);
         }).count();
         assertTrue(before >= 1 && before <= 5, "some chunks in the tail: " + before);
-        final var reader = new ParquetReader(ParquetOptions.defaults());
+        final var reader = new ParquetReader(ParquetOptions.builder().gap(-1).build());
         final List<IntSupplier> paths = List.of(() -> ok(reader.read(storage, file, UNCAPPED)).size(),
                 () -> batches(reader, file, 1000));
         for (final var read : paths) {
@@ -195,7 +202,7 @@ class ChunkReadsTests {
         // the second's are read. 9 reads.
         final var wide = wide();
         final var largest = chunks(wide).stream().mapToLong(ColumnMetaData::compressed).max().orElseThrow();
-        final var reader = new ParquetReader(ParquetOptions.builder().page(largest).build());
+        final var reader = new ParquetReader(ParquetOptions.builder().page(largest).gap(-1).build());
         assertEquals(9, counted(40000, () -> batches(reader, wide, 4096)));
     }
 

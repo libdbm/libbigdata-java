@@ -1,10 +1,10 @@
 package com.libdbm.bigdata.format.dataset;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.FilterOp;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Counters;
 import com.libdbm.bigdata.format.json.JSONOptions;
 import com.libdbm.bigdata.format.json.JSONReader;
@@ -12,19 +12,32 @@ import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.Fault;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.MemoryStorage;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static com.libdbm.bigdata.format.dataset.DiscoveryTests.*;
+import static com.libdbm.bigdata.format.dataset.DiscoveryTests.LOCAL;
+import static com.libdbm.bigdata.format.dataset.DiscoveryTests.READER;
+import static com.libdbm.bigdata.format.dataset.DiscoveryTests.ids;
+import static com.libdbm.bigdata.format.dataset.DiscoveryTests.parquet;
+import static com.libdbm.bigdata.format.dataset.DiscoveryTests.values;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Partition pruning and projection: partition predicates pruning whole files, projections, a projection of an unknown
@@ -157,7 +170,7 @@ class PruningTests {
     void testAnUnknownProjectedColumnIsInvalid(@TempDir final Path directory) {
         parquet(directory.resolve("k=1/a.parquet"), ids(1));
         failsWith(READER.read(LOCAL, Location.file(directory.toString()), ScanOptions.builder()
-                        .projection(List.of("id", "ghost", "nope")).build()), Kind.INVALID,
+                .projection(List.of("id", "ghost", "nope")).build()), Kind.INVALID,
                 "Unknown column(s) in projection: ghost, nope");
     }
 
@@ -222,7 +235,8 @@ class PruningTests {
                 final var path = Files.writeString(directory.resolve("u.jsonl"), "{\"a\":1,\"b\":2}\n");
                 try (var batches = new JSONReader(JSONOptions.builder().lines(true).build()).batches(LOCAL,
                         Location.file(path.toString()), 10_000, ScanOptions.builder()
-                                .projection(List.of("a", "nope")).build(), null)) {
+                                .projection(List.of("a", "nope")).build(),
+                        null)) {
                     failsWith(batches.toList().getLast(), Kind.INVALID);
                 }
             }

@@ -3,7 +3,11 @@ package com.libdbm.bigdata.sql.internal;
 import com.libdbm.bigdata.core.ErrorDetails;
 import com.libdbm.bigdata.core.Ok;
 import com.libdbm.bigdata.core.internal.Profile;
-import com.libdbm.bigdata.sql.internal.expression.*;
+import com.libdbm.bigdata.sql.internal.expression.PhysicalBinaryExpression;
+import com.libdbm.bigdata.sql.internal.expression.PhysicalColumnExpression;
+import com.libdbm.bigdata.sql.internal.expression.PhysicalExpression;
+import com.libdbm.bigdata.sql.internal.expression.PhysicalInExpression;
+import com.libdbm.bigdata.sql.internal.expression.PhysicalLiteralExpression;
 
 import java.util.OptionalDouble;
 
@@ -36,14 +40,12 @@ public final class Selectivity {
 
     private static OptionalDouble known(final PhysicalExpression predicate, final PhysicalPlan input) {
         return switch (predicate) {
-            case PhysicalBinaryExpression(var left, var operator, var right, var type)
-                    when operator == BinaryOperator.AND -> {
+            case PhysicalBinaryExpression(var left, var operator, var right, var type) when operator == BinaryOperator.AND -> {
                 final var a = known(left, input);
                 final var b = known(right, input);
                 yield a.isEmpty() ? b : b.isEmpty() ? a : OptionalDouble.of(a.getAsDouble() * b.getAsDouble());
             }
-            case PhysicalBinaryExpression(var left, var operator, var right, var type)
-                    when operator == BinaryOperator.OR -> {
+            case PhysicalBinaryExpression(var left, var operator, var right, var type) when operator == BinaryOperator.OR -> {
                 final var a = known(left, input);
                 final var b = known(right, input);
                 yield a.isEmpty() || b.isEmpty() ? OptionalDouble.empty()
@@ -68,7 +70,7 @@ public final class Selectivity {
      * {@code left operator right}, a column compared with a constant either way round.
      */
     private static OptionalDouble compare(final PhysicalExpression left, final BinaryOperator operator,
-                                          final PhysicalExpression right, final PhysicalPlan input) {
+            final PhysicalExpression right, final PhysicalPlan input) {
         if (left instanceof PhysicalLiteralExpression && right instanceof PhysicalColumnExpression) {
             final var flipped = switch (operator) {
                 case LESS -> BinaryOperator.GREATER;

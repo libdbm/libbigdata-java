@@ -1,9 +1,5 @@
 package com.libdbm.bigdata.format.iceberg;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
 import com.libdbm.bigdata.core.BoolColumn;
 import com.libdbm.bigdata.core.ErrorDetails;
 import com.libdbm.bigdata.core.Result;
@@ -17,20 +13,32 @@ import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Storage;
 import com.libdbm.bigdata.util.JSON;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 import java.util.stream.LongStream;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Manifest merging on append: an append past the threshold merging the small manifests, a filter pruning a merged
@@ -108,8 +116,8 @@ class ManifestMergeTests {
         final var list = manifests();
         // Each append that carried three or more small manifests merged them: never more than three are listed.
         assertTrue(list.size() <= 3, list.toString());
-        final var merged = list.stream().filter(record -> ((Number) record.get("existing_files_count")).longValue()
-                > 0).toList();
+        final var merged = list.stream().filter(record -> ((Number) record.get("existing_files_count")).longValue() > 0)
+                .toList();
         assertFalse(merged.isEmpty());
         assertEquals(List.of(0L, 1L, 2L, 3L, 4L, 5L), ids());
         // Each merged entry keeps the snapshot and sequence number it was added under.
@@ -222,13 +230,13 @@ class ManifestMergeTests {
         final var lost = new IcebergBackend() {
             @Override
             public Result<Optional<IcebergMetadata>, ErrorDetails> current(final Storage storage,
-                                                                           final Location at, final boolean oversized) {
+                    final Location at, final boolean oversized) {
                 return listing.current(storage, at, oversized);
             }
 
             @Override
             public Result<Long, ErrorDetails> commit(final Storage storage, final Location at, final Build build,
-                                                     final boolean oversized) {
+                    final boolean oversized) {
                 // A first attempt built and lost, as a publish another writer won.
                 ok(build.metadata(ok(current(storage, at, oversized)), 0));
                 return listing.commit(storage, at, build, oversized);

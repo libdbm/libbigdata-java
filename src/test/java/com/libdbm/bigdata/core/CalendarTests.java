@@ -1,9 +1,9 @@
 package com.libdbm.bigdata.core;
 
-import org.junit.jupiter.api.Test;
 import com.libdbm.bigdata.core.internal.Calendar;
 import com.libdbm.bigdata.core.internal.Calendar.Part;
 import com.libdbm.bigdata.core.internal.Calendar.Week;
+import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -12,7 +12,9 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Tests the calendar arithmetic: shifts, ISO weeks, extract, truncate, differences, and formatting and parsing.
@@ -32,7 +34,7 @@ class CalendarTests {
     }
 
     private static Instant d(final int year, final int month, final int day, final int hour, final int minute,
-                             final int second, final int micros) {
+            final int second, final int micros) {
         return LocalDateTime.of(year, month, day, hour, minute, second, micros * 1000).toInstant(ZoneOffset.UTC);
     }
 

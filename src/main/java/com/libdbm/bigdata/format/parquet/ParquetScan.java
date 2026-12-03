@@ -1,6 +1,12 @@
 package com.libdbm.bigdata.format.parquet;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Profile;
 import com.libdbm.bigdata.core.internal.Profiled;
 import com.libdbm.bigdata.format.parquet.internal.reader.Reader;
@@ -199,7 +205,7 @@ public final class ParquetScan implements Scan, Sized, Profiled {
 
     @Override
     public Stream<Result<Table, ErrorDetails>> batches(final int size, final List<String> projection,
-                                                       final RowFilter filter) {
+            final RowFilter filter) {
         final var open = take();
         final var selected = selection(projection, filter, null, null);
         if (open != null || footer == null) {
@@ -260,7 +266,7 @@ public final class ParquetScan implements Scan, Sized, Profiled {
      * caller's, both of which must hold.
      */
     private ScanOptions selection(final List<String> projection, final RowFilter pushed, final Long rows,
-                                  final Long bytes) {
+            final Long bytes) {
         final RowFilter both;
         if (filter == null) {
             both = pushed;

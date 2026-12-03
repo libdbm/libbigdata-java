@@ -1,9 +1,11 @@
 package com.libdbm.bigdata.format.iceberg;
 
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FilterOp;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.format.avro.AvroOptions;
 import com.libdbm.bigdata.format.iceberg.internal.Manifests;
 import com.libdbm.bigdata.format.iceberg.internal.Paths;
@@ -14,6 +16,9 @@ import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.MemoryStorage;
 import com.libdbm.bigdata.storage.Storage;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 import java.math.BigInteger;
 import java.nio.ByteBuffer;
@@ -26,9 +31,13 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.format.iceberg.Handmade.table;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The statistics a data file's manifest entry carries ({@link Statistics}): per-column counts and bounds, bound order
@@ -83,8 +92,9 @@ class StatisticsTests {
         @Test
         void testDataFileManifestCarriesPerColumnCountsAndBounds() {
             ok(WRITER.write(storage, root, table(List.of(Field.of("id", DataType.INT64, false),
-                    Field.of("name", DataType.STRING)), List.of(List.of(10L, 20L, 30L, 40L),
-                    Arrays.asList("a", "b", null, "d")))));
+                    Field.of("name", DataType.STRING)),
+                    List.of(List.of(10L, 20L, 30L, 40L),
+                            Arrays.asList("a", "b", null, "d")))));
             final var file = written(storage, root);
             final var id = ids(storage, root);
             assertEquals(4L, file.values().get(id.get("id")));
@@ -102,8 +112,9 @@ class StatisticsTests {
         @Test
         void testBoundsUseCodePointOrderAndKeepInfinity() {
             ok(WRITER.write(storage, root, table(List.of(Field.of("s", DataType.STRING, false),
-                    Field.of("x", DataType.FLOAT64, false)), List.of(List.of("！", "😀"),
-                    List.of(1.0, Double.POSITIVE_INFINITY)))));
+                    Field.of("x", DataType.FLOAT64, false)),
+                    List.of(List.of("！", "😀"),
+                            List.of(1.0, Double.POSITIVE_INFINITY)))));
             final var file = written(storage, root);
             final var id = ids(storage, root);
             assertEquals("😀", new String(file.upper().get(id.get("s")), StandardCharsets.UTF_8));
@@ -195,9 +206,10 @@ class StatisticsTests {
         @Test
         void testNaNIsCountedAndNeverABound() {
             ok(WRITER.write(storage, root, table(List.of(Field.of("x", DataType.FLOAT64),
-                    Field.of("y", DataType.FLOAT32), Field.of("n", DataType.INT64)), List.of(Arrays.asList(Double.NaN,
+                    Field.of("y", DataType.FLOAT32), Field.of("n", DataType.INT64)),
+                    List.of(Arrays.asList(Double.NaN,
                             -2.5, null, Double.NaN), Arrays.asList(Double.NaN, Double.NaN, Double.NaN, Double.NaN),
-                    Arrays.asList(1L, 2L, 3L, 4L)))));
+                            Arrays.asList(1L, 2L, 3L, 4L)))));
             final var file = written(storage, root);
             final var id = ids(storage, root);
             assertEquals(4L, file.values().get(id.get("x")));
@@ -240,7 +252,7 @@ class StatisticsTests {
     class Summaries {
 
         private static void check(final Summary summary, final boolean nulls, final Boolean nans, final byte[] lower,
-                                  final byte[] upper) {
+                final byte[] upper) {
             assertEquals(nulls, summary.nulls());
             assertEquals(nans, summary.nans());
             assertArrayEquals(lower, summary.lower());

@@ -1,10 +1,10 @@
 package com.libdbm.bigdata.cli;
 
+import com.libdbm.bigdata.cli.Main.Terminal;
+import com.libdbm.bigdata.sql.EngineOptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.cli.Main.Terminal;
-import com.libdbm.bigdata.sql.EngineOptions;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;

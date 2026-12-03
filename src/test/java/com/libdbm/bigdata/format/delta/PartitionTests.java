@@ -1,18 +1,22 @@
 package com.libdbm.bigdata.format.delta;
 
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.format.delta.internal.Replay;
 import com.libdbm.bigdata.format.parquet.ParquetOptions;
 import com.libdbm.bigdata.format.parquet.ParquetReader;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.MemoryStorage;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.math.BigInteger;
@@ -21,16 +25,27 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.format.delta.DeleteTests.mutations;
-import static com.libdbm.bigdata.format.delta.FixtureTests.*;
+import static com.libdbm.bigdata.format.delta.FixtureTests.LOCAL;
+import static com.libdbm.bigdata.format.delta.FixtureTests.location;
+import static com.libdbm.bigdata.format.delta.FixtureTests.read;
 import static com.libdbm.bigdata.format.delta.ReaderTests.row;
 import static com.libdbm.bigdata.format.delta.ReaderTests.table;
 import static com.libdbm.bigdata.format.delta.WriterTests.actions;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Partitioned writes: partition value serialization, special-character partition values round-tripping, an append's
@@ -128,8 +143,8 @@ class PartitionTests {
         void testPartitioningByEveryColumnFailsLoudWouldLoseAllRows() {
             failsWith(by("id", "region").write(LOCAL, location(path()), partitioned("region", DataType.STRING, "US",
                     "EU")), Kind.INVALID, "Cannot partition by every column (id, region): partition columns are "
-                    + "stored in the directory path, so this would write empty data files and lose every "
-                    + "row. Leave at least one non-partition column.");
+                            + "stored in the directory path, so this would write empty data files and lose every "
+                            + "row. Leave at least one non-partition column.");
             assertFalse(Files.exists(path().resolve("_delta_log")));
         }
 
@@ -146,7 +161,7 @@ class PartitionTests {
             // A schema-mismatched append is refused at commit time. Its staged file is region=EU/... on storage but
             // logged URL-encoded, so the cleanup must remove it by its name on storage.
             final var wide = table(new Schema(List.of(Field.of("id", DataType.INT64, false),
-                            Field.of("region", DataType.STRING), Field.of("extra", DataType.INT64, false))),
+                    Field.of("region", DataType.STRING), Field.of("extra", DataType.INT64, false))),
                     List.of(row("id", 0L, "region", "EU", "extra", 9L)));
             failsWith(by("region").write(LOCAL, location(path()), wide), Kind.SCHEMA);
             assertEquals(2, parquets());
@@ -450,7 +465,8 @@ class PartitionTests {
                         .map(action -> (String) ((Map<?, ?>) action.get("add")).get("path")).findFirst()
                         .orElseThrow();
                 assertEquals(entry.getValue(), logged.substring(0, logged.indexOf('/')), entry.getKey());
-                assertEquals(Collections.singletonList(entry.getKey()), read(root, null).column("c").value().orElseThrow().values());
+                assertEquals(Collections.singletonList(entry.getKey()),
+                        read(root, null).column("c").value().orElseThrow().values());
             }
         }
     }

@@ -1,8 +1,13 @@
 package com.libdbm.bigdata.format;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Decimal;
+import com.libdbm.bigdata.core.Err;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.format.avro.AvroCodec;
 import com.libdbm.bigdata.format.avro.AvroOptions;
 import com.libdbm.bigdata.format.avro.AvroReader;
@@ -15,6 +20,8 @@ import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.MemoryStorage;
 import com.libdbm.bigdata.storage.Storage;
 import com.libdbm.bigdata.util.JSON;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -28,11 +35,15 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * The tables every Avro and JSON input reads, recorded so a change to how they are decoded is seen:
@@ -179,7 +190,7 @@ class DecodedTablesTests {
 
     // The lines of each table of a read, the read ending at its first failure.
     private static void lines(final String input, final String read, final Stream<Result<Table, ErrorDetails>> tables,
-                              final Map<String, List<String>> out) {
+            final Map<String, List<String>> out) {
         final var prefix = input + "\t" + read + "\t";
         final var lines = out.computeIfAbsent(input + "\t" + read, key -> new ArrayList<>());
         var batch = 0;
@@ -274,9 +285,9 @@ class DecodedTablesTests {
         final List<Path> files;
         try (var walk = Files.walk(RESOURCES)) {
             files = walk.filter(Files::isRegularFile).filter(path -> {
-                        final var name = path.getFileName().toString();
-                        return name.endsWith(".avro") || name.endsWith(".json") || name.endsWith(".jsonl");
-                    }).filter(path -> !path.toString().contains("/sql/parser/"))
+                final var name = path.getFileName().toString();
+                return name.endsWith(".avro") || name.endsWith(".json") || name.endsWith(".jsonl");
+            }).filter(path -> !path.toString().contains("/sql/parser/"))
                     .filter(path -> !path.toString().contains("/storage/s3/")).sorted().toList();
         } catch (final IOException error) {
             throw new UncheckedIOException(error);
@@ -406,7 +417,7 @@ class DecodedTablesTests {
     }
 
     private static Location avro(final Storage storage, final String name, final AvroOptions options,
-                                 final String schema, final List<? extends Map<String, ?>> records) {
+            final String schema, final List<? extends Map<String, ?>> records) {
         final var location = ok(Location.parse("mem://decoded/" + name));
         ok(new AvroWriter(options).write(storage, location, schema, records));
         return location;
@@ -558,7 +569,7 @@ class DecodedTablesTests {
     }
 
     private static void json(final List<Input> out, final MemoryStorage storage, final String name, final String text,
-                             final JSONOptions options, final List<String> projection, final Schema schema) {
+            final JSONOptions options, final List<String> projection, final Schema schema) {
         final var file = name.split(" ")[0];
         final var location = ok(Location.parse("mem://decoded/" + file));
         if (ok(storage.stat(location)).isEmpty()) {
@@ -589,6 +600,6 @@ class DecodedTablesTests {
      * A read's input: an Avro file when {@code json} is null, else a JSON file read with those options.
      */
     private record Input(String name, Storage storage, Location location, List<String> projection, JSONOptions json,
-                         Schema schema) {
+            Schema schema) {
     }
 }

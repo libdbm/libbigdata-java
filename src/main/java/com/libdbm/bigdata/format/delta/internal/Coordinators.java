@@ -1,6 +1,10 @@
 package com.libdbm.bigdata.format.delta.internal;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Err;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.core.internal.Backoff;
 import com.libdbm.bigdata.format.delta.DeltaCoordinator;
 import com.libdbm.bigdata.format.delta.DeltaLog;
@@ -47,8 +51,8 @@ public final class Coordinators {
 
         @Override
         public Result<Long, ErrorDetails> commit(final DeltaLog log, final DeltaCoordinator.Build build,
-                                                 final String label) {
-            for (var attempt = 0; ; attempt++) {
+                final String label) {
+            for (var attempt = 0;; attempt++) {
                 log.refresh();
                 final var existing = versions(log);
                 if (!(existing instanceof Ok<List<Long>, ErrorDetails>(var listed))) {
@@ -93,7 +97,7 @@ public final class Coordinators {
 
         @Override
         public Result<Long, ErrorDetails> commit(final DeltaLog log, final DeltaCoordinator.Build build,
-                                                 final String label) {
+                final String label) {
             if (!(log.storage() instanceof LocalStorage)) {
                 return unsupported("a file lock", log);
             }
@@ -113,7 +117,7 @@ public final class Coordinators {
 
         @Override
         public Result<Long, ErrorDetails> commit(final DeltaLog log, final DeltaCoordinator.Build build,
-                                                 final String label) {
+                final String label) {
             if (!(log.storage() instanceof LocalStorage)) {
                 return unsupported("a local catalog", log);
             }

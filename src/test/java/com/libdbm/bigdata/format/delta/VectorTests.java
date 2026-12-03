@@ -1,8 +1,5 @@
 package com.libdbm.bigdata.format.delta;
 
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 import com.libdbm.bigdata.core.ErrorDetails;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Result;
@@ -13,20 +10,39 @@ import com.libdbm.bigdata.format.delta.DeltaLog.Add;
 import com.libdbm.bigdata.format.delta.DeltaLog.Vector;
 import com.libdbm.bigdata.format.delta.internal.Actions;
 import com.libdbm.bigdata.format.delta.internal.Vectors;
-import com.libdbm.bigdata.storage.*;
+import com.libdbm.bigdata.storage.Entry;
+import com.libdbm.bigdata.storage.Input;
+import com.libdbm.bigdata.storage.LocalStorage;
+import com.libdbm.bigdata.storage.Location;
+import com.libdbm.bigdata.storage.MemoryStorage;
+import com.libdbm.bigdata.storage.Output;
+import com.libdbm.bigdata.storage.Storage;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.net.URISyntaxException;
 import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link Vectors}: deletion vector robustness, a short deletion-vector path being CORRUPT, Z85 both ways against the
@@ -61,7 +77,7 @@ class VectorTests {
     }
 
     private static Result<Roaring, ErrorDetails> load(final Storage storage, final Location root,
-                                                      final Vector vector, final boolean external) {
+            final Vector vector, final boolean external) {
         return Malformed.capture(() -> Vectors.load(storage, root, vector, external, null));
     }
 

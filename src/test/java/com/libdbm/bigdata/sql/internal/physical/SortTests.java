@@ -1,19 +1,26 @@
 package com.libdbm.bigdata.sql.internal.physical;
 
-import org.junit.jupiter.api.Test;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FloatColumn;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.StringColumn;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.sql.EngineOptions;
 import com.libdbm.bigdata.sql.internal.PhysicalPlan;
 import com.libdbm.bigdata.sql.internal.expression.PhysicalColumnExpression;
 import com.libdbm.bigdata.sql.internal.expression.PhysicalLiteralExpression;
+import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
+import static com.libdbm.bigdata.sql.Results.ok;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static com.libdbm.bigdata.sql.Results.ok;
 
 /**
  * The in-memory sort: typed columns kept, ties kept in their order, and a single sort key ascending
@@ -25,9 +32,9 @@ class SortTests {
 
     static Table people() {
         return ok(Table.of("people", List.of(
-                        ok(IntegerColumn.of("grp", DataType.INT64, List.of(1L, 1L, 2L, 2L, 2L), false)),
-                        ok(IntegerColumn.of("age", DataType.INT64, List.of(20L, 30L, 40L, 50L, 60L), false)),
-                        ok(StringColumn.of("dept", Arrays.asList("x", "x", "y", null, "y")))),
+                ok(IntegerColumn.of("grp", DataType.INT64, List.of(1L, 1L, 2L, 2L, 2L), false)),
+                ok(IntegerColumn.of("age", DataType.INT64, List.of(20L, 30L, 40L, 50L, 60L), false)),
+                ok(StringColumn.of("dept", Arrays.asList("x", "x", "y", null, "y")))),
                 new Schema(List.of(Field.of("grp", DataType.INT64, false), Field.of("age", DataType.INT64, false),
                         Field.of("dept", DataType.STRING)))));
     }
@@ -73,8 +80,9 @@ class SortTests {
         }
         return ok(Table.of("t", List.of(ok(IntegerColumn.of("id", DataType.INT64, ids, false)),
                 ok(FloatColumn.of("x", DataType.FLOAT64, xs, false)), ok(IntegerColumn.of("k", DataType.INT64, ks,
-                        false))), new Schema(List.of(Field.of("id", DataType.INT64, false), Field.of("x",
-                DataType.FLOAT64, false), Field.of("k", DataType.INT64, false)))));
+                        false))),
+                new Schema(List.of(Field.of("id", DataType.INT64, false), Field.of("x",
+                        DataType.FLOAT64, false), Field.of("k", DataType.INT64, false)))));
     }
 
     // a single numeric sort key: the order of one NULL-free numeric key is the general order, which a second

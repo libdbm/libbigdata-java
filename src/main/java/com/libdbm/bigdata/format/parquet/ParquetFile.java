@@ -30,13 +30,14 @@ import java.util.Objects;
  * read, with no further read of the footer. On S3 the open is one ranged read of the file's last 64 KiB, which holds
  * the footer of most files; a larger footer is a second read.
  *
- * <p>The handle holds the file open until {@link #close}. On local storage that is one file descriptor for each open
- * handle, so an application holding tens of thousands of files open needs a raised descriptor limit. The handle
- * assumes the file does not change while it is open, as lakehouse data files do not. Its methods may be called from
- * several threads at once.
+ * <p>The handle holds the file open until {@link #close}. On local storage, at most the storage's cap of channels
+ * stays open across its handles (256 by default), a file past it opened again at its next read. The handle assumes
+ * the file does not change while it is open, as lakehouse data files do not. Its methods may be called from several
+ * threads at once.
  *
  * <p>A failure is an Err, never thrown, but for a call after {@link #close}, which throws
- * {@link IllegalStateException}.
+ * {@link IllegalStateException}. A read already in progress when another thread closes the handle completes, or
+ * fails with an Err of kind IO.
  */
 public final class ParquetFile implements AutoCloseable {
 
@@ -50,7 +51,7 @@ public final class ParquetFile implements AutoCloseable {
     private volatile boolean closed;
 
     private ParquetFile(final Input input, final Reader.Parsed parsed, final ParquetOptions options,
-                        final Schema schema) {
+            final Schema schema) {
         this.input = input;
         this.parsed = parsed;
         this.options = options;
@@ -71,7 +72,7 @@ public final class ParquetFile implements AutoCloseable {
      * footer; LIMIT for a footer past the cap; UNSUPPORTED for a codec the reader does not read
      */
     public static Result<ParquetFile, ErrorDetails> open(final Storage storage, final Location location,
-                                                         final ParquetOptions options) {
+            final ParquetOptions options) {
         Objects.requireNonNull(storage, "storage");
         Objects.requireNonNull(location, "location");
         Objects.requireNonNull(options, "options");

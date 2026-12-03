@@ -1,14 +1,11 @@
 package com.libdbm.bigdata.format.delta;
 
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.ValueSource;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.BoolColumn;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Columns;
 import com.libdbm.bigdata.core.internal.Limits;
 import com.libdbm.bigdata.format.parquet.ParquetOptions;
@@ -22,25 +19,49 @@ import com.libdbm.bigdata.sql.SQLEngine;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.MemoryStorage;
 import com.libdbm.bigdata.util.JSON;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.OptionalLong;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.stream.LongStream;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static com.libdbm.bigdata.format.delta.DeleteTests.*;
-import static com.libdbm.bigdata.format.delta.FixtureTests.*;
+import static com.libdbm.bigdata.format.delta.DeleteTests.id;
+import static com.libdbm.bigdata.format.delta.DeleteTests.mutations;
+import static com.libdbm.bigdata.format.delta.DeleteTests.where;
+import static com.libdbm.bigdata.format.delta.FixtureTests.LOCAL;
+import static com.libdbm.bigdata.format.delta.FixtureTests.location;
+import static com.libdbm.bigdata.format.delta.FixtureTests.read;
 import static com.libdbm.bigdata.format.delta.MutationTests.rows;
 import static com.libdbm.bigdata.format.delta.ReaderTests.row;
 import static com.libdbm.bigdata.format.delta.ReaderTests.table;
 import static com.libdbm.bigdata.format.delta.WriterTests.ids;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link DeltaMutations#update}, both strategies: the update, streamed across batch boundaries, an explicit schema's
@@ -60,7 +81,7 @@ class UpdateTests {
      * A row assignment: a {@link Mutations.Setter} of {@code column} giving {@code value} of each row.
      */
     static Mutations.Setter set(final String column, final DataType type,
-                                final Function<Map<String, Object>, Object> value) {
+            final Function<Map<String, Object>, Object> value) {
         return rows -> {
             final var values = new ArrayList<Object>(rows.size());
             for (var i = 0; i < rows.size(); i++) {
@@ -326,10 +347,11 @@ class UpdateTests {
         void testDeltaUpdateToATypoDColumnThrowsWasASilentNoOp() {
             ok(WRITER.write(LOCAL, location(path()), table(new Schema(List.of(Field.of("id", DataType.INT64, false),
                     Field.of("name", DataType.STRING))), List.of(row("id", 1L, "name", "a"),
-                    row("id", 2L, "name", "b")))));
+                            row("id", 2L, "name", "b")))));
             failsWith(mutations(LOCAL, location(path())).update(id(id -> id == 1), Map.of("nmae", text("nmae", "X")),
-                    null), Kind.INVALID, "Update assigns to \"nmae\", which is not a column of " + location(path())
-                    + " (id, name)");
+                    null), Kind.INVALID,
+                    "Update assigns to \"nmae\", which is not a column of " + location(path())
+                            + " (id, name)");
         }
     }
 
@@ -390,6 +412,26 @@ class UpdateTests {
             assertEquals(Map.of(0L, "n0", 1L, "u", 2L, "n2", 3L, "n3", 4L, "u", 5L, "n5"), names(at(), null));
         }
 
+        @Test
+        void testAPartitionOnlyUPDATEOfATableWithVectorsRewritesAWholeFileWithNoVector() {
+            // Every live row of the file matches, so it is rewritten whole, though the table writes deletion vectors
+            // and the file already has one.
+            ok(new DeltaWriter(DeltaOptions.builder().partitions(List.of("p")).build()).write(LOCAL, location(at()),
+                    rows(0, 1, 2, 3, 4, 5, 99)));
+            VectorRuleTests.vectors(at());
+            ok(mutations().delete(id(id -> id == 99), null));
+            final var before = ok(new DeltaLog(LOCAL, location(at())).snapshot(null, null));
+            assertTrue(before.files().stream().anyMatch(file -> file.vector() != null), "the table has a vector");
+            ok(mutations().update(where(row -> (Long) row.get("p") == 0L), Map.of("name", text("name", "u")),
+                    new Reads(Set.of("p"), null)));
+            final var snapshot = ok(new DeltaLog(LOCAL, location(at())).snapshot(null, null));
+            final var vectored = new ArrayList<Object>();
+            snapshot.files().stream().filter(file -> "0".equals(file.partitions().get("p")))
+                    .forEach(file -> vectored.add(file.vector()));
+            assertEquals(Collections.singletonList(null), vectored);
+            assertEquals(Map.of(0L, "u", 1L, "n1", 2L, "n2", 3L, "u", 4L, "n4", 5L, "n5"), names(at(), null));
+        }
+
         @ParameterizedTest
         @ValueSource(booleans = {false, true})
         void testASetterSeesOnlyTheMatchedRowsAndAWhereEachLiveRowOnce(final boolean vectors) {
@@ -399,10 +441,12 @@ class UpdateTests {
             final var version = ok(mutations().update(rows -> {
                 asked[0] += rows.size();
                 // NULL, for row 0, does not match.
-                return BoolColumn.of("where", rows.column("id").value().orElseThrow().values().stream().map(id -> (Long) id == 0
-                        ? null : (Boolean) ((Long) id % 2 == 1)).toList());
+                return BoolColumn.of("where",
+                        rows.column("id").value().orElseThrow().values().stream().map(id -> (Long) id == 0
+                                ? null : (Boolean) ((Long) id % 2 == 1)).toList());
             }, Map.of("name", rows -> {
-                final var matched = rows.column("id").value().orElseThrow().values().stream().map(id -> (Long) id).toList();
+                final var matched = rows.column("id").value().orElseThrow().values().stream().map(id -> (Long) id)
+                        .toList();
                 given.addAll(matched);
                 return Columns.values("name", DataType.STRING, matched.stream().map(id -> "odd" + id).toList());
             }), null));
@@ -418,7 +462,7 @@ class UpdateTests {
             prepare(vectors, 0, 1, 2);
             final var before = files();
             failsWith(mutations().update(id(id -> true), Map.of("p", rows -> Columns.values("p", DataType.INT64,
-                            Collections.nCopies(rows.size() + 1, 9L))), null), Kind.INVALID,
+                    Collections.nCopies(rows.size() + 1, 9L))), null), Kind.INVALID,
                     "The setter of p gave 4 values for 3 rows");
             assertEquals(Map.of(0L, "n0", 1L, "n1", 2L, "n2"), names(at(), null));
             assertEquals(before, files());
@@ -483,8 +527,8 @@ class UpdateTests {
         void testUPDATEKeepsEachRowInItsPartition(final List<String> by, final boolean vectors) {
             prepare(at(), by, vectors, 0, 1, 2, 3, 4, 5);
             // The partition column reads at its type: p is a long.
-            ok(new DeltaMutations(LOCAL, location(at()), DeltaOptions.defaults()).update(where(row ->
-                    Long.valueOf(1).equals(row.get("p"))), Map.of("name", text("name", "x")), null));
+            ok(new DeltaMutations(LOCAL, location(at()), DeltaOptions.defaults()).update(
+                    where(row -> Long.valueOf(1).equals(row.get("p"))), Map.of("name", text("name", "x")), null));
             assertEquals(List.of("0 n0 0 a", "1 x 1 b", "2 n2 2 a", "3 n3 0 b", "4 x 1 a", "5 n5 2 b"), rowsOf(at()));
             final var files = layout(at());
             files.forEach(file -> assertTrue(file.startsWith("p="), file));
@@ -557,7 +601,8 @@ class UpdateTests {
             final var before = files(path());
             ok(mutations(DeltaOptions.builder().parquet(ParquetOptions.builder().rows(1).build()).build()).update(
                     id(id -> id == 2), Map.of("name", rows -> Columns.values("name", DataType.STRING,
-                            rows.column("name").value().orElseThrow().values())), null));
+                            rows.column("name").value().orElseThrow().values())),
+                    null));
             final var groups = new ArrayList<Integer>();
             for (final var file : files(path())) {
                 if (!before.contains(file)) {
@@ -579,8 +624,10 @@ class UpdateTests {
             final var lines = new ArrayList<String>();
             for (final var line : Files.readAllLines(commit)) {
                 if (line.contains("\"add\"")) {
-                    @SuppressWarnings("unchecked") final var action = (Map<String, Object>) ok(JSON.parse(line, true));
-                    @SuppressWarnings("unchecked") final var add = new LinkedHashMap<>((Map<String, Object>) action.get("add"));
+                    @SuppressWarnings("unchecked")
+                    final var action = (Map<String, Object>) ok(JSON.parse(line, true));
+                    @SuppressWarnings("unchecked")
+                    final var add = new LinkedHashMap<>((Map<String, Object>) action.get("add"));
                     add.put("path", moved.toUri().toString());
                     lines.add(JSON.write(Map.of("add", add)));
                 } else {

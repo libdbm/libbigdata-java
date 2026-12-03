@@ -1,6 +1,11 @@
 package com.libdbm.bigdata.dataframe.internal;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.dataframe.DataFrame;
 import com.libdbm.bigdata.scan.Context;
 import com.libdbm.bigdata.scan.Formats;
@@ -11,7 +16,15 @@ import com.libdbm.bigdata.sql.internal.logical.LogicalPlan;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Storage;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
 import java.util.stream.IntStream;
 
 /**
@@ -108,10 +121,7 @@ public sealed interface Operation {
             return Columns.schema(input).then(schema -> {
                 final var expressions = new ArrayList<LogicalExpression>(columns.size());
                 for (final var column : columns) {
-                    final var named = Columns.named(schema, column);
-                    if (!(named instanceof Ok<LogicalExpression, ErrorDetails>(var value))) {
-                        return named.cast();
-                    }
+                    final var value = Malformed.unwrap(Columns.named(schema, column));
                     expressions.add(value);
                 }
                 return Result.ok(new LogicalPlan.Projection(input, expressions, columns));
@@ -141,10 +151,7 @@ public sealed interface Operation {
             return Columns.schema(input).then(schema -> Columns.names(schema).then(names -> {
                 final var dropped = new HashSet<Integer>();
                 for (final var column : columns) {
-                    final var found = Columns.known(schema, column);
-                    if (!(found instanceof Ok<Integer, ErrorDetails>(var at))) {
-                        return found.cast();
-                    }
+                    final var at = Malformed.unwrap(Columns.known(schema, column));
                     dropped.add(at);
                 }
                 final var expressions = new ArrayList<LogicalExpression>();
@@ -182,10 +189,7 @@ public sealed interface Operation {
             return Columns.schema(input).then(schema -> Columns.names(schema).then(names -> {
                 final var targets = new HashMap<Integer, String>();
                 for (final var rename : renames.entrySet()) {
-                    final var found = Columns.known(schema, rename.getKey());
-                    if (!(found instanceof Ok<Integer, ErrorDetails>(var at))) {
-                        return found.cast();
-                    }
+                    final var at = Malformed.unwrap(Columns.known(schema, rename.getKey()));
                     targets.put(at, rename.getValue());
                 }
                 final var expressions = new ArrayList<LogicalExpression>(names.size());
@@ -221,8 +225,8 @@ public sealed interface Operation {
 
         @Override
         public Result<LogicalPlan, ErrorDetails> lower(final LogicalPlan input) {
-            return Columns.schema(input).then(schema -> Columns.names(schema).then(names ->
-                    Columns.parse(expression, schema).then(computed -> Columns.find(schema, name).map(at -> {
+            return Columns.schema(input).then(schema -> Columns.names(schema).then(
+                    names -> Columns.parse(expression, schema).then(computed -> Columns.find(schema, name).map(at -> {
                         final var expressions = new ArrayList<LogicalExpression>(names.size() + 1);
                         for (final var field : schema.fields()) {
                             expressions.add(Columns.logical(field));
@@ -316,8 +320,8 @@ public sealed interface Operation {
 
         @Override
         public Result<LogicalPlan, ErrorDetails> lower(final LogicalPlan input) {
-            return Columns.schema(input).then(schema -> Columns.named(schema, column)).map(named ->
-                    new LogicalPlan.Sort(input, List.of(new LogicalPlan.Order(named, ascending, false))));
+            return Columns.schema(input).then(schema -> Columns.named(schema, column))
+                    .map(named -> new LogicalPlan.Sort(input, List.of(new LogicalPlan.Order(named, ascending, false))));
         }
 
         @Override
@@ -408,10 +412,7 @@ public sealed interface Operation {
                 final var groups = new ArrayList<LogicalExpression>(keys.size());
                 var bare = true;
                 for (final var key : keys) {
-                    final var named = Columns.named(schema, key);
-                    if (!(named instanceof Ok<LogicalExpression, ErrorDetails>(var value))) {
-                        return named.cast();
-                    }
+                    final var value = Malformed.unwrap(Columns.named(schema, key));
                     groups.add(value);
                     bare &= value instanceof LogicalExpression.Column column && column.name().equals(key);
                 }
@@ -419,14 +420,8 @@ public sealed interface Operation {
                 final var names = new ArrayList<String>(aggregates.size());
                 for (final var aggregate : aggregates) {
                     // The function first, then its column.
-                    final var function = function(aggregate.function());
-                    if (!(function instanceof Ok<String, ErrorDetails>(var called))) {
-                        return function.cast();
-                    }
-                    final var named = Columns.named(schema, aggregate.column());
-                    if (!(named instanceof Ok<LogicalExpression, ErrorDetails>(var value))) {
-                        return named.cast();
-                    }
+                    final var called = Malformed.unwrap(function(aggregate.function()));
+                    final var value = Malformed.unwrap(Columns.named(schema, aggregate.column()));
                     // The type is the placeholder SQL's planner gives; the physical builder types it from its
                     // argument.
                     calls.add(new LogicalExpression.Aggregate(new LogicalExpression.Aggregate.Function(called,
@@ -469,7 +464,8 @@ public sealed interface Operation {
      *               are equal ignoring case
      */
     record Join(DataFrame other, Schema schema, String on, DataFrame.Join type, LogicalPlan.Join.Sides sides)
-            implements Operation {
+            implements
+                Operation {
 
         /**
          * Checks the components.
@@ -513,8 +509,8 @@ public sealed interface Operation {
             if (type == DataFrame.Join.CROSS) {
                 return Result.ok(new LogicalPlan.Join(input, branch, kind, null, null, sides));
             }
-            return flat(input).then(left -> flat(branch).map(right ->
-                    new LogicalPlan.Join(left, right, kind, null, List.of(on), sides)));
+            return flat(input).then(left -> flat(branch)
+                    .map(right -> new LogicalPlan.Join(left, right, kind, null, List.of(on), sides)));
         }
 
         /**

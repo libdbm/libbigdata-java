@@ -1,12 +1,27 @@
 package com.libdbm.bigdata.sql.internal.physical;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.core.internal.Profile;
-import com.libdbm.bigdata.sql.internal.*;
+import com.libdbm.bigdata.sql.internal.Batch;
+import com.libdbm.bigdata.sql.internal.Deadline;
+import com.libdbm.bigdata.sql.internal.Kernels;
+import com.libdbm.bigdata.sql.internal.Narrowing;
+import com.libdbm.bigdata.sql.internal.Operator;
+import com.libdbm.bigdata.sql.internal.PhysicalPlan;
 import com.libdbm.bigdata.sql.internal.expression.PhysicalColumnExpression;
 import com.libdbm.bigdata.sql.internal.expression.PhysicalExpression;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalLong;
 
 /**
  * The SELECT list over the input. Every output column is nullable, and carries its expression's decimal precision and
@@ -17,7 +32,8 @@ import java.util.*;
  * @param aliases     the output names, one per expression, all distinct
  */
 public record PhysicalProjection(PhysicalPlan input, List<PhysicalExpression> expressions, List<String> aliases)
-        implements PhysicalPlan {
+        implements
+            PhysicalPlan {
 
     /**
      * Checks the components. Throws {@link IllegalArgumentException} when the lists differ in length or two
@@ -85,7 +101,7 @@ public record PhysicalProjection(PhysicalPlan input, List<PhysicalExpression> ex
      * The projection's iterator: each expression over each batch, renamed to its alias.
      */
     private record Projector(Operator input, List<PhysicalExpression> expressions, List<String> aliases,
-                             Schema schema) implements Operator {
+            Schema schema) implements Operator {
 
         @Override
         public boolean narrows(final int column) {
@@ -129,10 +145,7 @@ public record PhysicalProjection(PhysicalPlan input, List<PhysicalExpression> ex
             }
             final var columns = new ArrayList<Column>(expressions.size());
             for (var i = 0; i < expressions.size(); i++) {
-                final var evaluated = expressions.get(i).column(batch);
-                if (!(evaluated instanceof Ok<Column, ErrorDetails>(var column))) {
-                    return evaluated.cast();
-                }
+                final var column = Malformed.unwrap(expressions.get(i).column(batch));
                 columns.add(Kernels.rename(column, aliases.get(i)));
             }
             return Result.ok(Optional.of(new Batch(columns, schema, batch.rows())));

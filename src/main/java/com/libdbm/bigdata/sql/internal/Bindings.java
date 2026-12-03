@@ -3,12 +3,20 @@ package com.libdbm.bigdata.sql.internal;
 import com.libdbm.bigdata.core.ErrorDetails;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.sql.internal.planner.Converter;
 import com.libdbm.bigdata.sql.parser.Expression;
 import com.libdbm.bigdata.sql.parser.Parts;
 import com.libdbm.bigdata.sql.parser.Statement;
 
-import java.util.*;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.function.Supplier;
 
 /**
@@ -54,7 +62,7 @@ public final class Bindings {
      * @return the values by node, or INVALID with a message naming the fault
      */
     public static Result<Map<Expression.Parameter, Object>, ErrorDetails> of(final Statement statement,
-                                                                             final List<?> parameters) {
+            final List<?> parameters) {
         final var found = new ArrayList<Expression.Parameter>();
         // An explicit stack, as a tree may be as deep as the parser's limit.
         final var stack = new ArrayDeque<Object>();
@@ -82,10 +90,7 @@ public final class Bindings {
             return Result.fail(Kind.INVALID, "A view cannot take parameters");
         }
         for (final var value : parameters) {
-            final var checked = Converter.parameter(value);
-            if (!checked.ok()) {
-                return checked.cast();
-            }
+            Malformed.unwrap(Converter.parameter(value));
         }
         final var values = new HashMap<Expression.Parameter, Object>();
         for (final var node : numbered) {

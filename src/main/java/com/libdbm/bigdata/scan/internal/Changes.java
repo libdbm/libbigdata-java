@@ -1,67 +1,32 @@
-package com.libdbm.bigdata.format.iceberg.internal;
+package com.libdbm.bigdata.scan.internal;
 
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.core.internal.*;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.core.internal.Backoff;
+import com.libdbm.bigdata.core.internal.Binding;
+import com.libdbm.bigdata.core.internal.Limits;
+import com.libdbm.bigdata.core.internal.Malformed;
+import com.libdbm.bigdata.core.internal.Roaring;
 import com.libdbm.bigdata.scan.Mutations;
 import com.libdbm.bigdata.scan.Reads;
-import com.libdbm.bigdata.scan.internal.Keyed;
-import com.libdbm.bigdata.scan.internal.Rows;
 
-import java.util.*;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 /**
- * The row-level statements of the Iceberg mutations: the strategy a table property chooses ({@link #mode}), a file
- * decided by its partition values ({@link #decide}), what a
- * statement does to the rows it matches ({@link Change}), and the run over the files of a table ({@link #drive}, with
- * an {@link Adapter}). The statement run again when its commit loses is {@link Backoff#again}, and the schema it is
- * bound against {@link Binding} ({@code core.internal}), both shared with Delta. Failures throw a {@link Malformed}.
+ * The row-level statements of the Delta and Iceberg mutations: a file decided by its partition values
+ * ({@link #decide}), what a statement does to the rows it matches ({@link Change}), and the run over the files of a
+ * table ({@link #drive}, with an {@link Adapter} each format gives). The statement run again when its commit loses is
+ * {@link Backoff#again}, and the schema it is bound against {@link Binding}. Failures throw a {@link Malformed}.
  */
 public final class Changes {
 
     private Changes() {
-    }
-
-    /**
-     * The strategy the table property {@code property} of {@code json} chooses: {@code copy-on-write} (the default,
-     * as Iceberg's) or {@code merge-on-read}.
-     *
-     * @param json     the metadata
-     * @param property {@code write.delete.mode}, {@code write.update.mode} or {@code write.merge.mode}
-     * @return the strategy
-     * @throws Malformed UNSUPPORTED "Iceberg &lt;property&gt; is &lt;value&gt;; copy-on-write and merge-on-read are
-     *                   supported" for any other value
-     */
-    public static Mode mode(final Map<String, Object> json, final String property) {
-        final var value = json.get("properties") instanceof Map<?, ?> properties ? properties.get(property) : null;
-        if (value == null || "copy-on-write".equals(value)) {
-            return Mode.WRITE;
-        }
-        if ("merge-on-read".equals(value)) {
-            return Mode.READ;
-        }
-        throw Malformed.unsupported("Iceberg " + property + " is " + value + "; copy-on-write and merge-on-read are "
-                + "supported");
-    }
-
-    /**
-     * {@code where} over {@code rows}, which must answer each row.
-     *
-     * @param where the predicate
-     * @param rows  the rows
-     * @return one answer per row
-     * @throws Malformed the predicate's own failure, or what it throws as {@link Rows#guard} gives it
-     * @throws Malformed INVALID for a different number of answers than rows
-     */
-    public static BoolColumn matches(final Mutations.Where where, final Table rows) {
-        final var matched = Malformed.unwrap(Rows.guard(() -> where.apply(rows)));
-        if (matched.size() != rows.size()) {
-            throw new Malformed(new ErrorDetails(Kind.INVALID, "A Where gave " + matched.size() + " answers for "
-                    + rows.size() + " rows"));
-        }
-        return matched;
     }
 
     /**
@@ -80,56 +45,19 @@ public final class Changes {
      * @throws Malformed the predicate's own failure
      */
     public static Decision decide(final Mutations.Where where, final Reads reads, final Set<String> partitions,
-                                  final Schema schema, final Function<Schema, Table> row) {
+            final Schema schema, final Function<Schema, Table> row) {
         if (reads == null || !partitions.containsAll(reads.columns())) {
             return Decision.READ;
         }
         final var open = new Schema(schema.fields().stream().map(field -> field.withNullable(true)).toList());
-        return Boolean.TRUE.equals(matches(where, row.apply(open)).value(0)) ? Decision.ALL : Decision.PASS;
-    }
-
-    /**
-     * A one-row table of {@code values} over {@code schema}, a value it lacks NULL.
-     *
-     * @param schema the fields, each nullable
-     * @param values the values, by column name
-     * @return the table
-     * @throws Malformed INVALID for a value its column cannot hold
-     */
-    public static Table row(final Schema schema, final Map<String, Object> values) {
-        final var columns = new ArrayList<Column>(schema.size());
-        for (final var field : schema.fields()) {
-            columns.add(Malformed.unwrap(Columns.of(field, Collections.singletonList(values.get(field.name())))));
-        }
-        return Malformed.unwrap(Table.of(Files.NAME, columns, schema));
-    }
-
-    /**
-     * Refuses an UPDATE assigning to one of {@code columns} that {@code schema} lacks. A
-     * typo would otherwise be dropped when the rows are rebuilt against the schema, committing a version that changed
-     * nothing.
-     *
-     * @param columns the assigned columns
-     * @param schema  the table's schema
-     * @param table   the table, for the message
-     * @throws Malformed INVALID "Update assigns to "&lt;column&gt;", which is not a column of &lt;root&gt;
-     *                   (&lt;columns&gt;)"
-     */
-    public static void assignable(final Set<String> columns, final Schema schema, final String table) {
-        final var names = schema.names();
-        for (final var column : columns) {
-            if (!names.contains(column)) {
-                throw new Malformed(new ErrorDetails(Kind.INVALID, "Update assigns to \"" + column + "\", which is "
-                        + "not a column of " + table + " (" + String.join(", ", names) + ")"));
-            }
-        }
+        return Boolean.TRUE.equals(Rows.matches(where, row.apply(open)).value(0)) ? Decision.ALL : Decision.PASS;
     }
 
     /**
      * The indexes of the rows of {@code rows} {@code where} matches.
      */
     private static int[] matched(final Mutations.Where where, final Table rows) {
-        final var answers = matches(where, rows);
+        final var answers = Rows.matches(where, rows);
         return IntStream.range(0, rows.size()).filter(j -> Boolean.TRUE.equals(answers.value(j))).toArray();
     }
 
@@ -146,7 +74,7 @@ public final class Changes {
      *
      * <ul>
      *   <li>with every row matching, a DELETE removes it unread, and an UPDATE marks every row and writes their new
-     *       rows when it {@link Adapter#marks}, or rewrites it whole;</li>
+     *       rows when the adapter {@link Adapter#marks} such a file, or rewrites it whole;</li>
      *   <li>else, when it marks, one pass marks the matched rows and writes their new rows;</li>
      *   <li>else a pass finds the matched rows, and a second rewrites the file, those rows changed.</li>
      * </ul>
@@ -174,12 +102,12 @@ public final class Changes {
                     continue;
                 }
                 final var positions = new Roaring();
-                if (adapter.marks()) {
+                if (adapter.marks(every)) {
                     try (var live = adapter.live(file)) {
                         adapter.write(kept(live.map(batch -> {
                             final var picks = every ? first(batch.rows().size()) : change.match(batch.rows());
                             for (final var j : picks) {
-                                positions.add(batch.positions()[j]);
+                                positions.add(batch.position(j));
                             }
                             return picks.length == 0 ? null : change.moved(batch.rows(), picks);
                         }), changed));
@@ -195,7 +123,7 @@ public final class Changes {
                     try (var live = adapter.live(file)) {
                         live.forEach(batch -> {
                             for (final var j : change.match(batch.rows())) {
-                                positions.add(batch.positions()[j]);
+                                positions.add(batch.position(j));
                             }
                         });
                     }
@@ -208,7 +136,7 @@ public final class Changes {
                     adapter.write(kept(live.map(batch -> {
                         seen[0] = true;
                         final var picks = IntStream.range(0, batch.rows().size())
-                                .filter(j -> every || positions.contains(batch.positions()[j])).toArray();
+                                .filter(j -> every || positions.contains(batch.position(j))).toArray();
                         return change.rewrite(batch.rows(), picks);
                     }), changed));
                 }
@@ -234,20 +162,6 @@ public final class Changes {
      */
     private static Stream<Table> kept(final Stream<Table> rows, final boolean[] changed) {
         return rows.filter(table -> table != null && table.size() > 0).peek(table -> changed[0] = true);
-    }
-
-    /**
-     * A row-level write strategy.
-     */
-    public enum Mode {
-        /**
-         * Copy-on-write: rewrite each data file holding a matched row.
-         */
-        WRITE,
-        /**
-         * Merge-on-read: write position delete files.
-         */
-        READ
     }
 
     /**
@@ -318,6 +232,27 @@ public final class Changes {
     }
 
     /**
+     * One batch of a data file's live rows.
+     */
+    public interface Live {
+
+        /**
+         * The rows, in the table schema.
+         *
+         * @return the rows
+         */
+        Table rows();
+
+        /**
+         * The position in the file of row {@code row}.
+         *
+         * @param row the row, from 0 to {@code rows().size() - 1}
+         * @return its position
+         */
+        long position(int row);
+    }
+
+    /**
      * One run of a row-level statement on the files of one table, as {@link #drive} runs it.
      *
      * @param <F> the type of a data file
@@ -332,12 +267,13 @@ public final class Changes {
         List<F> files();
 
         /**
-         * Whether matched rows are marked deleted ({@link #mark}) and only their new rows written, rather than their
-         * file rewritten (copy-on-write).
+         * Whether the matched rows of a file are marked deleted ({@link #mark}) and only their new rows written,
+         * rather than their file rewritten (copy-on-write).
          *
+         * @param every whether every row of the file matches, by its {@link #decide decision}
          * @return whether they are
          */
-        boolean marks();
+        boolean marks(boolean every);
 
         /**
          * Whether {@code file} can be passed over, has every row matching, or must be read.
@@ -353,7 +289,7 @@ public final class Changes {
          * @param file the file
          * @return the batches
          */
-        Stream<Files.Live> live(F file);
+        Stream<? extends Live> live(F file);
 
         /**
          * Removes {@code file} whole.
@@ -482,6 +418,7 @@ public final class Changes {
         /**
          * The source {@code source} of a MERGE on {@code on} into the table {@code table} of {@code schema}.
          *
+         * @param format    the table's format, for the messages
          * @param source    the source rows
          * @param on        the join key columns, of both the source and the target
          * @param schema    the target's schema
@@ -493,16 +430,17 @@ public final class Changes {
          * @param maxBytes  the most source bytes (with {@link Limits#OVERHEAD}), or null for no cap
          * @param condition which matched rows take the matched action; null for every one
          * @param inserting the rows unmatched source rows are inserted as; null for their columns by name
-         * @throws Malformed INVALID "Iceberg merge requires at least one join key (on)", "Iceberg merge join key
-         *                   "&lt;column&gt;" must be a column of both the source and the target (&lt;root&gt;)" or "Merge updates
+         * @throws Malformed INVALID "&lt;format&gt; merge requires at least one join key (on)", "&lt;format&gt; merge join
+         *                   key "&lt;column&gt;" must be a column of both the source and the target (&lt;root&gt;)" or "Merge updates
          *                   "&lt;column&gt;", which is not a column of &lt;root&gt;"; LIMIT for a source over a cap
          */
-        public Lookup(final Table source, final List<String> on, final Schema schema, final String table,
-                      final Map<String, Mutations.Pair> update, final boolean delete, final boolean insert,
-                      final Long maxRows, final Long maxBytes, final Mutations.Pair condition,
-                      final Mutations.Inserting inserting) {
+        public Lookup(final String format, final Table source, final List<String> on, final Schema schema,
+                final String table,
+                final Map<String, Mutations.Pair> update, final boolean delete, final boolean insert,
+                final Long maxRows, final Long maxBytes, final Mutations.Pair condition,
+                final Mutations.Inserting inserting) {
             this.mutates = delete || update != null;
-            this.keyed = Malformed.unwrap(Keyed.of("Iceberg", source, on, schema, table,
+            this.keyed = Malformed.unwrap(Keyed.of(format, source, on, schema, table,
                     update == null ? Set.of() : update.keySet(), mutates, maxRows, maxBytes, condition, inserting));
             this.update = update == null ? null : Map.copyOf(update);
             this.delete = delete;

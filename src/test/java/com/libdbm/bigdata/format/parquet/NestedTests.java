@@ -1,5 +1,40 @@
 package com.libdbm.bigdata.format.parquet;
 
+import com.libdbm.bigdata.Measured;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.core.internal.Counters;
+import com.libdbm.bigdata.core.internal.Malformed;
+import com.libdbm.bigdata.format.parquet.internal.encoding.RLE;
+import com.libdbm.bigdata.format.parquet.internal.reader.Columns;
+import com.libdbm.bigdata.format.parquet.internal.reader.Cursor;
+import com.libdbm.bigdata.format.parquet.internal.reader.Dremel;
+import com.libdbm.bigdata.format.parquet.internal.reader.Footer;
+import com.libdbm.bigdata.format.parquet.internal.reader.Pages;
+import com.libdbm.bigdata.format.parquet.internal.schema.Levels;
+import com.libdbm.bigdata.format.parquet.internal.schema.Tree;
+import com.libdbm.bigdata.format.parquet.internal.thrift.ColumnMetaData;
+import com.libdbm.bigdata.format.parquet.internal.thrift.CompressionCodec;
+import com.libdbm.bigdata.format.parquet.internal.thrift.ConvertedType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.DataPageHeader;
+import com.libdbm.bigdata.format.parquet.internal.thrift.Encoding;
+import com.libdbm.bigdata.format.parquet.internal.thrift.PageHeader;
+import com.libdbm.bigdata.format.parquet.internal.thrift.PageType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.ParquetType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.Repetition;
+import com.libdbm.bigdata.format.parquet.internal.thrift.SchemaElement;
+import com.libdbm.bigdata.scan.ScanOptions;
+import com.libdbm.bigdata.sql.EngineOptions;
+import com.libdbm.bigdata.sql.SQLEngine;
+import com.libdbm.bigdata.storage.LocalStorage;
+import com.libdbm.bigdata.storage.Location;
+import com.libdbm.bigdata.storage.MemoryStorage;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
@@ -8,32 +43,26 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import com.libdbm.bigdata.Measured;
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.core.internal.Counters;
-import com.libdbm.bigdata.core.internal.Malformed;
-import com.libdbm.bigdata.format.parquet.internal.encoding.RLE;
-import com.libdbm.bigdata.format.parquet.internal.reader.*;
-import com.libdbm.bigdata.format.parquet.internal.schema.Levels;
-import com.libdbm.bigdata.format.parquet.internal.schema.Tree;
-import com.libdbm.bigdata.format.parquet.internal.thrift.*;
-import com.libdbm.bigdata.scan.ScanOptions;
-import com.libdbm.bigdata.sql.EngineOptions;
-import com.libdbm.bigdata.sql.SQLEngine;
-import com.libdbm.bigdata.storage.LocalStorage;
-import com.libdbm.bigdata.storage.Location;
-import com.libdbm.bigdata.storage.MemoryStorage;
 
 import java.io.IOException;
 import java.math.BigInteger;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Nested reading and writing: all-required nesting, nested and deeply nested files, the nested cap, batch sizes of
@@ -153,7 +182,8 @@ class NestedTests {
         final var list = Field.nested("l", DataType.LIST, List.of(Field.decimal("item", 18, 3)));
         final var table = Written.nested(List.of(struct, list),
                 List.of(Written.list(Written.map("d", BigInteger.valueOf(12345)), Written.map("d", null)),
-                        Written.list(Written.list(BigInteger.ONE), Written.list())), true);
+                        Written.list(Written.list(BigInteger.ONE), Written.list())),
+                true);
         final var location = Written.write(directory, new Written.Case("decimals.parquet", table,
                 ParquetOptions.defaults()));
         final var expected = List.of(List.of(9, 2), List.of(18, 3));
@@ -470,7 +500,7 @@ class NestedTests {
             final var head = field.name() + ":" + field.type().label();
             return field.children().isEmpty() ? head
                     : head + "<" + String.join(",", field.children().stream().map(LegacyNestedShapes::shape)
-                    .toList()) + ">";
+                            .toList()) + ">";
         }
 
         @Test
@@ -490,9 +520,10 @@ class NestedTests {
                     map("id", 5L, "phoneNumbers", map("phone", list(map("number", 1111111111L, "kind", "home")))),
                     map("id", 6L, "phoneNumbers", map("phone", list(map("number", 1111111111L, "kind", "home"),
                             map("number", 2222222222L, "kind", null),
-                            map("number", 3333333333L, "kind", "mobile"))))), new ArrayList<>(table.rows()));
+                            map("number", 3333333333L, "kind", "mobile"))))),
+                    new ArrayList<>(table.rows()));
             assertEquals(List.of("id:int32",
-                            "phoneNumbers:struct<phone:list<phone:struct<number:int64,kind:string>>>"),
+                    "phoneNumbers:struct<phone:list<phone:struct<number:int64,kind:string>>>"),
                     table.schema().fields().stream().map(LegacyNestedShapes::shape).toList());
         }
 
@@ -500,8 +531,8 @@ class NestedTests {
         void testRepeatedPrimitiveNoListParquetTypesItsColumnsAsLists() {
             final var table = read(DATA + "repeated_primitive_no_list.parquet");
             assertEquals(List.of("Int32_list:list<Int32_list:int32>", "String_list:list<String_list:string>",
-                            "group_of_lists:struct<Int32_list_in_group:list<Int32_list_in_group:int32>,"
-                                    + "String_list_in_group:list<String_list_in_group:string>>"),
+                    "group_of_lists:struct<Int32_list_in_group:list<Int32_list_in_group:int32>,"
+                            + "String_list_in_group:list<String_list_in_group:string>>"),
                     table.schema().fields().stream().map(LegacyNestedShapes::shape).toList());
             same(list(list(0L, 1L, 2L, 3L), list(), list(4L), list(5L, 6L, 7L, 8L)), values(table, "Int32_list"));
             same(list(list("foo", "zero", "one", "two"), list("three"), list("four"),
@@ -547,7 +578,7 @@ class NestedTests {
         class AssemblyRules {
 
             private static SchemaElement element(final String name, final ParquetType type,
-                                                 final Repetition repetition, final ConvertedType converted, final Integer children) {
+                    final Repetition repetition, final ConvertedType converted, final Integer children) {
                 return SchemaElement.builder().name(name).type(type).repetition(repetition).converted(converted)
                         .children(children).build();
             }
@@ -577,7 +608,7 @@ class NestedTests {
             }
 
             private static List<Object> assemble(final List<SchemaElement> schema,
-                                                 final Map<String, Dremel.Raw> leaves) {
+                    final Map<String, Dremel.Raw> leaves) {
                 return dremel(schema, leaves).run().columns().getFirst().values();
             }
 
@@ -699,8 +730,7 @@ class NestedTests {
     @Nested
     class SelectingANestedColumnByName {
 
-        private static final String NESTED =
-                "delta/rs_nested/part-00000-f0bbe1b2-5536-49db-9966-992905254677-c000.snappy.parquet";
+        private static final String NESTED = "delta/rs_nested/part-00000-f0bbe1b2-5536-49db-9966-992905254677-c000.snappy.parquet";
 
         private static String shape(final Field field) {
             return LegacyNestedShapes.shape(field);
@@ -729,8 +759,8 @@ class NestedTests {
         @Test
         void testSELECTANestedList() {
             same(list(map("a", list(list(list("a", "b"), list("c")), list(null, list("d")))),
-                            map("a", list(list(list("a", "b"), list("c", "d")), list(null, list("e")))),
-                            map("a", list(list(list("a", "b"), list("c", "d"), list("e")), list(null, list("f"))))),
+                    map("a", list(list(list("a", "b"), list("c", "d")), list(null, list("e")))),
+                    map("a", list(list(list("a", "b"), list("c", "d"), list("e")), list(null, list("f"))))),
                     new ArrayList<>(sql("SELECT a FROM '" + path(DATA + "nested_lists.snappy.parquet") + "'")));
         }
 
@@ -739,7 +769,7 @@ class NestedTests {
             same(list(map("info", map("a", 1L, "b", "x")), map("info", null), map("info", map("a", 3L, "b", null))),
                     new ArrayList<>(sql("SELECT info FROM '" + path(NESTED) + "' ORDER BY id")));
             same(list(map("id", 1L, "info", map("a", 1L, "b", "x")), map("id", 2L, "info", null),
-                            map("id", 3L, "info", map("a", 3L, "b", null))),
+                    map("id", 3L, "info", map("a", 3L, "b", null))),
                     new ArrayList<>(sql("SELECT id, info FROM '" + path(NESTED) + "' ORDER BY id")));
         }
 
@@ -748,7 +778,7 @@ class NestedTests {
             same(list(map("props", map("k1", 1.5)), map("props", null), map("props", map())),
                     new ArrayList<>(sql("SELECT props FROM '" + path(NESTED) + "' ORDER BY id")));
             same(list(map("a", map(1L, true, 2L, false)), map("b", map(1L, true)), map("c", null), map("d", map()),
-                            map("e", map(1L, true)), map("f", map(3L, true, 4L, false, 5L, true))),
+                    map("e", map(1L, true)), map("f", map(3L, true, 4L, false, 5L, true))),
                     sql("SELECT b, a FROM '" + path(DATA + "nested_maps.snappy.parquet") + "'").stream()
                             .map(row -> row.get("a")).toList());
         }
@@ -756,7 +786,7 @@ class NestedTests {
         @Test
         void testSELECTALegacyRepeatedPrimitive() {
             same(list(map("Int32_list", list(0L, 1L, 2L, 3L)), map("Int32_list", list()),
-                            map("Int32_list", list(4L)), map("Int32_list", list(5L, 6L, 7L, 8L))),
+                    map("Int32_list", list(4L)), map("Int32_list", list(5L, 6L, 7L, 8L))),
                     new ArrayList<>(sql("SELECT Int32_list FROM '" + path(DATA
                             + "repeated_primitive_no_list.parquet") + "'")));
         }
@@ -847,7 +877,7 @@ class NestedTests {
             final var field = Field.nested("s", DataType.STRUCT, List.of(Field.of("a", DataType.INT64, false)));
             // Refused by the table itself (core's Columns.validate walks nested children), so no writer sees it.
             failsWith(Table.of("t", List.of(ok(ListColumn.of("s", DataType.STRUCT, List.of(map("a", null)), true))),
-                            new Schema(List.of(field))), Kind.INVALID,
+                    new Schema(List.of(field))), Kind.INVALID,
                     "Column s contains nulls but schema field s.a is declared non-nullable");
         }
 
@@ -936,7 +966,7 @@ class NestedTests {
             final var elements = ok(Footer.read(LOCAL, location)).schema();
             final var names = elements.stream().map(SchemaElement::name).toList();
             assertEquals(List.of("schema", "k", "b", "i8", "i16", "i32", "f32", "f64", "s", "bin", "d", "ts", "t",
-                            "d9", "d18", "d38", "w", "list", "element", "m", "key_value", "key", "value", "list", "element"),
+                    "d9", "d18", "d38", "w", "list", "element", "m", "key_value", "key", "value", "list", "element"),
                     names);
             final var list = elements.get(names.indexOf("list"));
             assertEquals(Repetition.REPEATED, list.repetition());

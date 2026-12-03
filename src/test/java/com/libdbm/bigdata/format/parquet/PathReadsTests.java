@@ -1,8 +1,13 @@
 package com.libdbm.bigdata.format.parquet;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FilterOp;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.format.delta.DeltaOptions;
 import com.libdbm.bigdata.format.delta.DeltaReader;
 import com.libdbm.bigdata.format.delta.DeltaWriter;
@@ -11,22 +16,36 @@ import com.libdbm.bigdata.format.iceberg.IcebergReader;
 import com.libdbm.bigdata.format.iceberg.IcebergWriter;
 import com.libdbm.bigdata.format.parquet.internal.reader.Reader;
 import com.libdbm.bigdata.scan.ScanOptions;
-import com.libdbm.bigdata.storage.*;
+import com.libdbm.bigdata.storage.Entry;
+import com.libdbm.bigdata.storage.Fault;
+import com.libdbm.bigdata.storage.Input;
+import com.libdbm.bigdata.storage.Location;
+import com.libdbm.bigdata.storage.MemoryStorage;
+import com.libdbm.bigdata.storage.Output;
+import com.libdbm.bigdata.storage.Storage;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * The storage reads of a data file through every path that reads Parquet: a plain read, a scan (its schema, then its
  * read, the footer handed on with its tail), Delta's and Iceberg's file reads. Each case makes a fixed number of
- * storage reads, a small file one read on every path, and gives the same table or failure on every path. Only the
+ * storage reads, a small file one read on every path, and gives the same table or failure on every path. A row
+ * group's chunks are read as one merged read ({@link ParquetOptions#gap}), unless a case turns merging off. Only the
  * reads of a data file are counted, not those of Delta's log or Iceberg's metadata.
  */
 @Timeout(120)
@@ -47,6 +66,11 @@ class PathReadsTests {
 
     private final AtomicInteger reads = new AtomicInteger();
     private final AtomicBoolean counting = new AtomicBoolean();
+
+    /**
+     * The gap the reads merge chunks under: the default, or -1 for a case that reads each chunk by itself.
+     */
+    private long gap = ParquetOptions.defaults().gap();
 
     private final MemoryStorage storage = new MemoryStorage((operation, location) -> {
         final var name = location.toString();
@@ -97,15 +121,16 @@ class PathReadsTests {
         }
         return Written.nested(List.of(Field.of("id", DataType.INT64), Written.tags("tags"),
                 Field.nested("point", DataType.STRUCT, List.of(Field.of("x", DataType.INT64),
-                        Field.of("y", DataType.INT64)))), List.of(ids, tags, points), true);
+                        Field.of("y", DataType.INT64)))),
+                List.of(ids, tags, points), true);
     }
 
     /**
      * The table {@code path} reads from {@code location}, or batches of 1,000 when {@code batches}.
      */
-    private static Result<Table, ErrorDetails> read(final Storage storage, final Path path, final Location location,
-                                                    final ScanOptions scan, final int concurrency, final boolean batches) {
-        final var parquet = ParquetOptions.builder().concurrency(concurrency).build();
+    private Result<Table, ErrorDetails> read(final Storage storage, final Path path, final Location location,
+            final ScanOptions scan, final int concurrency, final boolean batches) {
+        final var parquet = ParquetOptions.builder().concurrency(concurrency).gap(gap).build();
         if (batches) {
             final Stream<Result<Table, ErrorDetails>> stream = switch (path) {
                 case PLAIN -> new ParquetReader(parquet).batches(storage, location, 1000, scan);
@@ -205,7 +230,7 @@ class PathReadsTests {
      * The reads of {@code path} reading {@code location} with {@code scan}, checking it gives {@code rows} rows.
      */
     private int rows(final Path path, final Location location, final ScanOptions scan, final int concurrency,
-                     final boolean batches, final long rows) {
+            final boolean batches, final long rows) {
         final var counted = counted(() -> read(storage, path, location, scan, concurrency, batches));
         assertEquals(rows, ok(counted.result()).size(), path + " rows");
         return counted.reads();
@@ -222,13 +247,17 @@ class PathReadsTests {
 
     @Test
     void testALargeFileReadsItsTailAndEachChunkBeforeIt() {
-        // 6 reads: the tail and the five chunks before it; the trailing magic is in the tail.
+        // 3 reads: the tail, the first group's three chunks merged, and the second group's two chunks before the tail
+        // merged; the trailing magic is in the tail. Each chunk by itself: the tail and the five chunks before it.
         for (final var path : Path.values()) {
             final var location = write(path, "large-" + path, large());
             for (final var concurrency : List.of(1, 4)) {
-                assertEquals(6, rows(path, location, UNCAPPED, concurrency, false, 30000), path + " " + concurrency);
+                assertEquals(3, rows(path, location, UNCAPPED, concurrency, false, 30000), path + " " + concurrency);
             }
-            assertEquals(6, rows(path, location, UNCAPPED, 1, true, 30000), path + " batches");
+            assertEquals(3, rows(path, location, UNCAPPED, 1, true, 30000), path + " batches");
+            gap = -1;
+            assertEquals(6, rows(path, location, UNCAPPED, 1, false, 30000), path + " apart");
+            gap = ParquetOptions.defaults().gap();
         }
     }
 
@@ -244,11 +273,11 @@ class PathReadsTests {
 
     @Test
     void testAPrunedRowGroupIsNotRead() {
-        // 4 reads a path: the tail and the kept group's three chunks.
+        // 2 reads a path: the tail and the kept group's three chunks merged.
         for (final var path : Path.values()) {
             final var location = write(path, "pruned-" + path, large());
-            assertEquals(4, rows(path, location, FILTERED, 1, false, 15000), path + " read");
-            assertEquals(4, rows(path, location, FILTERED, 1, true, 15000), path + " batches");
+            assertEquals(2, rows(path, location, FILTERED, 1, false, 15000), path + " read");
+            assertEquals(2, rows(path, location, FILTERED, 1, true, 15000), path + " batches");
         }
     }
 
@@ -259,16 +288,20 @@ class PathReadsTests {
             final var table = ok(new ParquetReader(ParquetOptions.defaults()).read(storage, data(storage, location),
                     UNCAPPED));
             assertEquals(30000, table.size());
-            // 8 reads a path: the tail and seven of the eight chunks.
-            assertEquals(8, rows(path, location, UNCAPPED, 1, false, 30000), path + " read");
-            assertEquals(8, rows(path, location, UNCAPPED, 4, false, 30000), path + " read on a pool");
-            assertEquals(8, rows(path, location, UNCAPPED, 1, true, 30000), path + " batches");
+            // 3 reads a path: the tail and each group's chunks before it merged; each chunk by itself, the tail and
+            // seven of the eight chunks.
+            assertEquals(3, rows(path, location, UNCAPPED, 1, false, 30000), path + " read");
+            assertEquals(3, rows(path, location, UNCAPPED, 4, false, 30000), path + " read on a pool");
+            assertEquals(3, rows(path, location, UNCAPPED, 1, true, 30000), path + " batches");
+            gap = -1;
+            assertEquals(8, rows(path, location, UNCAPPED, 1, false, 30000), path + " apart");
+            gap = ParquetOptions.defaults().gap();
         }
     }
 
     @Test
     void testACorruptChunkFailsAfterItsRead() {
-        // 3 reads (the tail, column a's chunk and the corrupt b's), CORRUPT.
+        // 2 reads (the tail, and the first group's chunks merged, b's corrupt), CORRUPT.
         for (final var path : Path.values()) {
             final var location = write(path, "corrupt-" + path, large());
             final var file = data(storage, location);
@@ -279,7 +312,7 @@ class PathReadsTests {
             ok(storage.publish(file, bytes));
             for (final var batches : List.of(false, true)) {
                 final var counted = counted(() -> read(storage, path, location, UNCAPPED, 1, batches));
-                assertEquals(3, counted.reads(), path + " " + batches);
+                assertEquals(2, counted.reads(), path + " " + batches);
                 failsWith(counted.result(), Kind.CORRUPT);
             }
         }
@@ -287,8 +320,10 @@ class PathReadsTests {
 
     @Test
     void testAShortChunkIsReadAPageAtATime() {
-        // A storage giving column b's first chunk 10 bytes short: the chunk is read again by pages and the table
-        // read whole. 8 reads: the tail, a, the short b, b's header window and body, then c, a and b.
+        // Each chunk by itself, a storage giving column b's first chunk 10 bytes short: the chunk is read again by
+        // pages and the table read whole. 8 reads: the tail, a, the short b, b's header window and body, then c, a
+        // and b.
+        gap = -1;
         for (final var path : Path.values()) {
             final var location = write(path, "short-" + path, large());
             final var size = ok(Reader.footer(storage, data(storage, location))).groups().getFirst().columns().get(1)
@@ -296,6 +331,27 @@ class PathReadsTests {
             final var shortened = new Short(storage, (int) size);
             final var counted = counted(() -> read(shortened, path, location, UNCAPPED, 1, false));
             assertEquals(8, counted.reads(), path.name());
+            assertEquals(30000, ok(counted.result()).size());
+        }
+    }
+
+    @Test
+    void testAShortMergedReadIsReadAChunkAtATime() {
+        // A storage giving the first group's merged read 10 bytes short: its chunks are read each by itself and the
+        // table read whole. 6 reads: the tail, the short merged read, a, b and c, then the second group's merged
+        // read.
+        for (final var path : Path.values()) {
+            final var location = write(path, "merged-" + path, large());
+            final var columns = ok(Reader.footer(storage, data(storage, location))).groups().getFirst().columns();
+            final var first = columns.getFirst().metadata();
+            final var last = columns.getLast().metadata();
+            final var start = first.dictionaryOffset() != null && first.dictionaryOffset() > 0
+                    ? first.dictionaryOffset() : first.dataOffset();
+            final var end = (last.dictionaryOffset() != null && last.dictionaryOffset() > 0 ? last.dictionaryOffset()
+                    : last.dataOffset()) + last.compressed();
+            final var shortened = new Short(storage, (int) (end - start));
+            final var counted = counted(() -> read(shortened, path, location, UNCAPPED, 1, false));
+            assertEquals(6, counted.reads(), path.name());
             assertEquals(30000, ok(counted.result()).size());
         }
     }

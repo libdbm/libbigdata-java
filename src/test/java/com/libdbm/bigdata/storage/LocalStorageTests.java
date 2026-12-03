@@ -1,5 +1,7 @@
 package com.libdbm.bigdata.storage;
 
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -7,8 +9,6 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
-import com.libdbm.bigdata.core.Kind;
-import com.libdbm.bigdata.core.Result;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -30,9 +30,12 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static com.libdbm.bigdata.sql.Results.failsWith;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * Tests {@link LocalStorage}: reads, writes, listings, confinement, the publish protocol, recovery and temp files.
@@ -429,6 +432,39 @@ class LocalStorageTests {
         try (var names = Files.list(Path.of(target.path()).getParent())) {
             assertEquals(List.of("0.json"), names.map(file -> file.getFileName().toString()).toList());
         }
+    }
+
+    @Test
+    void testANameOfTheLongestLengthIsWrittenAndRecovered() throws IOException {
+        // 255 bytes, the most a file name holds: the temp name is cut to fit, and marked by the whole name.
+        final var name = "x".repeat(200) + "\u00e9".repeat(27) + "a";
+        assertEquals(255, name.getBytes(StandardCharsets.UTF_8).length);
+        final var created = at(name);
+        final var output = storage.create(created).value();
+        assertTrue(output.write(bytes("one")).ok());
+        assertTrue(output.commit().ok());
+        assertEquals("one", read(created));
+        final var published = at(name.substring(0, name.length() - 1) + "b");
+        assertTrue(storage.publish(published, bytes("two")).ok());
+        assertEquals("two", read(published));
+        // What a crashed writer of each leaves: recovering the first removes its temp file alone, though both share
+        // their first 228 bytes.
+        final var first = directory.resolve(LocalStorage.temp(name, "0123456789ab"));
+        final var second = directory.resolve(LocalStorage.temp(published.path().substring(directory.toString()
+                .length() + 1), "0123456789ab"));
+        assertNotEquals(first, second);
+        Files.write(first, bytes("x"));
+        Files.write(second, bytes("x"));
+        assertTrue(storage.recover(created).ok());
+        assertFalse(Files.exists(first));
+        assertTrue(Files.exists(second));
+        assertEquals(Set.of(name, published.path().substring(directory.toString().length() + 1)), listed(root,
+                false));
+    }
+
+    @Test
+    void testAShortNameKeepsItsTempNameWhole() {
+        assertEquals("a.bin.libbigdata-0123456789ab.tmp", LocalStorage.temp("a.bin", "0123456789ab"));
     }
 
     @Test

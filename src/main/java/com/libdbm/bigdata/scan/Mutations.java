@@ -1,6 +1,11 @@
 package com.libdbm.bigdata.scan;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.BoolColumn;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 
 import java.util.List;
 import java.util.Map;
@@ -83,7 +88,7 @@ public interface Mutations {
      * row matches two source rows and a matched action is given
      */
     default Result<OptionalLong, ErrorDetails> merge(final Table source, final List<String> on,
-                                                     final Map<String, Pair> update, final boolean delete, final boolean insert) {
+            final Map<String, Pair> update, final boolean delete, final boolean insert) {
         return merge(source, on, update, delete, insert, null, null);
     }
 
@@ -105,7 +110,7 @@ public interface Mutations {
      * row matches two source rows and a matched action is given
      */
     Result<OptionalLong, ErrorDetails> merge(Table source, List<String> on, Map<String, Pair> update, boolean delete,
-                                             boolean insert, Pair condition, Inserting inserting);
+            boolean insert, Pair condition, Inserting inserting);
 
     /**
      * Which rows of a batch an operation applies to: TRUE matches, while FALSE and NULL do not.

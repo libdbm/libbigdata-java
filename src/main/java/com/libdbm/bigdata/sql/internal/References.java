@@ -5,7 +5,13 @@ import com.libdbm.bigdata.sql.parser.Expression;
 import com.libdbm.bigdata.sql.parser.Relation;
 import com.libdbm.bigdata.sql.parser.Statement;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
 /**
  * The file paths and the names of other tables (candidate views, CTEs or catalog tables) that a query references,
@@ -165,8 +171,7 @@ public record References(Set<String> files, Set<String> tables, List<String> rea
             switch (expression) {
                 case null -> {
                 }
-                case Expression.Column _, Expression.Literal _, Expression.Parameter _, Expression.Star _,
-                     Expression.QualifiedStar _, Expression.All _ -> {
+                case Expression.Column _,Expression.Literal _,Expression.Parameter _,Expression.Star _,Expression.QualifiedStar _,Expression.All _ -> {
                 }
                 case Expression.Binary binary -> {
                     expression(binary.left());

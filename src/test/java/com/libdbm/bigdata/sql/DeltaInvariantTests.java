@@ -1,11 +1,10 @@
 package com.libdbm.bigdata.sql;
 
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.format.delta.DeltaLog;
 import com.libdbm.bigdata.format.delta.DeltaOptions;
 import com.libdbm.bigdata.format.delta.DeltaWriter;
@@ -14,16 +13,26 @@ import com.libdbm.bigdata.format.parquet.ParquetWriter;
 import com.libdbm.bigdata.scan.Context;
 import com.libdbm.bigdata.scan.InvariantEvaluator;
 import com.libdbm.bigdata.storage.Location;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static com.libdbm.bigdata.sql.DeltaSQLTests.*;
+import static com.libdbm.bigdata.sql.DeltaSQLTests.LOCAL;
+import static com.libdbm.bigdata.sql.DeltaSQLTests.by;
+import static com.libdbm.bigdata.sql.DeltaSQLTests.row;
+import static com.libdbm.bigdata.sql.DeltaSQLTests.table;
+import static com.libdbm.bigdata.sql.DeltaSQLTests.version;
+import static com.libdbm.bigdata.sql.DeltaSQLTests.writable;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * The engine passes its {@link SQLInvariantEvaluator} in the {@code Context}, so SQL INSERT, UPDATE and MERGE on a

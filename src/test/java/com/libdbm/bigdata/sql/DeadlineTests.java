@@ -1,31 +1,54 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.dataframe.DataFrame;
+import com.libdbm.bigdata.format.parquet.ParquetOptions;
+import com.libdbm.bigdata.scan.ScanOptions;
+import com.libdbm.bigdata.sql.internal.Deadline;
+import com.libdbm.bigdata.storage.Entry;
+import com.libdbm.bigdata.storage.Input;
+import com.libdbm.bigdata.storage.Location;
+import com.libdbm.bigdata.storage.MemoryStorage;
+import com.libdbm.bigdata.storage.Mount;
+import com.libdbm.bigdata.storage.Output;
+import com.libdbm.bigdata.storage.Storage;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.dataframe.DataFrame;
-import com.libdbm.bigdata.format.parquet.ParquetOptions;
-import com.libdbm.bigdata.scan.ScanOptions;
-import com.libdbm.bigdata.sql.internal.Deadline;
-import com.libdbm.bigdata.storage.*;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.*;
-import java.util.concurrent.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Random;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.LockSupport;
 import java.util.stream.LongStream;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * A query's deadline, over registered tables and a named pipe. The deadline covers the wait for the engine lock,
@@ -52,7 +75,7 @@ class DeadlineTests {
 
     private static Table ints(final String name, final int rows) {
         return ok(Table.of(name, List.of(ok(IntegerColumn.of("v", DataType.INT64, LongStream.range(0, rows)
-                        .map(i -> i * 7919 % 2000003).boxed().toList(), false))),
+                .map(i -> i * 7919 % 2000003).boxed().toList(), false))),
                 new Schema(List.of(Field.of("v", DataType.INT64, true)))));
     }
 
@@ -81,6 +104,17 @@ class DeadlineTests {
     void teardown() {
         executor.close();
         engine.close();
+    }
+
+    @Test
+    void testARegularExpressionStopsAtTheDeadline() {
+        // A million characters against a thousand-step pattern: a billion steps in one call, far past the deadline.
+        ok(engine.register("s", ok(Table.rows("s", List.of(Map.of("t", "a".repeat(1_000_000)))))));
+        final var start = System.nanoTime();
+        failsWith(execute(engine, "SELECT REGEXP_MATCHES(t, 'a{1000}b') AS m FROM s", SHORT), Kind.TIMEOUT);
+        assertTrue(elapsed(start) < 1000, "took " + elapsed(start));
+        // The statement stopped and let the engine lock go: the next one runs at once.
+        assertEquals(1000L, count(execute(engine, "SELECT COUNT(*) AS n FROM a", Duration.ofSeconds(2))));
     }
 
     // A query queued behind another: the first holds the engine lock while its CTE is materialized.
@@ -318,7 +352,7 @@ class DeadlineTests {
     void testARecomputedFrameStopsAtItsDeadline() {
         ok(engine.register("w", ints("w", 100_000)));
         failsWith(engine.execute("SELECT MAX(d) AS m FROM (SELECT STDDEV(v) OVER (ORDER BY v ROWS BETWEEN 20000"
-                        + " PRECEDING AND CURRENT ROW) AS d FROM w) q", ScanOptions.defaults(), Duration.ofMillis(200)),
+                + " PRECEDING AND CURRENT ROW) AS d FROM w) q", ScanOptions.defaults(), Duration.ofMillis(200)),
                 Kind.TIMEOUT);
         final var start = System.nanoTime();
         assertEquals(1000L, ok(engine.execute("SELECT COUNT(*) AS n FROM a")).column(0).value(0));

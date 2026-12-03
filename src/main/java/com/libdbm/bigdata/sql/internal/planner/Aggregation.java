@@ -1,13 +1,27 @@
 package com.libdbm.bigdata.sql.internal.planner;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.sql.internal.expression.Functions;
 import com.libdbm.bigdata.sql.internal.logical.LogicalExpression;
 import com.libdbm.bigdata.sql.internal.logical.LogicalPlan;
 import com.libdbm.bigdata.sql.parser.Expression;
 import com.libdbm.bigdata.sql.parser.Statement;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
@@ -55,7 +69,7 @@ final class Aggregation {
      * step's input) is, in input order. A column that is no key is INVALID, as any ungrouped selected column is.
      */
     private static Result<List<Integer>, ErrorDetails> starred(final List<Field> fields,
-                                                               final List<LogicalExpression> groups) {
+            final List<LogicalExpression> groups) {
         final var out = new ArrayList<Integer>(fields.size());
         for (var position = 0; position < fields.size(); position++) {
             final var field = fields.get(position);
@@ -105,7 +119,7 @@ final class Aggregation {
     }
 
     private static List<LogicalExpression> carry(final Statement.Select node, final List<LogicalExpression> sorts,
-                                                 final List<LogicalExpression> groups, final List<String> aggregates, final List<String> have) {
+            final List<LogicalExpression> groups, final List<String> aggregates, final List<String> have) {
         if (node.orders().isEmpty() || node.distinct() || !node.operations().isEmpty()) {
             return List.of();
         }
@@ -133,7 +147,7 @@ final class Aggregation {
      * else stands as written. A bare integer is refused rather than read as a position.
      */
     private static Result<Expression, ErrorDetails> target(final Expression expression,
-                                                           final List<Statement.Item> items, final LogicalPlan input) {
+            final List<Statement.Item> items, final LogicalPlan input) {
         if (expression instanceof Expression.Literal(var value) && value instanceof Long position) {
             return Result.fail(Kind.INVALID, "GROUP BY position " + position + " is not supported: group by a "
                     + "column name or expression");
@@ -174,7 +188,7 @@ final class Aggregation {
      * {@code expression} with each part that is a GROUP BY target with a subquery read as its key.
      */
     private static Result<Expression, ErrorDetails> keyed(final Expression expression,
-                                                          final Map<Expression, Expression> written) {
+            final Map<Expression, Expression> written) {
         if (written.isEmpty()) {
             return Result.ok(expression);
         }
@@ -192,7 +206,7 @@ final class Aggregation {
      * values in memory, bounded by the aggregate's DISTINCT budget.
      */
     private static LogicalPlan build(final LogicalPlan input, final List<LogicalExpression> groups,
-                                     final List<LogicalExpression.Aggregate> aggregates, final List<String> aliases) {
+            final List<LogicalExpression.Aggregate> aggregates, final List<String> aliases) {
         final var rewritten = distinct(input, groups, aggregates, aliases);
         if (rewritten != null) {
             return rewritten;
@@ -220,11 +234,11 @@ final class Aggregation {
      * {@code FIRST(s), COUNT(DISTINCT x)} would be NULL where DuckDB gives the first {@code s}.
      */
     private static LogicalPlan lanes(final LogicalPlan input, final List<LogicalExpression> groups,
-                                     final List<LogicalExpression.Aggregate> aggregates, final List<String> aliases) {
+            final List<LogicalExpression.Aggregate> aggregates, final List<String> aliases) {
         if (aggregates.stream().noneMatch(LogicalExpression.Aggregate::distinct)
                 || aggregates.stream().anyMatch(aggregate -> aggregate.filter() != null
-                || !aggregate.extras().isEmpty() || !aggregate.order().isEmpty()
-                || aggregate.function().name().equals("FIRST"))) {
+                        || !aggregate.extras().isEmpty() || !aggregate.order().isEmpty()
+                        || aggregate.function().name().equals("FIRST"))) {
             return null;
         }
         // As in distinct: a DISTINCT over a group key stays in the one aggregate.
@@ -310,7 +324,7 @@ final class Aggregation {
      * since the inner step would deduplicate rows the filter drops.
      */
     private static LogicalPlan distinct(final LogicalPlan input, final List<LogicalExpression> groups,
-                                        final List<LogicalExpression.Aggregate> aggregates, final List<String> aliases) {
+            final List<LogicalExpression.Aggregate> aggregates, final List<String> aliases) {
         // The rewrite rebuilds each aggregate from its argument alone, so one with extras stays as it is.
         if (aggregates.isEmpty() || !aggregates.stream().allMatch(aggregate -> aggregate.distinct()
                 && aggregate.filter() == null && aggregate.extras().isEmpty() && aggregate.order().isEmpty())) {
@@ -357,7 +371,7 @@ final class Aggregation {
      * ({@code SELECT t.a ... GROUP BY a}), so an unknown qualifier ({@code zz.a}) is left to binding, which refuses it.
      */
     private static LogicalExpression rewrite(final LogicalExpression expression, final List<LogicalExpression> groups,
-                                             final List<Field> scope) {
+            final List<Field> scope) {
         return replace(expression, part -> {
             for (var i = 0; i < groups.size(); i++) {
                 if (same(part, groups.get(i))) {
@@ -370,8 +384,8 @@ final class Aggregation {
                 for (var i = 0; i < groups.size(); i++) {
                     if (groups.get(i) instanceof LogicalExpression.Column(var name, var table, var _, var _)
                             && name.equals(column.name()) && (column.table() == null || table == null
-                            && field(scope, name, column.table()) >= 0
-                            && field(scope, name, column.table()) == field(scope, name, null))) {
+                                    && field(scope, name, column.table()) >= 0
+                                    && field(scope, name, column.table()) == field(scope, name, null))) {
                         found = i;
                         named++;
                     }
@@ -429,7 +443,7 @@ final class Aggregation {
      * column names), which have one value per group.
      */
     private static Result<Void, ErrorDetails> grouped(final LogicalExpression expression,
-                                                      final List<LogicalExpression> groups, final List<String> aggregates) {
+            final List<LogicalExpression> groups, final List<String> aggregates) {
         final var keys = new HashSet<String>();
         for (var i = 0; i < groups.size(); i++) {
             keys.add(key(groups.get(i), i));
@@ -461,22 +475,23 @@ final class Aggregation {
      * @return the expression with its parts replaced
      */
     static LogicalExpression replace(final LogicalExpression expression,
-                                     final Function<LogicalExpression, LogicalExpression> swap) {
+            final Function<LogicalExpression, LogicalExpression> swap) {
         final var swapped = swap.apply(expression);
         if (swapped != null) {
             return swapped;
         }
         return switch (expression) {
-            case LogicalExpression.Binary(var left, var operator, var right) ->
-                    new LogicalExpression.Binary(replace(left, swap), operator, replace(right, swap));
-            case LogicalExpression.Cast(var operand, var type, var precision, var scale, var lenient) ->
-                    new LogicalExpression.Cast(replace(operand, swap), type, precision, scale, lenient);
-            case LogicalExpression.Call(var name, var arguments, var type) ->
-                    new LogicalExpression.Call(name, arguments.stream().map(argument -> replace(argument, swap)).toList(),
-                            type);
+            case LogicalExpression.Binary(var left, var operator, var right) -> new LogicalExpression.Binary(
+                    replace(left, swap), operator, replace(right, swap));
+            case LogicalExpression.Cast(var operand, var type, var precision, var scale, var lenient) -> new LogicalExpression.Cast(
+                    replace(operand, swap), type, precision, scale, lenient);
+            case LogicalExpression.Call(var name, var arguments, var type) -> new LogicalExpression.Call(name,
+                    arguments.stream().map(argument -> replace(argument, swap)).toList(),
+                    type);
             case LogicalExpression.Case(var whens, var otherwise) -> new LogicalExpression.Case(whens.stream()
                     .map(when -> new LogicalExpression.Case.When(replace(when.condition(), swap),
-                            replace(when.result(), swap))).toList(),
+                            replace(when.result(), swap)))
+                    .toList(),
                     otherwise == null ? null : replace(otherwise, swap));
             case LogicalExpression.In(var value, var list, var negated) -> new LogicalExpression.In(
                     replace(value, swap), list.stream().map(element -> replace(element, swap)).toList(), negated);
@@ -507,34 +522,25 @@ final class Aggregation {
             return true;
         }
         return switch (a) {
-            case LogicalExpression.Column(var name, var table, var _, var _)
-                    when b instanceof LogicalExpression.Column column ->
-                    name.equals(column.name()) && Objects.equals(table, column.table());
-            case LogicalExpression.Literal(var value, var type) when b instanceof LogicalExpression.Literal(
-                    Object value2, DataType type2
-            ) -> Objects.equals(value, value2) && type == type2;
-            case LogicalExpression.Binary(var left, var operator, var right)
-                    when b instanceof LogicalExpression.Binary(
-                    LogicalExpression left1, com.libdbm.bigdata.sql.internal.BinaryOperator operator1,
-                    LogicalExpression right1
-            ) -> operator == operator1 && equal(left, left1) && equal(right, right1);
-            case LogicalExpression.Cast(var operand, var type, var precision, var scale, var lenient)
-                    when b instanceof LogicalExpression.Cast(
-                    LogicalExpression expression, DataType type1, Integer precision1, Integer scale1, boolean lenient1
-            ) -> type == type1 && Objects.equals(precision, precision1)
+            case LogicalExpression.Column(var name, var table, var _, var _) when b instanceof LogicalExpression.Column column -> name
+                    .equals(column.name()) && Objects.equals(table, column.table());
+            case LogicalExpression.Literal(var value, var type) when b instanceof LogicalExpression.Literal(Object value2, DataType type2) -> Objects
+                    .equals(value, value2) && type == type2;
+            case LogicalExpression.Binary(var left, var operator, var right) when b instanceof LogicalExpression.Binary(LogicalExpression left1, com.libdbm.bigdata.sql.internal.BinaryOperator operator1, LogicalExpression right1) -> operator == operator1
+                    && equal(left, left1) && equal(right, right1);
+            case LogicalExpression.Cast(var operand, var type, var precision, var scale, var lenient) when b instanceof LogicalExpression.Cast(LogicalExpression expression, DataType type1, Integer precision1, Integer scale1, boolean lenient1) -> type == type1
+                    && Objects.equals(precision, precision1)
                     && Objects.equals(scale, scale1) && lenient == lenient1
                     && equal(operand, expression);
             case LogicalExpression.Call(var name, var arguments, var _) when b instanceof LogicalExpression.Call call ->
-                // SQL function names are case-insensitive: `UPPER(x)` is `upper(x)`.
+                    // SQL function names are case-insensitive: `UPPER(x)` is `upper(x)`.
                     name.equalsIgnoreCase(call.name()) && arguments.size() == call.arguments().size()
                             && all(arguments, call.arguments());
-            case LogicalExpression.Case(var whens, var otherwise) when b instanceof LogicalExpression.Case(
-                    List<LogicalExpression.Case.When> whens1, LogicalExpression otherwise1
-            ) -> whens.size() == whens1.size() && branches(whens, whens1)
+            case LogicalExpression.Case(var whens, var otherwise) when b instanceof LogicalExpression.Case(List<LogicalExpression.Case.When> whens1, LogicalExpression otherwise1) -> whens
+                    .size() == whens1.size() && branches(whens, whens1)
                     && same(otherwise, otherwise1);
-            case LogicalExpression.In(var value, var list, var negated) when b instanceof LogicalExpression.In(
-                    LogicalExpression value1, List<LogicalExpression> list1, boolean negated1
-            ) -> negated == negated1 && list.size() == list1.size() && equal(value, value1)
+            case LogicalExpression.In(var value, var list, var negated) when b instanceof LogicalExpression.In(LogicalExpression value1, List<LogicalExpression> list1, boolean negated1) -> negated == negated1
+                    && list.size() == list1.size() && equal(value, value1)
                     && all(list, list1);
             default -> false;
         };
@@ -566,7 +572,7 @@ final class Aggregation {
     }
 
     private static boolean branches(final List<LogicalExpression.Case.When> a,
-                                    final List<LogicalExpression.Case.When> b) {
+            final List<LogicalExpression.Case.When> b) {
         for (var i = 0; i < a.size(); i++) {
             if (!equal(a.get(i).condition(), b.get(i).condition()) || !equal(a.get(i).result(), b.get(i).result())) {
                 return false;
@@ -588,7 +594,7 @@ final class Aggregation {
      * operation, and for {@code SELECT *} with a global aggregate
      */
     Result<LogicalPlanBuilder.Shaped, ErrorDetails> plan(final Statement.Select node, final LogicalPlan input,
-                                                         final List<List<Integer>> sets) {
+            final List<List<Integer>> sets) {
         // The step's input columns, each with its qualifier, against which a qualified reference to a key is checked.
         final var scope = LogicalPlanBuilder.qualified(input);
         // Group keys as logical expressions (empty for a global aggregate); a repeated key is one key.
@@ -600,13 +606,11 @@ final class Aggregation {
         // Each GROUP BY item's key among the groups, so a set reads the key its items stand for.
         final var positions = new ArrayList<Integer>(node.groups().size());
         for (final var group : node.groups()) {
-            final var converted = target(group, node.items(), input).then(target -> LogicalPlanBuilder.aggregate(
+            final var value = Malformed
+                    .unwrap(target(group, node.items(), input).then(target -> LogicalPlanBuilder.aggregate(
                             target) ? Result.fail(Kind.INVALID, "GROUP BY cannot contain an aggregate: group by a column or "
-                            + "expression of the input") : keyed(target, source, written))
-                    .then(converter::convert);
-            if (!(converted instanceof Ok<LogicalExpression, ErrorDetails>(var value))) {
-                return converted.cast();
-            }
+                                    + "expression of the input") : keyed(target, source, written))
+                            .then(converter::convert));
             var position = -1;
             for (var i = 0; i < groups.size() && position < 0; i++) {
                 if (alike(groups.get(i), value, scope)) {
@@ -630,16 +634,10 @@ final class Aggregation {
         }
         final var star = LogicalPlanBuilder.star(node.items());
         // `SELECT *` under GROUP BY lists every input column, each of which must be grouped.
-        final var listed = star && !groups.isEmpty() ? starred(scope, groups)
-                : Result.<List<Integer>, ErrorDetails>ok(List.of());
-        if (!(listed instanceof Ok<List<Integer>, ErrorDetails>(var columns))) {
-            return listed.cast();
-        }
-        final var expanded = star ? Result.<List<Statement.Item>, ErrorDetails>ok(node.items())
-                : LogicalPlanBuilder.expand(input, node.items());
-        if (!(expanded instanceof Ok<List<Statement.Item>, ErrorDetails>(var items))) {
-            return expanded.cast();
-        }
+        final var columns = Malformed.unwrap(star && !groups.isEmpty() ? starred(scope, groups)
+                : Result.<List<Integer>, ErrorDetails>ok(List.of()));
+        final var items = Malformed.unwrap(star ? Result.<List<Statement.Item>, ErrorDetails>ok(node.items())
+                : LogicalPlanBuilder.expand(input, node.items()));
 
         // Lift the aggregates out of the SELECT list, HAVING and ORDER BY before building the step, which must
         // compute every aggregate the statement names, wherever it is written. A subquery in an aggregate's argument
@@ -647,41 +645,25 @@ final class Aggregation {
         final var lifted = new Lifted();
         final var selections = new ArrayList<Expression>(items.size());
         for (final var item : items) {
-            final var hoisted = keyed(item.expression(), written).then(value -> inputs(value, source))
-                    .then(value -> hoist(value, lifted));
-            if (!(hoisted instanceof Ok<Expression, ErrorDetails>(var value))) {
-                return hoisted.cast();
-            }
-            selections.add(value);
+            selections.add(Malformed.unwrap(keyed(item.expression(), written).then(value -> inputs(value, source))
+                    .then(value -> hoist(value, lifted))));
         }
         Expression having = null;
         if (node.having() != null) {
-            final var hoisted = keyed(node.having(), written).then(value -> inputs(value, source))
-                    .then(value -> hoist(value, lifted));
-            if (!(hoisted instanceof Ok<Expression, ErrorDetails>(var value))) {
-                return hoisted.cast();
-            }
-            having = value;
+            having = Malformed.unwrap(keyed(node.having(), written).then(value -> inputs(value, source))
+                    .then(value -> hoist(value, lifted)));
         }
         Expression qualify = null;
         if (node.qualify() != null) {
-            final var hoisted = keyed(node.qualify(), written).then(value -> inputs(value, source))
-                    .then(value -> hoist(value, lifted));
-            if (!(hoisted instanceof Ok<Expression, ErrorDetails>(var value))) {
-                return hoisted.cast();
-            }
-            qualify = value;
+            qualify = Malformed.unwrap(keyed(node.qualify(), written).then(value -> inputs(value, source))
+                    .then(value -> hoist(value, lifted)));
         }
         // ORDER BY last, so `__agg$i` numbering follows the SELECT list, and an aggregate written there too binds to
         // the same column.
         final var orderings = new ArrayList<Expression>(node.orders().size());
         for (final var order : node.orders()) {
-            final var hoisted = keyed(order.expression(), written).then(value -> inputs(value, source))
-                    .then(value -> hoist(value, lifted));
-            if (!(hoisted instanceof Ok<Expression, ErrorDetails>(var value))) {
-                return hoisted.cast();
-            }
-            orderings.add(value);
+            orderings.add(Malformed.unwrap(keyed(order.expression(), written).then(value -> inputs(value, source))
+                    .then(value -> hoist(value, lifted))));
         }
         // Under grouping sets the aggregate is one node over every set, its DISTINCT calls held per group: a
         // two-level rewrite would group the lower level by every key, not by each set's.
@@ -694,22 +676,13 @@ final class Aggregation {
         if (having != null) {
             // A subquery in HAVING is a mark over the groups.
             if (subqueries.marks(having)) {
-                final var marked = subqueries.marked(plan, having);
-                if (!(marked instanceof Ok<Subqueries.Marked, ErrorDetails>(var value))) {
-                    return marked.cast();
-                }
+                final var value = Malformed.unwrap(subqueries.marked(plan, having));
                 plan = value.plan();
                 having = value.expression();
             }
-            final var converted = converter.convert(having);
-            if (!(converted instanceof Ok<LogicalExpression, ErrorDetails>(var value))) {
-                return converted.cast();
-            }
+            final var value = Malformed.unwrap(converter.convert(having));
             final var condition = rewrite(value, groups, scope);
-            final var grouped = grouped(condition, groups, lifted.aliases);
-            if (!grouped.ok()) {
-                return grouped.cast();
-            }
+            Malformed.unwrap(grouped(condition, groups, lifted.aliases));
             plan = new LogicalPlan.Filter(plan, condition);
         }
 
@@ -717,17 +690,11 @@ final class Aggregation {
         // and keys read over the step's output.
         final var windows = new ArrayList<Windows.Lifted>();
         for (var i = 0; i < selections.size(); i++) {
-            final var walked = Windows.lift(selections.get(i), windows, node.windows());
-            if (!(walked instanceof Ok<Expression, ErrorDetails>(var value))) {
-                return walked.cast();
-            }
+            final var value = Malformed.unwrap(Windows.lift(selections.get(i), windows, node.windows()));
             selections.set(i, value);
         }
         for (var i = 0; i < orderings.size(); i++) {
-            final var walked = Windows.lift(orderings.get(i), windows, node.windows());
-            if (!(walked instanceof Ok<Expression, ErrorDetails>(var value))) {
-                return walked.cast();
-            }
+            final var value = Malformed.unwrap(Windows.lift(orderings.get(i), windows, node.windows()));
             orderings.set(i, value);
         }
         // QUALIFY filters the windowed rows; a SELECT alias in it means its item, as in HAVING.
@@ -736,11 +703,8 @@ final class Aggregation {
             for (var i = 0; i < items.size(); i++) {
                 named.add(new Statement.Item(selections.get(i), items.get(i).alias()));
             }
-            final var walked = Windows.lift(LogicalPlanBuilder.aliased(qualify, named, node.groups(),
-                    LogicalPlanBuilder.qualified(input)), windows, node.windows());
-            if (!(walked instanceof Ok<Expression, ErrorDetails>(var value))) {
-                return walked.cast();
-            }
+            final var value = Malformed.unwrap(Windows.lift(LogicalPlanBuilder.aliased(qualify, named, node.groups(),
+                    LogicalPlanBuilder.qualified(input)), windows, node.windows()));
             qualify = value;
         }
         final Function<Expression, Result<LogicalExpression, ErrorDetails>> over = expression -> converter
@@ -749,17 +713,11 @@ final class Aggregation {
                     return grouped(converted, groups, lifted.aliases).map(valid -> converted);
                 });
         if (!windows.isEmpty()) {
-            final var windowed = Windows.plan(plan, windows, over);
-            if (!(windowed instanceof Ok<LogicalPlan, ErrorDetails>(var value))) {
-                return windowed.cast();
-            }
+            final var value = Malformed.unwrap(Windows.plan(plan, windows, over));
             plan = value;
         }
         if (qualify != null) {
-            final var condition = over.apply(qualify);
-            if (!(condition instanceof Ok<LogicalExpression, ErrorDetails>(var value))) {
-                return condition.cast();
-            }
+            final var value = Malformed.unwrap(over.apply(qualify));
             plan = new LogicalPlan.Filter(plan, value);
         }
 
@@ -770,23 +728,14 @@ final class Aggregation {
                 // A subquery in the SELECT list is a mark over the groups.
                 var selection = selections.get(i);
                 if (subqueries.marks(selection)) {
-                    final var marked = subqueries.marked(plan, selection);
-                    if (!(marked instanceof Ok<Subqueries.Marked, ErrorDetails>(var value))) {
-                        return marked.cast();
-                    }
+                    final var value = Malformed.unwrap(subqueries.marked(plan, selection));
                     plan = value.plan();
                     selection = value.expression();
                 }
-                final var converted = converter.convert(selection);
-                if (!(converted instanceof Ok<LogicalExpression, ErrorDetails>(var value))) {
-                    return converted.cast();
-                }
+                final var value = Malformed.unwrap(converter.convert(selection));
                 // What is left besides the aggregates is group keys, each read from its own emitted column.
                 final var expression = rewrite(value, groups, scope);
-                final var grouped = grouped(expression, groups, lifted.aliases);
-                if (!grouped.ok()) {
-                    return grouped.cast();
-                }
+                Malformed.unwrap(grouped(expression, groups, lifted.aliases));
                 expressions.add(expression);
                 final var item = items.get(i);
                 aliases.add(item.alias() != null ? item.alias() : LogicalPlanBuilder.name(item.expression()));
@@ -794,15 +743,10 @@ final class Aggregation {
             // Two unaliased items of one name (`COUNT(*), COUNT(x)`) must not repeat it.
             LogicalPlanBuilder.number(aliases, items);
             LogicalPlanBuilder.unique(aliases, items);
-            final var ordered = order(plan, node, orderings);
-            if (!(ordered instanceof Ok<LogicalPlan, ErrorDetails>(var value))) {
-                return ordered.cast();
-            }
+            final var value = Malformed.unwrap(order(plan, node, orderings));
             plan = value;
-            final var sorts = sorts(orderings, groups, scope, LogicalPlanBuilder.written(node, items, aliases));
-            if (!(sorts instanceof Ok<List<LogicalExpression>, ErrorDetails>(var keys))) {
-                return sorts.cast();
-            }
+            final var keys = Malformed
+                    .unwrap(sorts(orderings, groups, scope, LogicalPlanBuilder.written(node, items, aliases)));
             final var extras = carry(node, keys, groups, marked(plan, lifted.aliases), aliases);
             expressions.addAll(extras);
             final var outputs = new ArrayList<>(aliases);
@@ -815,16 +759,10 @@ final class Aggregation {
             return Result.fail(Kind.UNSUPPORTED, "SELECT * with a global aggregate has no grouping columns; list the "
                     + "grouped columns explicitly or add a GROUP BY");
         }
-        final var marks = order(plan, node, orderings);
-        if (!(marks instanceof Ok<LogicalPlan, ErrorDetails>(var marked))) {
-            return marks.cast();
-        }
+        final var marked = Malformed.unwrap(order(plan, node, orderings));
         final var grouped = marked != plan;
         plan = marked;
-        final var sorts = sorts(orderings, groups, scope, Map.of());
-        if (!(sorts instanceof Ok<List<LogicalExpression>, ErrorDetails>(var keys))) {
-            return sorts.cast();
-        }
+        final var keys = Malformed.unwrap(sorts(orderings, groups, scope, Map.of()));
         // `SELECT *` under GROUP BY lists the input columns, in input order, each read from its key. When the keys
         // are those columns in that order and no aggregate column needs dropping, the step's output is the answer.
         // Otherwise drop the columns of the aggregates HAVING needed, but carry those ORDER BY needs to the sort.
@@ -861,13 +799,10 @@ final class Aggregation {
      * ({@link LogicalPlanBuilder#written(LogicalExpression, Map)}).
      */
     private Result<List<LogicalExpression>, ErrorDetails> sorts(final List<Expression> orderings,
-                                                                final List<LogicalExpression> groups, final List<Field> scope, final Map<String, String> outputs) {
+            final List<LogicalExpression> groups, final List<Field> scope, final Map<String, String> outputs) {
         final var out = new ArrayList<LogicalExpression>(orderings.size());
         for (final var ordering : orderings) {
-            final var converted = converter.convert(ordering);
-            if (!(converted instanceof Ok<LogicalExpression, ErrorDetails>(var value))) {
-                return converted.cast();
-            }
+            final var value = Malformed.unwrap(converter.convert(ordering));
             final var key = rewrite(LogicalPlanBuilder.written(value, outputs), groups, scope);
             // A qualified column left reads no key: an unknown qualifier (`zz.dept`) or an ungrouped column, which
             // the sort would otherwise read by its bare name.
@@ -887,11 +822,10 @@ final class Aggregation {
                 return Result.fail(Kind.INVALID, "Unknown column: " + stray);
             }
             // A mark is carried through the projection under its name, which the sort reads.
-            out.add(replace(key, part -> part instanceof LogicalExpression.Column(
-                    var name, var table, var type,
-                    var nullable
-            ) && LogicalPlan.internal(table)
-                    ? new LogicalExpression.Column(name, null, type, nullable) : null));
+            out.add(replace(key,
+                    part -> part instanceof LogicalExpression.Column(var name, var table, var type, var nullable)
+                            && LogicalPlan.internal(table)
+                                    ? new LogicalExpression.Column(name, null, type, nullable) : null));
         }
         return Result.ok(out);
     }
@@ -901,7 +835,7 @@ final class Aggregation {
      * recorded in {@code written} by what it was, so the same expression elsewhere reads the key.
      */
     private Result<Expression, ErrorDetails> keyed(final Expression target, final LogicalPlan[] source,
-                                                   final Map<Expression, Expression> written) {
+            final Map<Expression, Expression> written) {
         if (!subqueries.marks(target)) {
             return Result.ok(target);
         }
@@ -918,7 +852,7 @@ final class Aggregation {
      * output instead.
      */
     private Result<LogicalPlan, ErrorDetails> order(final LogicalPlan plan, final Statement.Select node,
-                                                    final List<Expression> orderings) {
+            final List<Expression> orderings) {
         var out = plan;
         if (node.distinct() || !node.operations().isEmpty()) {
             return Result.ok(out);
@@ -927,10 +861,7 @@ final class Aggregation {
             if (!subqueries.marks(orderings.get(i))) {
                 continue;
             }
-            final var marked = subqueries.marked(out, orderings.get(i));
-            if (!(marked instanceof Ok<Subqueries.Marked, ErrorDetails>(var value))) {
-                return marked.cast();
-            }
+            final var value = Malformed.unwrap(subqueries.marked(out, orderings.get(i)));
             out = value.plan();
             orderings.set(i, value.expression());
         }
@@ -959,18 +890,19 @@ final class Aggregation {
             return Result.ok(expression);
         }
         return switch (expression) {
-            case Expression.Call call when Functions.aggregate(call.name()) && call.window() == null ->
-                    lift(call).map(aggregate -> new Expression.Column(null, into.bind(aggregate), true));
+            case Expression.Call call when Functions.aggregate(call.name()) && call.window() == null -> lift(call)
+                    .map(aggregate -> new Expression.Column(null, into.bind(aggregate), true));
             // A windowed aggregate is a window call: its arguments and its window may hold aggregates.
             case Expression.Call call -> hoist(call.arguments(), into).then(arguments -> Subqueries.window(
-                    call.window(), part -> hoist(part, into)).map(window -> new Expression.Call(call.name(),
-                    arguments, call.distinct(), call.filter(), call.orders(), window)));
+                    call.window(), part -> hoist(part, into)).map(
+                            window -> new Expression.Call(call.name(),
+                                    arguments, call.distinct(), call.filter(), call.orders(), window)));
             case Expression.Binary(var left, var operator, var right) -> hoist(left, into)
                     .then(first -> hoist(right, into).map(second -> new Expression.Binary(first, operator, second)));
-            case Expression.Unary(var operator, var operand) ->
-                    hoist(operand, into).map(value -> new Expression.Unary(operator, value));
-            case Expression.Cast(var operand, var type, var lenient) ->
-                    hoist(operand, into).map(value -> new Expression.Cast(value, type, lenient));
+            case Expression.Unary(var operator, var operand) -> hoist(operand, into)
+                    .map(value -> new Expression.Unary(operator, value));
+            case Expression.Cast(var operand, var type, var lenient) -> hoist(operand, into)
+                    .map(value -> new Expression.Cast(value, type, lenient));
             case Expression.In(var operand, var values, var select, var negated) -> hoist(operand, into)
                     .then(value -> hoist(values, into).map(list -> new Expression.In(value, list, select, negated)));
             case Expression.Quantified(var operand, var operator, var all, var select) -> hoist(operand, into)
@@ -1014,10 +946,7 @@ final class Aggregation {
     private Result<List<Expression>, ErrorDetails> hoist(final List<Expression> expressions, final Lifted into) {
         final var out = new ArrayList<Expression>(expressions.size());
         for (final var expression : expressions) {
-            final var hoisted = hoist(expression, into);
-            if (!(hoisted instanceof Ok<Expression, ErrorDetails>(var value))) {
-                return hoisted.cast();
-            }
+            final var value = Malformed.unwrap(hoist(expression, into));
             out.add(value);
         }
         return Result.ok(out);
@@ -1054,35 +983,23 @@ final class Aggregation {
         }
         LogicalExpression argument = null;
         if (count > 0) {
-            final var converted = converter.convert(call.arguments().getFirst());
-            if (!(converted instanceof Ok<LogicalExpression, ErrorDetails>(var value))) {
-                return converted.cast();
-            }
+            final var value = Malformed.unwrap(converter.convert(call.arguments().getFirst()));
             argument = value;
         }
         final var extras = new ArrayList<LogicalExpression>();
         for (final var extra : call.arguments().subList(Math.min(1, count), count)) {
-            final var converted = converter.convert(extra);
-            if (!(converted instanceof Ok<LogicalExpression, ErrorDetails>(var value))) {
-                return converted.cast();
-            }
+            final var value = Malformed.unwrap(converter.convert(extra));
             extras.add(value);
         }
         // ORDER BY changes only the aggregates that depend on the order; any other reads it as none.
         final var order = new ArrayList<LogicalPlan.Order>();
         for (final var item : ORDERED_CALLS.contains(name) ? call.orders() : List.<Statement.Order>of()) {
-            final var converted = converter.convert(item.expression());
-            if (!(converted instanceof Ok<LogicalExpression, ErrorDetails>(var value))) {
-                return converted.cast();
-            }
+            final var value = Malformed.unwrap(converter.convert(item.expression()));
             order.add(new LogicalPlan.Order(value, item.ascending(), item.nullsFirst()));
         }
         LogicalExpression filter = null;
         if (call.filter() != null) {
-            final var converted = converter.convert(call.filter());
-            if (!(converted instanceof Ok<LogicalExpression, ErrorDetails>(var value))) {
-                return converted.cast();
-            }
+            final var value = Malformed.unwrap(converter.convert(call.filter()));
             filter = value;
         }
         return Result.ok(new LogicalExpression.Aggregate(new LogicalExpression.Aggregate.Function(name,

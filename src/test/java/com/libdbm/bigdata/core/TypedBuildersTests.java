@@ -1,7 +1,5 @@
 package com.libdbm.bigdata.core;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 import com.libdbm.bigdata.core.internal.Columns;
 import com.libdbm.bigdata.dataframe.DataFrame;
 import com.libdbm.bigdata.format.arrow.ArrowOptions;
@@ -10,6 +8,8 @@ import com.libdbm.bigdata.format.csv.CSVReader;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.sql.Results;
 import com.libdbm.bigdata.storage.Location;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.math.BigInteger;
@@ -24,7 +24,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Tests that the column builders and readers give typed columns, and keep boxed what no typed column holds.
@@ -66,7 +68,8 @@ class TypedBuildersTests {
         assertInstanceOf(PrimitiveColumn.class, table.column("m").value().orElseThrow());
         assertEquals(Arrays.asList("k7", null, "é"), table.column("s").value().orElseThrow().values());
         assertEquals(Arrays.asList(true, false, null), table.column("b").value().orElseThrow().values());
-        assertEquals(Arrays.asList(DAY, null, DAY.plus(Duration.ofDays(2))), table.column("d").value().orElseThrow().values());
+        assertEquals(Arrays.asList(DAY, null, DAY.plus(Duration.ofDays(2))),
+                table.column("d").value().orElseThrow().values());
     }
 
     /**
@@ -90,7 +93,8 @@ class TypedBuildersTests {
         final var read = Results.ok(Results.ok(DataFrame.read(at, ArrowOptions.defaults())).execute());
         for (final var name : List.of("d", "ts", "m")) {
             assertInstanceOf(PrimitiveColumn.class, read.column(name).value().orElseThrow(), name);
-            assertEquals(source.column(name).value().orElseThrow().values(), read.column(name).value().orElseThrow().values(), name);
+            assertEquals(source.column(name).value().orElseThrow().values(),
+                    read.column(name).value().orElseThrow().values(), name);
         }
     }
 

@@ -1,5 +1,17 @@
 package com.libdbm.bigdata.format.iceberg;
 
+import com.libdbm.bigdata.core.Conversions;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Decimal;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.dataframe.DataFrame;
+import com.libdbm.bigdata.format.iceberg.internal.Transform;
+import com.libdbm.bigdata.scan.ScanOptions;
+import com.libdbm.bigdata.storage.LocalStorage;
+import com.libdbm.bigdata.storage.Location;
+import com.libdbm.bigdata.util.JSON;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -8,13 +20,6 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.dataframe.DataFrame;
-import com.libdbm.bigdata.format.iceberg.internal.Transform;
-import com.libdbm.bigdata.scan.ScanOptions;
-import com.libdbm.bigdata.storage.LocalStorage;
-import com.libdbm.bigdata.storage.Location;
-import com.libdbm.bigdata.util.JSON;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -27,7 +32,14 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
@@ -37,10 +49,12 @@ import java.util.stream.Collectors;
 import java.util.stream.LongStream;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static com.libdbm.bigdata.format.iceberg.Handmade.table;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * Interoperability with pyiceberg 0.11.1 and pyarrow 24 in {@code python3 -I} (nothing is installed), as delta's
@@ -403,7 +417,8 @@ class InteropTests {
     private static final List<Field> TYPES = List.of(field("id", DataType.INT64), field("flag", DataType.BOOLEAN),
             field("small", DataType.INT32), field("single", DataType.FLOAT32), field("double", DataType.FLOAT64),
             Field.decimal("amount", 10, 2).withNullable(false), field("day", DataType.DATE), field("clock",
-                    DataType.TIME), field("at", DataType.TIMESTAMP), field("name", DataType.STRING), field("raw",
+                    DataType.TIME),
+            field("at", DataType.TIMESTAMP), field("name", DataType.STRING), field("raw",
                     DataType.BINARY));
     @TempDir
     Path temporary;
@@ -566,8 +581,10 @@ class InteropTests {
 
     static Stream<Arguments> transforms() {
         final var transforms = List.of(List.of("bucket[16]", "BucketTransform(16)"), List.of("bucket[7]",
-                        "BucketTransform(7)"), List.of("truncate[4]", "TruncateTransform(4)"), List.of("truncate[10]",
-                        "TruncateTransform(10)"), List.of("year", "YearTransform()"), List.of("month", "MonthTransform()"),
+                "BucketTransform(7)"), List.of("truncate[4]", "TruncateTransform(4)"),
+                List.of("truncate[10]",
+                        "TruncateTransform(10)"),
+                List.of("year", "YearTransform()"), List.of("month", "MonthTransform()"),
                 List.of("day", "DayTransform()"), List.of("hour", "HourTransform()"));
         final var runs = new ArrayList<Arguments>();
         for (final var source : sources()) {
@@ -610,7 +627,7 @@ class InteropTests {
      */
     static Stream<Arguments> partitioned() {
         return Stream.of(Arguments.of("name", "identity"), Arguments.of("id", "bucket[8]"), Arguments.of("name",
-                        "truncate[2]"), Arguments.of("at", "year"), Arguments.of("at", "month"), Arguments.of("at", "day"),
+                "truncate[2]"), Arguments.of("at", "year"), Arguments.of("at", "month"), Arguments.of("at", "day"),
                 Arguments.of("at", "hour"), Arguments.of("day", "month"), Arguments.of("amount", "truncate[50]"),
                 Arguments.of("raw", "bucket[3]"), Arguments.of("name", "void"));
     }
@@ -672,8 +689,9 @@ class InteropTests {
         pyiceberg();
         final var root = at("ice_repart/t");
         final var rows = table(List.of(field("id", DataType.INT64), field("country", DataType.STRING),
-                field("region", DataType.STRING)), List.of(List.of(0L, 1L, 2L), List.of("de", "fr", "ca"),
-                List.of("eu", "eu", "us")));
+                field("region", DataType.STRING)),
+                List.of(List.of(0L, 1L, 2L), List.of("de", "fr", "ca"),
+                        List.of("eu", "eu", "us")));
         ok(new IcebergWriter(IcebergOptions.builder().partitions(List.of("region")).build()).write(LOCAL, root, rows));
         ok(new IcebergWriter(IcebergOptions.builder().partitions(List.of("country")).mode(IcebergWriteMode.OVERWRITE)
                 .build()).write(LOCAL, root, rows));
@@ -832,8 +850,9 @@ class InteropTests {
         pyiceberg();
         final var root = directory.resolve("t");
         final Function<List<Long>, Table> events = ids -> table(List.of(field("id", DataType.INT64),
-                Field.of("ts", DataType.TIMESTAMP)), List.of(ids, ids.stream().map(id -> Instant.parse(
-                "2024-01-01T00:00:00Z").plus(Duration.ofDays(id % 3)).plus(Duration.ofHours(id))).toList()));
+                Field.of("ts", DataType.TIMESTAMP)),
+                List.of(ids, ids.stream().map(id -> Instant.parse(
+                        "2024-01-01T00:00:00Z").plus(Duration.ofDays(id % 3)).plus(Duration.ofHours(id))).toList()));
         ok(WRITER.write(LOCAL, at("t"), events.apply(List.of(0L))));
         Tables.respec(root, List.of(List.of("id", "bucket[4]", "id_bucket"), List.of("ts", "day", "ts_day")));
         ok(WRITER.write(LOCAL, at("t"), events.apply(LongStream.rangeClosed(1, 12).boxed().toList())));
@@ -844,7 +863,8 @@ class InteropTests {
         final var day = Transform.parse("day").orElseThrow();
         final var expected = LongStream.rangeClosed(1, 12).mapToObj(id -> bucket.apply(id, DataType.INT64) + " "
                 + day.apply(Instant.parse("2024-01-01T00:00:00Z").plus(Duration.ofDays(id % 3)).plus(Duration
-                .ofHours(id)), DataType.TIMESTAMP).toString().substring(0, 10)).collect(Collectors.toSet());
+                        .ofHours(id)), DataType.TIMESTAMP).toString().substring(0, 10))
+                .collect(Collectors.toSet());
         assertEquals(expected, ((List<?>) read.get("parts")).stream().map(part -> ((List<?>) part).getFirst() + " "
                 + ((List<?>) part).get(1)).collect(Collectors.toSet()));
     }
@@ -915,8 +935,9 @@ class InteropTests {
         final var transform = Transform.parse(name).orElseThrow();
         final var index = TYPES.stream().map(Field::name).toList().indexOf(column);
         final var type = TYPES.get(index).type();
-        final var expected = rows.stream().map(row -> transform.apply(row.get(index), type)).map(value ->
-                        text(value instanceof BigInteger unscaled ? new Decimal(unscaled, 2) : value)).distinct().sorted()
+        final var expected = rows.stream().map(row -> transform.apply(row.get(index), type))
+                .map(value -> text(value instanceof BigInteger unscaled ? new Decimal(unscaled, 2) : value)).distinct()
+                .sorted()
                 .toList();
         assertEquals(expected, read.get("parts"));
     }

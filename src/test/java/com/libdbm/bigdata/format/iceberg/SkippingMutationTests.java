@@ -1,9 +1,5 @@
 package com.libdbm.bigdata.format.iceberg;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
 import com.libdbm.bigdata.core.BoolColumn;
 import com.libdbm.bigdata.core.FilterOp;
 import com.libdbm.bigdata.core.Kind;
@@ -15,16 +11,28 @@ import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.Fault;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.MemoryStorage;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.LongStream;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static com.libdbm.bigdata.format.iceberg.DeleteTests.*;
+import static com.libdbm.bigdata.format.iceberg.DeleteTests.DEFAULTS;
+import static com.libdbm.bigdata.format.iceberg.DeleteTests.ids;
+import static com.libdbm.bigdata.format.iceberg.DeleteTests.rows;
+import static com.libdbm.bigdata.format.iceberg.DeleteTests.text;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Mutations skipping files by {@code Reads}, bounds and the source key range. For a partition-only DELETE removing
@@ -138,7 +146,8 @@ class SkippingMutationTests {
             // The reads SQL fills from WHERE p = 1.
             final Mutations.Where one = chunk -> {
                 final var answers = new ArrayList<Boolean>();
-                chunk.column("p").value().orElseThrow().values().forEach(p -> answers.add(p == null ? null : (Long) p == 1));
+                chunk.column("p").value().orElseThrow().values()
+                        .forEach(p -> answers.add(p == null ? null : (Long) p == 1));
                 return BoolColumn.of("where", answers);
             };
             ok(mutations().delete(one, new Reads(Set.of("p"), RowFilter.compare("p", FilterOp.EQ, 1L))));

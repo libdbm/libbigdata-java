@@ -259,7 +259,7 @@ final class KeyTable {
      * does not cover: that row, or {@code n}.
      */
     private int direct(final Lanes.View view, final int start, final int n, final int[] ids,
-                       final IntPredicate admit) {
+            final IntPredicate admit) {
         final var lane = view.values();
         final var bitmap = view.nulls();
         final var indexed = index;
@@ -451,7 +451,7 @@ final class KeyTable {
      * for a later move to that hash.
      */
     private void packed(final long[] words, final List<Lanes.View> views, final int n, final int[] ids,
-                        final IntPredicate admit) {
+            final IntPredicate admit) {
         var mask = packs.length - 1;
         for (var i = 0; i < n; i++) {
             final var word = words[i];

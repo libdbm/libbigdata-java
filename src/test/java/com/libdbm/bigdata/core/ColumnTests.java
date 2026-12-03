@@ -1,21 +1,33 @@
 package com.libdbm.bigdata.core;
 
+import com.libdbm.bigdata.core.internal.Internals;
+import com.libdbm.bigdata.core.internal.Stats;
+import com.libdbm.bigdata.sql.internal.Kernels;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import com.libdbm.bigdata.core.internal.Internals;
-import com.libdbm.bigdata.core.internal.Stats;
-import com.libdbm.bigdata.sql.internal.Kernels;
 
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Tests the column classes: the contract every column type shares, concat, casts, statistics, memory and order.
@@ -63,7 +75,7 @@ class ColumnTests {
      */
     static List<Arguments> helpers() {
         return List.of(Arguments.of("ints", IntegerColumn.of("c", DataType.INT64, Arrays.asList(1L, null, 3L))
-                        .value()),
+                .value()),
                 Arguments.of("text", StringColumn.of("c", Arrays.asList("a", null, "c")).value()),
                 Arguments.of("flags", BoolColumn.of("c", Arrays.asList(true, null, false)).value()),
                 Arguments.of("dates", Column.of(Field.of("c", DataType.DATE), Arrays.asList(DAY, null, DAY)).value()),
@@ -282,7 +294,7 @@ class ColumnTests {
         final var result = int64((1L << 53) + 1).value().cast(DataType.FLOAT64);
         assertEquals(Kind.INVALID, result.error().kind());
         assertEquals("Column \"v\": 9007199254740993 cannot be represented exactly as float64 (it would become "
-                        + "9007199254740992). CAST the operands explicitly to choose how to handle the loss.",
+                + "9007199254740992). CAST the operands explicitly to choose how to handle the loss.",
                 result.error().message());
         assertEquals(Kind.INVALID, int64((1L << 24) + 1).value().cast(DataType.FLOAT32).error().kind());
         assertTrue(int64(1L << 24).value().cast(DataType.FLOAT32).ok());

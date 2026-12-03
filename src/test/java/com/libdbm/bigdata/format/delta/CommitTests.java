@@ -1,12 +1,22 @@
 package com.libdbm.bigdata.format.delta;
 
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.scan.ScanOptions;
+import com.libdbm.bigdata.storage.Entry;
+import com.libdbm.bigdata.storage.Fault;
+import com.libdbm.bigdata.storage.Location;
+import com.libdbm.bigdata.storage.MemoryStorage;
+import com.libdbm.bigdata.storage.Storage;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.scan.ScanOptions;
-import com.libdbm.bigdata.storage.*;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -17,7 +27,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.format.delta.FixtureTests.LOCAL;
 import static com.libdbm.bigdata.format.delta.FixtureTests.location;
 import static com.libdbm.bigdata.format.delta.ReaderTests.row;
@@ -26,6 +35,7 @@ import static com.libdbm.bigdata.format.delta.WriterTests.ids;
 import static com.libdbm.bigdata.format.delta.WriterTests.only;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * What a write leaves after its commit's outcome: crash-safe commits, the orphan-cleanup callback, and a commit that
@@ -92,7 +102,7 @@ class CommitTests {
         assertEquals(1, parts(storage, ROOT).size());
         // The update lands too, its rewritten file kept.
         failsWith(new DeltaMutations(storage, ROOT, DeltaOptions.builder().orphans(fired::add).build()).update(
-                        DeleteTests.id(id -> id == 1), Map.of("name", UpdateTests.text("name", "u")), null),
+                DeleteTests.id(id -> id == 1), Map.of("name", UpdateTests.text("name", "u")), null),
                 Kind.INDETERMINATE);
         assertEquals(2, parts(storage, ROOT).size());
         assertEquals(List.of(), fired);

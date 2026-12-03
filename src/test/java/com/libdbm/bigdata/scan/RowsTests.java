@@ -1,13 +1,28 @@
 package com.libdbm.bigdata.scan;
 
-import org.junit.jupiter.api.Test;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Decimal;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FilterOp;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Columns;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.scan.internal.Rows;
+import org.junit.jupiter.api.Test;
 
 import java.math.BigInteger;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -205,5 +220,20 @@ class RowsTests {
                 .error();
         assertEquals(Kind.INVALID, error.kind());
         assertEquals("MERGE inserts column \"z\", which the target lacks", error.message());
+    }
+
+    /**
+     * A failure the library's own code throws in a callback, as an SQL predicate does, is an answer: it keeps its
+     * kind. Any other exception is unexpected, and INVALID.
+     */
+    @Test
+    void testAGuardedCallbackKeepsTheKindOfAThrownFailure() {
+        final var limit = new ErrorDetails(Kind.LIMIT, "too many");
+        assertEquals(limit, Rows.guard(() -> {
+            throw new Malformed(limit);
+        }).error());
+        assertEquals(Kind.INVALID, Rows.guard(() -> {
+            throw new IllegalStateException("broken");
+        }).error().kind());
     }
 }

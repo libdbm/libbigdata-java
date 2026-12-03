@@ -1,13 +1,11 @@
 package com.libdbm.bigdata.format.iceberg;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.RegisterExtension;
-import org.junit.jupiter.api.io.TempDir;
 import com.libdbm.bigdata.Measured;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.BoolColumn;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.FilterOp;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Counters;
 import com.libdbm.bigdata.format.iceberg.internal.Plan;
 import com.libdbm.bigdata.format.iceberg.internal.Plan.DataFile;
@@ -23,21 +21,31 @@ import com.libdbm.bigdata.storage.Fault;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.MemoryStorage;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.LongPredicate;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static com.libdbm.bigdata.format.iceberg.Handmade.field;
 import static com.libdbm.bigdata.format.iceberg.Handmade.table;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Iceberg planning cost: planning 66 files makes at most 3 stats, position deletes are indexed only for the files read,
@@ -232,17 +240,20 @@ class PlanningTests {
          * {@code part} (unpartitioned when null), naming {@code referenced} and its {@code file_path} bounds given.
          */
         private DataFile deletes(final List<DataFile> targets, final List<Long> positions, final Long part,
-                                 final String referenced, final String lower, final String upper) {
+                final String referenced, final String lower, final String upper) {
             final var location = made.data("p" + count++ + ".parquet", table(List.of(field("file_path",
-                    DataType.STRING, PATH), field("pos", DataType.INT64, POS)), List.of(targets.stream()
-                    .map(DataFile::path).toList(), positions)));
+                    DataType.STRING, PATH), field("pos", DataType.INT64, POS)), List.of(
+                            targets.stream()
+                                    .map(DataFile::path).toList(),
+                            positions)));
             final var partition = new LinkedHashMap<String, Object>();
             if (part != null) {
                 partition.put("p", part);
             }
             return new DataFile(Plan.POSITION, location.toString(), "PARQUET", partition, positions.size(), 100,
                     null, null, null, null, lower == null ? null : Map.of(PATH, text(lower)), upper == null ? null
-                    : Map.of(PATH, text(upper)), null, null, null, null, referenced, null, null, null);
+                            : Map.of(PATH, text(upper)),
+                    null, null, null, null, referenced, null, null, null);
         }
 
         private Manifest manifest(final boolean partitioned, final int content, final List<DataFile> files) {

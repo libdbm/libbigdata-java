@@ -1,18 +1,20 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.Kind;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import com.libdbm.bigdata.core.Kind;
 
 import java.util.List;
 import java.util.stream.Stream;
 
+import static com.libdbm.bigdata.sql.Results.err;
+import static com.libdbm.bigdata.sql.Results.failsWith;
+import static com.libdbm.bigdata.sql.Results.ok;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static com.libdbm.bigdata.sql.Results.*;
 
 /**
  * A view is checked when it is created, and not stored when the check fails. Its name may not be a registered

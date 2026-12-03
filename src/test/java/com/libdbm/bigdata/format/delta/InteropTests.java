@@ -1,13 +1,12 @@
 package com.libdbm.bigdata.format.delta;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Tag;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Conversions;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Decimal;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Interval;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.dataframe.DataFrame;
 import com.libdbm.bigdata.format.delta.internal.Checkpoints;
 import com.libdbm.bigdata.format.delta.internal.Replay;
@@ -15,6 +14,13 @@ import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.util.JSON;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -27,22 +33,31 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.TreeMap;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static com.libdbm.bigdata.format.delta.DeleteTests.id;
 import static com.libdbm.bigdata.format.delta.DeleteTests.mutations;
 import static com.libdbm.bigdata.format.delta.MergeTests.pair;
 import static com.libdbm.bigdata.format.delta.ReaderTests.row;
 import static com.libdbm.bigdata.format.delta.UpdateTests.set;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * Interoperability with delta-rs ({@code deltalake} 1.6.0 and pyarrow 24 in {@code python3 -I}) and Spark
@@ -512,8 +527,10 @@ class InteropTests {
                     .map(child -> JSON.write(child.name()) + ":" + text(map.get(child.name()), child))
                     .collect(Collectors.joining(",", "{", "}"));
             case Map<?, ?> map -> map.entrySet().stream().map(entry -> text(entry.getKey(), field.children()
-                    .getFirst().children().getFirst()) + ":" + text(entry.getValue(), field.children().getFirst()
-                    .children().get(1))).collect(Collectors.joining(",", "{", "}"));
+                    .getFirst().children().getFirst()) + ":" + text(entry.getValue(),
+                            field.children().getFirst()
+                                    .children().get(1)))
+                    .collect(Collectors.joining(",", "{", "}"));
             default -> "?" + value.getClass().getSimpleName();
         };
     }
@@ -593,7 +610,7 @@ class InteropTests {
                 Field.nested("info", DataType.STRUCT, List.of(field("a", DataType.INT64), field("b",
                         DataType.STRING))).withNullable(false),
                 Field.nested("props", DataType.MAP, List.of(Field.nested("key_value", DataType.STRUCT, List.of(
-                                field("key", DataType.STRING), field("value", DataType.INT64))).withNullable(false)))
+                        field("key", DataType.STRING), field("value", DataType.INT64))).withNullable(false)))
                         .withNullable(false));
         ok(WRITER.write(LOCAL, at("delta_nested"), table(fields, List.of(
                 row("id", 1L, "tags", List.of(1L, 2L), "info", Map.of("a", 1L, "b", "x"), "props", Map.of("k1", 1L)),
@@ -607,8 +624,8 @@ class InteropTests {
         assertEquals("struct", ((Map<?, ?>) types.get("info")).get("type"));
         assertEquals("map", ((Map<?, ?>) types.get("props")).get("type"));
         assertEquals(List.of(
-                        Map.of("id", 1L, "tags", List.of(1L, 2L), "info", Map.of("a", 1L, "b", "x"), "props", Map.of("k1", 1L)),
-                        Map.of("id", 2L, "tags", List.of(9L), "info", Map.of("a", 2L, "b", "y"), "props", Map.of("k2", 2L))),
+                Map.of("id", 1L, "tags", List.of(1L, 2L), "info", Map.of("a", 1L, "b", "x"), "props", Map.of("k1", 1L)),
+                Map.of("id", 2L, "tags", List.of(9L), "info", Map.of("a", 2L, "b", "y"), "props", Map.of("k2", 2L))),
                 result.get("rows"));
     }
 
@@ -620,8 +637,9 @@ class InteropTests {
     void testDeltaRsReadsAnIntervalColumnAsBinary() {
         deltalake();
         ok(WRITER.write(LOCAL, at("delta_interval"), table(List.of(field("id", DataType.INT64),
-                Field.of("x", DataType.INTERVAL)), List.of(row("id", 1L, "x", new Interval(1, -2, 3)),
-                row("id", 2L, "x", null)))));
+                Field.of("x", DataType.INTERVAL)),
+                List.of(row("id", 1L, "x", new Interval(1, -2, 3)),
+                        row("id", 2L, "x", null)))));
         final var result = json("""
                 import sys, json
                 from deltalake import DeltaTable
@@ -697,7 +715,8 @@ class InteropTests {
                 ignored -> "ap"), "v", set("v", DataType.INT64, ignored -> 10L)), null));
         ok(mutations(LOCAL, root).merge(table(fields, List.of(row("id", 3L, "region", "us", "v", 30L), row("id", 5L,
                 "region", "ap", "v", 5L))), List.of("id"), Map.of("v", pair("v", DataType.INT64,
-                (target, source) -> source.get("v"))), false, true));
+                        (target, source) -> source.get("v"))),
+                false, true));
         assertEquals(List.of(List.of(1L, "ap", 10L), List.of(2L, "eu", 2L), List.of(3L, "us", 30L),
                 List.of(4L, "us", 4L), List.of(5L, "ap", 5L)), json(DML, path("delta_dml")).get("rows"));
     }
@@ -708,9 +727,10 @@ class InteropTests {
     private Location times(final TimeForm form) {
         final var root = at("delta_time_" + form.name().toLowerCase());
         ok(new DeltaWriter(DeltaOptions.builder().time(form).build()).write(LOCAL, root, table(List.of(
-                field("id", DataType.INT64), Field.of("t", DataType.TIME)), List.of(
-                row("id", 1L, "t", Duration.ofMinutes(9 * 60 + 15)), row("id", 2L, "t", null),
-                row("id", 3L, "t", Duration.ofSeconds(86_399).plusNanos(5_000))))));
+                field("id", DataType.INT64), Field.of("t", DataType.TIME)),
+                List.of(
+                        row("id", 1L, "t", Duration.ofMinutes(9 * 60 + 15)), row("id", 2L, "t", null),
+                        row("id", 3L, "t", Duration.ofSeconds(86_399).plusNanos(5_000))))));
         return root;
     }
 
@@ -938,8 +958,8 @@ class InteropTests {
         }
         assertEquals(versions.get(7L), rows(read(root, null)));
         assertEquals(List.of(DataType.INT64, DataType.BOOLEAN, DataType.INT8, DataType.INT16, DataType.INT32,
-                        DataType.FLOAT32, DataType.FLOAT64, DataType.STRING, DataType.BINARY, DataType.DATE,
-                        DataType.TIMESTAMP, DataType.DECIMAL, DataType.STRING, DataType.LIST, DataType.STRUCT, DataType.MAP),
+                DataType.FLOAT32, DataType.FLOAT64, DataType.STRING, DataType.BINARY, DataType.DATE,
+                DataType.TIMESTAMP, DataType.DECIMAL, DataType.STRING, DataType.LIST, DataType.STRUCT, DataType.MAP),
                 ok(new DeltaReader(DeltaOptions.defaults()).schema(LOCAL, root)).fields().stream()
                         .map(Field::type).toList());
     }

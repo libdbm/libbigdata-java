@@ -1,12 +1,23 @@
 package com.libdbm.bigdata.format.arrow.internal;
 
-import com.libdbm.compress.Codec;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.Conversions;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Err;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FloatColumn;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Interval;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.StringColumn;
 import com.libdbm.bigdata.core.internal.Internals;
 import com.libdbm.bigdata.core.internal.Limits;
 import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.format.arrow.internal.Messages.Node;
 import com.libdbm.bigdata.format.arrow.internal.Messages.Slice;
+import com.libdbm.compress.Codec;
 
 import java.io.ByteArrayOutputStream;
 import java.math.BigInteger;

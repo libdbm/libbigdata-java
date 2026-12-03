@@ -1,8 +1,11 @@
 package com.libdbm.bigdata.sql;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Limits;
 import com.libdbm.bigdata.format.csv.CSVOptions;
 import com.libdbm.bigdata.format.csv.CSVReader;
@@ -13,6 +16,8 @@ import com.libdbm.bigdata.format.parquet.ParquetReader;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -22,10 +27,10 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.LongStream;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The caps on output and on materialized results: the output guard, the eager caps, and the size guards of the CSV,
@@ -108,7 +113,7 @@ class CapsTests {
         try (var engine = ok(SQLEngine.open(EngineOptions.defaults()))) {
             ok(engine.register("t", numbers("t", "id", 100)));
             failsWith(engine.execute("SELECT * FROM t", caps(10L, Limits.BYTES)), Kind.LIMIT,
-                    "query result exceeds maxRows=10; pass maxRows: null to allow it");
+                    "query result exceeds maxRows=10; pass ScanOptions.builder().maxRows(null) to allow it");
             assertEquals(100, ok(engine.execute("SELECT * FROM t", caps(null, Limits.BYTES))).size());
         }
     }

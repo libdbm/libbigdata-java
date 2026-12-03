@@ -5,13 +5,22 @@ import com.libdbm.bigdata.core.Decimal;
 import com.libdbm.bigdata.core.internal.Calendar;
 import com.libdbm.bigdata.core.internal.Limits;
 import com.libdbm.bigdata.core.internal.Malformed;
-import com.libdbm.bigdata.format.avro.internal.Type.*;
+import com.libdbm.bigdata.format.avro.internal.Type.Array;
+import com.libdbm.bigdata.format.avro.internal.Type.Enumeration;
+import com.libdbm.bigdata.format.avro.internal.Type.Fixed;
+import com.libdbm.bigdata.format.avro.internal.Type.Mapping;
+import com.libdbm.bigdata.format.avro.internal.Type.Primitive;
+import com.libdbm.bigdata.format.avro.internal.Type.Reference;
+import com.libdbm.bigdata.format.avro.internal.Type.Struct;
+import com.libdbm.bigdata.format.avro.internal.Type.Union;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.function.Supplier;
+
+import static com.libdbm.bigdata.core.internal.Calendar.DAY;
 
 /**
  * The binary decoder of one read, with the state of that read. It holds
@@ -34,8 +43,6 @@ public final class Decoder {
      * The range a date or timestamp may hold, in microseconds either side of the epoch.
      */
     private static final long RANGE = Limits.RANGE;
-
-    private static final long DAY = 86_400_000_000L;
 
     private final Definition definition;
     private long remaining = Limits.ROWS;

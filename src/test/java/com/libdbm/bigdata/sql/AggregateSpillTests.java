@@ -1,11 +1,17 @@
 package com.libdbm.bigdata.sql;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FloatColumn;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.StringColumn;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.sql.internal.Batch;
 import com.libdbm.bigdata.sql.internal.MemoryManager;
 import com.libdbm.bigdata.sql.internal.Operator;
@@ -16,20 +22,34 @@ import com.libdbm.bigdata.sql.internal.expression.PhysicalColumnExpression;
 import com.libdbm.bigdata.sql.internal.physical.PhysicalAggregate;
 import com.libdbm.bigdata.sql.internal.spill.Session;
 import com.libdbm.bigdata.sql.internal.spill.SpillBudget;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.math.BigInteger;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.stream.IntStream;
 import java.util.stream.LongStream;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
-import static com.libdbm.bigdata.sql.SortSpillTests.*;
+import static com.libdbm.bigdata.sql.SortSpillTests.budgeted;
+import static com.libdbm.bigdata.sql.SortSpillTests.data;
+import static com.libdbm.bigdata.sql.SortSpillTests.engine;
+import static com.libdbm.bigdata.sql.SortSpillTests.files;
+import static com.libdbm.bigdata.sql.SortSpillTests.matches;
+import static com.libdbm.bigdata.sql.SortSpillTests.rows;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The aggregate's partitioned spill: GROUP BY and global aggregates, with cleanup and cancellation, DISTINCT under
@@ -69,15 +89,17 @@ class AggregateSpillTests {
         }
         return ok(Table.of("t", List.of(ok(StringColumn.of("cat", cat, false)),
                 ok(IntegerColumn.of("x", DataType.INT64, x, false)), ok(FloatColumn.of("y", DataType.FLOAT64, y,
-                        false))), new Schema(List.of(Field.of("cat", DataType.STRING, false), Field.of("x", DataType.INT64,
-                false), Field.of("y", DataType.FLOAT64, false)))));
+                        false))),
+                new Schema(List.of(Field.of("cat", DataType.STRING, false), Field.of("x", DataType.INT64,
+                        false), Field.of("y", DataType.FLOAT64, false)))));
     }
 
     private static PhysicalAggregate counts(final PhysicalPlan input, final long threshold) {
         return new PhysicalAggregate(input, List.of(new PhysicalColumnExpression("k", DataType.INT64, null)),
                 List.of(new PhysicalAggregateExpression("COUNT", null, false, null,
-                        Builtin.Signature.of(DataType.INT64))), List.of("c"), EngineOptions.builder()
-                .threshold(threshold).build());
+                        Builtin.Signature.of(DataType.INT64))),
+                List.of("c"), EngineOptions.builder()
+                        .threshold(threshold).build());
     }
 
     @Test
@@ -121,9 +143,11 @@ class AggregateSpillTests {
         try (var engine = ok(SQLEngine.open(EngineOptions.builder().threshold(64 << 10).directory(directory)
                 .maxSpillBytes(1L).build()))) {
             ok(engine.register("t", ok(Table.of("t", List.of(ok(IntegerColumn.of("g", DataType.INT64,
-                    LongStream.range(0, n).map(i -> i % 2).boxed().toList(), false)), ok(IntegerColumn.of("v",
-                    DataType.INT64, LongStream.range(0, n).boxed().toList(), false))), new Schema(List.of(
-                    Field.of("g", DataType.INT64, false), Field.of("v", DataType.INT64, false)))))));
+                    LongStream.range(0, n).map(i -> i % 2).boxed().toList(), false)), ok(
+                            IntegerColumn.of("v",
+                                    DataType.INT64, LongStream.range(0, n).boxed().toList(), false))),
+                    new Schema(List.of(
+                            Field.of("g", DataType.INT64, false), Field.of("v", DataType.INT64, false)))))));
             final var rows = ok(engine.execute("SELECT g, COUNT(*) AS c, SUM(v) AS s FROM t GROUP BY g ORDER BY g"))
                     .rows();
             final var values = new ArrayList<List<Object>>();
@@ -142,8 +166,9 @@ class AggregateSpillTests {
         final var n = 40_000;
         final var skew = ok(Table.of("t", List.of(ok(StringColumn.of("k", IntStream.range(0, n)
                 .mapToObj(i -> i % 10 == 0 ? "tail" + i : "HOT").toList(), false)), ok(IntegerColumn.of("v",
-                DataType.INT64, LongStream.range(0, n).boxed().toList(), false))), new Schema(List.of(
-                Field.of("k", DataType.STRING, false), Field.of("v", DataType.INT64, false)))));
+                        DataType.INT64, LongStream.range(0, n).boxed().toList(), false))),
+                new Schema(List.of(
+                        Field.of("k", DataType.STRING, false), Field.of("v", DataType.INT64, false)))));
         final var sql = "SELECT k, COUNT(*) AS c, SUM(v) AS s FROM t GROUP BY k";
         final var memory = rows(0, directory, skew, sql);
         final var spilled = rows(4096, directory, skew, sql);
@@ -273,8 +298,8 @@ class AggregateSpillTests {
                 .build()))) {
             ok(engine.register("t", big(6000)));
             failsWith(engine.execute(SETS), Kind.LIMIT, "An aggregate holds more than maxOutputRows=100 values "
-                    + "across all groups (DISTINCT, STRING_AGG, MEDIAN, a quantile or MODE); pass maxOutputRows: null "
-                    + "to allow it (risking OOM) or reduce the query");
+                    + "across all groups (DISTINCT, STRING_AGG, MEDIAN, a quantile or MODE); pass "
+                    + "EngineOptions.builder().maxOutputRows(null) to allow it (risking OOM) or reduce the query");
         }
     }
 
@@ -370,8 +395,9 @@ class AggregateSpillTests {
         // values charged before it gave up discharged, so 60,000 values fit under 61,000 but not twice over.
         final var n = 60_000;
         final var table = ok(Table.of("t", List.of(ok(IntegerColumn.of("v", DataType.INT64,
-                LongStream.range(0, n).boxed().toList(), false))), new Schema(List.of(Field.of("v", DataType.INT64,
-                false)))));
+                LongStream.range(0, n).boxed().toList(), false))), new Schema(List.of(
+                        Field.of("v", DataType.INT64,
+                                false)))));
         try (var engine = ok(SQLEngine.open(EngineOptions.builder().threshold(1 << 20).maxOutputRows(61_000L)
                 .directory(directory).build()))) {
             ok(engine.register("t", table));
@@ -576,8 +602,9 @@ class AggregateSpillTests {
         // values fit under the cap of 61,000, but not twice over.
         final var n = 60_000;
         final var table = ok(Table.of("t", List.of(ok(IntegerColumn.of("v", DataType.INT64,
-                LongStream.range(0, n).boxed().toList(), false))), new Schema(List.of(Field.of("v", DataType.INT64,
-                false)))));
+                LongStream.range(0, n).boxed().toList(), false))), new Schema(List.of(
+                        Field.of("v", DataType.INT64,
+                                false)))));
         final var sql = "SELECT v + 0 AS k, COUNT(DISTINCT v) AS d, SUM(v) AS s FROM t GROUP BY v + 0";
         try (var engine = ok(SQLEngine.open(EngineOptions.builder().threshold(1 << 20).maxOutputRows(61_000L)
                 .directory(directory).build()))) {
@@ -596,9 +623,11 @@ class AggregateSpillTests {
     void testSeveralDISTINCTAggregatesOverADecimalKeepItsScaleUnderSpill() throws IOException {
         final var table = ok(Table.of("d", List.of(ok(StringColumn.of("g", IntStream.range(0, 3000)
                 .mapToObj(i -> "g" + i % 7).toList(), false)), ok(ListColumn.of("v",
-                DataType.DECIMAL, IntStream.range(0, 3000).mapToObj(i -> BigInteger.valueOf(i % 401 * 5L)).toList(),
-                false))), new Schema(List.of(Field.of("g", DataType.STRING, false), Field.decimal("v", 10, 1)
-                .withNullable(false)))));
+                        DataType.DECIMAL,
+                        IntStream.range(0, 3000).mapToObj(i -> BigInteger.valueOf(i % 401 * 5L)).toList(),
+                        false))),
+                new Schema(List.of(Field.of("g", DataType.STRING, false), Field.decimal("v", 10, 1)
+                        .withNullable(false)))));
         final var sql = "SELECT g, COUNT(DISTINCT v) AS c, SUM(DISTINCT v) AS s, MIN(v) AS m FROM d GROUP BY g";
         matches(directory, table, sql, false);
         assertTrue(rows(1, directory, table, sql + " ORDER BY g").getFirst().contains("m=0.0"));
@@ -613,7 +642,7 @@ class AggregateSpillTests {
                 .toList())), 1L << 30);
         Inputs.run(directory, manager, () -> {
             final var operator = plan.execute();
-            failsWith(operator.next(), Kind.IO, Inputs.FAILED);
+            failsWith(Malformed.caught(operator::next), Kind.IO, Inputs.FAILED);
             assertTrue(manager.used() > 0, "the groups are reserved");
             operator.close();
             assertEquals(0, manager.used());
@@ -630,7 +659,7 @@ class AggregateSpillTests {
                 .toList())), 20000);
         Inputs.run(directory, manager, () -> {
             final var operator = plan.execute();
-            failsWith(operator.next(), Kind.IO, Inputs.FAILED);
+            failsWith(Malformed.caught(operator::next), Kind.IO, Inputs.FAILED);
             assertTrue(Inputs.spilled(directory) > 0, "the groups past the threshold are spilled");
             operator.close();
             assertEquals(0, manager.used());

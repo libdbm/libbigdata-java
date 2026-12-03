@@ -3,7 +3,12 @@ package com.libdbm.bigdata.core;
 import com.libdbm.bigdata.core.internal.Codes;
 
 import java.nio.charset.StandardCharsets;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Strings stored as one UTF-8 buffer with an offset per row: row {@code i} is
@@ -31,12 +36,12 @@ public final class StringColumn implements Column {
     private final boolean nulls;
 
     private StringColumn(final String name, final int[] offsets, final byte[] bytes, final byte[] bitmap,
-                         final boolean nullable) {
+            final boolean nullable) {
         this(name, offsets, bytes, bitmap, nullable, 0, offsets.length - 1);
     }
 
     private StringColumn(final String name, final int[] offsets, final byte[] bytes, final byte[] bitmap,
-                         final boolean nullable, final int start, final int size) {
+            final boolean nullable, final int start, final int size) {
         this.name = name;
         this.offsets = offsets;
         this.bytes = bytes;
@@ -71,7 +76,7 @@ public final class StringColumn implements Column {
      * bytes of UTF-8, or an unpaired surrogate
      */
     public static Result<StringColumn, ErrorDetails> of(final String name, final List<String> values,
-                                                        final boolean nullable) {
+            final boolean nullable) {
         final var count = values.size();
         final var offsets = new int[count + 1];
         final var bitmap = nullable ? Bitmap.allocate(count) : null;
@@ -121,7 +126,7 @@ public final class StringColumn implements Column {
      */
     private static int encode(final String value, final byte[] out, final int at) {
         var position = at;
-        for (var k = 0; k < value.length(); ) {
+        for (var k = 0; k < value.length();) {
             final var point = value.codePointAt(k);
             k += Character.charCount(point);
             if (point >= 0xd800 && point <= 0xdfff) {
@@ -177,7 +182,7 @@ public final class StringColumn implements Column {
      * {@link String#compareTo} orders UTF-16 units and puts a character past U+FFFF below U+E000 to U+FFFF.
      */
     private static int order(final byte[] a, final int aStart, final int aEnd, final byte[] b, final int bStart,
-                             final int bEnd) {
+            final int bEnd) {
         return Arrays.compareUnsigned(a, aStart, aEnd, b, bStart, bEnd);
     }
 

@@ -1,14 +1,24 @@
 package com.libdbm.bigdata.format.iceberg;
 
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.scan.ScanOptions;
+import com.libdbm.bigdata.storage.Entry;
+import com.libdbm.bigdata.storage.Fault;
+import com.libdbm.bigdata.storage.LocalStorage;
+import com.libdbm.bigdata.storage.Location;
+import com.libdbm.bigdata.storage.MemoryStorage;
+import com.libdbm.bigdata.storage.Storage;
+import com.libdbm.bigdata.util.JSON;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.scan.ScanOptions;
-import com.libdbm.bigdata.storage.*;
-import com.libdbm.bigdata.util.JSON;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -20,10 +30,10 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.format.iceberg.Handmade.table;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * What a write leaves after its commit's outcome: a failed commit, a failed partitioned commit leaving no orphan data
@@ -70,7 +80,7 @@ class CommitTests {
      * A fault failing every {@code operation} on a file whose name ends in {@code suffix} with {@code error}.
      */
     private static Fault fault(final Fault.Operation operation, final String suffix, final ErrorDetails error,
-                               final boolean applied) {
+            final boolean applied) {
         return (asked, location) -> asked == operation && location.name().endsWith(suffix)
                 ? Optional.of(new Fault.Injection(error, applied)) : Optional.empty();
     }
@@ -88,7 +98,8 @@ class CommitTests {
     private static IcebergWriter fast() {
         return new IcebergWriter(IcebergOptions.builder().partitions(List.of("p")).backend(IcebergBackend.filesystem(
                 new IcebergBackend.Retries(60, Duration.ofMillis(5), Duration.ofMillis(20),
-                        Duration.ofMillis(200)))).build());
+                        Duration.ofMillis(200))))
+                .build());
     }
 
     @BeforeEach
@@ -114,7 +125,7 @@ class CommitTests {
                 + row.get("name")).sorted().toList());
         // The UPDATE's publish lands too, and its reply is lost: its files are kept, and the update reads.
         failsWith(new IcebergMutations(storage, MEMORY, IcebergOptions.defaults()).update(
-                        DeleteTests.ids(id -> id == 1), Map.of("name", DeleteTests.text("name", (chunk, i) -> "u")), null),
+                DeleteTests.ids(id -> id == 1), Map.of("name", DeleteTests.text("name", (chunk, i) -> "u")), null),
                 Kind.INDETERMINATE, "Iceberg commit outcome indeterminate on " + MEMORY);
         final var updated = ok(new IcebergReader(IcebergOptions.defaults()).read(storage, MEMORY,
                 ScanOptions.defaults()));
@@ -202,13 +213,13 @@ class CommitTests {
             final var lost = new IcebergBackend() {
                 @Override
                 public Result<Optional<IcebergMetadata>, ErrorDetails> current(final Storage storage,
-                                                                               final Location root, final boolean oversized) {
+                        final Location root, final boolean oversized) {
                     return filesystem.current(storage, root, oversized);
                 }
 
                 @Override
                 public Result<Long, ErrorDetails> commit(final Storage storage, final Location root,
-                                                         final IcebergBackend.Build build, final boolean oversized) {
+                        final IcebergBackend.Build build, final boolean oversized) {
                     ok(filesystem.commit(storage, root, build, oversized));
                     return Result.fail(Kind.INDETERMINATE, "Iceberg commit outcome indeterminate on " + root
                             + ": simulated lost CAS response: staged files retained");

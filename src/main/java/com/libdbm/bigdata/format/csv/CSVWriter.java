@@ -1,6 +1,12 @@
 package com.libdbm.bigdata.format.csv;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Encodings;
 import com.libdbm.bigdata.core.internal.Text;
 import com.libdbm.bigdata.storage.Location;
@@ -127,7 +133,7 @@ public final class CSVWriter {
      * created, for options that fail {@link CSVOptions#check}
      */
     public Result<Void, ErrorDetails> write(final Storage storage, final Location location,
-                                            final Stream<Result<Table, ErrorDetails>> batches) {
+            final Stream<Result<Table, ErrorDetails>> batches) {
         return publish(storage, location, batches);
     }
 
@@ -141,7 +147,7 @@ public final class CSVWriter {
      * options that fail {@link CSVOptions#check}
      */
     public Result<Void, ErrorDetails> write(final OutputStream sink,
-                                            final Stream<Result<Table, ErrorDetails>> batches) {
+            final Stream<Result<Table, ErrorDetails>> batches) {
         final var checked = options.check();
         if (!checked.ok()) {
             return checked;
@@ -157,7 +163,7 @@ public final class CSVWriter {
     }
 
     private Result<Void, ErrorDetails> publish(final Storage storage, final Location location,
-                                               final Stream<Result<Table, ErrorDetails>> batches) {
+            final Stream<Result<Table, ErrorDetails>> batches) {
         final var checked = options.check();
         if (!checked.ok()) {
             return checked;
@@ -186,7 +192,7 @@ public final class CSVWriter {
      * Encodes {@code batches} and hands the bytes to {@code emit} a chunk at a time.
      */
     private Result<Void, ErrorDetails> stream(final Stream<Result<Table, ErrorDetails>> batches,
-                                              final Function<byte[], Result<Void, ErrorDetails>> emit) {
+            final Function<byte[], Result<Void, ErrorDetails>> emit) {
         final var charset = Encodings.resolve(options.encoding());
         if (!(charset instanceof Ok<Charset, ErrorDetails>(var encoding))) {
             return charset.cast();
@@ -207,7 +213,7 @@ public final class CSVWriter {
         var wrote = false;
         var blank = false;
         try (batches) {
-            for (final var iterator = batches.iterator(); iterator.hasNext(); ) {
+            for (final var iterator = batches.iterator(); iterator.hasNext();) {
                 final var batch = iterator.next();
                 if (!(batch instanceof Ok<Table, ErrorDetails>(var table))) {
                     return batch.cast();

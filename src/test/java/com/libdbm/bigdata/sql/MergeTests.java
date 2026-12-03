@@ -1,15 +1,19 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.format.delta.DeltaOptions;
+import com.libdbm.bigdata.format.delta.DeltaWriter;
+import com.libdbm.bigdata.storage.LocalStorage;
+import com.libdbm.bigdata.storage.Location;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.format.delta.DeltaOptions;
-import com.libdbm.bigdata.format.delta.DeltaWriter;
-import com.libdbm.bigdata.storage.LocalStorage;
-import com.libdbm.bigdata.storage.Location;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -20,10 +24,17 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.IntStream;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static com.libdbm.bigdata.sql.DMLTests.*;
+import static com.libdbm.bigdata.sql.DMLTests.engine;
+import static com.libdbm.bigdata.sql.DMLTests.lines;
+import static com.libdbm.bigdata.sql.DMLTests.maps;
+import static com.libdbm.bigdata.sql.DMLTests.rows;
+import static com.libdbm.bigdata.sql.DMLTests.version;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * MERGE through {@code scan.Mutations}, over in-memory tables a {@link TestFormat} holds: the values SET takes, the
@@ -38,9 +49,10 @@ class MergeTests {
      */
     private static Table keyed() {
         return ok(Table.rows("s", List.of(Map.of("key", 2L, "name", "a", "p", 7L), Map.of("key", 5L, "name", "b",
-                "p", 8L), Map.of("key", 20L, "name", "c", "p", 9L)), new Schema(List.of(
-                Field.of("key", DataType.INT64, false), Field.of("name", DataType.STRING, true),
-                Field.of("p", DataType.INT64, false)))));
+                "p", 8L), Map.of("key", 20L, "name", "c", "p", 9L)), new Schema(
+                        List.of(
+                                Field.of("key", DataType.INT64, false), Field.of("name", DataType.STRING, true),
+                                Field.of("p", DataType.INT64, false)))));
     }
 
     @AfterEach
@@ -219,7 +231,7 @@ class MergeTests {
         assertEquals(List.of("{id: 1, d: 2.00, f: 1.5, s: 100}"), maps(t.table()));
         failsWith(engine.execute("MERGE INTO 't' t USING (SELECT 1 AS id) s ON t.id = s.id "
                 + "WHEN MATCHED THEN UPDATE SET d = s.id / 3"), Kind.INVALID, "SET value of type float64 cannot be "
-                + "stored in column \"d\" of type decimal; CAST it explicitly");
+                        + "stored in column \"d\" of type decimal; CAST it explicitly");
         // A decimal is stored into a float column.
         ok(engine.execute("MERGE INTO 't' t USING (SELECT 1 AS id) s ON t.id = s.id "
                 + "WHEN MATCHED THEN UPDATE SET f = t.d"));

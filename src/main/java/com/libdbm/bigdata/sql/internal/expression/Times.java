@@ -1,7 +1,14 @@
 package com.libdbm.bigdata.sql.internal.expression;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.Conversions;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Interval;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.core.internal.Calendar;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.sql.internal.BinaryOperator;
 import com.libdbm.bigdata.sql.internal.Kernels;
 import com.libdbm.bigdata.sql.internal.Started;
@@ -12,7 +19,10 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 
 /**
@@ -59,8 +69,10 @@ public final class Times {
                     kernel(0, call -> values -> Result.ok(Calendar.last((Instant) values.getFirst())))),
             constructor("MAKE_DATE", 3, DataType.DATE), constructor("MAKE_TIMESTAMP", 6, DataType.TIMESTAMP),
             constructor("MAKE_TIME", 3, DataType.TIME), constructor("TO_TIMESTAMP", 1, DataType.TIMESTAMP),
-            new Builtin("AGE", List.of(), 2, 2, Times::aging, kernel(0, call -> values ->
-                    Result.ok(Calendar.age((Instant) values.getFirst(), (Instant) values.getLast())))),
+            new Builtin("AGE", List.of(), 2, 2, Times::aging,
+                    kernel(0,
+                            call -> values -> Result
+                                    .ok(Calendar.age((Instant) values.getFirst(), (Instant) values.getLast())))),
             new Builtin("EPOCH", List.of(), 1, 1, (name, arguments) -> dated(name, arguments, DataType.FLOAT64),
                     kernel(0, call -> values -> Result.ok(Conversions.micros((Instant) values.getFirst())
                             / 1_000_000.0))),
@@ -131,7 +143,7 @@ public final class Times {
      * from another: use DATE_DIFF(part, start, end)})
      */
     public static Result<PhysicalExpression, ErrorDetails> arithmetic(final BinaryOperator operator,
-                                                                      final PhysicalExpression left, final PhysicalExpression right) {
+            final PhysicalExpression left, final PhysicalExpression right) {
         final var name = OPERATORS.get(operator);
         final var arguments = List.of(left, right);
         return ARITHMETIC.check(name, arguments)
@@ -175,17 +187,14 @@ public final class Times {
      * As {@link #kernel(int, Function)}, evaluating {@code count} arguments from {@code first}; -1 for the rest.
      */
     private static Builtin.Kernel kernel(final int first, final int count,
-                                         final Function<PhysicalFunctionExpression, Step> plan) {
+            final Function<PhysicalFunctionExpression, Step> plan) {
         return (call, batch) -> {
             final var step = plan.apply(call);
             final var arguments = call.arguments().subList(first, count < 0 ? call.arguments().size()
                     : first + count);
             final var columns = new ArrayList<Column>(arguments.size());
             for (final var argument : arguments) {
-                final var evaluated = argument.column(batch);
-                if (!(evaluated instanceof Ok<Column, ErrorDetails>(var column))) {
-                    return evaluated;
-                }
+                final var column = Malformed.unwrap(argument.column(batch));
                 columns.add(column);
             }
             final var data = new ArrayList<Object>(batch.rows());
@@ -200,10 +209,7 @@ public final class Times {
                     }
                     values.add(value);
                 }
-                final var applied = step.apply(values);
-                if (!(applied instanceof Ok<Object, ErrorDetails>(var value))) {
-                    return applied.cast();
-                }
+                final var value = Malformed.unwrap(step.apply(values));
                 data.add(value);
             }
             return Kernels.values("expr", call.type(), data);
@@ -244,7 +250,7 @@ public final class Times {
      * Whether {@code argument}'s type has {@code part}, and the result type of extracting or truncating it.
      */
     private static Result<Builtin.Signature, ErrorDetails> fits(final String name, final Calendar.Part part,
-                                                                final PhysicalExpression argument, final boolean truncating) {
+            final PhysicalExpression argument, final boolean truncating) {
         if (truncating && !TRUNCATED.contains(part)) {
             return invalid("DATE_TRUNC cannot truncate to " + part);
         }
@@ -295,11 +301,8 @@ public final class Times {
      * {@code DATE_DIFF(part, start, end)}: two dates or timestamps, or two times.
      */
     private static Result<Builtin.Signature, ErrorDetails> difference(final String name,
-                                                                      final List<PhysicalExpression> arguments) {
-        final var parted = part(name, arguments.getFirst());
-        if (!(parted instanceof Ok<Calendar.Part, ErrorDetails>(var part))) {
-            return parted.cast();
-        }
+            final List<PhysicalExpression> arguments) {
+        final var part = Malformed.unwrap(part(name, arguments.getFirst()));
         final var start = arguments.get(1);
         final var end = arguments.get(2);
         final var result = Builtin.Signature.of(DataType.INT64);
@@ -338,7 +341,7 @@ public final class Times {
      * shifted by hours, minutes or seconds is a timestamp.
      */
     private static Result<Builtin.Signature, ErrorDetails> shift(final String name,
-                                                                 final List<PhysicalExpression> arguments) {
+            final List<PhysicalExpression> arguments) {
         if (!(arguments.getLast() instanceof PhysicalLiteralExpression(var value, var _, var _, var _))
                 || !(value instanceof Interval(int months, int days, long micros))) {
             return invalid(name + " takes a DATE, TIMESTAMP or TIME and an INTERVAL literal");
@@ -378,7 +381,7 @@ public final class Times {
     }
 
     private static Result<Builtin.Signature, ErrorDetails> arithmetic(final String name,
-                                                                      final List<PhysicalExpression> arguments) {
+            final List<PhysicalExpression> arguments) {
         final var left = arguments.getFirst();
         final var right = arguments.getLast();
         final var lapsed = lapse(name, left, right);
@@ -416,7 +419,7 @@ public final class Times {
      * timestamp less another is the interval between. {@code 0 - interval} is how a unary minus arrives.
      */
     private static Result<Builtin.Signature, ErrorDetails> lapse(final String name, final PhysicalExpression left,
-                                                                 final PhysicalExpression right) {
+            final PhysicalExpression right) {
         final var x = left.type();
         final var y = right.type();
         final var span = DataType.INTERVAL;
@@ -466,28 +469,28 @@ public final class Times {
                     .map(Object.class::cast);
             case Interval span when values.getLast() instanceof Instant at -> shift(at, span, 1);
             // A time of day shifts by the micros alone, as in DuckDB.
-            case Interval span when values.getLast() instanceof Duration at ->
-                    Result.ok(Calendar.wrap(at, span.micros()));
+            case Interval span when values.getLast() instanceof Duration at -> Result
+                    .ok(Calendar.wrap(at, span.micros()));
             case Interval span -> scaled(span, values.getLast(), right, divide);
             case Instant at when values.getLast() instanceof Interval span -> shift(at, span, subtract ? -1 : 1);
-            case Duration at when values.getLast() instanceof Interval span ->
-                    Result.ok(Calendar.wrap(at, (subtract ? -1 : 1) * span.micros()));
+            case Duration at when values.getLast() instanceof Interval span -> Result
+                    .ok(Calendar.wrap(at, (subtract ? -1 : 1) * span.micros()));
             // `0 - span` is a unary minus.
             case Object factor when values.getLast() instanceof Interval span -> subtract
                     ? span.negate().map(Object.class::cast) : scaled(span, factor, left, false);
             case Instant at when spans && values.getLast() instanceof Instant from -> Calendar.between(at, from)
                     .map(Object.class::cast);
             // Negating -2^63 leaves it, which the calendar refuses.
-            case Instant at when values.getLast() instanceof Long count ->
-                    bounded(Calendar.shift(at, 0, subtract ? -count : count, 0));
+            case Instant at when values.getLast() instanceof Long count -> bounded(
+                    Calendar.shift(at, 0, subtract ? -count : count, 0));
             case Long count when values.getLast() instanceof Instant at -> bounded(Calendar.shift(at, 0, count, 0));
             // Whole days, toward zero.
             case Instant at when values.getLast() instanceof Instant from -> Result.ok(Duration.between(from, at)
                     .toDays());
-            case Instant at when values.getLast() instanceof Duration time ->
-                    bounded(Calendar.shift(at, 0, 0, Conversions.micros(time)));
-            case Duration time when values.getLast() instanceof Instant at ->
-                    bounded(Calendar.shift(at, 0, 0, Conversions.micros(time)));
+            case Instant at when values.getLast() instanceof Duration time -> bounded(
+                    Calendar.shift(at, 0, 0, Conversions.micros(time)));
+            case Duration time when values.getLast() instanceof Instant at -> bounded(
+                    Calendar.shift(at, 0, 0, Conversions.micros(time)));
             default -> throw new IllegalStateException(name + " of " + values);
         };
     }
@@ -505,7 +508,7 @@ public final class Times {
      * the fraction carried down ({@link Interval#times(double)}).
      */
     private static Result<Object, ErrorDetails> scaled(final Interval span, final Object factor,
-                                                       final PhysicalExpression side, final boolean divide) {
+            final PhysicalExpression side, final boolean divide) {
         final var real = switch (factor) {
             case BigInteger unscaled -> unscaled.doubleValue()
                     / BigInteger.TEN.pow(side.scale() == null ? 0 : side.scale()).doubleValue();
@@ -523,7 +526,7 @@ public final class Times {
      * {@code AGE(to, from)}: the interval between two dates or timestamps.
      */
     private static Result<Builtin.Signature, ErrorDetails> aging(final String name,
-                                                                 final List<PhysicalExpression> arguments) {
+            final List<PhysicalExpression> arguments) {
         for (final var argument : arguments) {
             if (!nothing(argument) && !dated(argument.type())) {
                 return invalid(name + " takes a DATE or TIMESTAMP, not " + argument.type().label());
@@ -538,7 +541,7 @@ public final class Times {
      * A function of one date or timestamp, giving {@code type}.
      */
     private static Result<Builtin.Signature, ErrorDetails> dated(final String name,
-                                                                 final List<PhysicalExpression> arguments, final DataType type) {
+            final List<PhysicalExpression> arguments, final DataType type) {
         final var argument = arguments.getFirst();
         if (!nothing(argument) && !dated(argument.type())) {
             return invalid(name + " takes a DATE or TIMESTAMP, not " + argument.type().label());
@@ -609,10 +612,7 @@ public final class Times {
                 return Calendar.format(at, pattern).map(Object.class::cast);
             }
             final var text = (String) values.getFirst();
-            final var parsed = Calendar.parse(text, pattern);
-            if (!(parsed instanceof Ok<Optional<Instant>, ErrorDetails>(var at))) {
-                return parsed.cast();
-            }
+            final var at = Malformed.unwrap(Calendar.parse(text, pattern));
             if (at.isEmpty() && !name.equals("TRY_STRPTIME")) {
                 return invalid("STRPTIME: '" + text + "' does not match '" + pattern + "'");
             }
@@ -696,14 +696,8 @@ public final class Times {
          * The time of day of the three values from {@code from}.
          */
         private Result<Duration, ErrorDetails> clock(final int from) {
-            final var hour = whole(values.get(from));
-            if (!(hour instanceof Ok<Long, ErrorDetails>(var h))) {
-                return hour.cast();
-            }
-            final var minute = whole(values.get(from + 1));
-            if (!(minute instanceof Ok<Long, ErrorDetails>(var m))) {
-                return minute.cast();
-            }
+            final var h = Malformed.unwrap(whole(values.get(from)));
+            final var m = Malformed.unwrap(whole(values.get(from + 1)));
             final var second = values.get(from + 2).doubleValue();
             if (h < 0 || h > 23 || m < 0 || m > 59 || second < 0 || second >= 60) {
                 return invalid(call() + " is not a time of day");
@@ -719,10 +713,7 @@ public final class Times {
         private Result<Instant, ErrorDetails> date() {
             final var parts = new long[3];
             for (var i = 0; i < 3; i++) {
-                final var part = whole(values.get(i));
-                if (!(part instanceof Ok<Long, ErrorDetails>(var value))) {
-                    return part.cast();
-                }
+                final var value = Malformed.unwrap(whole(values.get(i)));
                 parts[i] = value;
             }
             final var year = parts[0];

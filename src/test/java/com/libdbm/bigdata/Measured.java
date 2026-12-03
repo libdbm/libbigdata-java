@@ -1,9 +1,9 @@
 package com.libdbm.bigdata;
 
+import com.libdbm.bigdata.core.internal.Counters;
 import org.junit.jupiter.api.extension.ExtensionContext;
 import org.junit.jupiter.api.extension.InvocationInterceptor;
 import org.junit.jupiter.api.extension.ReflectiveInvocationContext;
-import com.libdbm.bigdata.core.internal.Counters;
 
 import java.lang.reflect.Method;
 import java.util.concurrent.atomic.AtomicReference;
@@ -35,14 +35,14 @@ public final class Measured implements InvocationInterceptor {
 
     @Override
     public void interceptTestMethod(final Invocation<Void> invocation,
-                                    final ReflectiveInvocationContext<Method> invocationContext, final ExtensionContext extensionContext)
+            final ReflectiveInvocationContext<Method> invocationContext, final ExtensionContext extensionContext)
             throws Throwable {
         measure(invocation);
     }
 
     @Override
     public void interceptTestTemplateMethod(final Invocation<Void> invocation,
-                                            final ReflectiveInvocationContext<Method> invocationContext, final ExtensionContext extensionContext)
+            final ReflectiveInvocationContext<Method> invocationContext, final ExtensionContext extensionContext)
             throws Throwable {
         measure(invocation);
     }

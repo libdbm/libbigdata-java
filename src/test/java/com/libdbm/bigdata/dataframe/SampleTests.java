@@ -1,21 +1,21 @@
 package com.libdbm.bigdata.dataframe;
 
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.sql.EngineOptions;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static com.libdbm.bigdata.dataframe.DataFrameTests.row;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@code sample}: a chain ending in a sample, a seeded sample's determinism, the intermediate byte cap, the
@@ -172,8 +172,8 @@ class SampleTests {
         @Test
         void testTheInputIsHeldUnderTheOptionsByteCap() {
             final var options = EngineOptions.builder().maxMaterializedBytes(1024L).build();
-            assertEquals("sample input exceeds maxBytes=1024; pass maxBytes: null to allow it, or use a "
-                            + "streaming/batched API (readBatches / executeStream) for bounded memory",
+            assertEquals("sample input exceeds maxBytes=1024; pass ScanOptions.builder().maxBytes(null) to allow "
+                    + "it, or read in batches (a reader's batches, SQLEngine.stream) for bounded memory",
                     failsWith(ids(0, 5000).sample(0.5, 1L).execute(bytes(null), options), Kind.LIMIT).message());
         }
 

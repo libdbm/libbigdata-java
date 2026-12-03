@@ -1,6 +1,12 @@
 package com.libdbm.bigdata.sql.internal.physical;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Err;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.core.internal.Access;
 import com.libdbm.bigdata.core.internal.Doubles;
 import com.libdbm.bigdata.core.internal.Internals;
@@ -14,7 +20,14 @@ import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * The running value of one aggregate over one group, fed a value at a time. A value is the boxed value of the
@@ -100,7 +113,7 @@ sealed interface Accumulator permits Accumulator.Count, Accumulator.Numeric, Acc
      * FIRST.
      */
     private static int ordered(final PhysicalAggregateExpression aggregate, final List<Object> a,
-                               final List<Object> b) {
+            final List<Object> b) {
         for (var i = 0; i < aggregate.order().size(); i++) {
             final var direction = aggregate.order().get(i);
             final var x = a.get(i);
@@ -193,8 +206,8 @@ sealed interface Accumulator permits Accumulator.Count, Accumulator.Numeric, Acc
             if (rows != null && ++count > rows) {
                 kind = Kind.LIMIT;
                 failure = "An aggregate holds more than maxOutputRows=" + rows + " values across all groups "
-                        + "(DISTINCT, STRING_AGG, MEDIAN, a quantile or MODE); pass maxOutputRows: null to allow it "
-                        + "(risking OOM) or reduce the query";
+                        + "(DISTINCT, STRING_AGG, MEDIAN, a quantile or MODE); pass "
+                        + "EngineOptions.builder().maxOutputRows(null) to allow it (risking OOM) or reduce the query";
                 return;
             }
             bytes += Key.bytes(value);
@@ -758,8 +771,8 @@ sealed interface Accumulator permits Accumulator.Count, Accumulator.Numeric, Acc
             }
             final var order = entries.toArray(Entry[]::new);
             // Deadline.sort, stable, and checking the deadline.
-            if (!aggregate.order().isEmpty() && Deadline.sort(order, (a, b) -> ordered(aggregate, a.keys(), b.keys()))
-                    instanceof Err<Void, ErrorDetails>(var error)) {
+            if (!aggregate.order().isEmpty() && Deadline.sort(order,
+                    (a, b) -> ordered(aggregate, a.keys(), b.keys())) instanceof Err<Void, ErrorDetails>(var error)) {
                 return Result.err(error);
             }
             final var out = new StringBuilder(order[0].text());

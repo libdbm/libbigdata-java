@@ -1,18 +1,32 @@
 package com.libdbm.bigdata.sql;
 
-import org.junit.jupiter.api.*;
-import org.junit.jupiter.api.io.TempDir;
 import com.libdbm.bigdata.core.Decimal;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.scan.ScanOptions;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Random;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static com.libdbm.bigdata.sql.Results.*;
+import static com.libdbm.bigdata.sql.Results.err;
+import static com.libdbm.bigdata.sql.Results.failsWith;
+import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Ranking functions, aggregates over partitions and frames, and the value functions. The table is 400 rows of
@@ -165,7 +179,7 @@ class WindowTests {
         try (var engine = ok(SQLEngine.open(EngineOptions.defaults()))) {
             final var values = "(VALUES (1, 1), (2, 1), (3, 2)) v(x, g)";
             assertEquals("[1, 3, 3]", ok(engine.execute("SELECT SUM(x) OVER w AS s FROM " + values
-                            + " WINDOW w AS (PARTITION BY g * $1 ORDER BY x) ORDER BY x", List.of(1), ScanOptions.defaults(),
+                    + " WINDOW w AS (PARTITION BY g * $1 ORDER BY x) ORDER BY x", List.of(1), ScanOptions.defaults(),
                     null)).column(0).values().toString());
             assertEquals("[1, 3, 3]", ok(engine.execute("SELECT SUM(x) OVER w AS s FROM " + values
                     + " WINDOW w AS (PARTITION BY g * (SELECT 1) ORDER BY x) ORDER BY x")).column(0).values()
@@ -344,11 +358,11 @@ class WindowTests {
                     final var lag = at - p >= 0 ? part.get(at - p).get("v") : (Object) (-1L);
                     final var lead = at + f < part.size() ? part.get(at + f).get("v") : null;
                     assertEquals(Arrays.asList(
-                                    present.isEmpty() ? null : present.stream().mapToLong(Long::longValue).sum(),
-                                    present.isEmpty() ? null : present.stream().mapToLong(Long::longValue).min().getAsLong(),
-                                    present.isEmpty() ? null : present.stream().mapToLong(Long::longValue).max().getAsLong(),
-                                    (long) present.size(), values.getFirst(), values.getLast(),
-                                    values.size() > 1 ? values.get(1) : null, lag, lead), got.get((Long) row.get("id")),
+                            present.isEmpty() ? null : present.stream().mapToLong(Long::longValue).sum(),
+                            present.isEmpty() ? null : present.stream().mapToLong(Long::longValue).min().getAsLong(),
+                            present.isEmpty() ? null : present.stream().mapToLong(Long::longValue).max().getAsLong(),
+                            (long) present.size(), values.getFirst(), values.getLast(),
+                            values.size() > 1 ? values.get(1) : null, lag, lead), got.get((Long) row.get("id")),
                             "id " + row.get("id") + ", " + p + " PRECEDING, " + f + " FOLLOWING");
                 }
             }

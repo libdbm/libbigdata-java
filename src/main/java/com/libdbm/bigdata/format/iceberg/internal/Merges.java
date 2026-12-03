@@ -13,7 +13,11 @@ import com.libdbm.bigdata.format.iceberg.internal.Plan.Summary;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Storage;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 /**
  * Manifest merging on append. Past
@@ -55,8 +59,8 @@ public final class Merges {
      * @throws Malformed the storage's failure, or as {@link Manifests#decoded} fails
      */
     public static List<Manifest> merge(final Storage storage, final Location root, final IcebergOptions options,
-                                       final Map<String, Object> previous, final Schema schema, final List<Manifest> prior, final long snapshot,
-                                       final long sequence, final List<Location> written) {
+            final Map<String, Object> previous, final Schema schema, final List<Manifest> prior, final long snapshot,
+            final long sequence, final List<Location> written) {
         if ("false".equals(property(previous, "commit.manifest-merge.enabled"))) {
             return prior;
         }
@@ -119,8 +123,8 @@ public final class Merges {
      * manifest; every other field is kept as read.
      */
     private static Manifest manifest(final Storage storage, final Location root, final IcebergOptions options,
-                                     final Map<String, Object> previous, final Schema schema, final int spec, final List<Manifest> bin,
-                                     final long snapshot, final long sequence, final List<Location> written) {
+            final Map<String, Object> previous, final Schema schema, final int spec, final List<Manifest> bin,
+            final long snapshot, final long sequence, final List<Location> written) {
         final var paths = new ArrayList<Location>(bin.size());
         final var schemas = new HashSet<String>();
         for (final var record : bin) {
@@ -139,7 +143,7 @@ public final class Merges {
             final long inherited = bin.get(index).sequence();
             final long added = bin.get(index).snapshot();
             try (var stream = Manifests.decoded(storage, paths.get(index), options.avro(), inherited)) {
-                for (final var iterator = stream.iterator(); iterator.hasNext(); ) {
+                for (final var iterator = stream.iterator(); iterator.hasNext();) {
                     final var decoded = iterator.next();
                     final var entry = decoded.entry();
                     if (entry.status() == Plan.DELETED) {
@@ -177,7 +181,7 @@ public final class Merges {
      * spec {@code spec}, null when a field's type is not known here.
      */
     private static List<Summary> summaries(final Map<String, Object> previous, final Schema schema, final int spec,
-                                           final List<Map<String, Object>> values, final String table) {
+            final List<Map<String, Object>> values, final String table) {
         final List<Specs.Partition> fields;
         try {
             fields = Rewrites.fields(previous, schema, spec, table);

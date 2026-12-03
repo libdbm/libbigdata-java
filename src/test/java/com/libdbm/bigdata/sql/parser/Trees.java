@@ -59,33 +59,33 @@ final class Trees {
             // An INSERT's query adds "query=" at the end, as the harness does.
             case Statement.Insert insert -> registered(insert.registered(), insert.query() == null
                     ? node("insert", string(insert.target()), list(insert.columns(), Trees::string),
-                    list(insert.rows(), row -> list(row, Trees::text)))
+                            list(insert.rows(), row -> list(row, Trees::text)))
                     : node("insert", string(insert.target()), list(insert.columns(), Trees::string),
-                    list(insert.rows(), row -> list(row, Trees::text)), "query=" + text(insert.query())));
+                            list(insert.rows(), row -> list(row, Trees::text)), "query=" + text(insert.query())));
             // An alias and FROM sources add "alias=" and "from=" at the end, when present.
             case Statement.Update update -> registered(update.registered(), extra(extra(node("update",
-                                    string(update.target()), list(update.assignments(), Trees::assignment), optional(update.where())),
-                            "alias", update.alias() == null ? null : string(update.alias())), "from",
+                    string(update.target()), list(update.assignments(), Trees::assignment), optional(update.where())),
+                    "alias", update.alias() == null ? null : string(update.alias())), "from",
                     update.from().isEmpty() ? null : list(update.from(), Trees::text)));
             case Statement.Delete delete -> registered(delete.registered(), node("delete", string(delete.target()),
                     optional(delete.where())));
             // A matched condition and INSERT columns and values add "condition=", "columns=" and "values=" at the
             // end, when present.
             case Statement.Merge merge -> registered(merge.registered(), extra(extra(extra(node("merge",
-                                            string(merge.target()), string(merge.source()), merge.query() == null ? "_" : text(merge.query()),
-                                            list(merge.keys(), Trees::string), list(merge.sourceKeys(), Trees::string), merge.updateAll(),
-                                            merge.delete(), merge.insert(), list(merge.assignments(), Trees::assignment),
-                                            string(merge.targetName()), string(merge.sourceName())), "condition",
-                                    merge.condition() == null ? null : text(merge.condition())), "columns",
-                            merge.columns().isEmpty() ? null : list(merge.columns(), Trees::string)), "values",
+                    string(merge.target()), string(merge.source()), merge.query() == null ? "_" : text(merge.query()),
+                    list(merge.keys(), Trees::string), list(merge.sourceKeys(), Trees::string), merge.updateAll(),
+                    merge.delete(), merge.insert(), list(merge.assignments(), Trees::assignment),
+                    string(merge.targetName()), string(merge.sourceName())), "condition",
+                    merge.condition() == null ? null : text(merge.condition())), "columns",
+                    merge.columns().isEmpty() ? null : list(merge.columns(), Trees::string)), "values",
                     merge.values() == null ? null : list(merge.values(), Trees::text)));
             // A view's WITH, which the reference tree does not hold, is printed after its columns only when present.
             case Statement.CreateView view -> view.ctes().isEmpty()
                     ? node("create", string(view.name()), list(view.columns(), Trees::string), text(view.select()),
-                    view.orReplace(), view.ifNotExists())
+                            view.orReplace(), view.ifNotExists())
                     : node("create", string(view.name()), list(view.columns(), Trees::string),
-                    list(view.ctes(), Trees::cte), text(view.select()), view.orReplace(),
-                    view.ifNotExists());
+                            list(view.ctes(), Trees::cte), text(view.select()), view.orReplace(),
+                            view.ifNotExists());
             case Statement.DropView view -> node("drop", string(view.name()), view.ifExists());
             case Statement.CreateTable table -> node("createTable", string(table.name()),
                     table.query() == null ? "_" : text(table.query()), list(table.columns(), column -> node(

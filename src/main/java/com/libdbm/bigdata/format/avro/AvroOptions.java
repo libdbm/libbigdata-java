@@ -34,7 +34,9 @@ import java.util.Objects;
  *                   closes at 1 MiB of encoded records
  */
 public record AvroOptions(Long records, Long bytes, Long compressed, AvroCodec codec, int rows)
-        implements Source, Sink<Void> {
+        implements
+            Source,
+            Sink<Void> {
 
     /**
      * Throws {@link NullPointerException} for a missing codec.

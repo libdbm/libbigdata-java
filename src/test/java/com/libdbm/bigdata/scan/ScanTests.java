@@ -1,8 +1,16 @@
 package com.libdbm.bigdata.scan;
 
-import org.junit.jupiter.api.Test;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Limits;
+import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -11,7 +19,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Tests the default {@link Scan#read}, which drains the scan's batches into one table, and {@link ScanOptions}.
@@ -136,7 +147,7 @@ class ScanTests {
 
             @Override
             public Stream<Result<Table, ErrorDetails>> batches(final int size, final List<String> projection,
-                                                               final RowFilter filter) {
+                    final RowFilter filter) {
                 return scan.batches(size, projection, filter).peek(batch -> pulled.incrementAndGet());
             }
         };
@@ -190,7 +201,7 @@ class ScanTests {
 
         @Override
         public Stream<Result<Table, ErrorDetails>> batches(final int size, final List<String> projection,
-                                                           final RowFilter filter) {
+                final RowFilter filter) {
             this.size = size;
             this.projection = projection;
             this.filter = filter;

@@ -13,9 +13,10 @@ package com.libdbm.bigdata.format.parquet.internal.thrift;
  * @param encrypted         the encrypted column metadata, or null; read, never written
  */
 public record ColumnChunk(String path, long offset, ColumnMetaData metadata, Long offsetIndexOffset,
-                          Integer offsetIndexLength, Long columnIndexOffset, Integer columnIndexLength,
-                          byte[] encrypted)
-        implements Struct {
+        Integer offsetIndexLength, Long columnIndexOffset, Integer columnIndexLength,
+        byte[] encrypted)
+        implements
+            Struct {
 
     /**
      * Read the struct. Field 8, the column's crypto metadata, is skipped: encrypted columns are unsupported. One

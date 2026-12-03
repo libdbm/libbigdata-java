@@ -1,16 +1,27 @@
 package com.libdbm.bigdata.format.iceberg;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FilterOp;
+import com.libdbm.bigdata.core.FixedColumn;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Columns;
 import com.libdbm.bigdata.format.avro.AvroOptions;
 import com.libdbm.bigdata.format.avro.AvroReader;
-import com.libdbm.bigdata.format.iceberg.internal.*;
+import com.libdbm.bigdata.format.iceberg.internal.Manifests;
+import com.libdbm.bigdata.format.iceberg.internal.Plan;
 import com.libdbm.bigdata.format.iceberg.internal.Plan.DataFile;
+import com.libdbm.bigdata.format.iceberg.internal.Planner;
+import com.libdbm.bigdata.format.iceberg.internal.Pruning;
+import com.libdbm.bigdata.format.iceberg.internal.Schemas;
+import com.libdbm.bigdata.format.iceberg.internal.Specs;
+import com.libdbm.bigdata.format.iceberg.internal.Transform;
 import com.libdbm.bigdata.format.parquet.ParquetWriter;
 import com.libdbm.bigdata.format.parquet.internal.reader.Footer;
 import com.libdbm.bigdata.format.parquet.internal.thrift.LogicalType.Tag;
@@ -20,17 +31,34 @@ import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.MemoryStorage;
 import com.libdbm.bigdata.storage.Storage;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.format.iceberg.Handmade.table;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * An Iceberg {@code uuid} column, which core reads as UUID, in the form the Iceberg spec stores it, a 16-byte fixed.
@@ -65,8 +93,10 @@ class UUIDTests {
      */
     static void declare(final Path path) {
         Tables.patch(path, metadata -> {
-            @SuppressWarnings("unchecked") final var schemas = (List<Map<String, Object>>) metadata.get("schemas");
-            @SuppressWarnings("unchecked") final var fields = (List<Map<String, Object>>) schemas.getFirst().get("fields");
+            @SuppressWarnings("unchecked")
+            final var schemas = (List<Map<String, Object>>) metadata.get("schemas");
+            @SuppressWarnings("unchecked")
+            final var fields = (List<Map<String, Object>>) schemas.getFirst().get("fields");
             fields.get(1).put("type", "uuid");
         });
     }
@@ -212,9 +242,9 @@ class UUIDTests {
             final var location = made.data("a.parquet", table(List.of(Handmade.field("id", DataType.INT64, 1),
                     list, struct), List.of(List.of(1L), List.of(List.of(TEXT, OTHER)), List.of(Map.of("v", TEXT)))));
             made.commit("{\"id\":1,\"name\":\"id\",\"required\":false,\"type\":\"long\"},{\"id\":3,\"name\":\"l\","
-                            + "\"required\":false,\"type\":{\"type\":\"list\",\"element-id\":4,\"element-required\":false,"
-                            + "\"element\":\"uuid\"}},{\"id\":5,\"name\":\"s\",\"required\":false,\"type\":{\"type\":"
-                            + "\"struct\",\"fields\":[{\"id\":6,\"name\":\"v\",\"required\":false,\"type\":\"uuid\"}]}}",
+                    + "\"required\":false,\"type\":{\"type\":\"list\",\"element-id\":4,\"element-required\":false,"
+                    + "\"element\":\"uuid\"}},{\"id\":5,\"name\":\"s\",\"required\":false,\"type\":{\"type\":"
+                    + "\"struct\",\"fields\":[{\"id\":6,\"name\":\"v\",\"required\":false,\"type\":\"uuid\"}]}}",
                     "{}", List.of(Handmade.file(location, 1)));
             final var row = ok(new IcebergReader(IcebergOptions.defaults()).read(storage, root,
                     ScanOptions.defaults())).row(0);
@@ -235,11 +265,13 @@ class UUIDTests {
                     List.of(List.of(2L), List.of(OTHER))));
             final var identity = new Transform.Identity();
             final var text = made.manifest("m0.avro", List.of(new Specs.Partition("u", 2, 1000, identity,
-                    DataType.STRING, null, null)), List.of(Handmade.added(Handmade.file(Plan.DATA, a, 1, Map.of("u",
-                    TEXT), "PARQUET", null))));
+                    DataType.STRING, null, null)), List.of(
+                            Handmade.added(Handmade.file(Plan.DATA, a, 1, Map.of("u",
+                                    TEXT), "PARQUET", null))));
             final var fixed = made.manifest("m1.avro", List.of(new Specs.Partition("u", 2, 1000, identity,
-                    DataType.STRING, null, null, true, false)), List.of(Handmade.added(Handmade.file(Plan.DATA, b, 1,
-                    Map.of("u", uuid(OTHER)), "PARQUET", null))));
+                    DataType.STRING, null, null, true, false)), List.of(
+                            Handmade.added(Handmade.file(Plan.DATA, b, 1,
+                                    Map.of("u", uuid(OTHER)), "PARQUET", null))));
             made.commit(FIELDS, "{\"name\":\"u\",\"transform\":\"identity\",\"source-id\":2,\"field-id\":1000}", "{}",
                     made.list("snap-1.avro", List.of(Handmade.listed(text, Plan.DATA, 0, null), Handmade.listed(fixed,
                             Plan.DATA, 0, null))));
@@ -253,8 +285,9 @@ class UUIDTests {
             for (final var value : List.of(TEXT, OTHER)) {
                 final var planned = Planner.plan(storage, root, metadata, IcebergOptions.defaults(), compare(
                         FilterOp.EQ, value)).data();
-                assertEquals(List.of(uuid(value)), planned.stream().map(file -> file.entry().file().partition().get("u"))
-                        .toList());
+                assertEquals(List.of(uuid(value)),
+                        planned.stream().map(file -> file.entry().file().partition().get("u"))
+                                .toList());
             }
         }
 
@@ -374,7 +407,8 @@ class UUIDTests {
             expected.put(4L, null);
             assertEquals(expected, read());
             // The table still declares uuid.
-            @SuppressWarnings("unchecked") final var fields = (List<Map<String, Object>>) ((Map<String, Object>) ((List<?>) DeleteTests
+            @SuppressWarnings("unchecked")
+            final var fields = (List<Map<String, Object>>) ((Map<String, Object>) ((List<?>) DeleteTests
                     .metadata(path).get("schemas")).getFirst()).get("fields");
             assertEquals("uuid", fields.getLast().get("type"));
         }
@@ -386,8 +420,9 @@ class UUIDTests {
             System.arraycopy(bytes(OTHER), 0, data, 0, 16);
             System.arraycopy(bytes(TEXT), 0, data, 16, 16);
             final var table = ok(Table.of("t", List.of(ok(IntegerColumn.of("id", DataType.INT64, List.of(2L, 3L),
-                    false)), ok(FixedColumn.uuids("u", data, null))), new Schema(List.of(ID, Field.of("u",
-                    DataType.UUID)))));
+                    false)), ok(FixedColumn.uuids("u", data, null))), new Schema(List.of(ID,
+                            Field.of("u",
+                                    DataType.UUID)))));
             assertEquals(1L, DeleteTests.write(root, table));
             stored(added(before).getFirst());
             assertEquals(Map.of(1L, uuid(TEXT), 2L, uuid(OTHER), 3L, uuid(TEXT)), read());
@@ -434,7 +469,8 @@ class UUIDTests {
             final var added = scan.data().stream().filter(file -> file.spec() == 1).toList();
             assertEquals(List.of(uuid(OTHER), uuid(TEXT)), added.stream().map(file -> file.entry().file().partition()
                     .get("u")).toList());
-            assertEquals(List.of(uuid(OTHER), uuid(TEXT)), partitions(DeleteTests.STORAGE, added.getFirst().manifest()));
+            assertEquals(List.of(uuid(OTHER), uuid(TEXT)),
+                    partitions(DeleteTests.STORAGE, added.getFirst().manifest()));
             final var list = (String) ((Map<?, ?>) ((List<?>) DeleteTests.metadata(path).get("snapshots"))
                     .getLast()).get("manifest-list");
             final Plan.Summary summary;
@@ -487,7 +523,8 @@ class UUIDTests {
                         .data().size(), value);
                 final var read = ok(new IcebergReader(DeleteTests.DEFAULTS).read(DeleteTests.STORAGE, root,
                         new ScanOptions(null, null, null, filter, null)));
-                assertEquals(List.of(uuid(value)), read.column("u").value().orElseThrow().values().stream().distinct().toList());
+                assertEquals(List.of(uuid(value)),
+                        read.column("u").value().orElseThrow().values().stream().distinct().toList());
             }
             assertEquals(0, Planner.plan(DeleteTests.STORAGE, root, metadata, DeleteTests.DEFAULTS, compare(
                     FilterOp.EQ, "00000000-0000-0000-0000-000000000001")).data().size());

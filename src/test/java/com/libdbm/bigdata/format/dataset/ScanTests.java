@@ -1,21 +1,29 @@
 package com.libdbm.bigdata.format.dataset;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FilterOp;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Counters;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.Location;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalLong;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static com.libdbm.bigdata.format.dataset.DiscoveryTests.*;
+import static com.libdbm.bigdata.format.dataset.DiscoveryTests.LOCAL;
+import static com.libdbm.bigdata.format.dataset.DiscoveryTests.ids;
+import static com.libdbm.bigdata.format.dataset.DiscoveryTests.parquet;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * {@link DatasetScan}: its schema is the unified schema from the files' footers with no batch read, its count adds the
@@ -60,7 +68,8 @@ class ScanTests {
                 .filter(RowFilter.compare("id", FilterOp.GE, 1L)).build().count()));
         assertEquals(OptionalLong.empty(), ok(DatasetScan.builder(LOCAL, location)
                 .filter(RowFilter.and(List.of(RowFilter.compare("k", FilterOp.EQ, 1L),
-                        RowFilter.compare("w", FilterOp.EQ, "x")))).build().count()));
+                        RowFilter.compare("w", FilterOp.EQ, "x"))))
+                .build().count()));
     }
 
     @Test

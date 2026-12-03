@@ -1,10 +1,5 @@
 package com.libdbm.bigdata.sql;
 
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
 import com.libdbm.bigdata.core.DataType;
 import com.libdbm.bigdata.core.Field;
 import com.libdbm.bigdata.core.Kind;
@@ -15,6 +10,11 @@ import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.util.JSON;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -22,11 +22,19 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * EXPLAIN returns a query's logical and physical plans as rows: each node on its own row, indented under its parent,
@@ -48,9 +56,11 @@ class ExplainTests {
             DECIMAL, List.of(3, 42),
             "IS DISTINCT FROM is written as itself, where the reference rows hold null for it", List.of(47),
             "tree: a recursive CTE is renamed at the Recursive and its step restated when built, where the reference "
-                    + "restates each branch by a projection to its column list", List.of(32, 33),
+                    + "restates each branch by a projection to its column list",
+            List.of(32, 33),
             "tree: the filter rule moves a conjunct pushed to a scan under a semi join into a Filter there; the "
-                    + "reference keeps the Filter above the semi join, which both place over the scan", List.of(45));
+                    + "reference keeps the Filter above the semi join, which both place over the scan",
+            List.of(45));
     private SQLEngine engine;
 
     /**
@@ -180,79 +190,79 @@ class ExplainTests {
     @Test
     void testEachNodeHasItsRow() {
         assertEquals(List.of(
-                        "logical\tProjection [id]",
-                        "logical\t  Filter [id]",
-                        "logical\t    TableScan t filter id > 5 [id]",
-                        // Ids 0 to 99: 95 of them above 5, from the column's profile.
-                        "physical\tProjection t.id AS id (estimated 95 rows)",
-                        "physical\t  Filter (t.id > 5) (estimated 95 rows)",
-                        "physical\t    TableScan t [id] (estimated 100 rows)"),
+                "logical\tProjection [id]",
+                "logical\t  Filter [id]",
+                "logical\t    TableScan t filter id > 5 [id]",
+                // Ids 0 to 99: 95 of them above 5, from the column's profile.
+                "physical\tProjection t.id AS id (estimated 95 rows)",
+                "physical\t  Filter (t.id > 5) (estimated 95 rows)",
+                "physical\t    TableScan t [id] (estimated 100 rows)"),
                 explain(engine, "SELECT id FROM t WHERE id > 5"));
         assertEquals(List.of(
-                        "logical\tProjection [id, w]",
-                        "logical\t  Join inner [id, tid, w]",
-                        "logical\t    TableScan t [id]",
-                        "logical\t    TableScan u [tid, w]",
-                        "physical\tProjection t.id AS id, u.w AS w (estimated 100 rows)",
-                        "physical\t  HashJoin inner build right on t.id = u.tid (estimated 100 rows)",
-                        "physical\t    TableScan t [id] (estimated 100 rows)",
-                        "physical\t    TableScan u [tid, w] (estimated 10 rows)"),
+                "logical\tProjection [id, w]",
+                "logical\t  Join inner [id, tid, w]",
+                "logical\t    TableScan t [id]",
+                "logical\t    TableScan u [tid, w]",
+                "physical\tProjection t.id AS id, u.w AS w (estimated 100 rows)",
+                "physical\t  HashJoin inner build right on t.id = u.tid (estimated 100 rows)",
+                "physical\t    TableScan t [id] (estimated 100 rows)",
+                "physical\t    TableScan u [tid, w] (estimated 10 rows)"),
                 explain(engine, "SELECT t.id, u.w FROM t JOIN u ON t.id = u.tid"));
         assertEquals(List.of(
-                        "logical\tProjection [w, id]",
-                        "logical\t  Join inner [tid, w, id]",
-                        "logical\t    TableScan u [tid, w]",
-                        "logical\t    TableScan t [id]",
-                        "physical\tProjection u.w AS w, t.id AS id (estimated 100 rows)",
-                        "physical\t  HashJoin inner build left on u.tid = t.id (estimated 100 rows)",
-                        "physical\t    TableScan u [tid, w] (estimated 10 rows)",
-                        "physical\t    TableScan t [id] (estimated 100 rows)"),
+                "logical\tProjection [w, id]",
+                "logical\t  Join inner [tid, w, id]",
+                "logical\t    TableScan u [tid, w]",
+                "logical\t    TableScan t [id]",
+                "physical\tProjection u.w AS w, t.id AS id (estimated 100 rows)",
+                "physical\t  HashJoin inner build left on u.tid = t.id (estimated 100 rows)",
+                "physical\t    TableScan u [tid, w] (estimated 10 rows)",
+                "physical\t    TableScan t [id] (estimated 100 rows)"),
                 explain(engine, "SELECT u.w, t.id FROM u JOIN t ON u.tid = t.id"));
         assertEquals(List.of(
-                        "logical\tProjection [id, w]",
-                        "logical\t  Join left [id, tid, w]",
-                        "logical\t    TableScan t [id]",
-                        "logical\t    TableScan u [tid, w]",
-                        "physical\tProjection t.id AS id, u.w AS w (estimated 100 rows)",
-                        "physical\t  HashJoin left build right on t.id = u.tid residual (u.w <> 'x1') (estimated 100 rows)",
-                        "physical\t    TableScan t [id] (estimated 100 rows)",
-                        "physical\t    TableScan u [tid, w] (estimated 10 rows)"),
+                "logical\tProjection [id, w]",
+                "logical\t  Join left [id, tid, w]",
+                "logical\t    TableScan t [id]",
+                "logical\t    TableScan u [tid, w]",
+                "physical\tProjection t.id AS id, u.w AS w (estimated 100 rows)",
+                "physical\t  HashJoin left build right on t.id = u.tid residual (u.w <> 'x1') (estimated 100 rows)",
+                "physical\t    TableScan t [id] (estimated 100 rows)",
+                "physical\t    TableScan u [tid, w] (estimated 10 rows)"),
                 explain(engine, "SELECT t.id, u.w FROM t LEFT JOIN u ON t.id = u.tid AND u.w <> 'x1'"));
         assertEquals(List.of(
-                        "logical\tLimit 5 offset 2 [id]",
-                        "logical\t  Projection [id]",
-                        "logical\t    TableScan t [id]",
-                        "physical\tLimit 5 offset 2 (estimated 5 rows)",
-                        "physical\t  Projection t.id AS id (estimated 100 rows)",
-                        "physical\t    TableScan t [id] (estimated 100 rows)"),
+                "logical\tLimit 5 offset 2 [id]",
+                "logical\t  Projection [id]",
+                "logical\t    TableScan t [id]",
+                "physical\tLimit 5 offset 2 (estimated 5 rows)",
+                "physical\t  Projection t.id AS id (estimated 100 rows)",
+                "physical\t    TableScan t [id] (estimated 100 rows)"),
                 explain(engine, "SELECT id FROM t LIMIT 5 OFFSET 2"));
         assertEquals(List.of(
-                        "logical\tSort [id]",
-                        "logical\t  Projection [id]",
-                        "logical\t    TableScan t [id]",
-                        "physical\tSort id DESC NULLS LAST (estimated 100 rows)",
-                        "physical\t  Projection t.id AS id (estimated 100 rows)",
-                        "physical\t    TableScan t [id] (estimated 100 rows)"),
+                "logical\tSort [id]",
+                "logical\t  Projection [id]",
+                "logical\t    TableScan t [id]",
+                "physical\tSort id DESC NULLS LAST (estimated 100 rows)",
+                "physical\t  Projection t.id AS id (estimated 100 rows)",
+                "physical\t    TableScan t [id] (estimated 100 rows)"),
                 explain(engine, "SELECT id FROM t ORDER BY id DESC"));
         assertEquals(List.of(
-                        "logical\tProjection [n, SUM]",
-                        "logical\t  Aggregate 0 keys [__agg$0, __agg$1]",
-                        "logical\t    Filter [id, g]",
-                        "logical\t      TableScan t filter g = 1 [id, g]",
-                        "physical\tProjection __agg$0 AS n, __agg$1 AS SUM (estimated 1 rows)",
-                        "physical\t  Aggregate by [] COUNT(*) AS __agg$0, SUM(t.id) AS __agg$1 (estimated 1 rows)",
-                        "physical\t    Filter (t.g = 1) (estimated 33 rows)",
-                        "physical\t      TableScan t [id, g] (estimated 100 rows)"),
+                "logical\tProjection [n, SUM]",
+                "logical\t  Aggregate 0 keys [__agg$0, __agg$1]",
+                "logical\t    Filter [id, g]",
+                "logical\t      TableScan t filter g = 1 [id, g]",
+                "physical\tProjection __agg$0 AS n, __agg$1 AS SUM (estimated 1 rows)",
+                "physical\t  Aggregate by [] COUNT(*) AS __agg$0, SUM(t.id) AS __agg$1 (estimated 1 rows)",
+                "physical\t    Filter (t.g = 1) (estimated 33 rows)",
+                "physical\t      TableScan t [id, g] (estimated 100 rows)"),
                 explain(engine, "SELECT COUNT(*) AS n, SUM(id) FROM t WHERE g = 1"));
         assertEquals(List.of(
-                        "logical\tProjection [x]",
-                        "logical\t  Alias a [x]",
-                        "logical\t    Projection [x]",
-                        "logical\t      TableScan t [id]",
-                        "physical\tProjection a.x AS x (estimated 100 rows)",
-                        "physical\t  Alias a (estimated 100 rows)",
-                        "physical\t    Projection t.id AS x (estimated 100 rows)",
-                        "physical\t      TableScan t [id] (estimated 100 rows)"),
+                "logical\tProjection [x]",
+                "logical\t  Alias a [x]",
+                "logical\t    Projection [x]",
+                "logical\t      TableScan t [id]",
+                "physical\tProjection a.x AS x (estimated 100 rows)",
+                "physical\t  Alias a (estimated 100 rows)",
+                "physical\t    Projection t.id AS x (estimated 100 rows)",
+                "physical\t      TableScan t [id] (estimated 100 rows)"),
                 explain(engine, "SELECT a.x FROM (SELECT id AS x FROM t) a"));
     }
 
@@ -262,24 +272,24 @@ class ExplainTests {
     @Test
     void testAnInnerJoinIsEstimated() {
         assertEquals(List.of(
-                        "logical\tProjection [id]",
-                        "logical\t  Join inner [id, id]",
-                        "logical\t    TableScan t [id]",
-                        "logical\t    TableScan t [id]",
-                        "physical\tProjection a.id AS id (estimated 100 rows)",
-                        "physical\t  HashJoin inner build right on a.id = b.id (estimated 100 rows)",
-                        "physical\t    TableScan t [id] (estimated 100 rows)",
-                        "physical\t    TableScan t [id] (estimated 100 rows)"),
+                "logical\tProjection [id]",
+                "logical\t  Join inner [id, id]",
+                "logical\t    TableScan t [id]",
+                "logical\t    TableScan t [id]",
+                "physical\tProjection a.id AS id (estimated 100 rows)",
+                "physical\t  HashJoin inner build right on a.id = b.id (estimated 100 rows)",
+                "physical\t    TableScan t [id] (estimated 100 rows)",
+                "physical\t    TableScan t [id] (estimated 100 rows)"),
                 explain(engine, "SELECT a.id FROM t a JOIN t b ON a.id = b.id"));
         assertEquals(List.of(
-                        "logical\tProjection [id]",
-                        "logical\t  Join inner [id, tid]",
-                        "logical\t    TableScan t [id]",
-                        "logical\t    TableScan u [tid]",
-                        "physical\tProjection a.id AS id (estimated 1000 rows)",
-                        "physical\t  HashJoin inner build right residual (a.id > b.tid) (estimated 1000 rows)",
-                        "physical\t    TableScan t [id] (estimated 100 rows)",
-                        "physical\t    TableScan u [tid] (estimated 10 rows)"),
+                "logical\tProjection [id]",
+                "logical\t  Join inner [id, tid]",
+                "logical\t    TableScan t [id]",
+                "logical\t    TableScan u [tid]",
+                "physical\tProjection a.id AS id (estimated 1000 rows)",
+                "physical\t  HashJoin inner build right residual (a.id > b.tid) (estimated 1000 rows)",
+                "physical\t    TableScan t [id] (estimated 100 rows)",
+                "physical\t    TableScan u [tid] (estimated 10 rows)"),
                 explain(engine, "SELECT a.id FROM t a JOIN u b ON a.id > b.tid"));
     }
 
@@ -290,10 +300,10 @@ class ExplainTests {
     void testExplainShowsABoundParameterAsItsLiteral() {
         final var table = ok(engine.execute("EXPLAIN SELECT $1", List.of(7), ScanOptions.defaults(), null));
         assertEquals(List.of(
-                        "logical\tProjection [expr]",
-                        "logical\t  Values 1 rows [column1]",
-                        "physical\tProjection 7 AS expr (estimated 1 rows)",
-                        "physical\t  Values 1 rows (estimated 1 rows)"),
+                "logical\tProjection [expr]",
+                "logical\t  Values 1 rows [column1]",
+                "physical\tProjection 7 AS expr (estimated 1 rows)",
+                "physical\t  Values 1 rows (estimated 1 rows)"),
                 table.rows().stream().map(row -> row.get("plan") + "\t" + row.get("step")).toList());
         failsWith(engine.execute("EXPLAIN SELECT $1", List.of(), ScanOptions.defaults(), null), Kind.INVALID,
                 "The statement takes 1 parameter, not 0");
@@ -365,8 +375,8 @@ class ExplainTests {
         DIFFERENT.forEach((reason, lines) -> lines.forEach(line -> reasons.put(line, reason)));
         final var path = directory.resolve("t.parquet").toString();
         try (var probes = ok(SQLEngine.open(EngineOptions.builder().external(true).build()));
-             var stream = ExplainTests.class.getResourceAsStream("explain.probes.jsonl");
-             var reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+                var stream = ExplainTests.class.getResourceAsStream("explain.probes.jsonl");
+                var reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
             register(probes);
             final var d = new ArrayList<Map<String, Object>>();
             for (var i = 1L; i <= 6; i++) {
@@ -378,7 +388,8 @@ class ExplainTests {
             final var lines = reader.lines().toList();
             assertTrue(lines.size() >= 20);
             for (var line = 1; line <= lines.size(); line++) {
-                @SuppressWarnings("unchecked") final var probe = (Map<String, Object>) ok(JSON.parse(lines.get(line - 1)));
+                @SuppressWarnings("unchecked")
+                final var probe = (Map<String, Object>) ok(JSON.parse(lines.get(line - 1)));
                 @SuppressWarnings("unchecked")
                 // Rows compared without their estimates, which this engine takes from column profiles.
                 final var reference = ((List<List<String>>) probe.get("rows")).stream()
@@ -426,11 +437,11 @@ class ExplainTests {
     void testAUSINGKeyIsWritten() {
         using(engine);
         assertEquals(List.of("logical\tProjection [k]", "logical\t  Join full [k, k]",
-                        "logical\t    TableScan o [k]", "logical\t    TableScan s [k]",
-                        "physical\tProjection COALESCE(o.k, s.k) AS k (estimated 43 rows)",
-                        "physical\t  HashJoin full build right on o.k = s.k (estimated 43 rows)",
-                        "physical\t    TableScan o [k] (estimated 40 rows)",
-                        "physical\t    TableScan s [k] (estimated 3 rows)"),
+                "logical\t    TableScan o [k]", "logical\t    TableScan s [k]",
+                "physical\tProjection COALESCE(o.k, s.k) AS k (estimated 43 rows)",
+                "physical\t  HashJoin full build right on o.k = s.k (estimated 43 rows)",
+                "physical\t    TableScan o [k] (estimated 40 rows)",
+                "physical\t    TableScan s [k] (estimated 3 rows)"),
                 explain(engine, "SELECT k FROM o FULL JOIN s USING (k)"));
         assertEquals("Projection COALESCE(o.k, s.k) AS k, o.k AS k_1, s.k AS k_2 (estimated 43 rows)",
                 steps(explain(engine, "SELECT k, o.k, s.k FROM o FULL JOIN s USING (k)"), "physical").getFirst());
@@ -439,7 +450,7 @@ class ExplainTests {
         assertEquals("Projection o.k AS k, o.c AS c (estimated 40 rows)",
                 steps(explain(engine, "SELECT * FROM o NATURAL JOIN s"), "physical").getFirst());
         assertEquals(List.of("Projection [k]", "  Join inner [k, k, k]", "    Join inner [k, k]",
-                        "      TableScan o [k]", "      TableScan s [k]", "    TableScan s [k]"),
+                "      TableScan o [k]", "      TableScan s [k]", "    TableScan s [k]"),
                 steps(explain(engine, "SELECT k FROM o JOIN s USING (k) JOIN s y USING (k)"), "logical"));
         for (final var sql : List.of("SELECT o.k FROM o JOIN s x USING (k)",
                 "SELECT k, o.c FROM o LEFT JOIN s USING (k)",

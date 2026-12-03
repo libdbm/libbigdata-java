@@ -1,3 +1,62 @@
+# Since 1.0.1
+
+- **A cap on open file channels**: local storage keeps at most 256 channels open besides those a read holds
+  (`new LocalStorage(durable, handles)` sets another cap, 0 for none). An input whose channel was closed opens its
+  file again at its next read, and fails with CONFLICT for a file renamed over since or MISSING for a deleted one.
+- **Coalesced Parquet reads**: a row group's column chunks are read in merged ranges, chunks at most
+  `ParquetOptions.gap` apart (64 KiB by default) and together at most `ParquetOptions.span` (64 MiB) in one storage
+  read: one request for a row group of adjacent columns on object storage, where each chunk was a request of its own.
+  `gap(-1)` reads each chunk by itself, as before.
+- **Iceberg replace commits**: `IcebergWriter.replace(storage, root, snapshot, added, removed)` commits a
+  compaction: the removed data files and their position delete files out, the caller's files that hold their rows
+  in, as one `replace` snapshot with its summary counts. `snapshot` is the one the caller read the removed files at;
+  appends since it are kept and the replace is built on them, and any other commit since is CONFLICT.
+- **Iceberg sort order**: `IcebergOptions.sort(List<SortField>)` records the table's sort order at every commit,
+  as a new order or an equal one the table has, made the default, as pyiceberg reads it. The order is recorded
+  only: rows are written as given.
+- **Reads after an interrupt**: a local input whose channel an interrupted read closed opens it again at its next
+  read, where every later read failed before.
+- **CREATE TABLE on an interrupted worker**: a CREATE TABLE whose worker thread was interrupted while its query ran
+  registers its table; before, it answered success and registered nothing.
+- **Concatenating past an array**: joining columns into more rows, or more bytes of a fixed-width column, than an
+  array holds is INVALID, where it threw.
+- **Long file names on local storage**: a file whose name is up to 255 bytes long is written, published and
+  recovered; a name over 228 bytes failed, its temp file's name being too long.
+- **Regular expressions under a deadline**: `REGEXP_MATCHES`, `REGEXP_REPLACE`, `REGEXP_EXTRACT` and
+  `COLUMNS('regex')` stop at the statement's deadline or cancellation. A long match ran on past the timeout the
+  caller was answered with, holding the engine, so the next statement waited for it.
+- **Faster regular expressions**: over a million rows, `REGEXP_MATCHES` runs in about half the time and
+  `REGEXP_EXTRACT` in about 60% of it; `REGEXP_REPLACE` shares the change, unmeasured.
+- **Iceberg DML beside appends**: a DELETE, UPDATE or MERGE whose snapshot an append moved on reads only the appended
+  files to check them, where it read every file its filter had pruned.
+- **Local reads under the handle cap**: opening a file again, and closing channels past the cap, happen outside the
+  pool's lock, so a slow open holds up no other read.
+- **`ArrowReader.read(byte[], ScanOptions)`**: an in-memory Arrow file or stream read under the projection and caps
+  a read from storage takes.
+
+### Changed behaviour
+
+- With more than 256 local inputs open, an input whose channel was closed opens its file again by name: a file
+  deleted or renamed over since it was opened is MISSING or CONFLICT, where before it was read through the open
+  channel. `new LocalStorage(durable, 0)` keeps the old behaviour.
+- `ArrowReader.read(byte[])` reads under `ScanOptions.defaults()`, as a read from storage does: a batch past 1 GiB,
+  or more than 10 million rows or 1 GiB of columns, is LIMIT, and a body that decompresses past 1 GiB is CORRUPT,
+  where before no cap applied. `read(bytes, ScanOptions.builder().maxRows(null).maxBytes(null).build())` reads as
+  before.
+- A LIMIT message names the Java call that lifts its cap, such as `ScanOptions.builder().maxBytes(null)` or
+  `IcebergOptions.builder().entries(null)`, where it named the Dart library's options (`maxBytes: null`,
+  `maxPlanEntries`, `maxBlockBytes`, `readBatches`). A caller matching the old text needs the new.
+- An S3 response that declares a DOCTYPE fails with "S3 response is not XML: DOCTYPE is disallowed", the XML
+  parser's own refusal, where it failed with "S3 response has a DTD". The kind is unchanged.
+
+### Internal
+
+- The SQL engine and the DataFrame internals pass a failure up by throwing it, caught at each public method and
+  returned there as the Err it was, its kind and text kept; the public API still returns `Result`. A window whose
+  call fails mid-partition returns the partition's memory, as before.
+- The hash join and the mark join share one task loop and one Grace partitioner, and Delta's DELETE, UPDATE and
+  MERGE run on the same file driver as Iceberg's. Their results, files and protocol changes are as before.
+
 # libbigdata 1.0.1 (Java)
 
 `com.libdbm:libbigdata:1.0.1`, JDK 25, the JPMS module `com.libdbm.bigdata`; the dependencies are those of 1.0.0. The

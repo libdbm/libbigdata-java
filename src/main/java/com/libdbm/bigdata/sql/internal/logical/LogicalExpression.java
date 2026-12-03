@@ -135,7 +135,8 @@ public sealed interface LogicalExpression {
      * @param right    the right operand, ignored by IS [NOT] NULL
      */
     record Binary(LogicalExpression left, BinaryOperator operator, LogicalExpression right)
-            implements LogicalExpression {
+            implements
+                LogicalExpression {
 
         /**
          * Checks the components.
@@ -186,7 +187,7 @@ public sealed interface LogicalExpression {
      *                 for none
      */
     record Aggregate(Function function, LogicalExpression argument, boolean distinct, LogicalExpression filter,
-                     List<LogicalExpression> extras, List<LogicalPlan.Order> order) implements LogicalExpression {
+            List<LogicalExpression> extras, List<LogicalPlan.Order> order) implements LogicalExpression {
 
         /**
          * Checks the function.
@@ -213,7 +214,7 @@ public sealed interface LogicalExpression {
          * @param filter   the FILTER condition, or null
          */
         public Aggregate(final Function function, final LogicalExpression argument, final boolean distinct,
-                         final LogicalExpression filter) {
+                final LogicalExpression filter) {
             this(function, argument, distinct, filter, List.of(), List.of());
         }
 
@@ -373,7 +374,8 @@ public sealed interface LogicalExpression {
      * @param lenient    whether it is a TRY_CAST, whose value that does not convert is NULL instead of an error
      */
     record Cast(LogicalExpression expression, DataType type, Integer precision, Integer scale, boolean lenient)
-            implements LogicalExpression {
+            implements
+                LogicalExpression {
 
         /**
          * Checks the operand and type.

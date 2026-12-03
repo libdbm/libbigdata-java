@@ -1,6 +1,13 @@
 package com.libdbm.bigdata.format.dataset;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Columns;
 import com.libdbm.bigdata.core.internal.Copies;
 import com.libdbm.bigdata.core.internal.Limits;
@@ -19,7 +26,13 @@ import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Storage;
 import com.libdbm.bigdata.util.Parallel;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalLong;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
@@ -117,14 +130,16 @@ public final class DatasetReader {
      * The batches of {@code reader}, file {@code index} of the listing, pushed down, conformed to {@code schema}.
      */
     private static Stream<Result<Table, ErrorDetails>> stream(final Scan reader, final Pushdown pushdown,
-                                                              final Hive hive, final int index, final Schema schema, final int size, final ScanOptions scan) {
+            final Hive hive, final int index, final Schema schema, final int size, final ScanOptions scan) {
         // Conformed to the projected fields alone: a pinned field the projection leaves out is not filled.
         final var shape = scan.projection() == null ? schema : new Schema(schema.fields().stream()
                 .filter(field -> scan.projection().contains(field.name())).toList());
         return reader.batches(size, pushdown.projection(), pushdown.filter()).map(batch -> batch.then(table -> hive
-                .columns(table, index)).then(table -> Union.fits(shape, table.schema()).then(ignored -> Columns
-                .unify(NAME, List.of(table), shape))).then(table -> scan.projection() == null ? Result.ok(table)
-                : table.select(scan.projection())));
+                .columns(table, index)).then(table -> Union.fits(shape, table.schema()).then(
+                        ignored -> Columns
+                                .unify(NAME, List.of(table), shape)))
+                .then(table -> scan.projection() == null ? Result.ok(table)
+                        : table.select(scan.projection())));
     }
 
     /**
@@ -132,7 +147,7 @@ public final class DatasetReader {
      * dataset's cap of {@code scan}, since the file was read against what was left of it.
      */
     private static Result<Table, ErrorDetails> relabel(final Result<Table, ErrorDetails> read, final String label,
-                                                       final ScanOptions scan) {
+            final ScanOptions scan) {
         if (read.ok() || read.error().kind() != Kind.LIMIT || !read.error().message().startsWith(label)) {
             return read;
         }
@@ -152,7 +167,7 @@ public final class DatasetReader {
      * is joined.
      */
     private static Result<Table, ErrorDetails> unify(final List<Table> tables, final Schema schema,
-                                                     final ScanOptions scan) {
+            final ScanOptions scan) {
         final var known = known(scan.projection(), schema);
         if (!known.ok()) {
             return known.cast();
@@ -243,7 +258,7 @@ public final class DatasetReader {
      * @return the table, or an Err as {@link #read(Storage, Location, ScanOptions)} gives
      */
     Result<Table, ErrorDetails> read(final Storage storage, final Listing listing, final Hive hive,
-                                     final Schema known, final ScanOptions scan) {
+            final Schema known, final ScanOptions scan) {
         final var files = listing.files();
         if (files.isEmpty()) {
             return Result.ok(Table.empty(NAME, new Schema(List.of())));
@@ -303,12 +318,13 @@ public final class DatasetReader {
      * {@code limit} rows are theirs.
      */
     private Result<Rows, ErrorDetails> rows(final Storage storage, final Listing listing, final Hive hive,
-                                            final List<Integer> kept, final ScanOptions scan, final Context context) {
+            final List<Integer> kept, final ScanOptions scan, final Context context) {
         final var capped = scan.maxRows() != null || scan.maxBytes() != null;
         final var totals = new long[2];
         final var enough = new AtomicBoolean();
         final var read = Parallel.map(kept, index -> enough.get() ? Result.<Optional<Table>, ErrorDetails>ok(
-                        Optional.empty()) : file(storage, listing, index, hive.keys(index), scan, left(scan, totals),
+                Optional.empty())
+                : file(storage, listing, index, hive.keys(index), scan, left(scan, totals),
                         context).then(table -> hive.columns(table, index)).map(Optional::of),
                 capped ? 1 : options.concurrency(), found -> {
                     if (found.isEmpty()) {
@@ -366,7 +382,7 @@ public final class DatasetReader {
      * readers' kinds otherwise
      */
     public Stream<Result<Table, ErrorDetails>> batches(final Storage storage, final Location location,
-                                                       final int size, final ScanOptions scan) {
+            final int size, final ScanOptions scan) {
         Objects.requireNonNull(storage, "storage");
         Objects.requireNonNull(location, "location");
         Objects.requireNonNull(scan, "scan");
@@ -394,7 +410,7 @@ public final class DatasetReader {
      * @return the batches, as {@link #batches(Storage, Location, int, ScanOptions)} gives them
      */
     Stream<Result<Table, ErrorDetails>> batches(final Storage storage, final Listing listing, final Hive hive,
-                                                final Schema pinned, final int size, final ScanOptions scan) {
+            final Schema pinned, final int size, final ScanOptions scan) {
         final var files = listing.files();
         final var kept = kept(hive, scan.filter());
         if (kept.isEmpty()) {
@@ -415,7 +431,7 @@ public final class DatasetReader {
             places.add(i);
         }
         return Parallel.ahead(places, place -> stream(storage, listing, hive, kept.get(place), pass.opened() == null
-                        ? null : pass.opened().get(place), pass.schema(), size, scan), options.concurrency(), options.ahead(),
+                ? null : pass.opened().get(place), pass.schema(), size, scan), options.concurrency(), options.ahead(),
                 Table::memory);
     }
 
@@ -472,7 +488,7 @@ public final class DatasetReader {
      * say, or the failure to open a file or read its metadata
      */
     Result<OptionalLong, ErrorDetails> count(final Storage storage, final Listing listing, final Hive hive,
-                                             final RowFilter filter) {
+            final RowFilter filter) {
         if (filter != null && !hive.types().keySet().containsAll(filter.columns())) {
             return Result.ok(OptionalLong.empty());
         }
@@ -497,7 +513,7 @@ public final class DatasetReader {
      * scan, with its footer and no file open, when at most 256 files are kept.
      */
     private Result<Pass, ErrorDetails> pass(final Storage storage, final Listing listing, final Hive hive,
-                                            final List<Integer> kept, final ScanOptions scan) {
+            final List<Integer> kept, final ScanOptions scan) {
         final var keep = kept.size() <= SCANS ? Set.copyOf(kept) : Set.<Integer>of();
         final var peeked = peek(storage, listing, hive, range(listing.files().size()), keep);
         if (!(peeked instanceof Ok<List<Peek>, ErrorDetails>(var peeks))) {
@@ -519,7 +535,7 @@ public final class DatasetReader {
      * no other file's scan (its footer and tail) outlives its schema read but in the cache, which bounds them.
      */
     private Result<List<Peek>, ErrorDetails> peek(final Storage storage, final Listing listing, final Hive hive,
-                                                  final List<Integer> indexes, final Set<Integer> keep) {
+            final List<Integer> indexes, final Set<Integer> keep) {
         return Parallel.map(indexes, index -> footer(storage, listing, index).map(footer -> {
             final var fields = footer.schema().map(Schema::fields).orElse(List.of());
             final var keys = hive.keys(index);
@@ -543,8 +559,8 @@ public final class DatasetReader {
      */
     private Result<Footer, ErrorDetails> footer(final Storage storage, final Listing listing, final int index) {
         final Supplier<Result<Footer, ErrorDetails>> load = () -> listing.open(options.formats(), storage,
-                listing.files().get(index), Context.empty()).then(reader -> reader.schema().map(schema ->
-                new Footer(reader, schema)));
+                listing.files().get(index), Context.empty())
+                .then(reader -> reader.schema().map(schema -> new Footer(reader, schema)));
         final var key = key(storage, listing, index);
         return key == null ? load.get() : footers.get(key, load, Footer::memory);
     }
@@ -564,7 +580,7 @@ public final class DatasetReader {
      * scan the schema pass kept, which opens the file again, or a scan opened now.
      */
     private Stream<Result<Table, ErrorDetails>> stream(final Storage storage, final Listing listing, final Hive hive,
-                                                       final int index, final Opened opened, final Schema schema, final int size, final ScanOptions scan) {
+            final int index, final Opened opened, final Schema schema, final int size, final ScanOptions scan) {
         if (opened != null && opened.scan() != null) {
             return stream(opened.scan(), opened.pushdown(), hive, index, schema, size, scan);
         }
@@ -599,7 +615,7 @@ public final class DatasetReader {
      * kept once the read has started; any other is left unread.
      */
     private Result<Opening, ErrorDetails> opened(final Storage storage, final Listing listing, final int index,
-                                                 final Context context) {
+            final Context context) {
         final var found = listing.open(options.formats(), storage, listing.files().get(index), context);
         if (!(found instanceof Ok<Scan, ErrorDetails>(var reader))) {
             return found.cast();
@@ -616,7 +632,7 @@ public final class DatasetReader {
      * pushed into the file's read as far as the file has their columns, and a cap it passes named as the dataset's.
      */
     private Result<Table, ErrorDetails> file(final Storage storage, final Listing listing, final int index,
-                                             final Set<String> keys, final ScanOptions scan, final ScanOptions caps, final Context context) {
+            final Set<String> keys, final ScanOptions scan, final ScanOptions caps, final Context context) {
         final var key = key(storage, listing, index);
         final var hit = key == null ? Optional.<Footer>empty() : footers.find(key);
         final var found = hit.isPresent() ? Result.<Opening, ErrorDetails>ok(new Opening(hit.get().scan(),

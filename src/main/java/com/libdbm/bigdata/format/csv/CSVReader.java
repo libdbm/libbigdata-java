@@ -1,6 +1,11 @@
 package com.libdbm.bigdata.format.csv;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Encodings;
 import com.libdbm.bigdata.core.internal.Ending;
 import com.libdbm.bigdata.core.internal.Limits;
@@ -13,7 +18,12 @@ import com.libdbm.bigdata.util.Lines;
 import com.libdbm.bigdata.util.Lines.Line;
 
 import java.nio.charset.Charset;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Spliterator;
+import java.util.Spliterators;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
@@ -44,7 +54,7 @@ public final class CSVReader {
      * The batches as one table, failing with LIMIT past the caps.
      */
     private static Result<Table, ErrorDetails> collect(final Iterator<Result<Table, ErrorDetails>> batches,
-                                                       final ScanOptions options) {
+            final ScanOptions options) {
         final var tables = new ArrayList<Table>();
         var rows = 0L;
         var bytes = 0L;
@@ -86,7 +96,7 @@ public final class CSVReader {
         }
         if (options.maxBytes() != null && text.length() > options.maxBytes()) {
             return Result.fail(Kind.LIMIT, "CSV exceeds maxBytes=" + options.maxBytes()
-                    + "; pass maxBytes: null to allow it");
+                    + "; pass ScanOptions.builder().maxBytes(null) to allow it");
         }
         final Iterator<Result<Line, ErrorDetails>> lines = this.options.terminator().equals("\n")
                 ? Lines.split(Stream.of(text), this.options.maxRecordBytes(), "CSV record").iterator()
@@ -107,7 +117,7 @@ public final class CSVReader {
      * opened, for options that fail {@link CSVOptions#check}, or as {@link #read(String, ScanOptions)} fails
      */
     public Result<Table, ErrorDetails> read(final Storage storage, final Location location,
-                                            final ScanOptions options) {
+            final ScanOptions options) {
         final var checked = this.options.check();
         if (!checked.ok()) {
             return checked.cast();
@@ -133,8 +143,8 @@ public final class CSVReader {
             }
             if (options.maxBytes() != null && input.length() > options.maxBytes()) {
                 return Result.fail(Kind.LIMIT, "CSV file is " + input.length() + " bytes, exceeding maxBytes="
-                        + options.maxBytes() + "; pass maxBytes: null to allow it, or use the default \"\\n\" "
-                        + "terminator for bounded-memory streaming");
+                        + options.maxBytes() + "; pass ScanOptions.builder().maxBytes(null) to allow it, or use the "
+                        + "default \"\\n\" terminator for bounded-memory streaming");
             }
             if (input.length() > Limits.ARRAY) {
                 return Result.fail(Kind.LIMIT, "CSV file is " + input.length() + " bytes, past the " + Limits.ARRAY
@@ -173,10 +183,10 @@ public final class CSVReader {
      * UNSUPPORTED
      */
     public Stream<Result<Table, ErrorDetails>> batches(final Storage storage, final Location location, final int size,
-                                                       final ScanOptions options) {
-        if (size < 1) {
-            // Bad caller input is an Err, never thrown.
-            return Stream.of(Result.fail(Kind.INVALID, "The batch size must be at least 1: " + size));
+            final ScanOptions options) {
+        final var sized = Limits.batch(size);
+        if (!sized.ok()) {
+            return Stream.of(sized.cast());
         }
         final var checked = this.options.check();
         if (!checked.ok()) {
@@ -208,7 +218,7 @@ public final class CSVReader {
      * The lines of a file's byte {@code chunks}, decoded with {@code charset}, each bounded by the record cap.
      */
     private Iterator<Result<Line, ErrorDetails>> lines(final Iterator<Result<byte[], ErrorDetails>> chunks,
-                                                       final Charset charset) {
+            final Charset charset) {
         final var decoder = new Decoder(chunks, charset);
         final var text = StreamSupport.stream(Spliterators.spliteratorUnknownSize(decoder, Spliterator.ORDERED),
                 false);
@@ -232,7 +242,7 @@ public final class CSVReader {
     }
 
     private Batches batches(final Iterator<Result<Line, ErrorDetails>> lines, final int size,
-                            final ScanOptions selection) {
+            final ScanOptions selection) {
         final var parser = new Parser(options);
         return new Batches(options, new Records(lines, parser, options.maxRecordBytes()), parser, size,
                 selection.filter(), selection.projection(), selection.limit());

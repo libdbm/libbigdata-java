@@ -1,14 +1,25 @@
 package com.libdbm.bigdata.sql.internal.physical;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.FloatColumn;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.StringColumn;
 import com.libdbm.bigdata.core.internal.Access;
 import com.libdbm.bigdata.core.internal.Internals;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.sql.internal.BoolMask;
 import com.libdbm.bigdata.sql.internal.Kernels;
 import com.libdbm.bigdata.sql.internal.expression.PhysicalAggregateExpression;
 
 import java.math.BigInteger;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.function.IntBinaryOperator;
 
 /**
@@ -33,7 +44,7 @@ abstract sealed class States permits States.Counts, States.Sums, States.Extremes
      * @return its state, of no groups
      */
     static States of(final PhysicalAggregateExpression aggregate, final Accumulator.Budget budget,
-                     final boolean keyed) {
+            final boolean keyed) {
         final var function = aggregate.function();
         final String reason;
         if (aggregate.distinct()) {
@@ -166,10 +177,7 @@ abstract sealed class States permits States.Counts, States.Sums, States.Extremes
     Result<Column, ErrorDetails> column(final String name, final DataType type, final int groups) {
         final var values = new ArrayList<Object>(groups);
         for (var group = 0; group < groups; group++) {
-            final var result = result(group);
-            if (!(result instanceof Ok<Object, ErrorDetails>(var value))) {
-                return result.cast();
-            }
+            final var value = Malformed.unwrap(result(group));
             values.add(value);
         }
         return Kernels.values(name, type, values);

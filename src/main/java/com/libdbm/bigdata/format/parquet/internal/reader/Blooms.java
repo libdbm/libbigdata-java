@@ -1,6 +1,5 @@
 package com.libdbm.bigdata.format.parquet.internal.reader;
 
-import com.libdbm.compress.hash.XXH64;
 import com.libdbm.bigdata.core.Conversions;
 import com.libdbm.bigdata.core.DataType;
 import com.libdbm.bigdata.core.internal.Bloom;
@@ -11,6 +10,7 @@ import com.libdbm.bigdata.format.parquet.internal.thrift.ColumnMetaData;
 import com.libdbm.bigdata.format.parquet.internal.thrift.CompactReader;
 import com.libdbm.bigdata.format.parquet.internal.thrift.SchemaElement;
 import com.libdbm.bigdata.storage.Input;
+import com.libdbm.compress.hash.XXH64;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -56,7 +56,7 @@ final class Blooms {
             };
             case FIXED_LEN_BYTE_ARRAY -> type == DataType.UUID ? uuid(value)
                     : value instanceof byte[] bytes && element.length() != null && bytes.length == element.length()
-                    && type == DataType.BINARY ? bytes : null;
+                            && type == DataType.BINARY ? bytes : null;
             default -> null;
         };
         return plain == null ? null : XXH64.hash(plain, 0, plain.length, 0);

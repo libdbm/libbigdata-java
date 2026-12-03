@@ -1,22 +1,39 @@
 package com.libdbm.bigdata.sql.internal.physical;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.BoolColumn;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FloatColumn;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.StringColumn;
 import com.libdbm.bigdata.core.internal.Columns;
 import com.libdbm.bigdata.core.internal.Internals;
 import com.libdbm.bigdata.core.internal.Key;
 import com.libdbm.bigdata.sql.internal.MemoryManager;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Objects;
+import java.util.Random;
 import java.util.concurrent.TimeUnit;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The key kernel's lanes for each type (NULL, NaN, -0.0, a date against a timestamp), its group table
@@ -241,7 +258,7 @@ class LanesTests {
         final var random = new Random(7);
         final var decimal = Field.of("m", DataType.DECIMAL).withDecimal(9, 2);
         for (final var fields : List.of(List.of(Field.of("g", DataType.INT64)), List.of(Field.of("s",
-                        DataType.STRING)), List.of(Field.of("g", DataType.INT32), Field.of("s", DataType.STRING)),
+                DataType.STRING)), List.of(Field.of("g", DataType.INT32), Field.of("s", DataType.STRING)),
                 List.of(Field.of("d", DataType.DATE), decimal, Field.of("s", DataType.STRING)))) {
             final var table = new KeyTable(fields, MemoryManager.reservation());
             final var reference = new ArrayList<Column>();
@@ -328,7 +345,8 @@ class LanesTests {
         final var random = new Random(11);
         for (final var fields : List.of(List.of(Field.of("g", DataType.INT64)), List.of(Field.of("f",
                 DataType.FLOAT64)), List.of(Field.of("s", DataType.STRING)), List.of(Field.of("g", DataType.INT64),
-                Field.of("s", DataType.STRING)), List.of(Field.of("d", DataType.DATE)))) {
+                        Field.of("s", DataType.STRING)),
+                List.of(Field.of("d", DataType.DATE)))) {
             for (final var safe : List.of(false, true)) {
                 final var skips = new boolean[fields.size()];
                 Arrays.fill(skips, !safe);

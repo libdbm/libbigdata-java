@@ -1,27 +1,41 @@
 package com.libdbm.bigdata.dataframe;
 
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.sql.EngineOptions;
+import com.libdbm.bigdata.sql.internal.spill.Session;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.sql.EngineOptions;
-import com.libdbm.bigdata.sql.internal.spill.Session;
 
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.dataframe.DataFrameTests.row;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@code stream}: the execution policy reaching nested plans, the execution resources, the batches, the stream's
@@ -138,7 +152,7 @@ class StreamTests {
             // The orphan sweep reclaims only session directories, so a run left anywhere else would never go.
             final var java = ProcessHandle.current().info().command().orElseThrow();
             final var path = Stream.of(System.getProperty("java.class.path", ""),
-                            System.getProperty("jdk.module.path", ""))
+                    System.getProperty("jdk.module.path", ""))
                     .flatMap(entries -> Arrays.stream(entries.split(File.pathSeparator)))
                     .filter(entry -> !entry.isEmpty()).collect(Collectors.joining(File.pathSeparator));
             final var temp = Files.createDirectory(directory.resolve("temp"));

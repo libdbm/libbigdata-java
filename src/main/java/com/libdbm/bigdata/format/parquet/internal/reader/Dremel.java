@@ -5,14 +5,25 @@ import com.libdbm.bigdata.core.DataType;
 import com.libdbm.bigdata.core.Field;
 import com.libdbm.bigdata.core.ListColumn;
 import com.libdbm.bigdata.core.internal.Malformed;
-import com.libdbm.bigdata.format.parquet.internal.schema.*;
+import com.libdbm.bigdata.format.parquet.internal.schema.Converter;
+import com.libdbm.bigdata.format.parquet.internal.schema.Layout;
+import com.libdbm.bigdata.format.parquet.internal.schema.Leaf;
+import com.libdbm.bigdata.format.parquet.internal.schema.Levels;
+import com.libdbm.bigdata.format.parquet.internal.schema.Node;
+import com.libdbm.bigdata.format.parquet.internal.schema.Tree;
 import com.libdbm.bigdata.format.parquet.internal.thrift.ConvertedType;
 import com.libdbm.bigdata.format.parquet.internal.thrift.LogicalType.Tag;
 import com.libdbm.bigdata.format.parquet.internal.thrift.Repetition;
 import com.libdbm.bigdata.format.parquet.internal.thrift.SchemaElement;
 
 import java.nio.ByteBuffer;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.function.Function;
 
 /**
@@ -244,7 +255,7 @@ public final class Dremel {
     }
 
     private static Field nested(final String name, final DataType type, final boolean nullable,
-                                final List<Field> children) {
+            final List<Field> children) {
         return new Field(name, type, nullable, Map.of(), null, children, null, null, null);
     }
 
@@ -525,7 +536,7 @@ public final class Dremel {
      * @param type        the leaf's type
      */
     public record Raw(List<Object> values, int[] repetitions, int[] definitions, int definition, int repetition,
-                      DataType type) {
+            DataType type) {
     }
 
     /**

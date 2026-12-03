@@ -10,7 +10,7 @@ package com.libdbm.bigdata.format.parquet.internal.thrift;
  * @param statistics         the page's statistics, or null
  */
 public record DataPageHeader(int values, Encoding encoding, Encoding definitionEncoding,
-                             Encoding repetitionEncoding, Statistics statistics) implements Struct {
+        Encoding repetitionEncoding, Statistics statistics) implements Struct {
 
     /**
      * Read the struct.

@@ -181,7 +181,8 @@ class AppendTests {
     void testFilesWithNoFieldIdsSetTheNameMapping() throws IOException {
         // A table another engine made, with no name mapping.
         final var latest = Tables.latest(path);
-        @SuppressWarnings("unchecked") final var json = (Map<String, Object>) ok(JSON.parse(Files.readString(latest),
+        @SuppressWarnings("unchecked")
+        final var json = (Map<String, Object>) ok(JSON.parse(Files.readString(latest),
                 true));
         final var properties = new LinkedHashMap<>((Map<?, ?>) json.get("properties"));
         assertNotNull(properties.remove("schema.name-mapping.default"));
@@ -245,7 +246,7 @@ class AppendTests {
         final var before = snapshots(path).size();
         failsWith(new IcebergWriter(IcebergOptions.defaults()).append(STORAGE, root, List.of(new IcebergFile(
                 file.location(), Map.of("id", 5L)))), Kind.INVALID, "is partitioned by bucket[4] of id, and an "
-                + "append of files takes identity partitions only");
+                        + "Iceberg append takes identity partitions only");
         assertEquals(before, snapshots(path).size());
     }
 

@@ -1,11 +1,5 @@
 package com.libdbm.bigdata.sql;
 
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import com.libdbm.bigdata.core.DataType;
 import com.libdbm.bigdata.core.FilterOp;
 import com.libdbm.bigdata.core.RowFilter;
@@ -16,15 +10,27 @@ import com.libdbm.bigdata.sql.internal.logical.LogicalExpression;
 import com.libdbm.bigdata.sql.internal.logical.LogicalPlan;
 import com.libdbm.bigdata.sql.internal.planner.PhysicalPlanBuilder;
 import com.libdbm.bigdata.sql.internal.planner.Pushdown;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Grouping sets in one aggregate pass. Every set is computed in a pass over the input, and each answers as the UNION
@@ -151,7 +157,8 @@ class GroupingPassTests {
                 15L, DataType.INT64));
         final Function<List<List<Integer>>, LogicalPlan> filtered = sets -> Pushdown.filter(new LogicalPlan.Filter(
                 new LogicalPlan.Aggregate(new LogicalPlan.Scan("t", "t", table.schema()), List.of(g), List.of(),
-                        List.of(), sets), predicate), new PhysicalPlanBuilder(new Catalog(), EngineOptions.defaults()));
+                        List.of(), sets),
+                predicate), new PhysicalPlanBuilder(new Catalog(), EngineOptions.defaults()));
         assertNull(scan(filtered.apply(List.of(List.of(0), List.of()))).filter());
         assertEquals(RowFilter.compare("g", FilterOp.GT, 15L), scan(filtered.apply(List.of(List.of(0), List.of(0))))
                 .filter());

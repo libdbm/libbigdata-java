@@ -6,7 +6,14 @@ import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.core.internal.Counters;
 import com.libdbm.bigdata.core.internal.Limits;
 import com.libdbm.bigdata.core.internal.Malformed;
-import com.libdbm.bigdata.format.delta.DeltaLog.*;
+import com.libdbm.bigdata.format.delta.DeltaLog.Action;
+import com.libdbm.bigdata.format.delta.DeltaLog.Add;
+import com.libdbm.bigdata.format.delta.DeltaLog.Domain;
+import com.libdbm.bigdata.format.delta.DeltaLog.Metadata;
+import com.libdbm.bigdata.format.delta.DeltaLog.Protocol;
+import com.libdbm.bigdata.format.delta.DeltaLog.Remove;
+import com.libdbm.bigdata.format.delta.DeltaLog.Snapshot;
+import com.libdbm.bigdata.format.delta.DeltaLog.Transaction;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Storage;
 import com.libdbm.bigdata.util.JSON;
@@ -16,7 +23,12 @@ import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -130,7 +142,7 @@ public final class Replay {
      * @param apply   what to do with each line, blank ones included
      */
     public static void commits(final Storage storage, final Location root, final List<Location> paths,
-                               final Consumer<String> apply) {
+            final Consumer<String> apply) {
         if (paths.isEmpty()) {
             return;
         }
@@ -203,7 +215,7 @@ public final class Replay {
      * @param apply   what to do with each line, blank ones included; false to stop reading
      */
     public static void lines(final Storage storage, final Location path, final boolean commit, final long most,
-                             final long longest, final Predicate<String> apply) {
+            final long longest, final Predicate<String> apply) {
         final var input = Malformed.unwrap(storage.open(path));
         try (input; var chunks = input.stream()) {
             if (input.length() == 0) {
@@ -221,7 +233,7 @@ public final class Replay {
      * walks them.
      */
     private static void walk(final Location path, final Iterator<Result<byte[], ErrorDetails>> chunks,
-                             final long most, final long longest, final Predicate<String> apply) {
+            final long most, final long longest, final Predicate<String> apply) {
         var total = 0L;
         final var line = new ByteArrayOutputStream();
         while (chunks.hasNext()) {

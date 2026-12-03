@@ -92,7 +92,7 @@ public final class Features {
     }
 
     private static Optional<String> unknown(final String role, final List<String> features,
-                                            final Set<String> supported) {
+            final Set<String> supported) {
         if (features != null) {
             for (final var feature : features) {
                 if (!supported.contains(feature)) {

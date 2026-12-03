@@ -1,9 +1,17 @@
 package com.libdbm.bigdata.sql.internal.physical;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
 import com.libdbm.bigdata.core.internal.Key;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.sql.EngineOptions;
-import com.libdbm.bigdata.sql.internal.*;
+import com.libdbm.bigdata.sql.internal.Batch;
+import com.libdbm.bigdata.sql.internal.Deadline;
+import com.libdbm.bigdata.sql.internal.MemoryManager;
+import com.libdbm.bigdata.sql.internal.Operator;
+import com.libdbm.bigdata.sql.internal.PhysicalPlan;
 import com.libdbm.bigdata.sql.internal.Runner.Scope;
 import com.libdbm.bigdata.sql.internal.spill.Codec;
 import com.libdbm.bigdata.sql.internal.spill.Rows;
@@ -11,7 +19,13 @@ import com.libdbm.bigdata.sql.internal.spill.Session;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalLong;
+import java.util.Set;
 import java.util.function.Supplier;
 
 /**
@@ -29,7 +43,7 @@ import java.util.function.Supplier;
  * @param options  the engine's settings, for the caps and the spill threshold
  */
 public record PhysicalRecursive(PhysicalPlan anchor, PhysicalPlan step, Working working, boolean distinct,
-                                Schema schema, EngineOptions options) implements PhysicalPlan {
+        Schema schema, EngineOptions options) implements PhysicalPlan {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(PhysicalRecursive.class);
 
@@ -124,10 +138,7 @@ public record PhysicalRecursive(PhysicalPlan anchor, PhysicalPlan step, Working 
                 if (held == null) {
                     throw new IllegalStateException("A working table read outside its step");
                 }
-                final var opened = held.read();
-                if (!(opened instanceof Ok<Codec.Reader, ErrorDetails>(var reader))) {
-                    return opened.cast();
-                }
+                final var reader = Malformed.unwrap(held.read());
                 rows = reader;
             }
             // A spilled batch comes back under the run's schema: restated, it keeps the working table's.
@@ -180,37 +191,22 @@ public record PhysicalRecursive(PhysicalPlan anchor, PhysicalPlan step, Working 
         @Override
         public Result<Optional<Batch>, ErrorDetails> next() {
             while (!done) {
-                final var checked = Deadline.check();
-                if (!checked.ok()) {
-                    return checked.cast();
-                }
+                Malformed.unwrap(Deadline.check());
                 if (!started) {
                     started = true;
                     fresh = rows();
                     input = scope.run(plan.anchor()::execute);
                 }
                 if (input == null) {
-                    final var begun = iterate();
-                    if (!begun.ok()) {
-                        return begun.cast();
-                    }
+                    Malformed.unwrap(iterate());
                     continue;
                 }
-                final var pulled = input.next();
-                if (!(pulled instanceof Ok<Optional<Batch>, ErrorDetails>(var next))) {
-                    return pulled;
-                }
+                final var next = Malformed.unwrap(input.next());
                 if (next.isEmpty()) {
-                    final var ended = end();
-                    if (!ended.ok()) {
-                        return ended.cast();
-                    }
+                    Malformed.unwrap(end());
                     continue;
                 }
-                final var kept = kept(next.get());
-                if (!(kept instanceof Ok<Batch, ErrorDetails>(var batch))) {
-                    return kept.cast();
-                }
+                final var batch = Malformed.unwrap(kept(next.get()));
                 if (batch.rows() == 0) {
                     continue;
                 }
@@ -220,10 +216,7 @@ public record PhysicalRecursive(PhysicalPlan anchor, PhysicalPlan step, Working 
                     return Result.fail(Kind.LIMIT, "A recursive CTE produced more than maxOutputRows=" + max
                             + " rows");
                 }
-                final var added = fresh.add(batch);
-                if (!added.ok()) {
-                    return added.cast();
-                }
+                Malformed.unwrap(fresh.add(batch));
                 return Result.ok(Optional.of(batch));
             }
             return Result.ok(Optional.empty());

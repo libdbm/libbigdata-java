@@ -67,7 +67,7 @@ public final class RLE {
      * @throws IllegalArgumentException for a width outside 0 to 32, a programming error
      */
     public static int[] decode(final byte[] data, final int offset, final int length, final int width,
-                               final int bound) {
+            final int bound) {
         return decode(data, offset, length, width, false, bound, -1);
     }
 
@@ -91,7 +91,7 @@ public final class RLE {
      * @throws IllegalArgumentException for a width outside 0 to 32, a programming error
      */
     public static int[] decode(final byte[] data, final int offset, final int length, final int width,
-                               final boolean prefixed, final int bound, final int limit) {
+            final boolean prefixed, final int bound, final int limit) {
         if (width < 0 || width > 32) {
             throw new IllegalArgumentException("Invalid bit width: " + width);
         }
@@ -145,7 +145,7 @@ public final class RLE {
      * @throws IllegalArgumentException for a width outside 1 to 8, a programming error
      */
     public static Decoded levels(final byte[] data, final int offset, final int length, final int width,
-                                 final int count, final byte[] into, final int max) {
+            final int count, final byte[] into, final int max) {
         if (width < 1 || width > 8) {
             throw new IllegalArgumentException("Level bit width must be 1 to 8: " + width);
         }
@@ -211,7 +211,7 @@ public final class RLE {
      * @return how many values the data held
      */
     public static int decode(final byte[] data, final int offset, final int length, final int width,
-                             final int count, final int[] into) {
+            final int count, final int[] into) {
         if (width < 0 || width > 32) {
             throw Malformed.corrupt("Invalid bit width: " + width);
         }
@@ -289,7 +289,7 @@ public final class RLE {
      * @param start  the index in {@code out} of the first value
      */
     public static void booleans(final byte[] data, final int offset, final int length, final int count,
-                                final byte[] out, final int start) {
+            final byte[] out, final int start) {
         final long size = length < 4 ? -1 : new ByteReader(data, offset, length, LABEL).int32() & 0xFFFFFFFFL;
         if (size < 0 || size > length - 4) {
             throw Malformed.corrupt("RLE boolean run of " + size + " bytes overruns its " + length + "-byte page");

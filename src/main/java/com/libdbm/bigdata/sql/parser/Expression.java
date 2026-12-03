@@ -240,7 +240,7 @@ public sealed interface Expression {
      * @param window    the window of {@code OVER}; null for a call that is no window function
      */
     record Call(String name, List<Expression> arguments, boolean distinct, Expression filter,
-                List<Statement.Order> orders, Window window) implements Expression {
+            List<Statement.Order> orders, Window window) implements Expression {
 
         /**
          * Checks the name and copies the arguments and orders.
@@ -268,7 +268,7 @@ public sealed interface Expression {
          * @param orders    the ORDER BY inside the call, empty for none
          */
         public Call(final String name, final List<Expression> arguments, final boolean distinct,
-                    final Expression filter, final List<Statement.Order> orders) {
+                final Expression filter, final List<Statement.Order> orders) {
             this(name, arguments, distinct, filter, orders, null);
         }
 
@@ -281,7 +281,7 @@ public sealed interface Expression {
          * @param filter    the filter condition; null for none
          */
         public Call(final String name, final List<Expression> arguments, final boolean distinct,
-                    final Expression filter) {
+                final Expression filter) {
             this(name, arguments, distinct, filter, List.of(), null);
         }
     }
@@ -445,7 +445,8 @@ public sealed interface Expression {
      * @param negated whether {@code NOT} precedes {@code IN}
      */
     record In(Expression operand, List<Expression> values, Statement.Select select, boolean negated)
-            implements Expression {
+            implements
+                Expression {
 
         /**
          * Checks the operand and copies the values.
@@ -506,7 +507,8 @@ public sealed interface Expression {
      * @param select   the subquery
      */
     record Quantified(Expression operand, Binary.Operator operator, boolean all, Statement.Select select)
-            implements Expression {
+            implements
+                Expression {
 
         /**
          * Checks the components.

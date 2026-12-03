@@ -1,25 +1,36 @@
 package com.libdbm.bigdata.sql.internal.physical;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FloatColumn;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.sql.EngineOptions;
 import com.libdbm.bigdata.sql.SQLEngine;
 import com.libdbm.bigdata.sql.internal.Kernels;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.math.BigInteger;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The state each aggregate keeps across a table's groups. COUNT, SUM, AVG,
@@ -114,7 +125,7 @@ class StatesTests {
      * value: the column of the first is the column of the second's results.
      */
     private static void feeds(final States state, final Supplier<Accumulator> make,
-                              final DataType type, final int groups, final List<Column> batches) {
+            final DataType type, final int groups, final List<Column> batches) {
         final var accumulators = new ArrayList<Accumulator>();
         for (var g = 0; g < groups; g++) {
             accumulators.add(make.get());
@@ -152,11 +163,11 @@ class StatesTests {
                     typed.toString());
             // A decimal past 18 digits and a boolean have no buffer the states read: a value at a time.
             assertEquals(List.of(new Choice("accumulator", false, "a decimal batch is read boxed"),
-                            new Choice("accumulator", false, "a boolean batch is read boxed"),
-                            new Choice("accumulator", false, "a decimal batch is read boxed"),
-                            new Choice("accumulator", false, "a decimal batch is read boxed"),
-                            new Choice("accumulator", false, "a boolean batch is read boxed"),
-                            new Choice("accumulator", false, "a boolean batch is read boxed")),
+                    new Choice("accumulator", false, "a boolean batch is read boxed"),
+                    new Choice("accumulator", false, "a decimal batch is read boxed"),
+                    new Choice("accumulator", false, "a decimal batch is read boxed"),
+                    new Choice("accumulator", false, "a boolean batch is read boxed"),
+                    new Choice("accumulator", false, "a boolean batch is read boxed")),
                     seen.stream().filter(choice -> !choice.typed()).toList());
             assertEquals(7, out.getFirst().size());
             agrees(engine, out.getFirst(), TYPED);

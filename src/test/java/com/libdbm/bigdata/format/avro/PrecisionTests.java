@@ -1,21 +1,21 @@
 package com.libdbm.bigdata.format.avro;
 
-import org.junit.jupiter.api.Test;
 import com.libdbm.bigdata.core.Decimal;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.format.avro.internal.Sink;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.MemoryStorage;
+import org.junit.jupiter.api.Test;
 
 import java.math.BigInteger;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * An Avro decimal past its declared precision: the reader refuses one a file holds, CORRUPT on bytes and on fixed

@@ -1,5 +1,21 @@
 package com.libdbm.bigdata.format.iceberg;
 
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.scan.ScanOptions;
+import com.libdbm.bigdata.storage.Fault;
+import com.libdbm.bigdata.storage.LocalCatalog;
+import com.libdbm.bigdata.storage.LocalStorage;
+import com.libdbm.bigdata.storage.Location;
+import com.libdbm.bigdata.storage.MemoryStorage;
+import com.libdbm.bigdata.storage.Paused;
+import com.libdbm.bigdata.storage.Storage;
+import com.libdbm.bigdata.storage.Stores;
+import com.libdbm.bigdata.util.JSON;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -9,10 +25,6 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.scan.ScanOptions;
-import com.libdbm.bigdata.storage.*;
-import com.libdbm.bigdata.util.JSON;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -21,16 +33,22 @@ import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static com.libdbm.bigdata.format.iceberg.Handmade.table;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Iceberg through Storage, on every store {@link Stores} gives (memory, local and any S3), memory faults, and a
@@ -264,8 +282,10 @@ class StorageTests {
         @Test
         void testACommitFailingBeforeItAppliesRemovesTheStagedFiles() {
             final var storage = new MemoryStorage((operation, location) -> operation == Fault.Operation.PUBLISH
-                    && metadata(location, 0) ? Optional.of(new Fault.Injection(new ErrorDetails(Kind.IO, "down"),
-                    false)) : Optional.empty());
+                    && metadata(location, 0)
+                            ? Optional.of(new Fault.Injection(new ErrorDetails(Kind.IO, "down"),
+                                    false))
+                            : Optional.empty());
             failsWith(WRITER.write(storage, ROOT, ids(1L, 2L)), Kind.IO);
             try (var entries = storage.list(ROOT, true)) {
                 assertEquals(List.of(), entries.toList());

@@ -1,10 +1,14 @@
 package com.libdbm.bigdata.format.iceberg;
 
-import org.junit.jupiter.api.*;
-import org.junit.jupiter.api.extension.RegisterExtension;
-import org.junit.jupiter.api.io.TempDir;
 import com.libdbm.bigdata.Measured;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FilterOp;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Counters;
 import com.libdbm.bigdata.format.avro.AvroOptions;
 import com.libdbm.bigdata.format.delta.DeltaMutations;
@@ -21,18 +25,33 @@ import com.libdbm.bigdata.sql.SQLEngine;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Mount;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.LongStream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link IcebergScan} and {@link IcebergFormat}: partition and statistics pruning, the format at a location, NaN above
@@ -230,7 +249,8 @@ class ScanTests {
         final var latest = ok(formats.open(LOCAL, root(), Context.empty()));
         assertInstanceOf(IcebergScan.class, latest);
         final var metadata = ok(IcebergCatalog.filesystem().current(LOCAL, root(), false)).orElseThrow();
-        @SuppressWarnings("unchecked") final var snapshots = (List<Map<String, Object>>) metadata.json().get("snapshots");
+        @SuppressWarnings("unchecked")
+        final var snapshots = (List<Map<String, Object>>) metadata.json().get("snapshots");
         final var first = ((Number) snapshots.getFirst().get("snapshot-id")).longValue();
         final var old = ok(formats.open(LOCAL, root(), Context.of(DEFAULTS.toBuilder().snapshot(first).build())));
         assertEquals(List.of(1L), ids(ok(old.read(ScanOptions.defaults()))));
@@ -304,15 +324,18 @@ class ScanTests {
         private List<Map<String, Object>> eager(final Predicate<Map<String, Object>> where) {
             final var table = ok(new IcebergReader(DEFAULTS).read(LOCAL, root(), ScanOptions.defaults()));
             return table.rows().stream().filter(where).map(found -> row("id", found.get("id"), "part",
-                    found.get("part"), "v", found.get("v"))).sorted(Comparator.comparing(found -> (Long) found
-                    .get("id"))).toList();
+                    found.get("part"), "v", found.get("v"))).sorted(Comparator.comparing(
+                            found -> (Long) found
+                                    .get("id")))
+                    .toList();
         }
 
         @Test
         void testTheManifestListRecordsPartitionSummaries() {
             partitioned();
             final var metadata = ok(IcebergCatalog.filesystem().current(LOCAL, root(), false)).orElseThrow();
-            @SuppressWarnings("unchecked") final var snapshots = (List<Map<String, Object>>) metadata.json().get("snapshots");
+            @SuppressWarnings("unchecked")
+            final var snapshots = (List<Map<String, Object>>) metadata.json().get("snapshots");
             final var list = Location.file(URI.create((String) snapshots.getLast().get("manifest-list")).getPath());
             final var bounds = new ArrayList<String>();
             try (var manifests = Manifests.list(LOCAL, list, AvroOptions.defaults())) {

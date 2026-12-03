@@ -1,12 +1,14 @@
 package com.libdbm.bigdata.sql;
 
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.RegisterExtension;
-import org.junit.jupiter.api.io.TempDir;
 import com.libdbm.bigdata.Measured;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Decimal;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.StringColumn;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Counters;
 import com.libdbm.bigdata.dataframe.DataFrame;
 import com.libdbm.bigdata.format.parquet.ParquetOptions;
@@ -14,6 +16,11 @@ import com.libdbm.bigdata.format.parquet.ParquetWriter;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Mount;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.math.BigInteger;
@@ -26,10 +33,10 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.LongStream;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Files in SQL and {@link SQLEngine#register(String, Location)}: lazy file scans, Parquet queries and planner details,
@@ -135,8 +142,9 @@ class FileTests {
     private String parquet(final String name, final int n, final int size) {
         final var ids = IntStream.range(0, n).mapToObj(i -> (long) i).toList();
         final var table = ok(Table.of("t", List.of(ok(IntegerColumn.of("id", DataType.INT64, ids, false)),
-                ok(StringColumn.of("name", ids.stream().map(i -> "n" + i).toList(), false))), new Schema(List.of(
-                Field.of("id", DataType.INT64, false), Field.of("name", DataType.STRING, false)))));
+                ok(StringColumn.of("name", ids.stream().map(i -> "n" + i).toList(), false))),
+                new Schema(List.of(
+                        Field.of("id", DataType.INT64, false), Field.of("name", DataType.STRING, false)))));
         ok(new ParquetWriter(ParquetOptions.builder().rows(size).build()).write(new LocalStorage(),
                 Location.file(directory.resolve(name).toString()), table));
         return name;

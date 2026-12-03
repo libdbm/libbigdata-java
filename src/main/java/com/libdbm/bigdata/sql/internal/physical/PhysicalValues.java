@@ -1,12 +1,28 @@
 package com.libdbm.bigdata.sql.internal.physical;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Decimal;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
 import com.libdbm.bigdata.core.internal.Columns;
-import com.libdbm.bigdata.sql.internal.*;
+import com.libdbm.bigdata.core.internal.Malformed;
+import com.libdbm.bigdata.sql.internal.Batch;
+import com.libdbm.bigdata.sql.internal.Deadline;
+import com.libdbm.bigdata.sql.internal.Kernels;
+import com.libdbm.bigdata.sql.internal.Operator;
+import com.libdbm.bigdata.sql.internal.PhysicalPlan;
 import com.libdbm.bigdata.sql.internal.expression.PhysicalExpression;
 
 import java.math.BigInteger;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalLong;
 
 /**
  * Literal rows, {@code VALUES (1), (2)}, and the one-row source a SELECT with no FROM reads.
@@ -76,17 +92,14 @@ public record PhysicalValues(List<List<PhysicalExpression>> rows, Schema schema)
                 final var values = new LinkedHashMap<String, Object>();
                 for (var i = 0; i < row.size(); i++) {
                     final var cell = row.get(i);
-                    final var evaluated = cell.evaluate(empty, 0);
-                    if (!(evaluated instanceof Ok<Object, ErrorDetails>(var value))) {
-                        return evaluated.cast();
-                    }
+                    final var value = Malformed.unwrap(cell.evaluate(empty, 0));
                     // A decimal cell is an unscaled value at its own scale; as a Decimal it is restated at the
                     // column's, and under a float column it is read at its scale.
                     final var field = schema.get(i);
                     final var scale = cell.scale() == null ? 0 : cell.scale();
                     values.put(field.name(), !(value instanceof BigInteger unscaled) ? value
                             : field.type() == DataType.DECIMAL ? new Decimal(unscaled, scale)
-                            : field.type().floating() ? Kernels.toDouble(unscaled, scale) : value);
+                                    : field.type().floating() ? Kernels.toDouble(unscaled, scale) : value);
                 }
                 materialized.add(values);
             }

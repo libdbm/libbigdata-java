@@ -1,6 +1,15 @@
 package com.libdbm.bigdata.format.json;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Conversions;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Decimal;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Columns;
 import com.libdbm.bigdata.core.internal.Encodings;
 import com.libdbm.bigdata.util.JSON;
@@ -21,7 +30,6 @@ import java.util.Map;
 final class Records {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(Records.class);
-
 
     private final JSONOptions options;
 
@@ -161,7 +169,7 @@ final class Records {
      * @return the rows, or an Err of kind LIMIT
      */
     static Result<List<Map<String, Object>>, ErrorDetails> expand(final List<Map<String, Object>> records,
-                                                                  final Long max) {
+            final Long max) {
         final var expanded = new ArrayList<Map<String, Object>>();
         for (final var record : records) {
             final var arrays = new LinkedHashMap<String, List<?>>();
@@ -177,7 +185,7 @@ final class Records {
             for (var i = 0; i < count; i++) {
                 if (max != null && expanded.size() == max) {
                     return Result.fail(Kind.LIMIT, "JSON exceeds maxRows=" + max + " once expandArrays expands its "
-                            + "arrays into rows; pass maxRows: null to allow it");
+                            + "arrays into rows; pass ScanOptions.builder().maxRows(null) to allow it");
                 }
                 if (arrays.isEmpty()) {
                     expanded.add(record);
@@ -373,7 +381,7 @@ final class Records {
      * @return the table, empty for no records, or an Err of kind INVALID
      */
     static Result<Table, ErrorDetails> table(final Map<String, List<Object>> columns, final int rows,
-                                             final Schema schema, final boolean strict) {
+            final Schema schema, final boolean strict) {
         if (rows == 0) {
             return Result.ok(Table.empty("json_data", schema));
         }
@@ -444,7 +452,8 @@ final class Records {
      */
     Result<Map<String, Object>, ErrorDetails> object(final Object value, final String where) {
         if (value instanceof Map<?, ?> map) {
-            @SuppressWarnings("unchecked") final var record = (Map<String, Object>) map;
+            @SuppressWarnings("unchecked")
+            final var record = (Map<String, Object>) map;
             return Result.ok(record);
         }
         if (options.strict()) {
@@ -497,7 +506,7 @@ final class Records {
     }
 
     private ErrorDetails flatten(final Map<String, Object> object, final String prefix, final int depth,
-                                 final Target into) {
+            final Target into) {
         if (depth >= options.depth()) {
             return into.put(prefix, object);
         }
@@ -514,7 +523,7 @@ final class Records {
      * One member of an object at {@code depth} under {@code prefix}, flattened into {@code into}.
      */
     private ErrorDetails member(final String prefix, final String key, final Object value, final int depth,
-                                final Target into) {
+            final Target into) {
         final var name = prefix.isEmpty() ? key : prefix + options.separator() + key;
         return value instanceof Map<?, ?> nested ? flatten(cast(nested), name, depth + 1, into)
                 : into.put(name, value);

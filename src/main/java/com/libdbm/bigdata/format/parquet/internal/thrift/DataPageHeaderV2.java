@@ -14,7 +14,7 @@ package com.libdbm.bigdata.format.parquet.internal.thrift;
  * @param statistics       the page's statistics, or null
  */
 public record DataPageHeaderV2(int values, int nulls, int rows, Encoding encoding, int definitionLength,
-                               int repetitionLength, Boolean compressed, Statistics statistics) implements Struct {
+        int repetitionLength, Boolean compressed, Statistics statistics) implements Struct {
 
     /**
      * Read the struct.

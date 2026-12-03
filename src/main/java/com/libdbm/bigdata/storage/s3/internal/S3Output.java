@@ -1,6 +1,10 @@
 package com.libdbm.bigdata.storage.s3.internal;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Err;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Output;
 import org.slf4j.Logger;
@@ -9,7 +13,12 @@ import org.slf4j.LoggerFactory;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
@@ -256,7 +265,7 @@ public final class S3Output implements Output {
             final var checked = landed(tag(), false, error);
             if (!checked.ok()) {
                 LOGGER.warn("S3 upload {} of {} was not aborted, as its completion may have landed or may yet; if it"
-                                + " does not, its parts stay stored until the bucket's lifecycle removes them: {}", id,
+                        + " does not, its parts stay stored until the bucket's lifecycle removes them: {}", id,
                         location, checked.error().message());
             }
             return checked;

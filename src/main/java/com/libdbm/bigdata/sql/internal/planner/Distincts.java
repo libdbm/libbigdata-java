@@ -2,8 +2,8 @@ package com.libdbm.bigdata.sql.internal.planner;
 
 import com.libdbm.bigdata.core.ErrorDetails;
 import com.libdbm.bigdata.core.Kind;
-import com.libdbm.bigdata.core.Ok;
 import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.sql.parser.Expression;
 import com.libdbm.bigdata.sql.parser.Relation;
 import com.libdbm.bigdata.sql.parser.Statement;
@@ -37,14 +37,11 @@ final class Distincts {
      * @return the outer SELECT, or an Err: UNSUPPORTED with GROUP BY or a set operation, or the Err of listing a star
      */
     static Result<Statement.Select, ErrorDetails> rewrite(final LogicalPlanBuilder builder,
-                                                          final Statement.Select node) {
+            final Statement.Select node) {
         if (!node.groups().isEmpty() || !node.operations().isEmpty()) {
             return Result.fail(Kind.UNSUPPORTED, "DISTINCT ON with GROUP BY or a set operation is not supported");
         }
-        final var expanded = builder.listed(node);
-        if (!(expanded instanceof Ok<List<List<Statement.Item>>, ErrorDetails>(var lists))) {
-            return expanded.cast();
-        }
+        final var lists = Malformed.unwrap(builder.listed(node));
         final var listed = lists.stream().flatMap(List::stream).toList();
         final var inner = new ArrayList<Statement.Item>();
         for (var i = 0; i < listed.size(); i++) {

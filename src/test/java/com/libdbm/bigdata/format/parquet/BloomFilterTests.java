@@ -1,25 +1,36 @@
 package com.libdbm.bigdata.format.parquet;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FilterOp;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Counters;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.MemoryStorage;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.ProcessBuilder.Redirect;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 
+import static com.libdbm.bigdata.sql.Results.failsWith;
+import static com.libdbm.bigdata.sql.Results.ok;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
-import static com.libdbm.bigdata.sql.Results.failsWith;
-import static com.libdbm.bigdata.sql.Results.ok;
 
 /**
  * A column chunk's bloom filter prunes a row group whose statistics keep it, for an equality and an
@@ -199,9 +210,11 @@ class BloomFilterTests {
         final var sql = "SELECT string_agg(bloom_filter_excludes::VARCHAR, ',' ORDER BY row_group_id) FROM parquet_bloom_probe('"
                 + file + "', '%s', %s)";
         for (final var entry : List.of(List.of("n", "7", "true,true,true,true"), List.of("n", "8",
-                "false,false,false,false"), List.of("f", "7.0", "true,true,true,true"), List.of("s", "'v7'",
-                "true,true,true,true"), List.of("s", "'v8'", "false,false,false,false"), List.of("z", "7",
-                "true,true,true,true"))) {
+                "false,false,false,false"), List.of("f", "7.0", "true,true,true,true"),
+                List.of("s", "'v7'",
+                        "true,true,true,true"),
+                List.of("s", "'v8'", "false,false,false,false"), List.of("z", "7",
+                        "true,true,true,true"))) {
             final var process = new ProcessBuilder("duckdb", "-noheader", "-list", "-c",
                     sql.formatted(entry.get(0), entry.get(1))).redirectErrorStream(true).start();
             final var out = new String(process.getInputStream().readAllBytes()).strip();

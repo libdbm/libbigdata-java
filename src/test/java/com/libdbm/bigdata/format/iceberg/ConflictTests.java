@@ -1,5 +1,11 @@
 package com.libdbm.bigdata.format.iceberg;
 
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.scan.Mutations;
+import com.libdbm.bigdata.scan.ScanOptions;
+import com.libdbm.bigdata.storage.Location;
+import com.libdbm.bigdata.storage.Stores;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Timeout;
@@ -8,24 +14,36 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import com.libdbm.bigdata.core.ErrorDetails;
-import com.libdbm.bigdata.core.Result;
-import com.libdbm.bigdata.scan.Mutations;
-import com.libdbm.bigdata.scan.ScanOptions;
-import com.libdbm.bigdata.storage.Location;
-import com.libdbm.bigdata.storage.Stores;
 
 import java.net.URISyntaxException;
 import java.nio.file.Path;
-import java.util.*;
-import java.util.concurrent.*;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.OptionalLong;
+import java.util.Set;
+import java.util.concurrent.BrokenBarrierException;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.LongFunction;
 
+import static com.libdbm.bigdata.format.iceberg.DeleteTests.DEFAULTS;
+import static com.libdbm.bigdata.format.iceberg.DeleteTests.ids;
+import static com.libdbm.bigdata.format.iceberg.DeleteTests.mutations;
+import static com.libdbm.bigdata.format.iceberg.DeleteTests.plan;
+import static com.libdbm.bigdata.format.iceberg.DeleteTests.range;
+import static com.libdbm.bigdata.format.iceberg.DeleteTests.rows;
+import static com.libdbm.bigdata.format.iceberg.DeleteTests.text;
+import static com.libdbm.bigdata.format.iceberg.DeleteTests.write;
+import static com.libdbm.bigdata.sql.Results.ok;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static com.libdbm.bigdata.format.iceberg.DeleteTests.*;
-import static com.libdbm.bigdata.sql.Results.ok;
 
 /**
  * Mutations over tables another writer changed: an UPDATE in each mode over a Spark table with position and equality

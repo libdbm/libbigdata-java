@@ -1,9 +1,9 @@
 package com.libdbm.bigdata.storage;
 
+import com.libdbm.bigdata.storage.internal.Paths;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
-import com.libdbm.bigdata.storage.internal.Paths;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -14,7 +14,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Checks {@link Paths} against {@code paths.tsv}: the outputs of a reference path library for each operation, in

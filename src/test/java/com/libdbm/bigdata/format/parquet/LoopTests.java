@@ -1,19 +1,33 @@
 package com.libdbm.bigdata.format.parquet;
 
+import com.libdbm.bigdata.core.Err;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.FilterOp;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.scan.ScanOptions;
+import com.libdbm.bigdata.storage.Fault;
+import com.libdbm.bigdata.storage.LocalStorage;
+import com.libdbm.bigdata.storage.Location;
+import com.libdbm.bigdata.storage.MemoryStorage;
+import com.libdbm.bigdata.storage.Storage;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.scan.ScanOptions;
-import com.libdbm.bigdata.storage.*;
 
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import static com.libdbm.bigdata.sql.Results.ok;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static com.libdbm.bigdata.sql.Results.ok;
 
 /**
  * One row-group loop and one reader of a group for {@code read} and {@code batches}, so {@code read} collects its
@@ -61,7 +75,7 @@ class LoopTests {
      * The batches of {@code location} as one table, or their failure.
      */
     private static Result<Table, ErrorDetails> collected(final Storage storage, final Location location,
-                                                         final ScanOptions scan) {
+            final ScanOptions scan) {
         final var tables = new ArrayList<Table>();
         try (var batches = reader(1).batches(storage, location, 700, scan)) {
             for (final var batch : (Iterable<Result<Table, ErrorDetails>>) batches::iterator) {

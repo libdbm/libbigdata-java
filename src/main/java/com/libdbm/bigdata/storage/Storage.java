@@ -35,15 +35,15 @@ public interface Storage {
      * @return the location to read, or an Err of kind DENIED or UNSUPPORTED as above
      */
     static Result<Location, ErrorDetails> confined(final Storage storage, final Location root,
-                                                   final Location location, final String label, final boolean external) {
+            final Location location, final String label, final boolean external) {
         final var local = location != null && location.scheme().equals(root.scheme())
                 && location.authority().equals(root.authority());
         if (!local) {
             return external
                     ? Result.fail(Kind.UNSUPPORTED,
-                    "No storage for \"" + label + "\" (the table is on " + root.scheme() + ")")
+                            "No storage for \"" + label + "\" (the table is on " + root.scheme() + ")")
                     : Result.fail(Kind.DENIED, "Access denied: \"" + label + "\" resolves outside \"" + root
-                    + "\" (pass allowExternalPaths to permit external locations)");
+                            + "\" (pass allowExternalPaths to permit external locations)");
         }
         if (external) {
             return Result.ok(location);

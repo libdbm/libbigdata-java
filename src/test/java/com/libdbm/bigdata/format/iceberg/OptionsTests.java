@@ -1,6 +1,5 @@
 package com.libdbm.bigdata.format.iceberg;
 
-import org.junit.jupiter.api.Test;
 import com.libdbm.bigdata.core.ErrorDetails;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Result;
@@ -8,6 +7,7 @@ import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.format.avro.AvroCodec;
 import com.libdbm.bigdata.format.avro.AvroOptions;
 import com.libdbm.bigdata.format.parquet.ParquetOptions;
+import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -15,9 +15,14 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link IcebergOptions}, {@link IcebergWriteMode}, the failure style and the fixtures: the defaults, the builder
@@ -148,7 +153,7 @@ class OptionsTests {
     @Test
     void testTheFixturesAreOnTheClassPath() throws IOException {
         for (final var name : List.of("README.md", "pyiceberg_written/metadata/00002-8dde982a-9ed0-4db0-9ca2-"
-                        + "f9515bb62f64.metadata.json", "spark_deletes/metadata/version-hint.text",
+                + "f9515bb62f64.metadata.json", "spark_deletes/metadata/version-hint.text",
                 "spark_deletes/metadata/.v4.metadata.json.crc")) {
             try (InputStream input = OptionsTests.class.getResourceAsStream(name)) {
                 assertTrue(input != null && input.readAllBytes().length > 0, name);

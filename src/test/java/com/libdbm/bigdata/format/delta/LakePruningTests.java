@@ -1,5 +1,18 @@
 package com.libdbm.bigdata.format.delta;
 
+import com.libdbm.bigdata.Measured;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Decimal;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FilterOp;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.core.internal.Counters;
+import com.libdbm.bigdata.format.delta.DeltaLog.Add;
+import com.libdbm.bigdata.format.delta.internal.Files;
+import com.libdbm.bigdata.sql.EngineOptions;
+import com.libdbm.bigdata.sql.SQLEngine;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -8,13 +21,6 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import com.libdbm.bigdata.Measured;
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.core.internal.Counters;
-import com.libdbm.bigdata.format.delta.DeltaLog.Add;
-import com.libdbm.bigdata.format.delta.internal.Files;
-import com.libdbm.bigdata.sql.EngineOptions;
-import com.libdbm.bigdata.sql.SQLEngine;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -24,11 +30,15 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.format.delta.FixtureTests.LOCAL;
 import static com.libdbm.bigdata.format.delta.FixtureTests.location;
-import static com.libdbm.bigdata.format.delta.ReaderTests.*;
+import static com.libdbm.bigdata.format.delta.ReaderTests.row;
+import static com.libdbm.bigdata.format.delta.ReaderTests.schema;
+import static com.libdbm.bigdata.format.delta.ReaderTests.table;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Delta skips files by date, timestamp and decimal bounds, and a timestamp maximum truncated to milliseconds still

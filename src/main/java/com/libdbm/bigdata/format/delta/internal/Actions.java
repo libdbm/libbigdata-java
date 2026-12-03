@@ -1,11 +1,21 @@
 package com.libdbm.bigdata.format.delta.internal;
 
 import com.libdbm.bigdata.core.internal.Malformed;
-import com.libdbm.bigdata.format.delta.DeltaLog.*;
+import com.libdbm.bigdata.format.delta.DeltaLog.Action;
+import com.libdbm.bigdata.format.delta.DeltaLog.Add;
+import com.libdbm.bigdata.format.delta.DeltaLog.Domain;
+import com.libdbm.bigdata.format.delta.DeltaLog.Metadata;
+import com.libdbm.bigdata.format.delta.DeltaLog.Protocol;
+import com.libdbm.bigdata.format.delta.DeltaLog.Remove;
+import com.libdbm.bigdata.format.delta.DeltaLog.Transaction;
 import com.libdbm.bigdata.format.delta.DeltaLog.Vector;
 import com.libdbm.bigdata.util.JSON;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 /**
  * The JSON of the log's actions, read and written, and the dispatch of a log line to its action. {@code txn} and

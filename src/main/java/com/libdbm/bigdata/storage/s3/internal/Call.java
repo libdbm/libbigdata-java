@@ -21,7 +21,7 @@ import java.util.Map;
  * @param limit     the most bytes the reply's body may hold ({@link Request#limit})
  */
 public record Call(String operation, String method, Location location, String key, Map<String, String> query,
-                   Map<String, String> headers, byte[] body, int offset, int count, boolean safe, int limit) {
+        Map<String, String> headers, byte[] body, int offset, int count, boolean safe, int limit) {
 
     private static final byte[] EMPTY = new byte[0];
 

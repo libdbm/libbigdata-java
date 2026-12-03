@@ -1,12 +1,5 @@
 package com.libdbm.bigdata.dataframe;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import com.libdbm.bigdata.core.FilterOp;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.RowFilter;
@@ -23,6 +16,13 @@ import com.libdbm.bigdata.sql.internal.physical.PhysicalProjection;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.MemoryStorage;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -34,9 +34,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.IntStream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The Arrow entry points of the DataFrame: the read, batches and write overloads taking {@link ArrowOptions}, over
@@ -261,7 +266,7 @@ class ArrowIOTests {
         // before it is read, even by a terminal that streams and so sets no result cap.
         final var blocked = ok(DataFrame.read(local, path, ArrowOptions.defaults(), ScanOptions.builder()
                 .maxBytes(64L).build()));
-        failsWith(blocked.count(), Kind.LIMIT, "exceeds maxBlockBytes=64");
+        failsWith(blocked.count(), Kind.LIMIT, "exceeds maxBytes=64");
         assertEquals(1000L, ok(ok(DataFrame.read(local, path, ArrowOptions.defaults(), ScanOptions.builder()
                 .maxRows(10L).build())).count()));
     }
@@ -282,7 +287,7 @@ class ArrowIOTests {
         // The scan's maxBytes is the block cap of the batches.
         try (var batches = DataFrame.batches(local, path, ArrowOptions.defaults(), 64, ScanOptions.builder()
                 .maxBytes(64L).build())) {
-            failsWith(batches.toList().getFirst(), Kind.LIMIT, "exceeds maxBlockBytes=64");
+            failsWith(batches.toList().getFirst(), Kind.LIMIT, "exceeds maxBytes=64");
         }
     }
 

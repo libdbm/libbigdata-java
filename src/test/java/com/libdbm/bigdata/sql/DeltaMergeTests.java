@@ -1,10 +1,10 @@
 package com.libdbm.bigdata.sql;
 
-import org.junit.jupiter.api.*;
-import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.BoolColumn;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.format.delta.DeltaMutations;
 import com.libdbm.bigdata.format.delta.DeltaOptions;
 import com.libdbm.bigdata.format.delta.DeltaWriter;
@@ -16,16 +16,34 @@ import com.libdbm.bigdata.format.parquet.ParquetOptions;
 import com.libdbm.bigdata.format.parquet.ParquetWriter;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.Location;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.OptionalLong;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static com.libdbm.bigdata.sql.DeltaSQLTests.*;
+import static com.libdbm.bigdata.sql.DeltaSQLTests.LOCAL;
+import static com.libdbm.bigdata.sql.DeltaSQLTests.by;
+import static com.libdbm.bigdata.sql.DeltaSQLTests.read;
+import static com.libdbm.bigdata.sql.DeltaSQLTests.row;
+import static com.libdbm.bigdata.sql.DeltaSQLTests.table;
+import static com.libdbm.bigdata.sql.DeltaSQLTests.writable;
+import static com.libdbm.bigdata.sql.DeltaSQLTests.write;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * SQL MERGE on Delta tables, through the engine and the {@code delta} format's mutations: the upsert and the matched
@@ -190,7 +208,7 @@ class DeltaMergeTests {
         void testOversizedMERGESubquerySourceFailsLoudNoOOM() {
             try (var capped = capped(2)) {
                 failsWith(capped.execute("MERGE INTO '" + table + "' t USING (SELECT * FROM '" + source + "') s "
-                                + "ON t.id = s.id WHEN MATCHED THEN UPDATE SET * WHEN NOT MATCHED THEN INSERT *"), Kind.LIMIT,
+                        + "ON t.id = s.id WHEN MATCHED THEN UPDATE SET * WHEN NOT MATCHED THEN INSERT *"), Kind.LIMIT,
                         "maxRows");
             }
         }
@@ -271,8 +289,8 @@ class DeltaMergeTests {
             // 30 twice matches no target row: both rows are inserted.
             ok(engine.execute("MERGE INTO '" + path + "' t USING '" + repeated(2, 30, 30) + "' s ON t.id = s.key"
                     + merge));
-            assertEquals(List.of("1 n1", "2 r2-0", "30 r30-1", "30 r30-2"), read.get().rows().stream().map(row ->
-                    row.get("id") + " " + row.get("name")).sorted().toList());
+            assertEquals(List.of("1 n1", "2 r2-0", "30 r30-1", "30 r30-2"),
+                    read.get().rows().stream().map(row -> row.get("id") + " " + row.get("name")).sorted().toList());
             // 1 twice matches a target row: which value would it take?
             failsWith(engine.execute("MERGE INTO '" + path + "' t USING '" + repeated(1, 1) + "' s ON t.id = s.key"
                     + merge), Kind.INVALID, "cardinality");
@@ -322,8 +340,9 @@ class DeltaMergeTests {
                     + "WHEN NOT MATCHED THEN INSERT *"));
             // Matched: the name joins both, and the row moves to partition 7 + 2.
             assertEquals(List.of("0 n0 0", "1 n1 1", "2 n2-a 9", "20 c 9", "3 n3 0", "4 n4 1", "5 n5-b 13", "6 n6 0",
-                    "7 n7 1"), DMLTests.lines(ok(new IcebergReader(IcebergOptions.defaults()).read(LOCAL, root,
-                    ScanOptions.defaults()))));
+                    "7 n7 1"),
+                    DMLTests.lines(ok(new IcebergReader(IcebergOptions.defaults()).read(LOCAL, root,
+                            ScanOptions.defaults()))));
         }
 
         @Nested

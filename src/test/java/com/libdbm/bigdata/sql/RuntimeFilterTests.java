@@ -1,7 +1,5 @@
 package com.libdbm.bigdata.sql;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 import com.libdbm.bigdata.core.DataType;
 import com.libdbm.bigdata.core.Field;
 import com.libdbm.bigdata.core.Schema;
@@ -13,16 +11,22 @@ import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.sql.internal.physical.Choice;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.math.BigInteger;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
 
+import static com.libdbm.bigdata.sql.Results.ok;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static com.libdbm.bigdata.sql.Results.ok;
 
 /**
  * A hash join's build keys narrow its probe side's file scan before it opens.
@@ -77,8 +81,9 @@ class RuntimeFilterTests {
             rows.add(row);
         }
         return ok(Table.rows("f", rows, new Schema(List.of(Field.of("id", DataType.INT64), Field.of("k",
-                DataType.INT64), Field.of("s", DataType.STRING), Field.of("r", DataType.INT32), Field.of("v",
-                DataType.FLOAT64)))));
+                DataType.INT64), Field.of("s", DataType.STRING), Field.of("r", DataType.INT32),
+                Field.of("v",
+                        DataType.FLOAT64)))));
     }
 
     /**
@@ -227,8 +232,9 @@ class RuntimeFilterTests {
         final var sql = "SELECT COUNT(*) AS c, SUM(b.w) AS s FROM (SELECT k, u + 1 AS v FROM p) a JOIN b "
                 + "ON a.k = b.k AND a.v = b.v";
         final var spilled = EngineOptions.builder().external(true).threshold(64 << 10).directory(directory).build();
-        try (var engine = ok(SQLEngine.open(spilled)); var reference = ok(SQLEngine.open(EngineOptions.builder()
-                .unbounded(true).external(true).build()))) {
+        try (var engine = ok(SQLEngine.open(spilled));
+                var reference = ok(SQLEngine.open(EngineOptions.builder()
+                        .unbounded(true).external(true).build()))) {
             for (final var each : List.of(engine, reference)) {
                 ok(each.register("p", location));
                 ok(each.register("b", build));
@@ -273,7 +279,7 @@ class RuntimeFilterTests {
         dimension.add(Field.of("region", DataType.STRING));
         final var dim = ok(Table.rows("d", keys, new Schema(dimension)));
         try (var engine = ok(SQLEngine.open(EngineOptions.builder().unbounded(true).external(true).build()));
-             var reference = ok(SQLEngine.open(EngineOptions.unbounded()))) {
+                var reference = ok(SQLEngine.open(EngineOptions.unbounded()))) {
             ok(engine.register("f", location));
             ok(reference.register("f", fact));
             for (final var each : List.of(engine, reference)) {

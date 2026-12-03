@@ -1,18 +1,20 @@
 package com.libdbm.bigdata.format.dataset;
 
+import com.libdbm.bigdata.scan.ScanOptions;
+import com.libdbm.bigdata.storage.Location;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import com.libdbm.bigdata.scan.ScanOptions;
-import com.libdbm.bigdata.storage.Location;
 
 import java.util.function.BooleanSupplier;
 import java.util.stream.LongStream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.format.dataset.DiscoveryTests.ids;
 import static com.libdbm.bigdata.format.dataset.DiscoveryTests.parquet;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Footers held, not inputs: the schema pass closes every file it opens, so a stream holds open only the files it is
@@ -55,7 +57,7 @@ class AbandonedTests {
      * Starts a stream, takes its first batch and drops it, unclosed: once this returns, nothing refers to the stream.
      */
     private static void abandon(final DatasetReader reader, final StreamingTests.Watched storage,
-                                final Location root) {
+            final Location root) {
         final var stream = reader.batches(storage, root, 1000, ScanOptions.defaults());
         ok(stream.iterator().next());
     }

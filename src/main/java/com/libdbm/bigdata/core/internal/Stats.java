@@ -1,6 +1,10 @@
 package com.libdbm.bigdata.core.internal;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.Conversions;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.FloatColumn;
+import com.libdbm.bigdata.core.IntegerColumn;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;

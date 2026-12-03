@@ -1,6 +1,11 @@
 package com.libdbm.bigdata.sql.internal.planner;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Decimal;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.FilterOp;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.RowFilter;
 import com.libdbm.bigdata.sql.internal.BinaryOperator;
 import com.libdbm.bigdata.sql.internal.expression.PhysicalExpression;
 import com.libdbm.bigdata.sql.internal.expression.PhysicalLiteralExpression;
@@ -108,9 +113,8 @@ public final class Pruning {
      * The value of {@code side} when it folds to a literal, a decimal as a {@link Decimal}; else null.
      */
     private static Object constant(final LogicalExpression side, final PhysicalPlanBuilder builder) {
-        if (!(builder.expression(side, null) instanceof Ok<PhysicalExpression, ErrorDetails>(
-                PhysicalLiteralExpression literal
-        ))) {
+        if (!(builder.expression(side,
+                null) instanceof Ok<PhysicalExpression, ErrorDetails>(PhysicalLiteralExpression literal))) {
             return null;
         }
         if (literal.type() != DataType.DECIMAL) {

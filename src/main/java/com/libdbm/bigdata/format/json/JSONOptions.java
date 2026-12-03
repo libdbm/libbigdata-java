@@ -50,9 +50,9 @@ import java.util.Objects;
  *                       read is LIMIT; 2,048 by default, as for CSV
  */
 public record JSONOptions(boolean lines, boolean flatten, String separator, int depth, boolean infer, int sample,
-                          int limit, boolean expand, boolean pretty, boolean nulls, String encoding, boolean strict,
-                          int maxRecordBytes,
-                          int maxColumns) implements Source, Sink<Void> {
+        int limit, boolean expand, boolean pretty, boolean nulls, String encoding, boolean strict,
+        int maxRecordBytes,
+        int maxColumns) implements Source, Sink<Void> {
 
     /**
      * Throws {@link NullPointerException} for a missing separator or encoding.

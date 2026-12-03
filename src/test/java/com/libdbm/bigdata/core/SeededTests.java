@@ -1,7 +1,7 @@
 package com.libdbm.bigdata.core;
 
-import org.junit.jupiter.api.Test;
 import com.libdbm.bigdata.core.internal.Seeded;
+import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;

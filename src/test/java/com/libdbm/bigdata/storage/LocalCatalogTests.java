@@ -1,13 +1,13 @@
 package com.libdbm.bigdata.storage;
 
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
 import com.libdbm.bigdata.core.ErrorDetails;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.core.internal.Limits;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 import java.io.IOException;
 import java.io.RandomAccessFile;
@@ -19,7 +19,10 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Tests {@link LocalCatalog}: its registry, its locks and its contract. The tests that commit Delta and Iceberg tables
@@ -31,7 +34,7 @@ class LocalCatalogTests {
     private Path directory;
 
     private static Result<Void, ErrorDetails> put(final LocalCatalog catalog,
-                                                  final String key, final long version) {
+            final String key, final long version) {
         return catalog.guarded(key, transaction -> {
             transaction.put(key, version, null);
             return Result.ok(null);

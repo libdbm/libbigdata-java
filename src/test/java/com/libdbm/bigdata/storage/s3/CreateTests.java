@@ -1,13 +1,13 @@
 package com.libdbm.bigdata.storage.s3;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
 import com.libdbm.bigdata.core.ErrorDetails;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.storage.s3.internal.Request;
 import com.libdbm.bigdata.storage.s3.internal.Transport;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
@@ -20,11 +20,14 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Predicate;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
 import static com.libdbm.bigdata.storage.s3.FakeS3.at;
 import static com.libdbm.bigdata.storage.s3.ReadTests.bytes;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Tests the create of an {@link S3Storage}: single PUTs and multipart uploads, their completion, abort and the
@@ -152,7 +155,7 @@ class CreateTests {
         final var output = ok(fake.storage("http://store.test:9000", true, 2).create(at("k")));
         ok(output.write(bytes("new")));
         assertEquals("S3 create of s3://bucket/k may or may not have taken effect: S3 create of s3://bucket/k failed:"
-                        + " reset, and the HEAD checking it failed too: S3 create of s3://bucket/k failed: reset",
+                + " reset, and the HEAD checking it failed too: S3 create of s3://bucket/k failed: reset",
                 failsWith(output.commit(), Kind.INDETERMINATE).message());
     }
 
@@ -272,7 +275,7 @@ class CreateTests {
         final var output = ok(parted(fake, 1).create(at("big")));
         ok(output.write(filled(6 << 20, 4)));
         assertEquals("S3 create of s3://bucket/big may or may not have taken effect: S3 create of s3://bucket/big"
-                        + " failed: reset, and the HEAD checking it failed too: S3 create of s3://bucket/big failed: reset",
+                + " failed: reset, and the HEAD checking it failed too: S3 create of s3://bucket/big failed: reset",
                 failsWith(output.commit(), Kind.INDETERMINATE).message());
         output.abort();
         assertEquals(0, aborts());

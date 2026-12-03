@@ -3,8 +3,12 @@ package com.libdbm.bigdata.format.parquet.internal.writer;
 import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.format.parquet.ParquetOptions;
 import com.libdbm.bigdata.format.parquet.internal.encoding.Encoder;
-import com.libdbm.bigdata.format.parquet.internal.thrift.*;
+import com.libdbm.bigdata.format.parquet.internal.thrift.ColumnChunk;
+import com.libdbm.bigdata.format.parquet.internal.thrift.Encoding;
 import com.libdbm.bigdata.format.parquet.internal.thrift.LogicalType.DecimalType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.ParquetType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.Repetition;
+import com.libdbm.bigdata.format.parquet.internal.thrift.SchemaElement;
 import com.libdbm.bigdata.storage.Output;
 
 import java.util.HashSet;
@@ -34,7 +38,7 @@ final class Chunk {
      * {@link Malformed} (INVALID) for a null in a required column. Its page indexes, or null, go to {@code sink}.
      */
     static ColumnChunk write(final Output output, final SchemaElement element, final List<Object> values,
-                             final ParquetOptions options, final List<Indexes> sink) {
+            final ParquetOptions options, final List<Indexes> sink) {
         final var offset = output.position();
         final var encoding = choose(element.type(), values);
         final var optional = element.repetition() == Repetition.OPTIONAL;

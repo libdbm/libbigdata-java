@@ -1,6 +1,11 @@
 package com.libdbm.bigdata.sql.internal.planner;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.sql.internal.BinaryOperator;
 import com.libdbm.bigdata.sql.internal.logical.LogicalExpression;
 import com.libdbm.bigdata.sql.internal.logical.LogicalPlan;
@@ -9,7 +14,14 @@ import com.libdbm.bigdata.sql.parser.Expression;
 import com.libdbm.bigdata.sql.parser.Relation;
 import com.libdbm.bigdata.sql.parser.Statement;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import java.util.function.Supplier;
 
 /**
@@ -91,10 +103,7 @@ final class Laterals {
         return builder.inside(select.ctes(), () -> {
             final var names = new ArrayList<String>();
             for (final var relation : select.from()) {
-                final var found = names(relation);
-                if (!(found instanceof Ok<List<String>, ErrorDetails>(var value))) {
-                    return found.cast();
-                }
+                final var value = Malformed.unwrap(names(relation));
                 names.addAll(value);
             }
             for (final var item : select.items()) {
@@ -150,7 +159,7 @@ final class Laterals {
      * Unchanged when it reads none, so a subquery inside keeps the constant the engine ran it as.
      */
     private Result<Statement.Select, ErrorDetails> rewritten(final Statement.Select select, final List<Scope> scopes,
-                                                             final List<Field> left, final List<Field> outers, final String scope) {
+            final List<Field> left, final List<Field> outers, final String scope) {
         final var own = scope(select);
         if (!(own instanceof Ok<Scope, ErrorDetails>(var first))) {
             return own.cast();
@@ -165,55 +174,31 @@ final class Laterals {
                 items.add(item);
                 continue;
             }
-            final var walked = rewrite.walk(item.expression());
-            if (!(walked instanceof Ok<Expression, ErrorDetails>(var value))) {
-                return walked.cast();
-            }
+            final var value = Malformed.unwrap(rewrite.walk(item.expression()));
             items.add(new Statement.Item(value, item.alias()));
         }
         final var from = new ArrayList<Relation>(select.from().size());
         for (final var relation : select.from()) {
-            final var table = rewrite.table(relation);
-            if (!(table instanceof Ok<Relation, ErrorDetails>(var value))) {
-                return table.cast();
-            }
+            final var value = Malformed.unwrap(rewrite.table(relation));
             from.add(value);
         }
-        final var where = rewrite.maybe(select.where());
-        if (!(where instanceof Ok<Expression, ErrorDetails>(var condition))) {
-            return where.cast();
-        }
+        final var condition = Malformed.unwrap(rewrite.maybe(select.where()));
         final var groups = new ArrayList<Expression>(select.groups().size());
         for (final var group : select.groups()) {
-            final var walked = rewrite.walk(group);
-            if (!(walked instanceof Ok<Expression, ErrorDetails>(var value))) {
-                return walked.cast();
-            }
+            final var value = Malformed.unwrap(rewrite.walk(group));
             groups.add(value);
         }
-        final var having = rewrite.maybe(select.having());
-        if (!(having instanceof Ok<Expression, ErrorDetails>(var test))) {
-            return having.cast();
-        }
-        final var qualify = rewrite.maybe(select.qualify());
-        if (!(qualify instanceof Ok<Expression, ErrorDetails>(var filter))) {
-            return qualify.cast();
-        }
+        final var test = Malformed.unwrap(rewrite.maybe(select.having()));
+        final var filter = Malformed.unwrap(rewrite.maybe(select.qualify()));
         final var orders = new ArrayList<Statement.Order>(select.orders().size());
         for (final var order : select.orders()) {
-            final var walked = rewrite.walk(order.expression());
-            if (!(walked instanceof Ok<Expression, ErrorDetails>(var value))) {
-                return walked.cast();
-            }
+            final var value = Malformed.unwrap(rewrite.walk(order.expression()));
             orders.add(new Statement.Order(value, order.ascending(), order.nullsFirst()));
         }
         // A set operand is a query of its own beside this one.
         final var operations = new ArrayList<Statement.Operation>(select.operations().size());
         for (final var operation : select.operations()) {
-            final var nested = rewrite.nested(operation.select(), scopes);
-            if (!(nested instanceof Ok<Statement.Select, ErrorDetails>(var value))) {
-                return nested.cast();
-            }
+            final var value = Malformed.unwrap(rewrite.nested(operation.select(), scopes));
             operations.add(new Statement.Operation(operation.type(), value, operation.byName()));
         }
         if (!rewrite.changed) {
@@ -237,8 +222,8 @@ final class Laterals {
      * @return the join, or an Err: LIMIT past {@link #MOST} LATERAL joins, UNSUPPORTED for a form not decorrelated
      */
     Result<LogicalPlan, ErrorDetails> lateral(final LogicalPlan left,
-                                              final Supplier<Result<LogicalPlan, ErrorDetails>> again, final Relation.Derived node,
-                                              final Correlated correlated, final LogicalPlan.Join.Type type, final Expression on) {
+            final Supplier<Result<LogicalPlan, ErrorDetails>> again, final Relation.Derived node,
+            final Correlated correlated, final LogicalPlan.Join.Type type, final Expression on) {
         final var query = correlated.query();
         final var outers = correlated.outers();
         final var scope = correlated.scope();
@@ -318,7 +303,7 @@ final class Laterals {
             for (final var item : query.orders()) {
                 final var named = item.expression() instanceof Expression.Column(var qualifier, var column, var _)
                         && qualifier == null && query.items().stream().anyMatch(each -> column.equals(each.alias()))
-                        ? column : null;
+                                ? column : null;
                 final var name = named != null ? named : "\u0000order" + carried.size();
                 if (named == null) {
                     carried.add(new Statement.Item(item.expression(), name));
@@ -367,14 +352,8 @@ final class Laterals {
                     new Condition.On(condition), false)))), null, List.of(), null, List.of(), null, null, false,
                     List.of(), List.of(), Map.of(), null);
         } else if (limited) {
-            final var skipped = builder.count(query.offset(), "OFFSET");
-            if (!(skipped instanceof Ok<Number, ErrorDetails>(var skip))) {
-                return skipped.cast();
-            }
-            final var counted = builder.count(query.limit(), "LIMIT");
-            if (!(counted instanceof Ok<Number, ErrorDetails>(var limit))) {
-                return counted.cast();
-            }
+            final var skip = Malformed.unwrap(builder.count(query.offset(), "OFFSET"));
+            final var limit = Malformed.unwrap(builder.count(query.limit(), "LIMIT"));
             final var offset = skip == null ? 0L : skip.longValue();
             final var partitions = new ArrayList<Expression>(outers.size());
             final var list = new ArrayList<Statement.Item>();
@@ -400,11 +379,9 @@ final class Laterals {
             body = new Statement.Select(false, list, List.of(new Relation.Derived(body, numbered, List.of(), false)),
                     null, List.of(), null, List.of(), null, null, false, List.of(), List.of(), Map.of(), qualify);
         }
-        final var planned = builder.select(body).then(plan -> LogicalPlanBuilder.renamed(new LogicalPlan.Alias(
-                node.alias(), plan), node.columns(), node.alias()));
-        if (!(planned instanceof Ok<LogicalPlan, ErrorDetails>(var right))) {
-            return planned;
-        }
+        final var right = Malformed
+                .unwrap(builder.select(body).then(plan -> LogicalPlanBuilder.renamed(new LogicalPlan.Alias(
+                        node.alias(), plan), node.columns(), node.alias())));
         LogicalExpression condition = null;
         for (var i = 0; i < outers.size(); i++) {
             final var field = outers.get(i);
@@ -416,10 +393,7 @@ final class Laterals {
         if (on != null) {
             final var fields = new ArrayList<Field>(LogicalPlanBuilder.qualified(left));
             fields.addAll(LogicalPlanBuilder.qualified(right));
-            final var converted = builder.canonical(on, fields).then(builder::convert);
-            if (!(converted instanceof Ok<LogicalExpression, ErrorDetails>(var value))) {
-                return converted.cast();
-            }
+            final var value = Malformed.unwrap(builder.canonical(on, fields).then(builder::convert));
             condition = new LogicalExpression.Binary(condition, BinaryOperator.AND, value);
         }
         return Result.ok(new LogicalPlan.Join(left, right, type, condition, null, null));
@@ -522,9 +496,10 @@ final class Laterals {
                 case Expression.Subquery(var select) -> nested(select, inner).map(Expression.Subquery::new);
                 case Expression.Exists(var select, var negated) -> nested(select, inner)
                         .map(query -> new Expression.Exists(query, negated));
-                case Expression.In(var operand, var values, var select, var negated) when select != null ->
-                        walk(operand).then(value -> nested(select, inner)
-                                .map(query -> new Expression.In(value, values, query, negated)));
+                case Expression.In(var operand, var values, var select, var negated) when select != null -> walk(
+                        operand).then(
+                                value -> nested(select, inner)
+                                        .map(query -> new Expression.In(value, values, query, negated)));
                 case Expression.Quantified(var operand, var operator, var all, var select) -> walk(operand)
                         .then(value -> nested(select, inner)
                                 .map(query -> new Expression.Quantified(value, operator, all, query)));
@@ -540,8 +515,8 @@ final class Laterals {
             return switch (relation) {
                 // A derived table sees the scopes around this query, not its siblings: one that reads the left side
                 // becomes a LATERAL over D.
-                case Relation.Derived derived -> nested(derived.select(), around).map(query ->
-                        new Relation.Derived(query, derived.alias(), derived.columns(), derived.lateral()));
+                case Relation.Derived derived -> nested(derived.select(), around).map(
+                        query -> new Relation.Derived(query, derived.alias(), derived.columns(), derived.lateral()));
                 case Relation.Joined joined -> {
                     final var first = table(joined.left());
                     if (!(first instanceof Ok<Relation, ErrorDetails>(var head))) {

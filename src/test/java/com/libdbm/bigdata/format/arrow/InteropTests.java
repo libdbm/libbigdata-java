@@ -1,5 +1,19 @@
 package com.libdbm.bigdata.format.arrow;
 
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.Conversions;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Interval;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.scan.ScanOptions;
+import com.libdbm.bigdata.sql.EngineOptions;
+import com.libdbm.bigdata.sql.SQLEngine;
+import com.libdbm.bigdata.storage.LocalStorage;
+import com.libdbm.bigdata.storage.Location;
+import com.libdbm.bigdata.util.JSON;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -9,13 +23,6 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.scan.ScanOptions;
-import com.libdbm.bigdata.sql.EngineOptions;
-import com.libdbm.bigdata.sql.SQLEngine;
-import com.libdbm.bigdata.storage.LocalStorage;
-import com.libdbm.bigdata.storage.Location;
-import com.libdbm.bigdata.util.JSON;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -27,16 +34,23 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
+import static com.libdbm.bigdata.sql.Results.ok;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
-import static com.libdbm.bigdata.sql.Results.ok;
 
 /**
  * Interoperability with pyarrow ({@code python3 -I}), as parquet's {@code InteropTests}: Arrow IPC files and streams
@@ -347,7 +361,7 @@ class InteropTests {
             case MAP -> {
                 final var pair = field.children().getFirst().children();
                 yield "{" + ((Map<?, ?>) value).entrySet().stream().map(entry -> text(entry.getKey(),
-                                pair.getFirst()) + ":" + text(entry.getValue(), pair.get(1)))
+                        pair.getFirst()) + ":" + text(entry.getValue(), pair.get(1)))
                         .collect(Collectors.joining(",")) + "}";
             }
         };
@@ -388,7 +402,7 @@ class InteropTests {
                 Field.nested("st", DataType.STRUCT, List.of(Field.of("a", DataType.INT64, true),
                         Field.of("z", DataType.STRING, true))),
                 Field.nested("m", DataType.MAP, List.of(Field.nested("key_value", DataType.STRUCT,
-                                List.of(Field.of("key", DataType.STRING, false), Field.of("value", DataType.INT64, true)))
+                        List.of(Field.of("key", DataType.STRING, false), Field.of("value", DataType.INT64, true)))
                         .withNullable(false))),
                 Field.nested("nest", DataType.LIST, List.of(Field.nested("element", DataType.STRUCT,
                         List.of(Field.of("k", DataType.INT32, true), Field.nested("v", DataType.LIST,
@@ -474,8 +488,9 @@ class InteropTests {
         pyarrow();
         final var file = path("interval.arrow");
         final var table = ok(Table.of("t", List.of(column("x", DataType.INTERVAL, new Interval(1, -2, 3), null,
-                new Interval(-14, 30, -5_400_000_001L))), new Schema(List.of(Field.of("x", DataType.INTERVAL,
-                true)))));
+                new Interval(-14, 30, -5_400_000_001L))), new Schema(
+                        List.of(Field.of("x", DataType.INTERVAL,
+                                true)))));
         ok(new ArrowWriter(ArrowOptions.builder().stream(stream).build()).write(LOCAL, Location.file(file), table));
         assertEquals(List.of("month_day_nano_interval", "1,-2,3000", "null", "-14,30,-5400000001000"),
                 python("""
@@ -585,11 +600,11 @@ class InteropTests {
             }
             assertEquals(List.of("date32[day] ['2020-01-01', '1969-12-31']",
                     "['2020-01-01T10:30:05', '1969-12-31T23:59:59']"), python("""
-                    import sys, pyarrow.ipc as ipc
-                    t = ipc.open_file(sys.argv[1]).read_all()
-                    print(t.schema.field("d").type, [str(v) for v in t.column("d").to_pylist()])
-                    print([v.isoformat() for v in t.column("ts").to_pylist()])
-                    """, file));
+                            import sys, pyarrow.ipc as ipc
+                            t = ipc.open_file(sys.argv[1]).read_all()
+                            print(t.schema.field("d").type, [str(v) for v in t.column("d").to_pylist()])
+                            print([v.isoformat() for v in t.column("ts").to_pylist()])
+                            """, file));
         }
 
         @Test

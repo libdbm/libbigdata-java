@@ -1,6 +1,11 @@
 package com.libdbm.bigdata.format.dataset.internal;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
 import com.libdbm.bigdata.core.internal.Columns;
 
 import java.util.ArrayList;
@@ -79,8 +84,9 @@ public final class Union {
             }
             final var field = found.get();
             final var fits = own.type() == field.type() ? own.type() != DataType.DECIMAL
-                    || scale(own) <= scale(field) : own.type().integer() && field.type().integer()
-                    && own.type().size() < field.type().size();
+                    || scale(own) <= scale(field)
+                    : own.type().integer() && field.type().integer()
+                            && own.type().size() < field.type().size();
             if (!fits) {
                 return Result.fail(Kind.SCHEMA, "Column " + own.name() + " has type " + label(own)
                         + " but schema field declares " + label(field));

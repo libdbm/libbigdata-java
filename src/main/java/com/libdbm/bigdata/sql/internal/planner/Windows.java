@@ -2,14 +2,21 @@ package com.libdbm.bigdata.sql.internal.planner;
 
 import com.libdbm.bigdata.core.ErrorDetails;
 import com.libdbm.bigdata.core.Kind;
-import com.libdbm.bigdata.core.Ok;
 import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.sql.internal.BinaryOperator;
 import com.libdbm.bigdata.sql.internal.logical.LogicalExpression;
 import com.libdbm.bigdata.sql.internal.logical.LogicalPlan;
 import com.libdbm.bigdata.sql.parser.Expression;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 
 /**
@@ -33,15 +40,12 @@ final class Windows {
      * refuses
      */
     static Result<Expression, ErrorDetails> lift(final Expression expression, final List<Lifted> into,
-                                                 final Map<String, Expression.Window> windows) {
+            final Map<String, Expression.Window> windows) {
         if (expression instanceof Expression.Call call && call.window() != null) {
             if (Subqueries.children(call).stream().anyMatch(LogicalPlanBuilder::windowed)) {
                 return Result.fail(Kind.INVALID, "A window function cannot be nested inside another");
             }
-            final var window = resolved(call.window(), windows, Set.of());
-            if (!(window instanceof Ok<Expression.Window, ErrorDetails>(var value))) {
-                return window.cast();
-            }
+            final var value = Malformed.unwrap(resolved(call.window(), windows, Set.of()));
             final var name = "__win$" + into.size();
             into.add(new Lifted(new Expression.Call(call.name(), call.arguments(), call.distinct(), call.filter(),
                     call.orders(), value), name));
@@ -60,7 +64,7 @@ final class Windows {
      * reference may not add is INVALID.
      */
     private static Result<Expression.Window, ErrorDetails> resolved(final Expression.Window window,
-                                                                    final Map<String, Expression.Window> windows, final Set<String> seen) {
+            final Map<String, Expression.Window> windows, final Set<String> seen) {
         final var name = window.name();
         if (name == null) {
             return Result.ok(window);
@@ -75,10 +79,7 @@ final class Windows {
         }
         final var expanded = new HashSet<>(seen);
         expanded.add(upper);
-        final var resolved = resolved(named, windows, expanded);
-        if (!(resolved instanceof Ok<Expression.Window, ErrorDetails>(var base))) {
-            return resolved;
-        }
+        final var base = Malformed.unwrap(resolved(named, windows, expanded));
         if (!window.partitions().isEmpty()) {
             return Result.fail(Kind.INVALID, "A window naming " + name + " cannot add a PARTITION BY");
         }
@@ -104,7 +105,7 @@ final class Windows {
      * starts after it ends, or the conversion's Err
      */
     static Result<LogicalPlan, ErrorDetails> plan(final LogicalPlan plan, final List<Lifted> calls,
-                                                  final Function<Expression, Result<LogicalExpression, ErrorDetails>> over) {
+            final Function<Expression, Result<LogicalExpression, ErrorDetails>> over) {
         final var groups = new ArrayList<Group>();
         for (final var lifted : calls) {
             final var call = lifted.call();
@@ -131,34 +132,22 @@ final class Windows {
         var result = plan;
         for (final var group : groups) {
             final var window = group.window();
-            final var frame = frame(window, over);
-            if (!(frame instanceof Ok<LogicalPlan.Window.Frame, ErrorDetails>(var bounds))) {
-                return frame.cast();
-            }
+            final var bounds = Malformed.unwrap(frame(window, over));
             final var partitions = new ArrayList<LogicalExpression>(window.partitions().size());
             for (final var key : window.partitions()) {
-                final var converted = over.apply(key);
-                if (!(converted instanceof Ok<LogicalExpression, ErrorDetails>(var value))) {
-                    return converted.cast();
-                }
+                final var value = Malformed.unwrap(over.apply(key));
                 partitions.add(value);
             }
             final var orders = new ArrayList<LogicalPlan.Order>(window.orders().size());
             for (final var order : window.orders()) {
-                final var converted = over.apply(order.expression());
-                if (!(converted instanceof Ok<LogicalExpression, ErrorDetails>(var value))) {
-                    return converted.cast();
-                }
+                final var value = Malformed.unwrap(over.apply(order.expression()));
                 orders.add(new LogicalPlan.Order(value, order.ascending(), order.nullsFirst()));
             }
             final var members = new ArrayList<LogicalPlan.Window.Call>(group.members().size());
             for (final var member : group.members()) {
                 final var arguments = new ArrayList<LogicalExpression>(member.call().arguments().size());
                 for (final var argument : member.call().arguments()) {
-                    final var converted = over.apply(argument);
-                    if (!(converted instanceof Ok<LogicalExpression, ErrorDetails>(var value))) {
-                        return converted.cast();
-                    }
+                    final var value = Malformed.unwrap(over.apply(argument));
                     arguments.add(value);
                 }
                 members.add(new LogicalPlan.Window.Call(member.call().name().toUpperCase(Locale.ROOT), arguments,
@@ -203,7 +192,7 @@ final class Windows {
      * constant; a RANGE offset over one order key is also the frame's bound, the key minus or plus the offset.
      */
     private static Result<LogicalPlan.Window.Frame, ErrorDetails> frame(final Expression.Window window,
-                                                                        final Function<Expression, Result<LogicalExpression, ErrorDetails>> over) {
+            final Function<Expression, Result<LogicalExpression, ErrorDetails>> over) {
         final var frame = window.frame();
         if (frame == null) {
             return Result.ok(window.orders().isEmpty() ? LogicalPlan.Window.Frame.WHOLE
@@ -215,22 +204,10 @@ final class Windows {
                 || start.ordinal() > end.ordinal()) {
             return Result.fail(Kind.INVALID, "A window frame cannot start after it ends");
         }
-        final var before = offset(frame.start(), over);
-        if (!(before instanceof Ok<LogicalExpression, ErrorDetails>(var low))) {
-            return before.cast();
-        }
-        final var after = offset(frame.end(), over);
-        if (!(after instanceof Ok<LogicalExpression, ErrorDetails>(var high))) {
-            return after.cast();
-        }
-        final var lower = range(window, frame, frame.start(), start, low, over);
-        if (!(lower instanceof Ok<LogicalPlan.Window.Range, ErrorDetails>(var first))) {
-            return lower.cast();
-        }
-        final var upper = range(window, frame, frame.end(), end, high, over);
-        if (!(upper instanceof Ok<LogicalPlan.Window.Range, ErrorDetails>(var last))) {
-            return upper.cast();
-        }
+        final var low = Malformed.unwrap(offset(frame.start(), over));
+        final var high = Malformed.unwrap(offset(frame.end(), over));
+        final var first = Malformed.unwrap(range(window, frame, frame.start(), start, low, over));
+        final var last = Malformed.unwrap(range(window, frame, frame.end(), end, high, over));
         return Result.ok(new LogicalPlan.Window.Frame(frame.rows(), start, low, end, high, first, last));
     }
 
@@ -238,7 +215,7 @@ final class Windows {
      * {@code bound}'s offset converted, or null for none.
      */
     private static Result<LogicalExpression, ErrorDetails> offset(final Expression.Bound bound,
-                                                                  final Function<Expression, Result<LogicalExpression, ErrorDetails>> over) {
+            final Function<Expression, Result<LogicalExpression, ErrorDetails>> over) {
         return bound.offset() == null ? Result.ok(null) : over.apply(bound.offset());
     }
 
@@ -248,8 +225,8 @@ final class Windows {
      * without an offset, or more than one order key, which the physical builder refuses.
      */
     private static Result<LogicalPlan.Window.Range, ErrorDetails> range(final Expression.Window window,
-                                                                        final Expression.Frame frame, final Expression.Bound bound, final LogicalPlan.Window.Bound kind,
-                                                                        final LogicalExpression offset, final Function<Expression, Result<LogicalExpression, ErrorDetails>> over) {
+            final Expression.Frame frame, final Expression.Bound bound, final LogicalPlan.Window.Bound kind,
+            final LogicalExpression offset, final Function<Expression, Result<LogicalExpression, ErrorDetails>> over) {
         if (frame.rows() || bound.offset() == null || window.orders().size() != 1) {
             return Result.ok(null);
         }

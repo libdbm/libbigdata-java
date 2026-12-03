@@ -1,18 +1,18 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.Kind;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import com.libdbm.bigdata.core.Kind;
 
 import java.math.BigInteger;
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * A DECIMAL result needing more than 38 digits is INVALID: decimal arithmetic, and SUM past 38 digits, where DuckDB
@@ -64,10 +64,10 @@ class DecimalOverflowTests {
     @Test
     void testASUMPast38DigitsIsInvalid() {
         failsWith(engine.execute("SELECT SUM(x) FROM (SELECT CAST(" + NINES + " AS DECIMAL(38,0)) AS x "
-                        + "UNION ALL SELECT CAST(1 AS DECIMAL(38,0))) t"), Kind.INVALID,
+                + "UNION ALL SELECT CAST(1 AS DECIMAL(38,0))) t"), Kind.INVALID,
                 "decimal overflow in \"SUM\": the sum needs more than 38 digits (cast the argument to DOUBLE)");
         failsWith(engine.execute("SELECT k, SUM(x) FROM (SELECT 1 AS k, CAST(" + NINES.substring(2)
-                        + ".99 AS DECIMAL(38,2)) AS x UNION ALL SELECT 1, CAST(0.01 AS DECIMAL(38,2))) t GROUP BY k"),
+                + ".99 AS DECIMAL(38,2)) AS x UNION ALL SELECT 1, CAST(0.01 AS DECIMAL(38,2))) t GROUP BY k"),
                 Kind.INVALID, "decimal overflow");
         final var table = ok(engine.execute("SELECT SUM(x) AS s FROM (SELECT CAST(" + NINES.substring(1)
                 + "8 AS DECIMAL(38,0)) AS x UNION ALL SELECT CAST(1 AS DECIMAL(38,0))) t"));

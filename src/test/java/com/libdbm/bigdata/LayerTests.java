@@ -96,11 +96,11 @@ class LayerTests {
      */
     private static List<String> layers(final Map<String, String> sources) {
         return sources.entrySet().stream().flatMap(entry -> LAYERS.entrySet().stream()
-                        .filter(layer -> entry.getKey().startsWith(layer.getKey()))
-                        .flatMap(layer -> IMPORT.matcher(entry.getValue()).results().map(match -> match.group(1))
-                                .filter(target -> layer.getValue().stream().anyMatch(above -> within(target, above)))
-                                .filter(target -> !ALLOWED.getOrDefault(entry.getKey(), List.of()).contains(target))
-                                .map(target -> entry.getKey() + " -> " + target)))
+                .filter(layer -> entry.getKey().startsWith(layer.getKey()))
+                .flatMap(layer -> IMPORT.matcher(entry.getValue()).results().map(match -> match.group(1))
+                        .filter(target -> layer.getValue().stream().anyMatch(above -> within(target, above)))
+                        .filter(target -> !ALLOWED.getOrDefault(entry.getKey(), List.of()).contains(target))
+                        .map(target -> entry.getKey() + " -> " + target)))
                 .toList();
     }
 
@@ -126,9 +126,9 @@ class LayerTests {
                 "dataframe/DataFrame.java", "import com.libdbm.bigdata.format.csv.CSVOptions;\n"
                         + "import com.libdbm.bigdata.format.parquet.ParquetOptions;");
         assertEquals(List.of("core/A.java -> storage.Storage", "core/internal/B.java -> scan.Formats.find",
-                        "dataframe/DataFrame.java -> format.parquet.ParquetOptions",
-                        "scan/E.java -> format.csv.CSVOptions",
-                        "sql/internal/Kernels.java -> sql.internal.planner.Converter"),
+                "dataframe/DataFrame.java -> format.parquet.ParquetOptions",
+                "scan/E.java -> format.csv.CSVOptions",
+                "sql/internal/Kernels.java -> sql.internal.planner.Converter"),
                 layers(new TreeMap<>(sources)));
         assertEquals(List.of("format/csv/D.java"), offenders(new TreeMap<>(sources)));
     }

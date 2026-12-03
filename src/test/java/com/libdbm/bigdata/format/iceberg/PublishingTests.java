@@ -1,14 +1,19 @@
 package com.libdbm.bigdata.format.iceberg;
 
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.storage.Fault;
+import com.libdbm.bigdata.storage.LocalCatalog;
+import com.libdbm.bigdata.storage.LocalStorage;
+import com.libdbm.bigdata.storage.Location;
+import com.libdbm.bigdata.storage.MemoryStorage;
+import com.libdbm.bigdata.storage.Storage;
+import com.libdbm.bigdata.storage.internal.StorageInternals;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.ErrorDetails;
-import com.libdbm.bigdata.core.Kind;
-import com.libdbm.bigdata.core.Result;
-import com.libdbm.bigdata.storage.*;
-import com.libdbm.bigdata.storage.internal.StorageInternals;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -21,9 +26,11 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The backends' commit (the publish, its file lock and its catalog registry, each retrying on its own) over a
@@ -167,8 +174,8 @@ class PublishingTests {
             final var asked = new ArrayList<Long>();
             final var error = failsWith(QUICK.commit(storage, ROOT, build(asked), false), Kind.INDETERMINATE);
             assertEquals("Iceberg commit outcome indeterminate on mem://test/table: the publish of "
-                            + "mem://test/table/metadata/v0.metadata.json reported an unknown outcome: staged files retained "
-                            + "(the commit may have landed; resolve the current-metadata pointer before any cleanup)",
+                    + "mem://test/table/metadata/v0.metadata.json reported an unknown outcome: staged files retained "
+                    + "(the commit may have landed; resolve the current-metadata pointer before any cleanup)",
                     error.message());
             assertEquals(Kind.INDETERMINATE, ((ErrorDetails) error.cause()).kind());
             assertEquals(List.of(0L), asked);
@@ -307,8 +314,8 @@ class PublishingTests {
             final var cause = (ErrorDetails) error.cause();
             assertEquals(Kind.IO, cause.kind());
             assertEquals("Iceberg commit outcome indeterminate on " + local() + ": the metadata.json published but "
-                            + "the catalog registry pointer could not be recorded: " + cause + ": staged files retained (the "
-                            + "commit may have landed; resolve the current-metadata pointer before any cleanup)",
+                    + "the catalog registry pointer could not be recorded: " + cause + ": staged files retained (the "
+                    + "commit may have landed; resolve the current-metadata pointer before any cleanup)",
                     error.message());
             assertTrue(Files.exists(directory.resolve("t/metadata/v0.metadata.json")));
         }

@@ -1,5 +1,15 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Decimal;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FloatColumn;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.StringColumn;
+import com.libdbm.bigdata.core.Table;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -8,17 +18,24 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import com.libdbm.bigdata.core.*;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * UNION, UNION ALL, INTERSECT and EXCEPT in memory: their schema binding, type promotion across branches, the case of
@@ -47,9 +64,9 @@ class SetOperationTests {
     }
 
     private static Table decimals(final String name, final List<Long> unscaled, final int precision,
-                                  final int scale) {
+            final int scale) {
         return ok(Table.of(name, List.of(ok(ListColumn.of("d", DataType.DECIMAL,
-                        unscaled.stream().map(BigInteger::valueOf).toList(), false))),
+                unscaled.stream().map(BigInteger::valueOf).toList(), false))),
                 new Schema(List.of(Field.of("d", DataType.DECIMAL, false).withDecimal(precision, scale)))));
     }
 
@@ -69,8 +86,9 @@ class SetOperationTests {
 
     private static Table keyed(final String name, final List<Long> keys, final List<String> values) {
         return ok(Table.of(name, List.of(ok(IntegerColumn.of("k", DataType.INT64, keys, false)),
-                ok(StringColumn.of("v", values, false))), new Schema(List.of(Field.of("k", DataType.INT64, false),
-                Field.of("v", DataType.STRING, false)))));
+                ok(StringColumn.of("v", values, false))),
+                new Schema(List.of(Field.of("k", DataType.INT64, false),
+                        Field.of("v", DataType.STRING, false)))));
     }
 
     /**
@@ -96,7 +114,8 @@ class SetOperationTests {
             out.add(Arguments.of(name, "UNION", sides.get(name).getKey(), value, Arrays.asList(null, value)));
             out.add(Arguments.of(name, "INTERSECT", sides.get(name).getKey(), value, empty ? List.of()
                     : List.of(value)));
-            out.add(Arguments.of(name, "EXCEPT", sides.get(name).getKey(), value, Collections.singletonList((Object) null)));
+            out.add(Arguments.of(name, "EXCEPT", sides.get(name).getKey(), value,
+                    Collections.singletonList((Object) null)));
         }
         return out;
     }
@@ -202,7 +221,8 @@ class SetOperationTests {
             // A file in a branch's IN subquery is registered too.
             final var other = CTETests.parquet(directory.resolve("g.parquet"), single(List.of(4L)));
             assertEquals(List.of(3L, 4L, 5L), ok(files.execute("SELECT id FROM '" + path + "' EXCEPT SELECT id FROM t "
-                    + "WHERE id IN (SELECT id FROM '" + other + "') ORDER BY id")).column("id").value().orElseThrow().values());
+                    + "WHERE id IN (SELECT id FROM '" + other + "') ORDER BY id")).column("id").value().orElseThrow()
+                    .values());
         }
     }
 
@@ -292,8 +312,9 @@ class SetOperationTests {
 
     private void register(final String name, final List<Long> keys, final List<String> texts) {
         ok(engine.register(name, ok(Table.of(name, List.of(ok(IntegerColumn.of("k", DataType.INT64, keys)),
-                ok(StringColumn.of("s", texts))), new Schema(List.of(Field.of("k", DataType.INT64),
-                Field.of("s", DataType.STRING)))))));
+                ok(StringColumn.of("s", texts))),
+                new Schema(List.of(Field.of("k", DataType.INT64),
+                        Field.of("s", DataType.STRING)))))));
     }
 
     private List<Object> first(final String sql) {
@@ -392,7 +413,7 @@ class SetOperationTests {
         ok(engine.register("one", one("x", "a", DataType.INT64, List.of(1L, 2L))));
         ok(engine.register("diff", one("x", "x", DataType.INT64, List.of(3L))));
         ok(engine.register("two", ok(Table.of("y", List.of(ok(IntegerColumn.of("a", DataType.INT64,
-                        List.of(9L), false)), ok(IntegerColumn.of("b", DataType.INT64, List.of(8L), false))),
+                List.of(9L), false)), ok(IntegerColumn.of("b", DataType.INT64, List.of(8L), false))),
                 new Schema(List.of(Field.of("a", DataType.INT64, false), Field.of("b", DataType.INT64, false)))))));
         ok(engine.register("wide", one("x", "a", DataType.INT32, List.of(7L))));
     }
@@ -650,7 +671,8 @@ class SetOperationTests {
             assertEquals(2, field.precision(), sql);
             assertEquals(Set.of(decimal(15, 1)),
                     new HashSet<>(result.rows().stream().map(row -> row.get("x")).filter(value -> value != null)
-                            .toList()), sql);
+                            .toList()),
+                    sql);
         }
     }
 
@@ -661,7 +683,7 @@ class SetOperationTests {
     @ParameterizedTest(name = "{0} {1}")
     @MethodSource("sides")
     void testNameOp(final String name, final String operation, final String left, final long value,
-                    final List<Object> expected) {
+            final List<Object> expected) {
         try (var engine = ok(SQLEngine.open(EngineOptions.defaults()))) {
             final var row = new LinkedHashMap<String, Object>();
             row.put("a", null);

@@ -1,10 +1,18 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FloatColumn;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import com.libdbm.bigdata.core.*;
 
 import java.math.BigInteger;
 import java.time.Duration;
@@ -14,9 +22,11 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * A subtree that reads no column is evaluated once when the query is planned, keeping its type and scale, over a
@@ -90,6 +100,10 @@ class FoldingTests {
         final var table = ok(engine.execute("SELECT CASE WHEN id < 0 THEN 1 / 0 ELSE 1 END AS x FROM t "
                 + "WHERE id = 3"));
         assertEquals(1.0, table.rows().getFirst().get("x"));
+        // A function of constants whose evaluation fails (a pattern that does not compile) is left in place too.
+        final var pattern = ok(engine.execute("SELECT CASE WHEN id < 0 THEN REGEXP_MATCHES('a', '(') ELSE false END "
+                + "AS x FROM t WHERE id = 3"));
+        assertEquals(false, pattern.rows().getFirst().get("x"));
         failsWith(engine.execute("SELECT 1 / 0"), Kind.INVALID);
     }
 

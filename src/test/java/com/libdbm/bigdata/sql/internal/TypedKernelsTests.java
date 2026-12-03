@@ -1,20 +1,31 @@
 package com.libdbm.bigdata.sql.internal;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.sql.EngineOptions;
 import com.libdbm.bigdata.sql.SQLEngine;
 import com.libdbm.bigdata.sql.internal.physical.Choice;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 import java.math.BigInteger;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
 import java.util.concurrent.TimeUnit;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The path the expression kernels take. A comparison of a date,
@@ -105,9 +116,9 @@ class TypedKernelsTests {
      * and never typed on the boxed one.
      */
     private static void check(final Table table, final String operator, final boolean typed,
-                              final List<String> queries) {
+            final List<String> queries) {
         try (var fast = ok(SQLEngine.open(EngineOptions.unbounded()));
-             var slow = ok(SQLEngine.open(EngineOptions.unbounded()))) {
+                var slow = ok(SQLEngine.open(EngineOptions.unbounded()))) {
             ok(fast.register("t", table));
             ok(slow.register("t", boxed(table)));
             for (final var sql : queries) {
@@ -227,7 +238,7 @@ class TypedKernelsTests {
         check(table, "compare", true, compared);
         // Sums of 18 random digits mostly pass 18 digits: whichever path a batch takes, the answer is the boxed one.
         try (var fast = ok(SQLEngine.open(EngineOptions.unbounded()));
-             var slow = ok(SQLEngine.open(EngineOptions.unbounded()))) {
+                var slow = ok(SQLEngine.open(EngineOptions.unbounded()))) {
             ok(fast.register("t", table));
             ok(slow.register("t", boxed(table)));
             for (final var sql : added) {

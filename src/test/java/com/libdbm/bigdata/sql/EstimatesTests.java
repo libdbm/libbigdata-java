@@ -1,11 +1,11 @@
 package com.libdbm.bigdata.sql;
 
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.format.iceberg.IcebergOptions;
 import com.libdbm.bigdata.format.iceberg.IcebergReader;
 import com.libdbm.bigdata.format.iceberg.IcebergScan;
@@ -19,17 +19,29 @@ import com.libdbm.bigdata.scan.Scan;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Storage;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalLong;
+import java.util.Set;
 import java.util.stream.Stream;
 
+import static com.libdbm.bigdata.sql.Results.ok;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static com.libdbm.bigdata.sql.Results.ok;
 
 /**
  * File scans estimate their rows from metadata, and a join builds its hash table on the side estimated smaller;
@@ -164,8 +176,9 @@ class EstimatesTests {
     @Test
     void testAGroupingSetsAggregateEstimatesItsGroups() {
         assertEquals("Aggregate by [big.v] in sets (0), () COUNT(*) AS __agg$0, __GROUPING_SET(*) AS __agg$1 "
-                + "(estimated 500 rows)", first(physical(engine, "SELECT v, COUNT(*) AS n FROM '" + path("big.parquet")
-                + "' GROUP BY ROLLUP (v)"), "Aggregate"));
+                + "(estimated 500 rows)",
+                first(physical(engine, "SELECT v, COUNT(*) AS n FROM '" + path("big.parquet")
+                        + "' GROUP BY ROLLUP (v)"), "Aggregate"));
     }
 
     /**
@@ -198,7 +211,7 @@ class EstimatesTests {
 
             @Override
             public Result<Scan, ErrorDetails> open(final Storage storage, final Location location,
-                                                   final Context context) {
+                    final Context context) {
                 return Result.ok(new Scan() {
                     @Override
                     public Result<Optional<Schema>, ErrorDetails> schema() {
@@ -212,7 +225,7 @@ class EstimatesTests {
 
                     @Override
                     public Stream<Result<Table, ErrorDetails>> batches(final int size, final List<String> projection,
-                                                                       final RowFilter filter) {
+                            final RowFilter filter) {
                         return Stream.of(Result.ok(table));
                     }
                 });

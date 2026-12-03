@@ -1,6 +1,5 @@
 package com.libdbm.bigdata.format.delta;
 
-import org.junit.jupiter.api.Test;
 import com.libdbm.bigdata.core.DataType;
 import com.libdbm.bigdata.core.Field;
 import com.libdbm.bigdata.core.Kind;
@@ -9,13 +8,14 @@ import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.format.delta.internal.Invariants;
 import com.libdbm.bigdata.format.delta.internal.Schemas;
 import com.libdbm.bigdata.scan.Invariant;
+import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * {@link Invariants}, against the reference output: both nestings, a decoded object, several fields in order,

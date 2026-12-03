@@ -55,11 +55,13 @@ import java.util.function.Consumer;
  *                      {@code v2Checkpoint} feature), creating it so or upgrading it in the write's commit; off by default
  */
 public record DeltaOptions(Long version, Instant asOf, int concurrency, boolean external, DeltaWriteMode mode,
-                           List<String> partitions, Integer maxPartitions, TimeForm time, int retries,
-                           DeltaCoordinator coordinator,
-                           InvariantEvaluator invariants, Consumer<List<Location>> orphans, ParquetOptions parquet,
-                           boolean v2)
-        implements Source, Sink<Long> {
+        List<String> partitions, Integer maxPartitions, TimeForm time, int retries,
+        DeltaCoordinator coordinator,
+        InvariantEvaluator invariants, Consumer<List<Location>> orphans, ParquetOptions parquet,
+        boolean v2)
+        implements
+            Source,
+            Sink<Long> {
 
     /**
      * Throws {@link NullPointerException} for a missing mode, partition list, time form or Parquet options, and

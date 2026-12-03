@@ -1,16 +1,16 @@
 package com.libdbm.bigdata.sql.internal;
 
-import org.junit.jupiter.api.Test;
 import com.libdbm.bigdata.core.DataType;
 import com.libdbm.bigdata.core.FloatColumn;
 import com.libdbm.bigdata.core.IntegerColumn;
+import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * The comparison of an integer or float column with a literal, by loops with the operator hoisted out, and AND, OR

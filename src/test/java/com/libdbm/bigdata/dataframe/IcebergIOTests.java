@@ -1,16 +1,30 @@
 package com.libdbm.bigdata.dataframe;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.format.iceberg.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FilterOp;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.format.iceberg.IcebergBackend;
+import com.libdbm.bigdata.format.iceberg.IcebergCatalog;
+import com.libdbm.bigdata.format.iceberg.IcebergMetadata;
+import com.libdbm.bigdata.format.iceberg.IcebergOptions;
+import com.libdbm.bigdata.format.iceberg.IcebergReader;
+import com.libdbm.bigdata.format.iceberg.IcebergWriteMode;
+import com.libdbm.bigdata.format.iceberg.IcebergWriter;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.sql.EngineOptions;
 import com.libdbm.bigdata.sql.internal.physical.PhysicalFileScan;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Storage;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -21,10 +35,13 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.stream.IntStream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.dataframe.DataFrameTests.row;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The Iceberg entry points of the DataFrame: the read, write and {@code batches} overloads taking
@@ -143,13 +160,13 @@ class IcebergIOTests {
         final var fixed = new IcebergBackend() {
             @Override
             public Result<Optional<IcebergMetadata>, ErrorDetails> current(final Storage storage,
-                                                                           final Location root, final boolean oversized) {
+                    final Location root, final boolean oversized) {
                 return Result.ok(Optional.of(first));
             }
 
             @Override
             public Result<Long, ErrorDetails> commit(final Storage storage, final Location root,
-                                                     final IcebergBackend.Build build, final boolean oversized) {
+                    final IcebergBackend.Build build, final boolean oversized) {
                 return backend.commit(storage, root, build, oversized);
             }
         };
@@ -193,7 +210,8 @@ class IcebergIOTests {
             assertTrue(batches.toList().isEmpty());
         }
         // At a snapshot: the first commit's file alone.
-        @SuppressWarnings("unchecked") final var snapshots = (List<Map<String, Object>>) metadata(at("iceberg")).json().get("snapshots");
+        @SuppressWarnings("unchecked")
+        final var snapshots = (List<Map<String, Object>>) metadata(at("iceberg")).json().get("snapshots");
         final var first = DEFAULTS.toBuilder().snapshot(((Number) snapshots.getFirst().get("snapshot-id"))
                 .longValue()).build();
         try (var batches = DataFrame.batches(at("iceberg"), first, 100)) {
@@ -221,8 +239,10 @@ class IcebergIOTests {
     @Test
     void testTheWriteTakesThePartitioning() throws IOException {
         ok(DataFrame.of(rows(4)).write(at("iceberg"), DEFAULTS.toBuilder().partitions(List.of("name")).build()));
-        @SuppressWarnings("unchecked") final var specs = (List<Map<String, Object>>) metadata(at("iceberg")).json().get("partition-specs");
-        @SuppressWarnings("unchecked") final var fields = (List<Map<String, Object>>) specs.getFirst().get("fields");
+        @SuppressWarnings("unchecked")
+        final var specs = (List<Map<String, Object>>) metadata(at("iceberg")).json().get("partition-specs");
+        @SuppressWarnings("unchecked")
+        final var fields = (List<Map<String, Object>>) specs.getFirst().get("fields");
         assertEquals(List.of("name"), fields.stream().map(field -> field.get("name")).toList());
         // One data file per partition.
         try (var files = Files.list(directory.resolve("iceberg/data"))) {

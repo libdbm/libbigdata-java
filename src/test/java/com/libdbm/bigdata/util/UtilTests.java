@@ -1,9 +1,9 @@
 package com.libdbm.bigdata.util;
 
-import org.junit.jupiter.api.Test;
 import com.libdbm.bigdata.core.ErrorDetails;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Result;
+import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;

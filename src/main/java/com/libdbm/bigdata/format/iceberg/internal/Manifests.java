@@ -70,7 +70,7 @@ public final class Manifests {
             + "," + counts("value_counts", 109, 119, "long", "Map of column id to total count, including null and NaN")
             + "," + counts("null_value_counts", 110, 121, "long", "Map of column id to null value count")
             + "," + counts("nan_value_counts", 137, 138, "long",
-            "Map of column id to number of NaN values in the column")
+                    "Map of column id to number of NaN values in the column")
             + "," + counts("lower_bounds", 125, 126, "bytes", "Map of column id to lower bound")
             + "," + counts("upper_bounds", 128, 129, "bytes", "Map of column id to upper bound")
             + ",{\"name\":\"key_metadata\",\"field-id\":131,\"type\":[\"null\",\"bytes\"],\"default\":null,"
@@ -89,7 +89,7 @@ public final class Manifests {
      * One map-as-array field of the entry schema, its key id {@code key} and value id {@code key + 1}.
      */
     private static String counts(final String name, final int id, final int key, final String type,
-                                 final String doc) {
+            final String doc) {
         return "{\"name\":\"" + name + "\",\"field-id\":" + id + ",\"type\":[\"null\",{\"type\":\"array\",\"items\":"
                 + "{\"type\":\"record\",\"name\":\"k" + key + "_v" + (key + 1) + "\",\"fields\":[{\"name\":\"key\","
                 + "\"type\":\"int\",\"field-id\":" + key + "},{\"name\":\"value\",\"type\":\"" + type
@@ -112,7 +112,8 @@ public final class Manifests {
         if (spec.isEmpty() && !referenced) {
             return ENTRY;
         }
-        @SuppressWarnings("unchecked") final var root = (Map<String, Object>) Malformed.unwrap(JSON.parse(ENTRY, true));
+        @SuppressWarnings("unchecked")
+        final var root = (Map<String, Object>) Malformed.unwrap(JSON.parse(ENTRY, true));
         final var file = record(field(root, "data_file").get("type"));
         record(field(file, "partition").get("type")).put("fields", Specs.fields(spec));
         if (referenced) {
@@ -202,7 +203,7 @@ public final class Manifests {
      * record of the wrong shape
      */
     public static Stream<Entry> entries(final Storage storage, final Location location, final AvroOptions options,
-                                        final long inherited) {
+            final long inherited) {
         return decoded(storage, location, options, inherited).map(Decoded::entry);
     }
 
@@ -218,7 +219,7 @@ public final class Manifests {
      * @return the records; reading one throws as {@link #entries} does
      */
     public static Stream<Decoded> decoded(final Storage storage, final Location location, final AvroOptions options,
-                                          final long inherited) {
+            final long inherited) {
         return new AvroReader(options).records(storage, location).map(Malformed::unwrap).map(record -> new Decoded(
                 record, entry(new Fields(record, "Iceberg manifest " + location), inherited)));
     }
@@ -239,7 +240,7 @@ public final class Manifests {
      *                   {@link Paths#confined} and {@link #list} fail
      */
     public static List<Manifest> prior(final Storage storage, final Location root, final Map<String, Object> previous,
-                                       final AvroOptions options, final boolean external) {
+            final AvroOptions options, final boolean external) {
         final var table = root.toString();
         final var found = Metadata.snapshot(previous, table);
         if (found.isEmpty()) {
@@ -327,7 +328,7 @@ public final class Manifests {
      * @return the record
      */
     public static Manifest added(final String path, final long length, final long snapshot, final long sequence,
-                                 final long rows, final int files, final int spec, final List<Summary> partitions) {
+            final long rows, final int files, final int spec, final List<Summary> partitions) {
         return new Manifest(path, length, spec, Plan.DATA, sequence, sequence, snapshot, files, 0, 0, rows, 0L, 0L,
                 partitions, null, null);
     }
@@ -343,7 +344,7 @@ public final class Manifests {
      *                   record without counts) or the storage's
      */
     public static void write(final Storage storage, final Location location, final AvroOptions options,
-                             final List<Manifest> manifests) {
+            final List<Manifest> manifests) {
         final var records = new ArrayList<Map<String, Object>>(manifests.size());
         for (final var manifest : manifests) {
             final var record = new LinkedHashMap<String, Object>();
@@ -394,7 +395,7 @@ public final class Manifests {
      * @throws Malformed the writer's failure (INVALID for a value the schema cannot hold) or the storage's
      */
     public static void write(final Storage storage, final Location location, final AvroOptions options,
-                             final List<Specs.Partition> spec, final boolean referenced, final List<Entry> entries) {
+            final List<Specs.Partition> spec, final boolean referenced, final List<Entry> entries) {
         final var records = new ArrayList<Map<String, Object>>(entries.size());
         for (final var entry : entries) {
             final var record = new LinkedHashMap<String, Object>();
@@ -486,7 +487,8 @@ public final class Manifests {
             if (!(value instanceof Map<?, ?> map)) {
                 throw wrong(name);
             }
-            @SuppressWarnings("unchecked") final var cast = (Map<String, Object>) map;
+            @SuppressWarnings("unchecked")
+            final var cast = (Map<String, Object>) map;
             return new Fields(cast, where);
         }
 

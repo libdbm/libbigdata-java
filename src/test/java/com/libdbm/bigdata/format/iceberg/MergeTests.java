@@ -1,5 +1,16 @@
 package com.libdbm.bigdata.format.iceberg;
 
+import com.libdbm.bigdata.core.BoolColumn;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.scan.Mutations;
+import com.libdbm.bigdata.scan.ScanOptions;
+import com.libdbm.bigdata.storage.Location;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -7,22 +18,37 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.scan.Mutations;
-import com.libdbm.bigdata.scan.ScanOptions;
-import com.libdbm.bigdata.storage.Location;
 
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.OptionalLong;
 import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.LongStream;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static com.libdbm.bigdata.format.iceberg.DeleteTests.*;
+import static com.libdbm.bigdata.format.iceberg.DeleteTests.constant;
+import static com.libdbm.bigdata.format.iceberg.DeleteTests.data;
+import static com.libdbm.bigdata.format.iceberg.DeleteTests.live;
+import static com.libdbm.bigdata.format.iceberg.DeleteTests.mutations;
+import static com.libdbm.bigdata.format.iceberg.DeleteTests.plan;
+import static com.libdbm.bigdata.format.iceberg.DeleteTests.range;
+import static com.libdbm.bigdata.format.iceberg.DeleteTests.read;
+import static com.libdbm.bigdata.format.iceberg.DeleteTests.rows;
+import static com.libdbm.bigdata.format.iceberg.DeleteTests.snapshots;
+import static com.libdbm.bigdata.format.iceberg.DeleteTests.text;
+import static com.libdbm.bigdata.format.iceberg.DeleteTests.texts;
+import static com.libdbm.bigdata.format.iceberg.DeleteTests.write;
 import static com.libdbm.bigdata.format.iceberg.Handmade.table;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link IcebergMutations#merge}, both strategies, with SQL's cardinality: each strategy, both strategies giving the
@@ -114,10 +140,10 @@ class MergeTests {
         final var mutations = mutations(root);
         failsWith(mutations.merge(rows(1, 2, 3), List.of("id"), null, false, true, new ScanOptions(2L, null, null,
                 null, null)), Kind.LIMIT, "Iceberg merge source has 3 rows, over the 2 cap; pre-aggregate or split "
-                + "the source");
+                        + "the source");
         failsWith(mutations.merge(rows(1, 2, 3), List.of("id"), null, false, true, new ScanOptions(null, 1L, null,
                 null, null)), Kind.LIMIT, "overhead for the in-memory index it builds), over the 1 cap; "
-                + "pre-aggregate or split the source");
+                        + "pre-aggregate or split the source");
         assertEquals(List.of(0L, 1L), live(root));
     }
 
@@ -169,8 +195,9 @@ class MergeTests {
             prepare(mode, new long[]{0, 1});
             final var written = DeleteTests.files(path);
             failsWith(mutations(root).merge(rows(1, 1), List.of("id"), Map.of("name", named("name", "x")), false,
-                    true), Kind.INVALID, "Iceberg MERGE cardinality violation: multiple source rows match the target "
-                    + "row with join key 1; dedupe the source before merging");
+                    true), Kind.INVALID,
+                    "Iceberg MERGE cardinality violation: multiple source rows match the target "
+                            + "row with join key 1; dedupe the source before merging");
             assertEquals(List.of("0 n0 0", "1 n1 1"), DeleteTests.rows(root));
             assertEquals(written, DeleteTests.files(path));
         }
@@ -261,7 +288,7 @@ class MergeTests {
         @Test
         void testAnUpdateOfAColumnTheTableLacksIsInvalid() {
             failsWith(mutations(root).update(chunk -> BoolColumn.of("where", Collections.nCopies(chunk.size(), true)),
-                            Map.of("typo", chunk -> Result.ok(chunk.column("id").value().orElseThrow())), null), Kind.INVALID,
+                    Map.of("typo", chunk -> Result.ok(chunk.column("id").value().orElseThrow())), null), Kind.INVALID,
                     "Update assigns to \"typo\", which is not a column of ");
             assertTrue(snapshots(path).isEmpty());
         }

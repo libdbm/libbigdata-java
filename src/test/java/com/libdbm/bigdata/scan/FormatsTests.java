@@ -1,15 +1,29 @@
 package com.libdbm.bigdata.scan;
 
-import org.junit.jupiter.api.Test;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.MemoryStorage;
 import com.libdbm.bigdata.storage.Storage;
+import org.junit.jupiter.api.Test;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalLong;
+import java.util.Set;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Tests the {@link Formats} registry with test formats on a {@link MemoryStorage}.
@@ -191,7 +205,7 @@ class FormatsTests {
 
         @Override
         public Stream<Result<Table, ErrorDetails>> batches(final int size, final List<String> projection,
-                                                           final RowFilter filter) {
+                final RowFilter filter) {
             return Stream.empty();
         }
     }
@@ -223,14 +237,14 @@ class FormatsTests {
 
         @Override
         public Result<OptionalLong, ErrorDetails> update(final Where where, final Map<String, Setter> set,
-                                                         final Reads reads) {
+                final Reads reads) {
             return Result.ok(OptionalLong.empty());
         }
 
         @Override
         public Result<OptionalLong, ErrorDetails> merge(final Table source, final List<String> on,
-                                                        final Map<String, Pair> update, final boolean delete, final boolean insert, final Pair condition,
-                                                        final Inserting inserting) {
+                final Map<String, Pair> update, final boolean delete, final boolean insert, final Pair condition,
+                final Inserting inserting) {
             return Result.ok(OptionalLong.empty());
         }
     }
@@ -242,7 +256,7 @@ class FormatsTests {
 
         @Override
         public Result<Scan, ErrorDetails> open(final Storage storage, final Location location,
-                                               final Context context) {
+                final Context context) {
             return Result.ok(new Opened(name, location, context));
         }
     }
@@ -279,13 +293,13 @@ class FormatsTests {
 
         @Override
         public Result<Scan, ErrorDetails> open(final Storage storage, final Location location,
-                                               final Context context) {
+                final Context context) {
             return Result.ok(new Opened(name, location, context));
         }
 
         @Override
         public Optional<Mutations> mutations(final Storage storage, final Location location,
-                                             final Context context) {
+                final Context context) {
             return Optional.of(new Writes(name, location));
         }
     }
@@ -312,7 +326,7 @@ class FormatsTests {
 
         @Override
         public Result<Scan, ErrorDetails> open(final Storage storage, final Location location,
-                                               final Context context) {
+                final Context context) {
             return Result.fail(Kind.IO, "never opened");
         }
     }

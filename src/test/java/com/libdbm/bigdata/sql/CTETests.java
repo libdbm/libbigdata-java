@@ -1,12 +1,22 @@
 package com.libdbm.bigdata.sql;
 
-import org.junit.jupiter.api.*;
-import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.StringColumn;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.format.parquet.ParquetOptions;
 import com.libdbm.bigdata.format.parquet.ParquetWriter;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -14,9 +24,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * CTEs: first the tests that read no file. Two of them name Parquet files and fail before any file is read. The tests
@@ -34,8 +46,9 @@ class CTETests {
     static Table t(final List<Long> ids, final String prefix) {
         final var names = ids.stream().map(id -> prefix + id).toList();
         return ok(Table.of("t", List.of(ok(IntegerColumn.of("id", DataType.INT64, ids, false)),
-                ok(StringColumn.of("name", names, false))), new Schema(List.of(Field.of("id", DataType.INT64, false),
-                Field.of("name", DataType.STRING, false)))));
+                ok(StringColumn.of("name", names, false))),
+                new Schema(List.of(Field.of("id", DataType.INT64, false),
+                        Field.of("name", DataType.STRING, false)))));
     }
 
     // Writes table to a Parquet file at path: the absolute path of the file written.
@@ -224,7 +237,7 @@ class CTETests {
     void testACTEOverAJoinNumbersARepeatedName() {
         // A body's repeated name is numbered, as a derived table numbers it.
         assertEquals(List.of(row("id", 2L, "name", "a2", "id_1", 2L, "name_1", "b2"),
-                        row("id", 3L, "name", "a3", "id_1", 3L, "name_1", "b3")),
+                row("id", 3L, "name", "a3", "id_1", 3L, "name_1", "b3")),
                 rows("WITH x AS (SELECT * FROM t JOIN u ON t.id = u.id) SELECT * FROM x"));
     }
 
@@ -307,8 +320,9 @@ class CTETests {
             final var engine = ok(SQLEngine.open(EngineOptions.builder().maxMaterializedRows(3L).build()));
             try {
                 ok(engine.register("t", ok(Table.of("t", List.of(ok(IntegerColumn.of("n", DataType.INT64,
-                        List.of(1L, 2L, 3L, 4L, 5L), false))), new Schema(List.of(Field.of("n", DataType.INT64,
-                        false)))))));
+                        List.of(1L, 2L, 3L, 4L, 5L), false))), new Schema(List.of(
+                                Field.of("n", DataType.INT64,
+                                        false)))))));
                 assertEquals(List.of(row("k", 5L)), ok(engine.execute(
                         "WITH c AS (SELECT n FROM t) SELECT COUNT(*) AS k FROM c")).rows());
                 // A projection over one table is planned again at each reference, so nothing is held; a CTE with

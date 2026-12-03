@@ -1,14 +1,24 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
-import com.libdbm.bigdata.core.*;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.Set;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * Join conditions beyond the key equalities, in memory: a key equality plus a residual, a correlated subquery with a
@@ -37,8 +47,8 @@ class JoinResidualTests {
             ids.add(start + i);
         }
         return ok(Table.of(name, List.of(ok(IntegerColumn.of("id", DataType.INT64, ids, false)),
-                        ok(IntegerColumn.of("k", DataType.INT64, keys, true)),
-                        ok(IntegerColumn.of("v", DataType.INT64, values, true))),
+                ok(IntegerColumn.of("k", DataType.INT64, keys, true)),
+                ok(IntegerColumn.of("v", DataType.INT64, values, true))),
                 new Schema(List.of(Field.of("id", DataType.INT64, false), Field.of("k", DataType.INT64, true),
                         Field.of("v", DataType.INT64, true)))));
     }

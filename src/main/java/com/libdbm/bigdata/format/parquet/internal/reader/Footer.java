@@ -10,14 +10,24 @@ import com.libdbm.bigdata.format.parquet.internal.Codecs;
 import com.libdbm.bigdata.format.parquet.internal.schema.Converter;
 import com.libdbm.bigdata.format.parquet.internal.schema.Node;
 import com.libdbm.bigdata.format.parquet.internal.schema.Tree;
-import com.libdbm.bigdata.format.parquet.internal.thrift.*;
+import com.libdbm.bigdata.format.parquet.internal.thrift.CompactReader;
+import com.libdbm.bigdata.format.parquet.internal.thrift.ConvertedType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.FileMetaData;
+import com.libdbm.bigdata.format.parquet.internal.thrift.KeyValue;
+import com.libdbm.bigdata.format.parquet.internal.thrift.ParquetType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.SchemaElement;
 import com.libdbm.bigdata.storage.Input;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Storage;
 import com.libdbm.bigdata.util.JSON;
 
 import java.nio.charset.StandardCharsets;
-import java.util.*;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
 /**
  * A Parquet file's footer: the magic at both ends, the footer's length, and its {@link FileMetaData}, checked
@@ -143,7 +153,7 @@ public final class Footer {
     }
 
     private static void mark(final Node node, final List<String> prefix, final Set<List<String>> listed,
-                             final List<SchemaElement> schema) {
+            final List<SchemaElement> schema) {
         for (final var child : node.children()) {
             final var segments = Tree.segments(prefix, child);
             if (!child.leaf()) {

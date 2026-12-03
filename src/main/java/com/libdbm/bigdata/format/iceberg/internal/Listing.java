@@ -21,8 +21,8 @@ public final class Listing {
      * writes) or {@code <n>-<uuid>} (the form other catalogs write), with an optional {@code .gz} before
      * {@code .metadata.json} or after it.
      */
-    public static final Pattern NAME =
-            Pattern.compile("^(?:v(\\d+)|(\\d+)-.*?)(?:\\.gz)?\\.metadata\\.json(?:\\.gz)?$");
+    public static final Pattern NAME = Pattern
+            .compile("^(?:v(\\d+)|(\\d+)-.*?)(?:\\.gz)?\\.metadata\\.json(?:\\.gz)?$");
 
     private Listing() {
     }
@@ -44,7 +44,7 @@ public final class Listing {
         var highest = -1L;
         var collision = false;
         try (var entries = storage.list(directory)) {
-            for (final var iterator = entries.iterator(); iterator.hasNext(); ) {
+            for (final var iterator = entries.iterator(); iterator.hasNext();) {
                 final var entry = Malformed.unwrap(iterator.next());
                 if (entry.directory()) {
                     continue;

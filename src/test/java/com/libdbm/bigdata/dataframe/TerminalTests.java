@@ -1,10 +1,12 @@
 package com.libdbm.bigdata.dataframe;
 
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.format.csv.CSVOptions;
 import com.libdbm.bigdata.format.csv.CSVWriter;
 import com.libdbm.bigdata.format.json.JSONOptions;
@@ -13,6 +15,10 @@ import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.sql.EngineOptions;
 import com.libdbm.bigdata.sql.SQLEngine;
 import com.libdbm.bigdata.util.JSON;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.math.BigInteger;
@@ -24,11 +30,14 @@ import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.LongStream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.dataframe.DataFrameTests.people;
 import static com.libdbm.bigdata.dataframe.DataFrameTests.row;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The terminals other than {@code execute} and {@code stream}: {@code head} and {@code tail}, the bounded collector,
@@ -271,9 +280,9 @@ class TerminalTests {
                         + "100.0 AS h"));
             }
             assertEquals("[{\"i\":1,\"f\":2.5,\"n\":null,\"inf\":null,\"s\":\"a\\\"b\",\"b\":true,"
-                            + "\"z\":null,\"d\":\"2024-01-02\",\"ts\":\"2024-01-02 03:04:05.123456\","
-                            + "\"ts2\":\"2024-01-02 03:04:05\",\"t\":\"03:04:05.5\",\"t2\":\"13:00:00\","
-                            + "\"dec\":12.500,\"big\":100000000000000000000.0,\"h\":100.0}]",
+                    + "\"z\":null,\"d\":\"2024-01-02\",\"ts\":\"2024-01-02 03:04:05.123456\","
+                    + "\"ts2\":\"2024-01-02 03:04:05\",\"t\":\"03:04:05.5\",\"t2\":\"13:00:00\","
+                    + "\"dec\":12.500,\"big\":100000000000000000000.0,\"h\":100.0}]",
                     ok(DataFrame.of(table).json()));
         }
 
@@ -329,13 +338,13 @@ class TerminalTests {
                 Table: dataframe
                 Rows: 2, Columns: 4
                 Memory: 0.00 MB
-                
+
                 Schema:
                   dept: string?
                   name: string?
                   salary: int64?
                   age: int64?
-                
+
                 Preview (first 2 rows):
                   {dept: eng, name: A, salary: 100, age: 30}
                   {dept: eng, name: B, salary: 120, age: 40}

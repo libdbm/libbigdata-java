@@ -1,8 +1,14 @@
 package com.libdbm.bigdata.sql.internal;
 
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.internal.Malformed;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import com.libdbm.bigdata.core.*;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -11,8 +17,16 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static com.libdbm.bigdata.sql.internal.Fixtures.*;
+import static com.libdbm.bigdata.sql.internal.Fixtures.decimals;
+import static com.libdbm.bigdata.sql.internal.Fixtures.ints;
+import static com.libdbm.bigdata.sql.internal.Fixtures.strings;
+import static com.libdbm.bigdata.sql.internal.Fixtures.text;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Tests {@link Batch}, {@link Deadline}, {@link Started} and {@link Operator#release}. The batch values are the
@@ -87,7 +101,7 @@ class BatchTests {
                 Field.of("id", DataType.INT64).withQualifier("u")));
         final var batch = new Batch(List.of(ints(1L).withName("id"), ints(2L).withName("id")), schema, 1);
         assertEquals("ERR Ambiguous column \"id\" (qualify it, e.g. alias.id)", text(batch.column("id", null)));
-        assertEquals(Kind.INVALID, batch.select(List.of("id")).error().kind());
+        assertEquals(Kind.INVALID, Malformed.caught(() -> batch.select(List.of("id"))).error().kind());
         assertEquals("int64[2]", text(batch.column("id", "u").value().orElseThrow()));
     }
 
@@ -214,7 +228,7 @@ class BatchTests {
             final var schema = new Schema(List.of(Field.of("id", DataType.INT64).withQualifier("a"),
                     Field.of("id", DataType.INT64).withQualifier("b")));
             final var batch = new Batch(List.of(ints(1L).withName("id"), ints(2L).withName("id")), schema, 1);
-            final var selected = batch.select(List.of("id"));
+            final var selected = Malformed.caught(() -> batch.select(List.of("id")));
             assertEquals(Kind.INVALID, selected.error().kind());
             assertEquals("ERR Ambiguous column \"id\" (qualify it, e.g. alias.id)", text(selected));
         }

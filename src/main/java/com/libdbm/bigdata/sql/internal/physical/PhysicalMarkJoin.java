@@ -1,17 +1,40 @@
 package com.libdbm.bigdata.sql.internal.physical;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
 import com.libdbm.bigdata.core.internal.Key;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.sql.EngineOptions;
-import com.libdbm.bigdata.sql.internal.*;
+import com.libdbm.bigdata.sql.internal.Batch;
+import com.libdbm.bigdata.sql.internal.BoolMask;
+import com.libdbm.bigdata.sql.internal.Deadline;
+import com.libdbm.bigdata.sql.internal.Kernels;
+import com.libdbm.bigdata.sql.internal.MemoryManager;
+import com.libdbm.bigdata.sql.internal.Operator;
+import com.libdbm.bigdata.sql.internal.PhysicalPlan;
 import com.libdbm.bigdata.sql.internal.expression.PhysicalExpression;
-import com.libdbm.bigdata.sql.internal.spill.*;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import com.libdbm.bigdata.sql.internal.spill.Codec;
+import com.libdbm.bigdata.sql.internal.spill.Run;
+import com.libdbm.bigdata.sql.internal.spill.Session;
+import com.libdbm.bigdata.sql.internal.spill.Spill;
+import com.libdbm.bigdata.sql.internal.spill.Spills;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalLong;
+import java.util.Set;
 import java.util.function.IntFunction;
-import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 /**
@@ -41,9 +64,10 @@ import java.util.stream.Stream;
  * @param options  the engine's settings: the spill threshold and the pair cap
  */
 public record PhysicalMarkJoin(PhysicalPlan left, PhysicalPlan right, List<PhysicalHashJoin.Equality> keys,
-                               PhysicalExpression residual, PhysicalExpression probe, Equal equal, Field mark,
-                               EngineOptions options)
-        implements PhysicalPlan {
+        PhysicalExpression residual, PhysicalExpression probe, Equal equal, Field mark,
+        EngineOptions options)
+        implements
+            PhysicalPlan {
 
     // A row's mark so far, each greater state winning, as OR's result does.
     private static final byte FALSE = 0;
@@ -85,24 +109,6 @@ public record PhysicalMarkJoin(PhysicalPlan left, PhysicalPlan right, List<Physi
     @Override
     public Operator execute() {
         return new Marker(this, left.execute(), right.execute());
-    }
-
-    /**
-     * One piece of the mark join's work, done a step at a time.
-     */
-    private interface Task {
-
-        /**
-         * Do one unit of work: queue output batches, or push tasks that run before this one.
-         *
-         * @return true once this task is finished, or an Err that ends the join
-         */
-        Result<Boolean, ErrorDetails> step();
-
-        /**
-         * Close what the task holds open; idempotent.
-         */
-        void close();
     }
 
     /**
@@ -154,37 +160,12 @@ public record PhysicalMarkJoin(PhysicalPlan left, PhysicalPlan right, List<Physi
     }
 
     /**
-     * A growing list of index pairs: a left row and a right row.
-     */
-    private static final class Pairs {
-
-        private int[] left = new int[64];
-        private int[] right = new int[64];
-        private int size;
-
-        void add(final int l, final int r) {
-            if (size == left.length) {
-                left = Arrays.copyOf(left, size * 2);
-                right = Arrays.copyOf(right, size * 2);
-            }
-            left[size] = l;
-            right[size] = r;
-            size++;
-        }
-    }
-
-    /**
      * The mark join's iterator. On the first pull it reads the right side and pushes the tasks that mark; each
      * pull then steps the task on top of the stack until a batch is queued.
      */
     private static final class Marker implements Operator {
 
-        private static final Logger LOGGER = LoggerFactory.getLogger(Marker.class);
-
         private static final int SIZE = PhysicalTableScan.SIZE;
-        // The partitions of a spill and of each re-partition, and how often a partition is partitioned again.
-        private static final int FANOUT = 16;
-        private static final int DEPTH = 6;
         // What a NULL partition key routes by: every NULL key of both sides to one partition.
         private static final Key NONE = new Key(List.of());
         // The one group of a right side with no correlation key.
@@ -203,8 +184,7 @@ public record PhysicalMarkJoin(PhysicalPlan left, PhysicalPlan right, List<Physi
         // The decimal scale each equality operand's values key at.
         private final Integer near;
         private final Integer far;
-        private final ArrayDeque<Batch> queue = new ArrayDeque<>();
-        private final ArrayDeque<Task> tasks = new ArrayDeque<>();
+        private final Tasks tasks = new Tasks();
         // The right side's share of the engine's memory budget, held until close.
         private final MemoryManager.Reservation reservation = MemoryManager.reservation();
         // A partition's share, held while the partition is probed.
@@ -216,8 +196,6 @@ public record PhysicalMarkJoin(PhysicalPlan left, PhysicalPlan right, List<Physi
         private final long limit;
         private List<Field> pairs;
         private List<Integer> reads;
-        private boolean started;
-        private boolean done;
         private long compared;
 
         Marker(final PhysicalMarkJoin plan, final Operator left, final Operator right) {
@@ -287,49 +265,14 @@ public record PhysicalMarkJoin(PhysicalPlan left, PhysicalPlan right, List<Physi
 
         @Override
         public Result<Optional<Batch>, ErrorDetails> next() {
-            final var checked = Deadline.check();
-            if (!checked.ok()) {
-                return checked.cast();
-            }
-            if (!started) {
-                started = true;
-                final var begun = start();
-                if (!begun.ok()) {
-                    return failed(begun);
-                }
-            }
-            while (queue.isEmpty() && !done && !tasks.isEmpty()) {
-                final var task = tasks.peek();
-                final var stepped = task.step();
-                if (!(stepped instanceof Ok<Boolean, ErrorDetails>(var finished))) {
-                    return failed(stepped.cast());
-                }
-                if (finished) {
-                    tasks.remove(task);
-                    task.close();
-                }
-                final var deadline = Deadline.check();
-                if (!deadline.ok()) {
-                    return failed(deadline);
-                }
-            }
-            return Result.ok(Optional.ofNullable(queue.poll()));
-        }
-
-        private Result<Optional<Batch>, ErrorDetails> failed(final Result<Void, ErrorDetails> failure) {
-            done = true;
-            queue.clear();
-            return failure.cast();
+            return tasks.next(this::start);
         }
 
         /**
          * Read the right side and push the tasks that mark.
          */
         private Result<Void, ErrorDetails> start() {
-            final var read = reads();
-            if (!read.ok()) {
-                return read;
-            }
+            Malformed.unwrap(reads());
             if (!keyed() && !(plan.equal() != null && plan.residual() == null)) {
                 return Side.of(right, spills, reservation, limit).map(side -> {
                     tasks.push(new Compare(side));
@@ -345,10 +288,7 @@ public record PhysicalMarkJoin(PhysicalPlan left, PhysicalPlan right, List<Physi
             List<Spill> rightParts = null;
             List<Spill> leftParts = null;
             while (true) {
-                final var pulled = right.next();
-                if (!(pulled instanceof Ok<Optional<Batch>, ErrorDetails>(var next))) {
-                    return pulled.cast();
-                }
+                final var next = Malformed.unwrap(right.next());
                 if (next.isEmpty()) {
                     break;
                 }
@@ -356,10 +296,7 @@ public record PhysicalMarkJoin(PhysicalPlan left, PhysicalPlan right, List<Physi
                 if (!keyed() && batch.rows() > 0) {
                     rows = true;
                     if (!nulls) {
-                        final var values = values(batch, false);
-                        if (!(values instanceof Ok<List<Object>, ErrorDetails>(var found))) {
-                            return values.cast();
-                        }
+                        final var found = Malformed.unwrap(values(batch, false));
                         nulls = found.contains(null);
                     }
                 }
@@ -369,54 +306,34 @@ public record PhysicalMarkJoin(PhysicalPlan left, PhysicalPlan right, List<Physi
                         bytes += batch.memory();
                         continue;
                     }
-                    rightParts = spills.open(FANOUT, Batch.schema(batch.columns(), right.schema()));
-                    leftParts = spills.open(FANOUT, left.schema());
+                    rightParts = spills.open(Tasks.FANOUT, Batch.schema(batch.columns(), right.schema()));
+                    leftParts = spills.open(Tasks.FANOUT, left.schema());
                     for (final var buffered : buffer) {
-                        final var routed = route(buffered, rightParts, false, 0);
-                        if (!routed.ok()) {
-                            return routed;
-                        }
+                        Malformed.unwrap(route(buffered, rightParts, false, 0));
                     }
                     // The buffered right rows are on disk now.
                     buffer.clear();
                     reservation.release();
                 }
-                final var routed = route(batch, rightParts, false, 0);
-                if (!routed.ok()) {
-                    return routed;
-                }
+                Malformed.unwrap(route(batch, rightParts, false, 0));
             }
             final var whole = keyed() ? null : new Whole(rows, nulls);
             if (rightParts == null) {
-                final var built = PhysicalHashJoin.Joiner.whole(buffer, right.schema()).then(this::build);
-                if (!(built instanceof Ok<Marks, ErrorDetails>(var marks))) {
-                    return built.cast();
-                }
+                final var marks = Malformed
+                        .unwrap(PhysicalHashJoin.Joiner.whole(buffer, right.schema()).then(this::build));
                 tasks.push(new Probe(marks, new PhysicalHashJoin.Replay(List.of(), left), whole));
                 return Result.ok(null);
             }
             while (true) {
-                final var pulled = left.next();
-                if (!(pulled instanceof Ok<Optional<Batch>, ErrorDetails>(var next))) {
-                    return pulled.cast();
-                }
+                final var next = Malformed.unwrap(left.next());
                 if (next.isEmpty()) {
                     break;
                 }
-                final var routed = route(next.get(), leftParts, true, 0);
-                if (!routed.ok()) {
-                    return routed;
-                }
+                Malformed.unwrap(route(next.get(), leftParts, true, 0));
             }
-            final var finished = spills.finish(rightParts);
-            if (!(finished instanceof Ok<List<Run>, ErrorDetails>(var rightRuns))) {
-                return finished.cast();
-            }
-            final var probed = spills.finish(leftParts);
-            if (!(probed instanceof Ok<List<Run>, ErrorDetails>(var leftRuns))) {
-                return probed.cast();
-            }
-            for (var p = FANOUT - 1; p >= 0; p--) {
+            final var rightRuns = Malformed.unwrap(spills.finish(rightParts));
+            final var leftRuns = Malformed.unwrap(spills.finish(leftParts));
+            for (var p = Tasks.FANOUT - 1; p >= 0; p--) {
                 tasks.push(new Partition(rightRuns.get(p), leftRuns.get(p), 0, whole));
             }
             return Result.ok(null);
@@ -473,11 +390,8 @@ public record PhysicalMarkJoin(PhysicalPlan left, PhysicalPlan right, List<Physi
          * Route the rows of {@code batch} to {@code partitions} by their partition key, salted by {@code salt}.
          */
         private Result<Void, ErrorDetails> route(final Batch batch, final List<Spill> partitions, final boolean near,
-                                                 final int salt) {
-            final var keyed = part(batch, near);
-            if (!(keyed instanceof Ok<IntFunction<Object>, ErrorDetails>(var key))) {
-                return keyed.cast();
-            }
+                final int salt) {
+            final var key = Malformed.unwrap(part(batch, near));
             return Spill.route(batch, partitions, row -> Objects.requireNonNullElse(key.apply(row), NONE), salt,
                     Batch.schema(batch.columns(), batch.schema()));
         }
@@ -489,25 +403,16 @@ public record PhysicalMarkJoin(PhysicalPlan left, PhysicalPlan right, List<Physi
             final var marks = new Marks(build);
             IntFunction<Object> group = row -> ALL;
             if (keyed()) {
-                final var keyed = keys(build, false);
-                if (!(keyed instanceof Ok<IntFunction<Object>, ErrorDetails>(var key))) {
-                    return keyed.cast();
-                }
+                final var key = Malformed.unwrap(keys(build, false));
                 group = key;
             }
             List<Object> values = null;
             if (plan.equal() != null) {
-                final var found = values(build, false);
-                if (!(found instanceof Ok<List<Object>, ErrorDetails>(var value))) {
-                    return found.cast();
-                }
+                final var value = Malformed.unwrap(values(build, false));
                 values = value;
             }
             for (var j = 0; j < build.rows(); j++) {
-                final var checked = Deadline.check(j);
-                if (!checked.ok()) {
-                    return checked.cast();
-                }
+                Malformed.unwrap(Deadline.check(j));
                 final var g = group.apply(j);
                 if (g == null) {
                     continue;
@@ -532,25 +437,19 @@ public record PhysicalMarkJoin(PhysicalPlan left, PhysicalPlan right, List<Physi
          * partition holds only some of it).
          */
         private Result<Void, ErrorDetails> raise(final Marks marks, final Batch batch, final Whole whole,
-                                                 final byte[] states) {
+                final byte[] states) {
             IntFunction<Object> group = row -> ALL;
             if (keyed()) {
-                final var keyed = keys(batch, true);
-                if (!(keyed instanceof Ok<IntFunction<Object>, ErrorDetails>(var key))) {
-                    return keyed.cast();
-                }
+                final var key = Malformed.unwrap(keys(batch, true));
                 group = key;
             }
             List<Object> values = null;
             if (plan.equal() != null) {
-                final var found = values(batch, true);
-                if (!(found instanceof Ok<List<Object>, ErrorDetails>(var value))) {
-                    return found.cast();
-                }
+                final var value = Malformed.unwrap(values(batch, true));
                 values = value;
             }
             final var hashed = hashed();
-            final var pairs = new Pairs();
+            final var pairs = new PhysicalHashJoin.Pairs();
             for (var i = 0; i < batch.rows(); i++) {
                 final var g = group.apply(i);
                 if (g == null) {
@@ -578,11 +477,8 @@ public record PhysicalMarkJoin(PhysicalPlan left, PhysicalPlan right, List<Physi
                 }
                 for (final var j : rows) {
                     pairs.add(i, j);
-                    if (pairs.size >= SIZE) {
-                        final var settled = settle(pairs, batch.columns(), marks.build.columns(), states);
-                        if (!settled.ok()) {
-                            return settled;
-                        }
+                    if (pairs.size() >= SIZE) {
+                        Malformed.unwrap(settle(pairs, batch.columns(), marks.build.columns(), states));
                     }
                 }
             }
@@ -594,25 +490,22 @@ public record PhysicalMarkJoin(PhysicalPlan left, PhysicalPlan right, List<Physi
          * with the probe's value for it (TRUE without one). The pairs count against {@link EngineOptions#pairs}
          * first.
          */
-        private Result<Void, ErrorDetails> settle(final Pairs pairs, final List<Column> leftColumns,
-                                                  final List<Column> rightColumns, final byte[] states) {
-            if (pairs.size == 0) {
+        private Result<Void, ErrorDetails> settle(final PhysicalHashJoin.Pairs pairs, final List<Column> leftColumns,
+                final List<Column> rightColumns, final byte[] states) {
+            if (pairs.size() == 0) {
                 return Result.ok(null);
             }
-            compared += pairs.size;
+            compared += pairs.size();
             final var limit = plan.options().pairs();
             if (limit != null && compared > limit) {
                 return Result.fail(Kind.LIMIT, "A join compared more than " + limit + " pairs against its ON "
                         + "condition (maxJoinPairs): add an equality between the inputs to the ON clause, or raise "
                         + "maxJoinPairs");
             }
-            final var checked = Deadline.check();
-            if (!checked.ok()) {
-                return checked;
-            }
-            final var l = Arrays.copyOf(pairs.left, pairs.size);
-            final var r = Arrays.copyOf(pairs.right, pairs.size);
-            pairs.size = 0;
+            Malformed.unwrap(Deadline.check());
+            final var l = pairs.lefts();
+            final var r = pairs.rights();
+            pairs.clear();
             final var width = leftColumns.size();
             final var columns = new ArrayList<Column>(reads.size());
             final var fields = new ArrayList<Field>(reads.size());
@@ -624,18 +517,12 @@ public record PhysicalMarkJoin(PhysicalPlan left, PhysicalPlan right, List<Physi
             final var batch = new Batch(columns, new Schema(fields), l.length);
             BoolMask kept = null;
             if (plan.residual() != null) {
-                final var masked = plan.residual().mask(batch);
-                if (!(masked instanceof Ok<BoolMask, ErrorDetails>(var value))) {
-                    return masked.cast();
-                }
+                final var value = Malformed.unwrap(plan.residual().mask(batch));
                 kept = value;
             }
             BoolMask values = null;
             if (plan.probe() != null) {
-                final var masked = plan.probe().mask(batch);
-                if (!(masked instanceof Ok<BoolMask, ErrorDetails>(var value))) {
-                    return masked.cast();
-                }
+                final var value = Malformed.unwrap(plan.probe().mask(batch));
                 values = value;
             }
             for (var k = 0; k < l.length; k++) {
@@ -663,47 +550,20 @@ public record PhysicalMarkJoin(PhysicalPlan left, PhysicalPlan right, List<Physi
             return Kernels.values(plan.mark().name(), DataType.BOOLEAN, values).map(column -> {
                 final var columns = new ArrayList<>(batch.columns());
                 columns.add(column);
-                queue.add(new Batch(columns, schema, batch.rows()));
+                tasks.add(new Batch(columns, schema, batch.rows()));
                 return null;
             });
         }
 
         @Override
         public void close() {
-            final var steps = new ArrayList<Supplier<Result<Void, ErrorDetails>>>();
-            for (final var task : List.copyOf(tasks)) {
-                steps.add(() -> {
-                    task.close();
-                    return Result.ok(null);
-                });
-            }
-            steps.add(() -> {
-                left.close();
-                return Result.ok(null);
-            });
-            steps.add(() -> {
-                right.close();
-                return Result.ok(null);
-            });
-            steps.add(() -> {
-                reservation.release();
-                local.release();
-                return Result.ok(null);
-            });
-            steps.add(spills::release);
-            final var released = Operator.release(steps);
-            if (!released.ok()) {
-                LOGGER.warn("Failed to remove a mark join's spill files: {}", released.error().message());
-            }
-            tasks.clear();
-            queue.clear();
-            done = true;
+            tasks.close("a mark join", left, right, spills, reservation, local);
         }
 
         /**
          * Each batch of a left stream with its mark from one build.
          */
-        private final class Probe implements Task {
+        private final class Probe implements Tasks.Task {
 
             private final Marks marks;
             private final Codec.Reader stream;
@@ -717,10 +577,7 @@ public record PhysicalMarkJoin(PhysicalPlan left, PhysicalPlan right, List<Physi
 
             @Override
             public Result<Boolean, ErrorDetails> step() {
-                final var pulled = stream.next();
-                if (!(pulled instanceof Ok<Optional<Batch>, ErrorDetails>(var next))) {
-                    return pulled.cast();
-                }
+                final var next = Malformed.unwrap(stream.next());
                 if (next.isEmpty()) {
                     return Result.ok(true);
                 }
@@ -741,7 +598,7 @@ public record PhysicalMarkJoin(PhysicalPlan left, PhysicalPlan right, List<Physi
          * budget, else both sides partitioned again with a salted hash, and at the recursion cap marked in blocks.
          * Once marked, the partition's runs are deleted.
          */
-        private final class Partition implements Task {
+        private final class Partition implements Tasks.Task {
 
             private final Run rights;
             private final Run lefts;
@@ -777,10 +634,8 @@ public record PhysicalMarkJoin(PhysicalPlan left, PhysicalPlan right, List<Physi
                     return read;
                 }
                 if (fits) {
-                    final var built = PhysicalHashJoin.Joiner.whole(block, rights.schema()).then(Marker.this::build);
-                    if (!(built instanceof Ok<Marks, ErrorDetails>(var marks))) {
-                        return built.cast();
-                    }
+                    final var marks = Malformed
+                            .unwrap(PhysicalHashJoin.Joiner.whole(block, rights.schema()).then(Marker.this::build));
                     return lefts.read().map(reader -> {
                         tasks.push(new Probe(marks, reader, whole));
                         return false;
@@ -788,7 +643,7 @@ public record PhysicalMarkJoin(PhysicalPlan left, PhysicalPlan right, List<Physi
                 }
                 block.clear();
                 local.release();
-                if (depth >= DEPTH) {
+                if (depth >= Tasks.DEPTH) {
                     tasks.push(new Blocks(rights, lefts, whole));
                     return Result.ok(false);
                 }
@@ -799,32 +654,9 @@ public record PhysicalMarkJoin(PhysicalPlan left, PhysicalPlan right, List<Physi
              * Partition both runs again by a hash salted with the next depth, and push the children's marks.
              */
             private Result<Boolean, ErrorDetails> repartition() {
-                final var salt = depth + 1;
-                final var righted = spills.open(FANOUT, rights.schema());
-                final var routed = PhysicalHashJoin.Joiner.scan(rights, batch -> route(batch, righted, false, salt)
-                        .map(ignored -> true));
-                if (!routed.ok()) {
-                    return routed;
-                }
-                final var lefted = spills.open(FANOUT, lefts.schema());
-                final var probed = PhysicalHashJoin.Joiner.scan(lefts, batch -> route(batch, lefted, true, salt)
-                        .map(ignored -> true));
-                if (!probed.ok()) {
-                    return probed;
-                }
-                final var built = spills.finish(righted);
-                if (!(built instanceof Ok<List<Run>, ErrorDetails>(var rightRuns))) {
-                    return built.cast();
-                }
-                final var finished = spills.finish(lefted);
-                if (!(finished instanceof Ok<List<Run>, ErrorDetails>(var leftRuns))) {
-                    return finished.cast();
-                }
-                for (var p = FANOUT - 1; p >= 0; p--) {
-                    tasks.push(new Partition(rightRuns.get(p), leftRuns.get(p), salt, whole));
-                }
-                // The children hold every row now, so this partition's runs go at once.
-                return spills.delete(rights).then(ignored -> spills.delete(lefts)).map(ignored -> true);
+                return tasks.repartition(spills, rights, (batch, parts, salt) -> route(batch, parts, false, salt),
+                        lefts, (batch, parts, salt) -> route(batch, parts, true, salt), depth + 1,
+                        (right, left) -> new Partition(right, left, depth + 1, whole));
             }
 
             @Override
@@ -838,7 +670,7 @@ public record PhysicalMarkJoin(PhysicalPlan left, PhysicalPlan right, List<Physi
          * greatest over them, since a mark is an OR over the right rows; then the left side is read once more with
          * its marks, one batch a step. The marks take a byte per left row.
          */
-        private final class Blocks implements Task {
+        private final class Blocks implements Tasks.Task {
 
             private final Run rights;
             private final Run lefts;
@@ -856,20 +688,11 @@ public record PhysicalMarkJoin(PhysicalPlan left, PhysicalPlan right, List<Physi
             @Override
             public Result<Boolean, ErrorDetails> step() {
                 if (reader == null) {
-                    final var marked = mark();
-                    if (!marked.ok()) {
-                        return marked.cast();
-                    }
-                    final var opened = lefts.read();
-                    if (!(opened instanceof Ok<Codec.Reader, ErrorDetails>(var value))) {
-                        return opened.cast();
-                    }
+                    Malformed.unwrap(mark());
+                    final var value = Malformed.unwrap(lefts.read());
                     reader = value;
                 }
-                final var pulled = reader.next();
-                if (!(pulled instanceof Ok<Optional<Batch>, ErrorDetails>(var next))) {
-                    return pulled.cast();
-                }
+                final var next = Malformed.unwrap(reader.next());
                 if (next.isEmpty()) {
                     return Result.ok(true);
                 }
@@ -888,10 +711,7 @@ public record PhysicalMarkJoin(PhysicalPlan left, PhysicalPlan right, List<Physi
                     batches.add(batch);
                     bytes[0] += batch.memory();
                     if (bytes[0] > budget) {
-                        final var marked = block(batches);
-                        if (!marked.ok()) {
-                            return marked.cast();
-                        }
+                        Malformed.unwrap(block(batches));
                         blocks[0]++;
                         batches.clear();
                         bytes[0] = 0;
@@ -911,10 +731,8 @@ public record PhysicalMarkJoin(PhysicalPlan left, PhysicalPlan right, List<Physi
              * Raise every left row's mark by the right rows of {@code batches}.
              */
             private Result<Void, ErrorDetails> block(final List<Batch> batches) {
-                final var built = PhysicalHashJoin.Joiner.whole(batches, rights.schema()).then(Marker.this::build);
-                if (!(built instanceof Ok<Marks, ErrorDetails>(var marks))) {
-                    return built.cast();
-                }
+                final var marks = Malformed
+                        .unwrap(PhysicalHashJoin.Joiner.whole(batches, rights.schema()).then(Marker.this::build));
                 final var count = new int[1];
                 return PhysicalHashJoin.Joiner.scan(lefts, batch -> {
                     if (count[0] == states.size()) {
@@ -937,7 +755,7 @@ public record PhysicalMarkJoin(PhysicalPlan left, PhysicalPlan right, List<Physi
          * Mark each left batch by comparing it with every right row, the right side read again for each.
          * A row already TRUE is compared no further.
          */
-        private final class Compare implements Task {
+        private final class Compare implements Tasks.Task {
 
             private final Side side;
 
@@ -947,48 +765,33 @@ public record PhysicalMarkJoin(PhysicalPlan left, PhysicalPlan right, List<Physi
 
             @Override
             public Result<Boolean, ErrorDetails> step() {
-                final var pulled = left.next();
-                if (!(pulled instanceof Ok<Optional<Batch>, ErrorDetails>(var next))) {
-                    return pulled.cast();
-                }
+                final var next = Malformed.unwrap(left.next());
                 if (next.isEmpty()) {
                     return Result.ok(true);
                 }
                 final var batch = next.get();
                 final var states = new byte[batch.rows()];
-                final var opened = side.read();
-                if (!(opened instanceof Ok<Codec.Reader, ErrorDetails>(var reader))) {
-                    return opened.cast();
-                }
+                final var reader = Malformed.unwrap(side.read());
                 try {
                     while (true) {
-                        final var read = reader.next();
-                        if (!(read instanceof Ok<Optional<Batch>, ErrorDetails>(var other))) {
-                            return read.cast();
-                        }
+                        final var other = Malformed.unwrap(reader.next());
                         if (other.isEmpty()) {
                             break;
                         }
                         final var rights = other.get();
-                        final var pairs = new Pairs();
+                        final var pairs = new PhysicalHashJoin.Pairs();
                         for (var i = 0; i < batch.rows(); i++) {
                             if (states[i] == TRUE) {
                                 continue;
                             }
                             for (var j = 0; j < rights.rows(); j++) {
                                 pairs.add(i, j);
-                                if (pairs.size >= SIZE) {
-                                    final var settled = settle(pairs, batch.columns(), rights.columns(), states);
-                                    if (!settled.ok()) {
-                                        return settled.cast();
-                                    }
+                                if (pairs.size() >= SIZE) {
+                                    Malformed.unwrap(settle(pairs, batch.columns(), rights.columns(), states));
                                 }
                             }
                         }
-                        final var settled = settle(pairs, batch.columns(), rights.columns(), states);
-                        if (!settled.ok()) {
-                            return settled.cast();
-                        }
+                        Malformed.unwrap(settle(pairs, batch.columns(), rights.columns(), states));
                     }
                 } finally {
                     reader.close();

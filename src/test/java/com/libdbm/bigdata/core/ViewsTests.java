@@ -1,7 +1,7 @@
 package com.libdbm.bigdata.core;
 
-import org.junit.jupiter.api.Test;
 import com.libdbm.bigdata.core.internal.Internals;
+import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Array;
 import java.math.BigInteger;
@@ -12,9 +12,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
+import static com.libdbm.bigdata.sql.Results.ok;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
-import static com.libdbm.bigdata.sql.Results.ok;
 
 /**
  * A slice of any column is a view of its parent's buffers: an integer, float, primitive, text or boolean column shares

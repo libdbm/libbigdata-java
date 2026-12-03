@@ -1,8 +1,22 @@
 package com.libdbm.bigdata.format.parquet;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.BoolColumn;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FloatColumn;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.StringColumn;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Version;
-import com.libdbm.bigdata.format.parquet.internal.thrift.*;
+import com.libdbm.bigdata.format.parquet.internal.thrift.ColumnChunk;
+import com.libdbm.bigdata.format.parquet.internal.thrift.ColumnMetaData;
+import com.libdbm.bigdata.format.parquet.internal.thrift.CompactReader;
+import com.libdbm.bigdata.format.parquet.internal.thrift.CompactWriter;
+import com.libdbm.bigdata.format.parquet.internal.thrift.FileMetaData;
+import com.libdbm.bigdata.format.parquet.internal.thrift.RowGroup;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
 
@@ -16,7 +30,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.stream.IntStream;
 import java.util.stream.LongStream;
 
@@ -118,26 +136,27 @@ final class Written {
         }
         return List.of(new Case("required_struct.parquet", requiredStruct(), defaults),
                 new Case("required_list.parquet", nested(List.of(Field.nested("l", DataType.LIST,
-                                List.of(Field.of("element", DataType.INT64, false))).withNullable(false)),
+                        List.of(Field.of("element", DataType.INT64, false))).withNullable(false)),
                         List.of(list(list(1L, 2L), list(3L), list(4L, 5L, 6L))), false), defaults),
                 new Case("scalars.parquet", scalars(), defaults),
                 new Case("list_list.parquet", nested(List.of(Field.nested("ll", DataType.LIST,
-                                List.of(Field.nested("element", DataType.LIST, List.of(item))))),
+                        List.of(Field.nested("element", DataType.LIST, List.of(item))))),
                         List.of(list(list(list(1L, 2L), list(3L)), list(list()), null,
-                                list(list(4L), list(5L, 6L)))), true), defaults),
+                                list(list(4L), list(5L, 6L)))),
+                        true), defaults),
                 new Case("struct_list.parquet", nested(List.of(Field.nested("s", DataType.STRUCT,
-                                List.of(Field.of("x", DataType.INT64), tags("tags")))),
+                        List.of(Field.of("x", DataType.INT64), tags("tags")))),
                         List.of(list(map("x", 1L, "tags", list(1L, 2L)), map("x", 2L, "tags", list()))), true),
                         defaults),
                 new Case("list_struct.parquet", nested(List.of(Field.nested("ls", DataType.LIST,
-                                List.of(Field.nested("element", DataType.STRUCT, List.of(Field.of("a", DataType.INT64),
-                                        Field.of("b", DataType.STRING)))))),
+                        List.of(Field.nested("element", DataType.STRUCT, List.of(Field.of("a", DataType.INT64),
+                                Field.of("b", DataType.STRING)))))),
                         List.of(list(list(map("a", 1L, "b", "x"), map("a", 2L, "b", null)), list())), true),
                         defaults),
                 new Case("map_struct.parquet", nested(List.of(Field.nested("m", DataType.MAP, List.of(
-                                Field.nested("key_value", DataType.STRUCT, List.of(Field.of("key", DataType.STRING, false),
-                                                Field.nested("value", DataType.STRUCT, List.of(Field.of("a", DataType.INT64)))))
-                                        .withNullable(false)))),
+                        Field.nested("key_value", DataType.STRUCT, List.of(Field.of("key", DataType.STRING, false),
+                                Field.nested("value", DataType.STRUCT, List.of(Field.of("a", DataType.INT64)))))
+                                .withNullable(false)))),
                         List.of(list(map("k1", map("a", 1L), "k2", map("a", 2L)), map())), true), defaults),
                 new Case("tags500.parquet", nested(List.of(tags("tags")), List.of(tags500), true), defaults),
                 new Case("tags5.parquet", nested(List.of(tags("tags")), List.of(tags5), true), defaults),
@@ -180,14 +199,15 @@ final class Written {
      */
     static Table scalars() {
         final var map = Field.nested("m", DataType.MAP, List.of(Field.nested("entries", DataType.STRUCT,
-                        List.of(Field.of("key", DataType.STRING, false), Field.of("value", DataType.INT64)))
+                List.of(Field.of("key", DataType.STRING, false), Field.of("value", DataType.INT64)))
                 .withNullable(false)));
         return nested(List.of(tags("l"), Field.nested("s", DataType.STRUCT, List.of(Field.of("a", DataType.INT64),
-                        Field.of("b", DataType.STRING))), map),
+                Field.of("b", DataType.STRING))), map),
                 List.of(list(list(1L, 2L, 3L), list(4L), list(), list(5L, 6L)),
                         list(map("a", 1L, "b", "x"), map("a", 2L, "b", "y"), map("a", 3L, "b", null),
                                 map("a", 4L, "b", "z")),
-                        list(map("k1", 1L, "k2", 2L), map(), map("z", 9L), map("p", 7L))), true);
+                        list(map("k1", 1L, "k2", 2L), map(), map("z", 9L), map("p", 7L))),
+                true);
     }
 
     /**
@@ -195,7 +215,7 @@ final class Written {
      */
     static Table collide() {
         return table(List.of(longs("id", DataType.INT64, List.of(1L, 2L, 3L), false),
-                        ok(ListColumn.of("s", DataType.STRUCT, list(map("id", 10L), map("id", null), null)))),
+                ok(ListColumn.of("s", DataType.STRUCT, list(map("id", 10L), map("id", null), null)))),
                 Field.of("id", DataType.INT64, false),
                 Field.nested("s", DataType.STRUCT, List.of(Field.of("id", DataType.INT64))));
     }
@@ -220,7 +240,8 @@ final class Written {
         return Field.nested("m", DataType.MAP, List.of(Field.nested("key_value", DataType.STRUCT, List.of(
                 Field.of("key", DataType.STRING).withId(8),
                 Field.nested("value", DataType.LIST, List.of(Field.of("element", DataType.FLOAT64, false)))
-                        .withId(9))).withNullable(false))).withId(7);
+                        .withId(9)))
+                .withNullable(false))).withId(7);
     }
 
     /**
@@ -243,7 +264,8 @@ final class Written {
                 List.of(list(first, null, empty, last),
                         list(list("a", null, "bb"), list(), list((Object) null), list("日本", "x")),
                         list(map("one", list(1.0, 2.5), "two", null, "three", list()), null, map(),
-                                map("inf", list(Double.POSITIVE_INFINITY, Double.NaN)))), true);
+                                map("inf", list(Double.POSITIVE_INFINITY, Double.NaN)))),
+                true);
     }
 
     /**
@@ -334,16 +356,16 @@ final class Written {
         final List<Object> d38 = Arrays.asList(big("12345678901234567890123456789"), big("-1"), null,
                 BigInteger.ZERO, big("-99999999999999999999999999999999999999"), big("256"));
         return table(List.of(ok(BoolColumn.of("b", Arrays.asList(true, null, false, true, true, null))),
-                        longs("i8", DataType.INT8, Arrays.asList(-128L, 127L, null, 0L, 5L, 5L), true),
-                        longs("i16", DataType.INT16, Arrays.asList(-32768L, 32767L, 1L, null, 2L, 3L), true),
-                        longs("i32", DataType.INT32, List.of(-2147483648L, 2147483647L, 7L, 7L, 7L, 7L), false),
-                        longs("i64", DataType.INT64, Arrays.asList(Long.MIN_VALUE, Long.MAX_VALUE, null, 1L, 2L, 3L), true),
-                        ok(FloatColumn.of("f32", DataType.FLOAT32, f32)), ok(FloatColumn.of("f64", DataType.FLOAT64, f64)),
-                        ok(StringColumn.of("s", Arrays.asList("b", "a", null, "é", "", "zz"))),
-                        ok(ListColumn.of("bin", DataType.BINARY, binary)), ok(ListColumn.of("d", DataType.DATE, dates)),
-                        ok(ListColumn.of("ts", DataType.TIMESTAMP, stamps)), ok(ListColumn.of("t", DataType.TIME, times)),
-                        ok(ListColumn.of("d9", DataType.DECIMAL, d9)), ok(ListColumn.of("d18", DataType.DECIMAL, d18)),
-                        ok(ListColumn.of("d38", DataType.DECIMAL, d38))),
+                longs("i8", DataType.INT8, Arrays.asList(-128L, 127L, null, 0L, 5L, 5L), true),
+                longs("i16", DataType.INT16, Arrays.asList(-32768L, 32767L, 1L, null, 2L, 3L), true),
+                longs("i32", DataType.INT32, List.of(-2147483648L, 2147483647L, 7L, 7L, 7L, 7L), false),
+                longs("i64", DataType.INT64, Arrays.asList(Long.MIN_VALUE, Long.MAX_VALUE, null, 1L, 2L, 3L), true),
+                ok(FloatColumn.of("f32", DataType.FLOAT32, f32)), ok(FloatColumn.of("f64", DataType.FLOAT64, f64)),
+                ok(StringColumn.of("s", Arrays.asList("b", "a", null, "é", "", "zz"))),
+                ok(ListColumn.of("bin", DataType.BINARY, binary)), ok(ListColumn.of("d", DataType.DATE, dates)),
+                ok(ListColumn.of("ts", DataType.TIMESTAMP, stamps)), ok(ListColumn.of("t", DataType.TIME, times)),
+                ok(ListColumn.of("d9", DataType.DECIMAL, d9)), ok(ListColumn.of("d18", DataType.DECIMAL, d18)),
+                ok(ListColumn.of("d38", DataType.DECIMAL, d38))),
                 Field.of("b", DataType.BOOLEAN), Field.of("i8", DataType.INT8), Field.of("i16", DataType.INT16),
                 Field.of("i32", DataType.INT32, false).withId(7), Field.of("i64", DataType.INT64),
                 Field.of("f32", DataType.FLOAT32), Field.of("f64", DataType.FLOAT64), Field.of("s", DataType.STRING),
@@ -375,8 +397,8 @@ final class Written {
             }
         }
         return table(List.of(ok(StringColumn.of("s", s)), longs("l", DataType.INT64, l, true),
-                        longs("n", DataType.INT32, n, false), longs("one", DataType.INT32, one, false),
-                        longs("w", DataType.INT32, w, false)),
+                longs("n", DataType.INT32, n, false), longs("one", DataType.INT32, one, false),
+                longs("w", DataType.INT32, w, false)),
                 Field.of("s", DataType.STRING), Field.of("l", DataType.INT64), Field.of("n", DataType.INT32, false),
                 Field.of("one", DataType.INT32, false), Field.of("w", DataType.INT32, false));
     }
@@ -400,7 +422,7 @@ final class Written {
     }
 
     static IntegerColumn longs(final String name, final DataType type, final List<Long> values,
-                               final boolean nullable) {
+            final boolean nullable) {
         return ok(IntegerColumn.of(name, type, values, nullable));
     }
 
@@ -424,7 +446,7 @@ final class Written {
             s.add("r" + i);
         }
         return table(List.of(longs("id", DataType.INT64, range(1000), false),
-                        ok(FloatColumn.of("v", DataType.FLOAT64, v, true)), ok(StringColumn.of("s", s, false))),
+                ok(FloatColumn.of("v", DataType.FLOAT64, v, true)), ok(StringColumn.of("s", s, false))),
                 Field.of("id", DataType.INT64, false), Field.of("v", DataType.FLOAT64, true),
                 Field.of("s", DataType.STRING, false));
     }
@@ -439,7 +461,7 @@ final class Written {
      */
     static Table sample() {
         return table(List.of(longs("id", DataType.INT32, range(50), false),
-                        ok(StringColumn.of("name", IntStream.range(0, 50).mapToObj(i -> "item_" + i).toList(), false))),
+                ok(StringColumn.of("name", IntStream.range(0, 50).mapToObj(i -> "item_" + i).toList(), false))),
                 Field.of("id", DataType.INT32, false), Field.of("name", DataType.STRING, false));
     }
 
@@ -484,7 +506,7 @@ final class Written {
      */
     static Table numbers(final boolean nullable) {
         return table(List.of(longs("i", DataType.INT64, List.of(1L, 2L, 3L, 4L, 5L), nullable),
-                        ok(FloatColumn.of("d", DataType.FLOAT64, List.of(1.5, 2.5, 3.5, 4.5, 5.5), nullable))),
+                ok(FloatColumn.of("d", DataType.FLOAT64, List.of(1.5, 2.5, 3.5, 4.5, 5.5), nullable))),
                 Field.of("i", DataType.INT64, nullable), Field.of("d", DataType.FLOAT64, nullable));
     }
 

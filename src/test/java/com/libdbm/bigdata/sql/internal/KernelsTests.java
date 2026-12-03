@@ -1,14 +1,40 @@
 package com.libdbm.bigdata.sql.internal;
 
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FloatColumn;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import org.junit.jupiter.api.Test;
-import com.libdbm.bigdata.core.*;
 
 import java.math.BigInteger;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Random;
+import java.util.Set;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.core.DataType.INT64;
-import static com.libdbm.bigdata.sql.internal.Fixtures.*;
+import static com.libdbm.bigdata.sql.internal.Fixtures.all;
+import static com.libdbm.bigdata.sql.internal.Fixtures.bools;
+import static com.libdbm.bigdata.sql.internal.Fixtures.decimals;
+import static com.libdbm.bigdata.sql.internal.Fixtures.doubles;
+import static com.libdbm.bigdata.sql.internal.Fixtures.ints;
+import static com.libdbm.bigdata.sql.internal.Fixtures.mask;
+import static com.libdbm.bigdata.sql.internal.Fixtures.strings;
+import static com.libdbm.bigdata.sql.internal.Fixtures.text;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Tests {@link Kernels}. The expected values are what reference kernels return for the same inputs,
@@ -367,8 +393,9 @@ class KernelsTests {
         assertEquals("8", text(Kernels.scalar(5L, DataType.INT64, 0, BinaryOperator.PLUS, 3L, DataType.INT64, 0,
                 null, "expr")));
         assertEquals("ERR integer overflow in \"n\": 9223372036854775807 + 1 exceeds the signed 64-bit range "
-                + "(cast an operand to a wider/decimal type)", text(Kernels.scalar(MAX, DataType.INT64, 0,
-                BinaryOperator.PLUS, 1L, DataType.INT64, 0, null, "n")));
+                + "(cast an operand to a wider/decimal type)",
+                text(Kernels.scalar(MAX, DataType.INT64, 0,
+                        BinaryOperator.PLUS, 1L, DataType.INT64, 0, null, "n")));
         assertEquals("big:250", text(Kernels.scalar(BigInteger.valueOf(150), DataType.DECIMAL, 2,
                 BinaryOperator.PLUS, 1L, DataType.INT64, 0, 2, "expr")));
         assertEquals("0.75", text(Kernels.scalar(BigInteger.valueOf(150), DataType.DECIMAL, 2,
@@ -452,10 +479,12 @@ class KernelsTests {
     void testNumberNumbersRepeatedNamesAndKeepsDecimals() {
         // The numbering a SQL and a DataFrame result take, each field keeping its qualifier, precision and scale.
         final var table = Table.of("t", List.of(ints(1L).withName("id"), ints(2L).withName("id"),
-                decimals(150L).withName("price")), new Schema(List.of(
-                Field.of("id", DataType.INT64).withQualifier("t"),
-                Field.of("id", DataType.INT64).withQualifier("u"),
-                Field.decimal("price", 10, 2).withQualifier("t")))).value();
+                decimals(150L).withName("price")),
+                new Schema(List.of(
+                        Field.of("id", DataType.INT64).withQualifier("t"),
+                        Field.of("id", DataType.INT64).withQualifier("u"),
+                        Field.decimal("price", 10, 2).withQualifier("t"))))
+                .value();
         final var out = Kernels.number(table).value();
         assertEquals(List.of("t.id/null/null", "u.id_1/null/null", "t.price/10/2"), out.schema().fields().stream()
                 .map(field -> field.qualifier() + "." + field.name() + "/" + field.precision() + "/" + field.scale())

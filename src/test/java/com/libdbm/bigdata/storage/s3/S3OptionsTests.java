@@ -1,9 +1,9 @@
 package com.libdbm.bigdata.storage.s3;
 
-import org.junit.jupiter.api.Test;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.storage.Location;
+import org.junit.jupiter.api.Test;
 
 import java.net.URI;
 import java.time.Duration;
@@ -13,9 +13,12 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The options and credentials of an {@link S3Storage}, and their checks.
@@ -117,7 +120,7 @@ class S3OptionsTests {
             throw new IllegalStateException("TOPSECRET");
         };
         final var failed = failsWith(new S3Storage(valid().credentials(broken)
-                        .endpoint(URI.create("http://store.test:9000")).path(true).build(), fake).stat(FakeS3.at("k")),
+                .endpoint(URI.create("http://store.test:9000")).path(true).build(), fake).stat(FakeS3.at("k")),
                 Kind.IO);
         assertEquals("S3 stat of s3://bucket/k failed: the credentials supplier threw IllegalStateException",
                 failed.message());
@@ -125,7 +128,7 @@ class S3OptionsTests {
         // Nor in its cause, which a logger prints with its message.
         assertNull(failed.cause());
         failsWith(new S3Storage(valid().credentials(() -> null).endpoint(URI.create("http://store.test:9000"))
-                        .path(true).build(), fake).stat(FakeS3.at("k")), Kind.DENIED,
+                .path(true).build(), fake).stat(FakeS3.at("k")), Kind.DENIED,
                 "S3 stat of s3://bucket/k failed: the credentials supplier gave none");
         assertTrue(fake.log().isEmpty());
     }
@@ -146,9 +149,9 @@ class S3OptionsTests {
         final var sent = new AtomicInteger();
         final var storage = new S3Storage(valid().timeout(Duration.ofSeconds(Long.MAX_VALUE))
                 .idle(Duration.ofSeconds(Long.MAX_VALUE)).retries(0).build(), (request, timeout) -> {
-            sent.incrementAndGet();
-            return Result.fail(Kind.IO, "offline");
-        });
+                    sent.incrementAndGet();
+                    return Result.fail(Kind.IO, "offline");
+                });
         assertEquals(Kind.IO, storage.stat(Location.parse("s3://bucket/key").value()).error().kind());
         assertEquals(1, sent.get());
     }

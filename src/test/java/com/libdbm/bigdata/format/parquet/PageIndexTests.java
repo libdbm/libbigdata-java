@@ -1,8 +1,12 @@
 package com.libdbm.bigdata.format.parquet;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FilterOp;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Counters;
 import com.libdbm.bigdata.format.parquet.internal.reader.Footer;
 import com.libdbm.bigdata.format.parquet.internal.reader.Reader;
@@ -13,18 +17,24 @@ import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.MemoryStorage;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.ProcessBuilder.Redirect;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
+import static com.libdbm.bigdata.sql.Results.failsWith;
+import static com.libdbm.bigdata.sql.Results.ok;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
-import static com.libdbm.bigdata.sql.Results.failsWith;
-import static com.libdbm.bigdata.sql.Results.ok;
 
 /**
  * A column chunk's page indexes skip the pages of a row group that cannot hold a match.
@@ -127,7 +137,8 @@ class PageIndexTests {
                 // Projected to other columns than the filter's, and in batches: the same rows.
                 final var projected = ok(READER.read(storage, location, ScanOptions.builder().maxRows(null)
                         .filter(filter).projection(List.of("string_col", "id", "bigint_col")).build()));
-                assertEquals(ok(read.select(List.of("string_col", "id", "bigint_col"))).rows(), projected.rows(), label);
+                assertEquals(ok(read.select(List.of("string_col", "id", "bigint_col"))).rows(), projected.rows(),
+                        label);
             }
         }
     }
@@ -206,7 +217,7 @@ class PageIndexTests {
         System.arraycopy(damaged, 0, bytes, offset, length);
         final var storage = new MemoryStorage();
         failsWith(READER.read(storage, file(storage, bytes), ScanOptions.builder()
-                        .filter(compare("id", FilterOp.EQ, 4000)).build()), Kind.CORRUPT,
+                .filter(compare("id", FilterOp.EQ, 4000)).build()), Kind.CORRUPT,
                 "The Parquet offset index of id is damaged");
     }
 

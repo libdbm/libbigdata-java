@@ -157,7 +157,7 @@ class SignalTests {
         // Opened for reading and writing, so the open does not wait for a reader; nothing reads it, so the CLI's
         // writes block once the FIFO's buffer is full.
         final var shell = Stream.concat(Stream.of("/bin/sh", "-c", "exec \"$@\" 1<>\"$0\"", fifo.toString()),
-                        command("--root", directory.toString(), "-o", "csv", "-e", "SELECT n FROM 'rows.csv'").stream())
+                command("--root", directory.toString(), "-o", "csv", "-e", "SELECT n FROM 'rows.csv'").stream())
                 .toList();
         final var process = new ProcessBuilder(shell).directory(directory.toFile())
                 .redirectInput(Redirect.from(Path.of("/dev/null").toFile())).redirectError(Redirect.DISCARD).start();

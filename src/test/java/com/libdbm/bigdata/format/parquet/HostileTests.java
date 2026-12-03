@@ -1,10 +1,10 @@
 package com.libdbm.bigdata.format.parquet;
 
+import com.libdbm.bigdata.format.Bounded;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.format.Bounded;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -22,8 +22,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 @Tag("hostile")
 class HostileTests {
 
-    private static final String LIMIT = "limit Parquet result exceeds maxRows=10000000; pass maxRows: null to allow it,"
-            + " or use a streaming/batched API (readBatches / executeStream) for bounded memory";
+    private static final String LIMIT = "limit Parquet result exceeds maxRows=10000000; pass "
+            + "ScanOptions.builder().maxRows(null) to allow it, or read in batches (a reader's batches, "
+            + "SQLEngine.stream) for bounded memory";
 
     private static final String CORRUPT = "corrupt Parquet row group lacks a required field (columns, "
             + "total_byte_size, num_rows)";
@@ -41,7 +42,7 @@ class HostileTests {
         footer[0] = 0x49;
         footer[1] = (byte) 0xFC;
         var at = 2;
-        for (var value = size; ; value >>>= 7) {
+        for (var value = size;; value >>>= 7) {
             if ((value & ~0x7F) == 0) {
                 footer[at++] = (byte) value;
                 break;

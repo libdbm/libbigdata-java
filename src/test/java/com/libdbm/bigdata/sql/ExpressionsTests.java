@@ -1,18 +1,30 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.BoolColumn;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.StringColumn;
+import com.libdbm.bigdata.core.Table;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import com.libdbm.bigdata.core.*;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
  * Expressions: unary operators and NOT, unsupported functions failing closed, and LIKE and NOT LIKE.
@@ -44,11 +56,12 @@ class ExpressionsTests {
     void setup() {
         engine = ok(SQLEngine.open(EngineOptions.builder().readOnly(false).build()));
         final var table = Table.of("t", List.of(
-                        IntegerColumn.of("x", DataType.INT64, List.of(-10L, -3L, 2L, 7L), false).value(),
-                        StringColumn.of("s", List.of("a.b", "acb", "axb", "ab"), false).value(),
-                        BoolColumn.of("f", List.of(true, false, true, false), false).value()),
+                IntegerColumn.of("x", DataType.INT64, List.of(-10L, -3L, 2L, 7L), false).value(),
+                StringColumn.of("s", List.of("a.b", "acb", "axb", "ab"), false).value(),
+                BoolColumn.of("f", List.of(true, false, true, false), false).value()),
                 new Schema(List.of(Field.of("x", DataType.INT64, false), Field.of("s", DataType.STRING, false),
-                        Field.of("f", DataType.BOOLEAN, false)))).value();
+                        Field.of("f", DataType.BOOLEAN, false))))
+                .value();
         ok(engine.register("t", table));
     }
 
@@ -185,8 +198,8 @@ class ExpressionsTests {
             final var want = new ArrayList<Object>();
             for (var i = 0; i < values.size(); i++) {
                 final var text = values.get(i);
-                if (text != null && like(text.codePoints().toArray(), 0, pattern.codePoints().toArray(), 0)
-                        != negated) {
+                if (text != null
+                        && like(text.codePoints().toArray(), 0, pattern.codePoints().toArray(), 0) != negated) {
                     want.add((long) i);
                 }
             }

@@ -1,0 +1,22 @@
+# ./mvnw rewrite:run: imports written out one by one (never a wildcard), unused ones removed, in the order
+# spotless:apply keeps. Run spotless:apply after it.
+---
+type: specs.openrewrite.org/v1beta/style
+name: com.libdbm.Imports
+styleConfigs:
+  - org.openrewrite.java.style.ImportLayoutStyle:
+      classCountToUseStarImport: 9999
+      nameCountToUseStarImport: 9999
+      layout:
+        - import all other imports
+        - <blank line>
+        - import javax.*
+        - import java.*
+        - <blank line>
+        - import static all other imports
+---
+type: specs.openrewrite.org/v1beta/recipe
+name: com.libdbm.ExpandImports
+recipeList:
+  - org.openrewrite.java.OrderImports:
+      removeUnused: true

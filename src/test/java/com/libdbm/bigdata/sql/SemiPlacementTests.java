@@ -1,22 +1,26 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.Table;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import com.libdbm.bigdata.core.Table;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import static com.libdbm.bigdata.sql.Results.ok;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static com.libdbm.bigdata.sql.Results.ok;
 
 /**
  * Semi and anti joins placed below the joins they filter. An IN, EXISTS,
@@ -116,7 +120,7 @@ class SemiPlacementTests {
     void testAnswersAsTheRowByRowFilterDoes(final String label, final String sql) {
         // The same condition evaluated per row: EXISTS by a correlated count, IN against s's values written out.
         final var counted = EXISTS.matcher(NOT_EXISTS.matcher(sql).replaceAll(match -> Matcher.quoteReplacement(
-                        "(SELECT COUNT(*) FROM s WHERE " + match.group(1) + ") = 0")))
+                "(SELECT COUNT(*) FROM s WHERE " + match.group(1) + ") = 0")))
                 .replaceAll(match -> Matcher.quoteReplacement("(SELECT COUNT(*) FROM s WHERE " + match.group(1)
                         + ") > 0"));
         // s's keys written out, its NULL with them.

@@ -25,7 +25,7 @@ public final class Checks {
     public static <T> Result<T, ErrorDetails> scheme(final Storage storage, final Location location) {
         return location.scheme().equals(storage.scheme()) ? null
                 : Result.fail(Kind.INVALID,
-                "Location " + location + " is not served by " + storage.scheme() + " storage");
+                        "Location " + location + " is not served by " + storage.scheme() + " storage");
     }
 
     /**
@@ -41,7 +41,7 @@ public final class Checks {
     public static <T> Result<T, ErrorDetails> range(final long offset, final int count, final long length) {
         return offset < 0 || count < 0 || offset > length
                 ? Result.fail(Kind.INVALID,
-                "Read of " + count + " bytes at " + offset + " is outside [0, " + length + "]")
+                        "Read of " + count + " bytes at " + offset + " is outside [0, " + length + "]")
                 : null;
     }
 }

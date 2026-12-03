@@ -1,11 +1,18 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -21,9 +28,12 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.LongStream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link SQLEngine#stream} over CSV files: a lazy file scan, the stream's lock and lifecycle (the spilling case is in
@@ -123,7 +133,7 @@ class StreamingTests {
     @Test
     void testTwoConcurrentStreamConsumersInterleaveToFullCounts() throws IOException {
         try (var a = engine.stream("SELECT id FROM '" + csv("a", 1500) + "'");
-             var b = engine.stream("SELECT id FROM '" + csv("b", 1700) + "'")) {
+                var b = engine.stream("SELECT id FROM '" + csv("b", 1700) + "'")) {
             final var left = a.iterator();
             final var right = b.iterator();
             var counted = 0;

@@ -1,13 +1,51 @@
 package com.libdbm.bigdata.sql.internal;
 
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.sql.internal.expression.*;
+import com.libdbm.bigdata.core.Conversions;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FilterOp;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.sql.internal.expression.PhysicalAggregateExpression;
+import com.libdbm.bigdata.sql.internal.expression.PhysicalBinaryExpression;
+import com.libdbm.bigdata.sql.internal.expression.PhysicalCaseExpression;
+import com.libdbm.bigdata.sql.internal.expression.PhysicalCastExpression;
+import com.libdbm.bigdata.sql.internal.expression.PhysicalColumnExpression;
+import com.libdbm.bigdata.sql.internal.expression.PhysicalExpression;
+import com.libdbm.bigdata.sql.internal.expression.PhysicalFunctionExpression;
+import com.libdbm.bigdata.sql.internal.expression.PhysicalInExpression;
+import com.libdbm.bigdata.sql.internal.expression.PhysicalLiteralExpression;
 import com.libdbm.bigdata.sql.internal.logical.LogicalExpression;
 import com.libdbm.bigdata.sql.internal.logical.LogicalPlan;
-import com.libdbm.bigdata.sql.internal.physical.*;
+import com.libdbm.bigdata.sql.internal.physical.PhysicalAggregate;
+import com.libdbm.bigdata.sql.internal.physical.PhysicalAlias;
+import com.libdbm.bigdata.sql.internal.physical.PhysicalArrange;
+import com.libdbm.bigdata.sql.internal.physical.PhysicalCount;
+import com.libdbm.bigdata.sql.internal.physical.PhysicalFileScan;
+import com.libdbm.bigdata.sql.internal.physical.PhysicalFilter;
+import com.libdbm.bigdata.sql.internal.physical.PhysicalHashJoin;
+import com.libdbm.bigdata.sql.internal.physical.PhysicalLimit;
+import com.libdbm.bigdata.sql.internal.physical.PhysicalMarkJoin;
+import com.libdbm.bigdata.sql.internal.physical.PhysicalProjection;
+import com.libdbm.bigdata.sql.internal.physical.PhysicalRecursive;
+import com.libdbm.bigdata.sql.internal.physical.PhysicalSample;
+import com.libdbm.bigdata.sql.internal.physical.PhysicalSort;
+import com.libdbm.bigdata.sql.internal.physical.PhysicalTableScan;
+import com.libdbm.bigdata.sql.internal.physical.PhysicalTopN;
+import com.libdbm.bigdata.sql.internal.physical.PhysicalUnion;
+import com.libdbm.bigdata.sql.internal.physical.PhysicalValues;
+import com.libdbm.bigdata.sql.internal.physical.PhysicalWindow;
 
 import java.math.BigInteger;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.function.BiFunction;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -33,7 +71,7 @@ public final class Explain {
      * @return the table, its two columns strings
      */
     public static Result<Table, ErrorDetails> table(final LogicalPlan logical, final PhysicalPlan physical,
-                                                    final BiFunction<LogicalExpression, Boolean, Number> offsets) {
+            final BiFunction<LogicalExpression, Boolean, Number> offsets) {
         final var rows = new ArrayList<Map<String, Object>>();
         final var steps = new ArrayList<String>();
         logical(logical, 0, steps, offsets);
@@ -55,7 +93,7 @@ public final class Explain {
      * A logical node and its output columns, then its children.
      */
     private static void logical(final LogicalPlan node, final int depth, final List<String> out,
-                                final BiFunction<LogicalExpression, Boolean, Number> offsets) {
+            final BiFunction<LogicalExpression, Boolean, Number> offsets) {
         final var columns = fields(node).map(Field::name).collect(Collectors.joining(", "));
         final var label = switch (node) {
             case LogicalPlan.Scan scan -> "TableScan " + scan.table() + (scan.filter() == null ? ""
@@ -64,9 +102,12 @@ public final class Explain {
             case LogicalPlan.Mark mark -> "MarkJoin " + mark.name();
             case LogicalPlan.Window window -> "Window partition " + window.partitions().size() + " order "
                     + window.orders().size() + " " + window.calls().stream().map(call -> call.function() + " "
-                    + frame(call.frame().rows(), call.frame().start(), offset(offsets.apply(call.frame().before(),
-                    call.frame().rows())), call.frame().end(), offset(offsets.apply(call.frame().after(),
-                    call.frame().rows())))).collect(Collectors.joining(", "));
+                            + frame(call.frame().rows(), call.frame().start(),
+                                    offset(offsets.apply(call.frame().before(),
+                                            call.frame().rows())),
+                                    call.frame().end(), offset(offsets.apply(call.frame().after(),
+                                            call.frame().rows()))))
+                            .collect(Collectors.joining(", "));
             case LogicalPlan.Aggregate aggregate -> "Aggregate " + aggregate.groups().size() + " keys"
                     + (aggregate.sets() == null ? "" : " in " + aggregate.sets().size() + " grouping sets");
             case LogicalPlan.Limit limit -> "Limit " + (limit.limit() == null ? "all"
@@ -129,7 +170,7 @@ public final class Explain {
      * any.
      */
     private static String frame(final boolean rows, final LogicalPlan.Window.Bound start, final String before,
-                                final LogicalPlan.Window.Bound end, final String after) {
+            final LogicalPlan.Window.Bound end, final String after) {
         return (rows ? "ROWS" : "RANGE") + " " + camel(start) + (before == null ? "" : before) + " " + camel(end)
                 + (after == null ? "" : after);
     }
@@ -182,10 +223,10 @@ public final class Explain {
             case PhysicalHashJoin join -> {
                 label = "HashJoin " + camel(join.type()) + " build " + (join.swapped() ? "left" : "right")
                         + (join.keys().isEmpty() ? "" : " on " + join.keys().stream().map(key -> qualified(key.left(),
-                        scope(join.left())) + (key.safe() ? " IS NOT DISTINCT FROM " : " = ")
-                        + qualified(key.right(), scope(join.right()))).collect(Collectors.joining(" AND ")))
+                                scope(join.left())) + (key.safe() ? " IS NOT DISTINCT FROM " : " = ")
+                                + qualified(key.right(), scope(join.right()))).collect(Collectors.joining(" AND ")))
                         + (join.residual() == null ? "" : " residual " + text(join.residual(), pairs(join.left(),
-                        join.right())));
+                                join.right())));
                 inputs = List.of(join.left(), join.right());
             }
             case PhysicalMarkJoin join -> {
@@ -193,10 +234,10 @@ public final class Explain {
                 label = "MarkJoin " + join.mark().name()
                         + (join.keys().isEmpty() ? "" : " on " + join.keys().stream().map(key -> qualified(key.left(),
                                 scope(join.left())) + " = " + qualified(key.right(), scope(join.right())))
-                        .collect(Collectors.joining(" AND ")))
+                                .collect(Collectors.joining(" AND ")))
                         + (join.residual() == null ? "" : " residual " + text(join.residual(), pairs))
                         + (join.probe() == null ? "" : " probe " + text(join.probe(), pairs)
-                        + (join.equal() == null ? "" : " hashed"));
+                                + (join.equal() == null ? "" : " hashed"));
                 inputs = List.of(join.left(), join.right());
             }
             case PhysicalWindow window -> {
@@ -206,8 +247,8 @@ public final class Explain {
                         + window.calls().stream().map(call -> call.function() + "(" + call.arguments().stream()
                                 .map(argument -> text(argument, scope)).collect(Collectors.joining(", ")) + ") "
                                 + frame(call.frame().rows(), call.frame().start(), offset(call.frame().before()),
-                                call.frame().end(), offset(call.frame().after())))
-                        .collect(Collectors.joining(", "));
+                                        call.frame().end(), offset(call.frame().after())))
+                                .collect(Collectors.joining(", "));
                 inputs = List.of(window.input());
             }
             case PhysicalAggregate aggregate -> {
@@ -219,8 +260,9 @@ public final class Explain {
                 label = "Aggregate by [" + aggregate.groups().stream().map(group -> text(group,
                         scope(aggregate.input()))).collect(Collectors.joining(", ")) + "] "
                         + (aggregate.sets() == null ? "" : "in sets " + aggregate.sets().stream()
-                        .map(set -> set.stream().map(String::valueOf).collect(Collectors.joining(", ", "(", ")")))
-                        .collect(Collectors.joining(", ")) + " ")
+                                .map(set -> set.stream().map(String::valueOf)
+                                        .collect(Collectors.joining(", ", "(", ")")))
+                                .collect(Collectors.joining(", ")) + " ")
                         + String.join(", ", named);
                 inputs = List.of(aggregate.input());
             }
@@ -291,8 +333,9 @@ public final class Explain {
      */
     private static String qualified(final String name, final String qualifier, final Scope scope) {
         var bound = qualifier;
-        if (scope.schema() != null && scope.schema().resolve(name, qualifier, true)
-                instanceof Ok<Integer, ErrorDetails>(var index) && index >= 0
+        if (scope.schema() != null
+                && scope.schema().resolve(name, qualifier, true) instanceof Ok<Integer, ErrorDetails>(var index)
+                && index >= 0
                 && scope.schema().get(index).qualifier() != null) {
             bound = scope.schema().get(index).qualifier();
             final var written = scope.merged().get(bound + "." + name);
@@ -339,8 +382,8 @@ public final class Explain {
         final var left = scope(join.left());
         final var right = scope(join.right());
         for (final var key : join.keys()) {
-            if (!key.shared() || !(left.schema().resolve(key.left().name(), key.left().qualifier(), true)
-                    instanceof Ok<Integer, ErrorDetails>(var index)) || index < 0) {
+            if (!key.shared() || !(left.schema().resolve(key.left().name(), key.left().qualifier(),
+                    true) instanceof Ok<Integer, ErrorDetails>(var index)) || index < 0) {
                 continue;
             }
             final var field = left.schema().get(index);
@@ -403,7 +446,7 @@ public final class Explain {
             case PhysicalFunctionExpression call -> call.name() + "(" + call.arguments().stream()
                     .map(argument -> text(argument, scope)).collect(Collectors.joining(", ")) + ")";
             case PhysicalCaseExpression branches -> "CASE" + branches.whens().stream().map(when -> " WHEN "
-                            + text(when.condition(), scope) + " THEN " + text(when.result(), scope))
+                    + text(when.condition(), scope) + " THEN " + text(when.result(), scope))
                     .collect(Collectors.joining())
                     + (branches.otherwise() == null ? "" : " ELSE " + text(branches.otherwise(), scope)) + " END";
             case PhysicalCastExpression cast -> "CAST(" + text(cast.expression(), scope) + " AS " + cast.type().label()
@@ -435,7 +478,7 @@ public final class Explain {
         return switch (filter) {
             case RowFilter.Compare compare -> compare.column() + " " + symbol(compare.operation()) + " "
                     + (compare.value() instanceof String string ? "'" + string + "'"
-                    : Kernels.interpolated(compare.value()));
+                            : Kernels.interpolated(compare.value()));
             case RowFilter.Nulls nulls -> nulls.column() + " IS " + (nulls.present() ? "" : "NOT ") + "NULL";
             case RowFilter.And and -> and.parts().stream().map(Explain::text)
                     .collect(Collectors.joining(" AND ", "(", ")"));

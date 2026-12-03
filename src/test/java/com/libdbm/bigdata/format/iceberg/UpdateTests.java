@@ -1,13 +1,12 @@
 package com.libdbm.bigdata.format.iceberg;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.BoolColumn;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Columns;
 import com.libdbm.bigdata.format.iceberg.internal.Deletes;
 import com.libdbm.bigdata.format.iceberg.internal.Transform;
@@ -16,20 +15,50 @@ import com.libdbm.bigdata.format.parquet.internal.reader.Reader;
 import com.libdbm.bigdata.scan.Mutations;
 import com.libdbm.bigdata.scan.Reads;
 import com.libdbm.bigdata.storage.Location;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import java.util.stream.LongStream;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static com.libdbm.bigdata.format.iceberg.DeleteTests.*;
+import static com.libdbm.bigdata.format.iceberg.DeleteTests.DEFAULTS;
+import static com.libdbm.bigdata.format.iceberg.DeleteTests.STORAGE;
+import static com.libdbm.bigdata.format.iceberg.DeleteTests.constant;
+import static com.libdbm.bigdata.format.iceberg.DeleteTests.data;
+import static com.libdbm.bigdata.format.iceberg.DeleteTests.files;
+import static com.libdbm.bigdata.format.iceberg.DeleteTests.ids;
+import static com.libdbm.bigdata.format.iceberg.DeleteTests.live;
+import static com.libdbm.bigdata.format.iceberg.DeleteTests.mutations;
+import static com.libdbm.bigdata.format.iceberg.DeleteTests.plan;
+import static com.libdbm.bigdata.format.iceberg.DeleteTests.range;
+import static com.libdbm.bigdata.format.iceberg.DeleteTests.read;
+import static com.libdbm.bigdata.format.iceberg.DeleteTests.rows;
+import static com.libdbm.bigdata.format.iceberg.DeleteTests.snapshots;
+import static com.libdbm.bigdata.format.iceberg.DeleteTests.summary;
+import static com.libdbm.bigdata.format.iceberg.DeleteTests.text;
+import static com.libdbm.bigdata.format.iceberg.DeleteTests.texts;
+import static com.libdbm.bigdata.format.iceberg.DeleteTests.write;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link IcebergMutations#update}, both strategies: each strategy, a partition-only UPDATE of a whole file, both
@@ -144,8 +173,10 @@ class UpdateTests {
             before = paths.filter(file -> file.toString().endsWith(".parquet")).collect(Collectors.toSet());
         }
         ok(new IcebergMutations(STORAGE, root, DEFAULTS.toBuilder().parquet(ParquetOptions.builder().rows(1).build())
-                .build()).update(ids(id -> id == 2), Map.of("name", text("name", (rows, i) -> rows.column("name")
-                .value().orElseThrow().values().get(i).toString())), null));
+                .build()).update(ids(id -> id == 2), Map.of("name",
+                        text("name", (rows, i) -> rows.column("name")
+                                .value().orElseThrow().values().get(i).toString())),
+                        null));
         final var groups = new ArrayList<Integer>();
         try (var paths = Files.walk(path)) {
             for (final var file : paths.filter(file -> file.toString().endsWith(".parquet") && !before.contains(file))

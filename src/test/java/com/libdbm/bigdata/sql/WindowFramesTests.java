@@ -1,19 +1,19 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.Kind;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import com.libdbm.bigdata.core.Kind;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Window functions and frames answer as DuckDB 1.4.1 does: NTILE, RANGE bounds in the key type, RANGE offsets over
@@ -99,7 +99,7 @@ class WindowFramesTests {
     void testAnExactFrameSumPast38DigitsIsInvalid() {
         final var max = "CAST('99999999999999999999999999999999999999' AS DECIMAL(38,0))";
         failsWith(engine.execute("SELECT SUM(x) OVER (ORDER BY i ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) FROM "
-                        + "(VALUES (1, " + max + "), (2, " + max + ")) v(i, x)"), Kind.INVALID,
+                + "(VALUES (1, " + max + "), (2, " + max + ")) v(i, x)"), Kind.INVALID,
                 "decimal overflow in \"SUM\": the sum needs more than 38 digits");
     }
 
@@ -129,7 +129,7 @@ class WindowFramesTests {
         @Test
         void testEachCallInOneWindowUsesItsOwnBucketCount() {
             assertEquals(List.of(List.of(1L, 1L, 1L, 1L), List.of(2L, 1L, 1L, 1L), List.of(3L, 1L, 2L, 2L),
-                            List.of(4L, 2L, 2L, 2L), List.of(5L, 2L, 3L, 3L), List.of(6L, 2L, 3L, 4L)),
+                    List.of(4L, 2L, 2L, 2L), List.of(5L, 2L, 3L, 3L), List.of(6L, 2L, 3L, 4L)),
                     rows("SELECT x, NTILE(2) OVER (ORDER BY x) AS a, NTILE(3) OVER (ORDER BY x) AS b, "
                             + "NTILE(4) OVER (ORDER BY x) AS c FROM (VALUES (1), (2), (3), (4), (5), (6)) v(x) "
                             + "ORDER BY x"));
@@ -166,8 +166,9 @@ class WindowFramesTests {
         @Test
         void testIntegersPast253AreNotRounded() {
             assertEquals(List.of(List.of(9007199254740992L, 1L), List.of(9007199254740993L, 2L),
-                    List.of(9007199254740994L, 2L)), counts("RANGE BETWEEN 1 PRECEDING AND CURRENT ROW",
-                    "(9007199254740992), (9007199254740993), (9007199254740994)"));
+                    List.of(9007199254740994L, 2L)),
+                    counts("RANGE BETWEEN 1 PRECEDING AND CURRENT ROW",
+                            "(9007199254740992), (9007199254740993), (9007199254740994)"));
         }
 
         @Test
@@ -191,7 +192,8 @@ class WindowFramesTests {
             assertEquals(List.of("1 5", "2 5", "2 5", "4 4", "null null", "null null"), rows("SELECT x, SUM(x) OVER "
                     + "(ORDER BY x RANGE BETWEEN 1 PRECEDING AND 1 FOLLOWING) AS s FROM (VALUES (1), (NULL), (2), "
                     + "(2), (4), (NULL)) v(x) ORDER BY x NULLS LAST").stream().map(row -> row.getFirst() + " "
-                    + row.get(1)).toList());
+                            + row.get(1))
+                    .toList());
         }
 
         @Test

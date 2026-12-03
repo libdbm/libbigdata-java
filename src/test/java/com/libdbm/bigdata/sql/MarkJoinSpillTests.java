@@ -1,22 +1,33 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.scan.ScanOptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.scan.ScanOptions;
 
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
 import java.util.stream.LongStream;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.JoinResidualTests.numbers;
 import static com.libdbm.bigdata.sql.JoinResidualTests.side;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * The mark join's spill, in the style of {@link JoinSpillTests}: IN, NOT IN (with NULLs on both sides) and EXISTS,
@@ -163,7 +174,7 @@ class MarkJoinSpillTests {
             ok(engine.register("l", keyed(2_000_000, 1000)));
             ok(engine.register("r", keyed(2_000_000, 1000)));
             failsWith(engine.execute("SELECT COUNT(*) FROM l WHERE l.v < 0 OR l.v IN (SELECT r.v FROM r WHERE "
-                            + "r.k = l.k)", new ScanOptions(null, null, null, null, null), Duration.ofMillis(300)),
+                    + "r.k = l.k)", new ScanOptions(null, null, null, null, null), Duration.ofMillis(300)),
                     Kind.TIMEOUT);
             // The caller is answered at the deadline; the mark may still be unwinding. The next query waits for it.
             ok(engine.execute("SELECT 1 AS one"));
@@ -214,8 +225,9 @@ class MarkJoinSpillTests {
         // joined, over each batch of pairs as the join is read, so a stream, which reads outside the spill session,
         // must still spill under it.
         for (final var sql : List.of("SELECT l.id, r.id AS rid FROM l LEFT JOIN r ON l.k = r.k AND l.v + r.v IN "
-                + "(SELECT x.v FROM r x) WHERE l.id < 300", "SELECT l.id, r.id AS rid FROM l LEFT JOIN r ON l.k = r.k "
-                + "AND l.v < (SELECT MAX(x.v) FROM r x WHERE x.k = r.v) WHERE l.id < 300")) {
+                + "(SELECT x.v FROM r x) WHERE l.id < 300",
+                "SELECT l.id, r.id AS rid FROM l LEFT JOIN r ON l.k = r.k "
+                        + "AND l.v < (SELECT MAX(x.v) FROM r x WHERE x.k = r.v) WHERE l.id < 300")) {
             final var memory = rows(0, Map.of("l", l, "r", r), sql);
             try (var engine = SortSpillTests.engine(1, directory)) {
                 ok(engine.register("l", l));

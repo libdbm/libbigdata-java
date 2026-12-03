@@ -19,9 +19,9 @@ import java.util.Objects;
  * @param order     the ORDER BY inside the call, its keys evaluated per row after the extras
  */
 public record PhysicalAggregateExpression(String function, PhysicalExpression argument, boolean distinct,
-                                          PhysicalExpression filter, Builtin.Signature signature,
-                                          List<PhysicalExpression> extras,
-                                          List<PhysicalSort.Key> order) {
+        PhysicalExpression filter, Builtin.Signature signature,
+        List<PhysicalExpression> extras,
+        List<PhysicalSort.Key> order) {
 
     /**
      * Checks the components.
@@ -51,7 +51,7 @@ public record PhysicalAggregateExpression(String function, PhysicalExpression ar
      * @param signature the result's signature
      */
     public PhysicalAggregateExpression(final String function, final PhysicalExpression argument,
-                                       final boolean distinct, final PhysicalExpression filter, final Builtin.Signature signature) {
+            final boolean distinct, final PhysicalExpression filter, final Builtin.Signature signature) {
         this(function, argument, distinct, filter, signature, List.of(), List.of());
     }
 

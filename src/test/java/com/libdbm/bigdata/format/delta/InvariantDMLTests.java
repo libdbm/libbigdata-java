@@ -1,14 +1,14 @@
 package com.libdbm.bigdata.format.delta;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 import com.libdbm.bigdata.core.DataType;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.scan.Context;
 import com.libdbm.bigdata.scan.Mutations;
 import com.libdbm.bigdata.sql.SQLInvariantEvaluator;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -17,16 +17,21 @@ import java.util.Map;
 import java.util.OptionalLong;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static com.libdbm.bigdata.format.delta.DeleteTests.*;
-import static com.libdbm.bigdata.format.delta.FixtureTests.*;
+import static com.libdbm.bigdata.format.delta.DeleteTests.id;
+import static com.libdbm.bigdata.format.delta.DeleteTests.mutations;
+import static com.libdbm.bigdata.format.delta.DeleteTests.where;
+import static com.libdbm.bigdata.format.delta.FixtureTests.LOCAL;
+import static com.libdbm.bigdata.format.delta.FixtureTests.ids;
+import static com.libdbm.bigdata.format.delta.FixtureTests.location;
+import static com.libdbm.bigdata.format.delta.FixtureTests.read;
 import static com.libdbm.bigdata.format.delta.MergeTests.pair;
 import static com.libdbm.bigdata.format.delta.PropertyTests.invariant;
 import static com.libdbm.bigdata.format.delta.UpdateTests.set;
 import static com.libdbm.bigdata.format.delta.WriterTests.only;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Invariants on UPDATE, DELETE and MERGE: with no evaluator an UPDATE is refused; with one a satisfying UPDATE
@@ -116,13 +121,12 @@ class InvariantDMLTests {
         @Test
         void testAnUpdateAndAMergeByDeletionVectorsAreChecked() {
             // A DELETE needs no check, and turns on deletion vectors, which the update then writes by.
-            assertEquals(OptionalLong.of(1), ok(checked().delete(id(id ->
-                    id == 2), null)));
+            assertEquals(OptionalLong.of(1), ok(checked().delete(id(id -> id == 2), null)));
             ok(WRITER.write(LOCAL, location(path()), only(3)));
             failsWith(checked().update(id(id -> id == 3), assign(0), null), Kind.INVALID,
                     violated(1));
             failsWith(checked().merge(only(3), List.of("id"), Map.of("id", pair("id",
-                            DataType.INT64, (target, source) -> -3L)), false, false), Kind.INVALID,
+                    DataType.INT64, (target, source) -> -3L)), false, false), Kind.INVALID,
                     violated(1));
             assertEquals(List.of(0L, 1L, 2L), versions());
             ok(checked().update(id(id -> id == 3), assign(4), null));
@@ -141,7 +145,7 @@ class InvariantDMLTests {
         @Test
         void testAMergeUpdateThatViolatesCommitsNothing() {
             failsWith(checked().merge(only(2), List.of("id"), Map.of("id", pair("id",
-                            DataType.INT64, (target, source) -> -1L)), false, false), Kind.INVALID,
+                    DataType.INT64, (target, source) -> -1L)), false, false), Kind.INVALID,
                     violated(1));
             assertEquals(List.of(0L), versions());
         }

@@ -1,10 +1,16 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Decimal;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import com.libdbm.bigdata.core.*;
 
 import java.math.BigInteger;
 import java.util.Arrays;
@@ -12,10 +18,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Subqueries: correlated IN subqueries and EXISTS / NOT EXISTS, IN subqueries under three-valued logic, the typing of
@@ -153,9 +159,10 @@ class SubqueryTests {
     void testACorrelatedAggregateSubqueryFailsLoud() {
         customers();
         assertEquals("correlated IN (SELECT …) is only supported over a plain SELECT (no GROUP BY / DISTINCT / "
-                + "aggregate / set operation / LIMIT / window function / QUALIFY)", failsWith(engine.execute(
+                + "aggregate / set operation / LIMIT / window function / QUALIFY)",
+                failsWith(engine.execute(
                         "SELECT cust FROM o WHERE cust IN (SELECT MAX(cust) FROM c WHERE c.region = o.region)"),
-                Kind.UNSUPPORTED).message());
+                        Kind.UNSUPPORTED).message());
     }
 
     // EXISTS / NOT EXISTS
@@ -336,8 +343,9 @@ class SubqueryTests {
     void testASubqueryInONReadingEitherSideOrBoth() {
         orders();
         assertEquals(List.of(row("cust", 1L, "tier", null), row("cust", 2L, "tier", null), row("cust", 3L,
-                "tier", "silver")), rows("SELECT o.cust, c.tier FROM o LEFT JOIN c ON o.cust = c.cust AND c.tier IN "
-                + "(SELECT tier FROM c WHERE region = 'E' AND cust > 2) ORDER BY o.cust"));
+                "tier", "silver")), rows(
+                        "SELECT o.cust, c.tier FROM o LEFT JOIN c ON o.cust = c.cust AND c.tier IN "
+                                + "(SELECT tier FROM c WHERE region = 'E' AND cust > 2) ORDER BY o.cust"));
         assertEquals(List.of(row("cust", 1L, "cc", 3L), row("cust", 3L, "cc", 1L), row("cust", 3L, "cc", 3L)),
                 rows("SELECT o.cust, c.cust AS cc FROM o JOIN c ON o.region = c.region AND o.cust + c.cust IN "
                         + "(SELECT cust + 3 FROM c) ORDER BY o.cust, cc"));
@@ -354,8 +362,9 @@ class SubqueryTests {
         assertEquals(List.of(row("cust", 1L, "cc", 3L), row("cust", 3L, "cc", 1L), row("cust", 3L, "cc", 3L)),
                 rows("SELECT o.cust, c.cust AS cc FROM o RIGHT JOIN c" + on));
         assertEquals(List.of(row("cust", 1L, "cc", 1L), row("cust", 2L, "cc", null), row("cust", 3L, "cc", null),
-                row("cust", null, "cc", 3L)), rows("SELECT o.cust, c.cust AS cc FROM o FULL JOIN c ON o.region = "
-                + "c.region AND o.cust + c.cust NOT IN (SELECT cust + 3 FROM c) ORDER BY o.cust, cc"));
+                row("cust", null, "cc", 3L)),
+                rows("SELECT o.cust, c.cust AS cc FROM o FULL JOIN c ON o.region = "
+                        + "c.region AND o.cust + c.cust NOT IN (SELECT cust + 3 FROM c) ORDER BY o.cust, cc"));
         assertEquals(List.of(1L, 3L), column("SELECT o.cust FROM o SEMI JOIN c ON o.region = c.region AND o.cust + "
                 + "c.cust IN (SELECT cust + 3 FROM c) ORDER BY o.cust", "cust"));
         assertEquals(List.of(2L), column("SELECT o.cust FROM o ANTI JOIN c ON o.region = c.region AND o.cust + "
@@ -365,12 +374,14 @@ class SubqueryTests {
                 rows("SELECT o.cust, c.cust AS cc FROM o LEFT JOIN c ON EXISTS (SELECT 1 FROM c AS d WHERE d.cust = "
                         + "o.cust AND d.tier = c.tier) ORDER BY o.cust, cc"));
         assertEquals(List.of(row("cust", 1L, "cc", 1L), row("cust", 1L, "cc", 3L), row("cust", 2L, "cc", null),
-                row("cust", 3L, "cc", 1L), row("cust", 3L, "cc", 3L)), rows("SELECT o.cust, c.cust AS cc FROM o LEFT "
-                + "JOIN c ON c.cust = (SELECT MAX(d.cust) FROM c AS d WHERE d.region = o.region AND d.tier = "
-                + "c.tier) ORDER BY o.cust, cc"));
+                row("cust", 3L, "cc", 1L), row("cust", 3L, "cc", 3L)),
+                rows("SELECT o.cust, c.cust AS cc FROM o LEFT "
+                        + "JOIN c ON c.cust = (SELECT MAX(d.cust) FROM c AS d WHERE d.region = o.region AND d.tier = "
+                        + "c.tier) ORDER BY o.cust, cc"));
         assertEquals(List.of(row("cust", 1L, "cc", 3L), row("cust", 2L, "cc", 3L), row("cust", 3L, "cc", 1L),
-                row("cust", 3L, "cc", 3L)), rows("SELECT o.cust, c.cust AS cc FROM o LEFT JOIN c ON o.cust < c.cust "
-                + "OR o.cust + c.cust > ALL (SELECT cust FROM c) ORDER BY o.cust, cc"));
+                row("cust", 3L, "cc", 3L)),
+                rows("SELECT o.cust, c.cust AS cc FROM o LEFT JOIN c ON o.cust < c.cust "
+                        + "OR o.cust + c.cust > ALL (SELECT cust FROM c) ORDER BY o.cust, cc"));
     }
 
     @Test
@@ -542,10 +553,10 @@ class SubqueryTests {
         orders();
         failsWith(engine.execute("SELECT (SELECT COUNT(*) FROM c WHERE c.region = o.region GROUP BY tier) AS n "
                 + "FROM o"), Kind.UNSUPPORTED, "a correlated scalar subquery is only supported over a plain SELECT "
-                + "(no GROUP BY / HAVING / DISTINCT / set operation / LIMIT / window function / QUALIFY)");
+                        + "(no GROUP BY / HAVING / DISTINCT / set operation / LIMIT / window function / QUALIFY)");
         failsWith(engine.execute("SELECT EXISTS (SELECT tier FROM c WHERE c.region = o.region GROUP BY tier "
                 + "HAVING COUNT(*) > 1) AS e FROM o"), Kind.UNSUPPORTED, "a correlated subquery is only supported "
-                + "over a plain SELECT");
+                        + "over a plain SELECT");
         failsWith(engine.execute("SELECT cust FROM o WHERE cust IN (SELECT o.cust FROM c WHERE c.cust = 1)"),
                 Kind.UNSUPPORTED, "o is referenced elsewhere");
     }

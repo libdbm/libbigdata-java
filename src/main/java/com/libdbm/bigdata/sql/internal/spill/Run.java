@@ -36,7 +36,7 @@ public final class Run {
      * @param codec  the format of the file
      */
     public Run(final Path path, final Schema schema, final boolean stored, final SpillBudget budget, final long bytes,
-               final Codec codec) {
+            final Codec codec) {
         this.path = path;
         this.schema = schema;
         this.stored = stored;

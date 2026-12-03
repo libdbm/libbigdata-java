@@ -35,7 +35,7 @@ public final class Tree {
      * Adds the children of {@code parent}, which start at {@code index}, to {@code out}; the index after them.
      */
     private static int build(final List<SchemaElement> elements, final int index, final SchemaElement parent,
-                             final List<Node> out) {
+            final List<Node> out) {
         final var count = parent.children() == null ? 0 : parent.children();
         var next = index;
         for (var i = 0; i < count && next < elements.size(); i++) {

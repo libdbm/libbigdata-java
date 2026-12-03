@@ -1,7 +1,5 @@
 package com.libdbm.bigdata.format.dataset;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
 import com.libdbm.bigdata.core.FilterOp;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.RowFilter;
@@ -10,16 +8,20 @@ import com.libdbm.bigdata.format.dataset.internal.Hive;
 import com.libdbm.bigdata.format.dataset.internal.Listing;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.Location;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 import java.util.List;
 import java.util.function.Supplier;
 import java.util.stream.LongStream;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static com.libdbm.bigdata.format.dataset.DiscoveryTests.*;
+import static com.libdbm.bigdata.format.dataset.DiscoveryTests.ids;
+import static com.libdbm.bigdata.format.dataset.DiscoveryTests.parquet;
+import static com.libdbm.bigdata.format.dataset.DiscoveryTests.values;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * A parallel, cached footer pass: the pass reads footers at a concurrency of at least {@code DatasetReader.PASS}

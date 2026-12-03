@@ -62,14 +62,13 @@ import java.util.stream.Stream;
  * @param strict         whether a field that does not parse as its column type is CORRUPT, rather than null
  */
 public record CSVOptions(String delimiter, String quote, String escape, String terminator, boolean header,
-                         List<String> names, Set<String> nulls, String sentinel, boolean skipBlank, boolean trim,
-                         Long maxRows,
-                         int maxRecordBytes, int maxColumns, Long maxFileBytes, int skipRows, boolean infer, int sample,
-                         int limit,
-                         String encoding, String comment, boolean ragged, String date, String timestamp, String decimal,
-                         String grouping,
-                         Schema schema, boolean strict) implements Source, Sink<Void> {
-
+        List<String> names, Set<String> nulls, String sentinel, boolean skipBlank, boolean trim,
+        Long maxRows,
+        int maxRecordBytes, int maxColumns, Long maxFileBytes, int skipRows, boolean infer, int sample,
+        int limit,
+        String encoding, String comment, boolean ragged, String date, String timestamp, String decimal,
+        String grouping,
+        Schema schema, boolean strict) implements Source, Sink<Void> {
 
     /**
      * Copies the collections. Throws {@link NullPointerException} for a missing delimiter, quote, escape,

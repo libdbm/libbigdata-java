@@ -1,17 +1,46 @@
 package com.libdbm.bigdata.format.parquet;
 
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.core.internal.Malformed;
+import com.libdbm.bigdata.format.parquet.internal.thrift.ColumnChunk;
+import com.libdbm.bigdata.format.parquet.internal.thrift.ColumnMetaData;
+import com.libdbm.bigdata.format.parquet.internal.thrift.ColumnOrder;
+import com.libdbm.bigdata.format.parquet.internal.thrift.CompactReader;
+import com.libdbm.bigdata.format.parquet.internal.thrift.CompactWriter;
+import com.libdbm.bigdata.format.parquet.internal.thrift.CompressionCodec;
+import com.libdbm.bigdata.format.parquet.internal.thrift.ConvertedType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.DataPageHeader;
+import com.libdbm.bigdata.format.parquet.internal.thrift.DataPageHeaderV2;
+import com.libdbm.bigdata.format.parquet.internal.thrift.DictionaryPageHeader;
+import com.libdbm.bigdata.format.parquet.internal.thrift.Encoding;
+import com.libdbm.bigdata.format.parquet.internal.thrift.FileMetaData;
+import com.libdbm.bigdata.format.parquet.internal.thrift.KeyValue;
+import com.libdbm.bigdata.format.parquet.internal.thrift.LogicalType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.LogicalType.DecimalType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.LogicalType.IntType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.LogicalType.Tag;
+import com.libdbm.bigdata.format.parquet.internal.thrift.LogicalType.TimeType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.LogicalType.TimestampType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.PageEncodingStats;
+import com.libdbm.bigdata.format.parquet.internal.thrift.PageHeader;
+import com.libdbm.bigdata.format.parquet.internal.thrift.PageType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.ParquetType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.Repetition;
+import com.libdbm.bigdata.format.parquet.internal.thrift.RowGroup;
+import com.libdbm.bigdata.format.parquet.internal.thrift.SchemaElement;
+import com.libdbm.bigdata.format.parquet.internal.thrift.SortingColumn;
+import com.libdbm.bigdata.format.parquet.internal.thrift.Statistics;
+import com.libdbm.bigdata.format.parquet.internal.thrift.Struct;
+import com.libdbm.bigdata.format.parquet.internal.thrift.TType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.TimeUnit;
+import com.libdbm.bigdata.scan.ScanOptions;
+import com.libdbm.bigdata.storage.LocalStorage;
+import com.libdbm.bigdata.storage.Location;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.Kind;
-import com.libdbm.bigdata.core.Table;
-import com.libdbm.bigdata.core.internal.Malformed;
-import com.libdbm.bigdata.format.parquet.internal.thrift.*;
-import com.libdbm.bigdata.format.parquet.internal.thrift.LogicalType.*;
-import com.libdbm.bigdata.scan.ScanOptions;
-import com.libdbm.bigdata.storage.LocalStorage;
-import com.libdbm.bigdata.storage.Location;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -26,9 +55,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The Thrift compact protocol and the Parquet structures: container lengths, LogicalType writes, bounded skip
@@ -367,11 +402,11 @@ class ThriftTests {
         @Test
         void testColumnMetadataLackingItsRequiredFieldsNamesThem() {
             assertEquals("Parquet column metadata lacks a required field (type, encodings, path_in_schema, codec, "
-                            + "num_values, total_uncompressed_size, total_compressed_size, data_page_offset)",
+                    + "num_values, total_uncompressed_size, total_compressed_size, data_page_offset)",
                     corrupt(() -> ColumnMetaData.read(reader(0))));
             // type (field 1, i32 1) alone.
             assertEquals("Parquet column metadata lacks a required field (encodings, path_in_schema, codec, "
-                            + "num_values, total_uncompressed_size, total_compressed_size, data_page_offset)",
+                    + "num_values, total_uncompressed_size, total_compressed_size, data_page_offset)",
                     corrupt(() -> ColumnMetaData.read(reader(0x15, 2, 0))));
         }
     }
@@ -436,9 +471,10 @@ class ThriftTests {
             final var column = chunk.metadata();
             // The encodings are skipped on read.
             assertEquals(List.of(ParquetType.INT64, List.of(), List.of("ts"),
-                    CompressionCodec.SNAPPY, 3L, 100L, 80L, 40L, 4L), List.of(column.type(), column.encodings(),
-                    column.path(), column.codec(), column.values(), column.uncompressed(), column.compressed(),
-                    column.dataOffset(), column.dictionaryOffset()));
+                    CompressionCodec.SNAPPY, 3L, 100L, 80L, 40L, 4L),
+                    List.of(column.type(), column.encodings(),
+                            column.path(), column.codec(), column.values(), column.uncompressed(), column.compressed(),
+                            column.dataOffset(), column.dictionaryOffset()));
             assertNull(column.indexOffset());
             assertArrayEquals(LOW, column.statistics().minValue());
             assertArrayEquals(HIGH, column.statistics().maxValue());
@@ -473,8 +509,8 @@ class ThriftTests {
                     CompressionCodec.ZSTD, 1, 2, 3, List.of(new KeyValue("k", null)), 4, 5L, null, null,
                     List.of(new PageEncodingStats(PageType.DATA_PAGE, Encoding.PLAIN, 1)), null, null);
             assertEquals(new ColumnMetaData(ParquetType.BYTE_ARRAY, List.of(), List.of("a", "b"),
-                            CompressionCodec.ZSTD, 1, 2, 3, List.of(new KeyValue("k", null)), 4, 5L, null, null, null, null,
-                            null),
+                    CompressionCodec.ZSTD, 1, 2, 3, List.of(new KeyValue("k", null)), 4, 5L, null, null, null, null,
+                    null),
                     trip(metadata, ColumnMetaData::read));
             for (final var tag : Tag.values()) {
                 assertEquals(tag, trip(tag, LogicalType::read));

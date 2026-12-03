@@ -16,7 +16,11 @@ import org.slf4j.LoggerFactory;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
@@ -52,7 +56,7 @@ public final class Vacuum {
      * @return the deleted files
      */
     public static List<Location> run(final Storage storage, final Location root, final List<Long> versions,
-                                     final List<Checkpoint> listed, final Duration older) {
+            final List<Checkpoint> listed, final Duration older) {
         final Set<Location> referenced;
         try {
             referenced = referenced(storage, root, versions, listed);
@@ -96,7 +100,7 @@ public final class Vacuum {
      * tombstones; every checkpoint counts, since it is the only record of commits another engine has cleaned up.
      */
     private static Set<Location> referenced(final Storage storage, final Location root, final List<Long> versions,
-                                            final List<Checkpoint> listed) {
+            final List<Checkpoint> listed) {
         final var out = new HashSet<Location>();
         final var log = Malformed.unwrap(root.child("_delta_log"));
         for (final var checkpoint : Checkpoints.find(storage, root, listed)) {
@@ -116,7 +120,7 @@ public final class Vacuum {
     }
 
     private static void collect(final Storage storage, final Location root, final String line,
-                                final Set<Location> out) {
+            final Set<Location> out) {
         if (!line.isBlank()) {
             Actions.parse(line).ifPresent(action -> collect(storage, root, action, out));
         }
@@ -126,7 +130,7 @@ public final class Vacuum {
      * Adds the identity of the file and the deletion vector {@code action} names, when it is an add or remove.
      */
     private static void collect(final Storage storage, final Location root, final Action action,
-                                final Set<Location> out) {
+            final Set<Location> out) {
         final String path;
         final Vector vector;
         switch (action) {
@@ -154,7 +158,7 @@ public final class Vacuum {
      * {@code location} as the storage resolves it within the table, or empty when it lies outside the table.
      */
     private static Optional<Location> identity(final Storage storage, final Location root,
-                                               final Optional<Location> location) {
+            final Optional<Location> location) {
         if (location.isEmpty() || root.within(location.get()).isEmpty()) {
             return Optional.empty();
         }

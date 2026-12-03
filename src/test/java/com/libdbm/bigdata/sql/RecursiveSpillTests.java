@@ -1,11 +1,11 @@
 package com.libdbm.bigdata.sql;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.scan.ScanOptions;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -16,10 +16,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * A recursive CTE's working table past the memory budget, in the style of {@link ScalarJoinSpillTests}: spilled, it
@@ -112,7 +112,7 @@ class RecursiveSpillTests {
             try (var batches = engine.stream(sql)) {
                 var count = 0L;
                 var spilled = false;
-                for (final var iterator = batches.iterator(); iterator.hasNext(); ) {
+                for (final var iterator = batches.iterator(); iterator.hasNext();) {
                     count += ok(iterator.next()).size();
                     spilled |= count > 2000 && SortSpillTests.files(directory) > 0;
                 }
@@ -130,7 +130,7 @@ class RecursiveSpillTests {
             ok(engine.register("big", big()));
             failsWith(engine.execute("WITH RECURSIVE r(n, k) AS (SELECT 1, v FROM big UNION SELECT n + 1, k FROM r "
                     + "WHERE n < 3) SELECT COUNT(*) c FROM r"), Kind.LIMIT, "A recursive UNION exceeded the shared "
-                    + "memory budget holding the rows it has given");
+                            + "memory budget holding the rows it has given");
         }
         assertEquals(0, SortSpillTests.files(directory));
     }
@@ -151,7 +151,7 @@ class RecursiveSpillTests {
                 .directory(directory).unbounded(true).build()))) {
             ok(engine.register("big", big()));
             failsWith(engine.execute("WITH RECURSIVE r(n, k) AS (SELECT 1, v FROM big UNION ALL SELECT n, k FROM r) "
-                            + "SELECT COUNT(*) FROM r", new ScanOptions(null, null, null, null, null), Duration.ofMillis(300)),
+                    + "SELECT COUNT(*) FROM r", new ScanOptions(null, null, null, null, null), Duration.ofMillis(300)),
                     Kind.TIMEOUT);
             // The caller is answered at the deadline; the CTE may still be unwinding. The next query waits for it.
             ok(engine.execute("SELECT 1 AS one"));

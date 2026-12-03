@@ -1,7 +1,5 @@
 package com.libdbm.bigdata.format.dataset;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.internal.Counters;
 import com.libdbm.bigdata.format.parquet.ParquetOptions;
@@ -9,13 +7,17 @@ import com.libdbm.bigdata.format.parquet.ParquetWriter;
 import com.libdbm.bigdata.scan.Formats;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.Location;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 import java.util.ServiceConfigurationError;
 import java.util.stream.LongStream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Caps, options and the registry: each file is read against what is left of the caps; {@code concurrency} and
@@ -42,7 +44,7 @@ class CapsTests {
      * The column chunks a capped read of {@code root} decodes, its Err checked against {@code message}.
      */
     private static long decoded(final StreamingTests.Watched storage, final Location root, final ScanOptions scan,
-                                final String message) {
+            final String message) {
         final var counters = new Counters();
         counters.measure(() -> failsWith(DiscoveryTests.READER.read(storage, root, scan), Kind.LIMIT, message));
         return counters.columns.get();
@@ -58,7 +60,7 @@ class CapsTests {
         final var root = ok(Location.parse("mem://b/rows"));
         final var storage = files(root);
         final var columns = decoded(storage, root, ScanOptions.builder().maxRows(250L).build(),
-                "dataset exceeds maxRows=250; pass maxRows: null to allow it");
+                "dataset exceeds maxRows=250; pass ScanOptions.builder().maxRows(null) to allow it");
         assertTrue(columns <= 52, columns + " column chunks decoded");
     }
 
@@ -73,7 +75,7 @@ class CapsTests {
                 .memory();
         final var cap = (long) (2.5 * one * 2);
         final var columns = decoded(storage, root, ScanOptions.builder().maxBytes(cap).build(),
-                "dataset exceeds maxBytes=" + cap + "; pass maxBytes: null to allow it");
+                "dataset exceeds maxBytes=" + cap + "; pass ScanOptions.builder().maxBytes(null) to allow it");
         assertTrue(columns <= 52, columns + " column chunks decoded");
     }
 

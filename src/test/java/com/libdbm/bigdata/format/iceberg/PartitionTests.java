@@ -1,18 +1,26 @@
 package com.libdbm.bigdata.format.iceberg;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Decimal;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FilterOp;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.format.avro.AvroOptions;
 import com.libdbm.bigdata.format.avro.AvroReader;
-import com.libdbm.bigdata.format.iceberg.internal.*;
+import com.libdbm.bigdata.format.iceberg.internal.Manifests;
+import com.libdbm.bigdata.format.iceberg.internal.Plan;
 import com.libdbm.bigdata.format.iceberg.internal.Plan.DataFile;
 import com.libdbm.bigdata.format.iceberg.internal.Plan.Entry;
 import com.libdbm.bigdata.format.iceberg.internal.Plan.Manifest;
+import com.libdbm.bigdata.format.iceberg.internal.Planner;
+import com.libdbm.bigdata.format.iceberg.internal.Specs;
+import com.libdbm.bigdata.format.iceberg.internal.Transform;
 import com.libdbm.bigdata.format.parquet.ParquetOptions;
 import com.libdbm.bigdata.format.parquet.ParquetWriter;
 import com.libdbm.bigdata.scan.ScanOptions;
@@ -20,6 +28,11 @@ import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Storage;
 import com.libdbm.bigdata.util.JSON;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -34,14 +47,27 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.format.iceberg.Handmade.table;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Partitioned writes: identity specs on create and overwrite, an append under the table's spec through its transforms,
@@ -228,20 +254,21 @@ class PartitionTests {
         final IcebergBackend racing = new IcebergBackend() {
             @Override
             public Result<Optional<IcebergMetadata>, ErrorDetails> current(final Storage storage,
-                                                                           final Location location, final boolean oversized) {
+                    final Location location, final boolean oversized) {
                 return inner.current(storage, location, oversized);
             }
 
             @Override
             public Result<Long, ErrorDetails> commit(final Storage storage, final Location location,
-                                                     final IcebergBackend.Build build, final boolean oversized) {
+                    final IcebergBackend.Build build, final boolean oversized) {
                 ok(by(DEFAULTS, "id").write(storage, location, rows));
                 return inner.commit(storage, location, build, oversized);
             }
         };
         failsWith(new IcebergWriter(DEFAULTS.toBuilder().partitions(List.of("region")).backend(racing).build())
-                .write(STORAGE, root, rows), Kind.CONFLICT, "Iceberg partition spec changed concurrently on " + root
-                + " (resolved spec 0, now 1); retry the write");
+                .write(STORAGE, root, rows), Kind.CONFLICT,
+                "Iceberg partition spec changed concurrently on " + root
+                        + " (resolved spec 0, now 1); retry the write");
         // The racing writer's file is the only one left.
         assertEquals(1, files());
         assertEquals(1, list(current(), "partition-specs").size());
@@ -415,7 +442,7 @@ class PartitionTests {
         void testTheErrorNamesThePartitionColumnAndTheCap() {
             final var error = failsWith(capped(5).write(STORAGE, root, keyed(20)), Kind.LIMIT);
             assertEquals("partitioning by k would create more than 5 partitions; a high-cardinality partition column "
-                            + "(e.g. an id) produces millions of tiny files: partition by a low-cardinality column",
+                    + "(e.g. an id) produces millions of tiny files: partition by a low-cardinality column",
                     error.message());
         }
 
@@ -602,7 +629,8 @@ class PartitionTests {
             // Spec 1.
             ok(by(OVERWRITE, "p").write(STORAGE, root, rows(List.of(7L, 8L, 7L), List.of("a", "a", "b"))));
             Tables.manifest(path, List.of(Tables.file(sevens(null), Plan.EQUALITY, "PARQUET", 1)), Plan.POSITION);
-            assertEquals(List.of(8L), ok(READER.read(STORAGE, root, WHOLE)).column("id").value().orElseThrow().values());
+            assertEquals(List.of(8L),
+                    ok(READER.read(STORAGE, root, WHOLE)).column("id").value().orElseThrow().values());
         }
     }
 

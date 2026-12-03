@@ -1,5 +1,10 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Decimal;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Timeout;
@@ -7,19 +12,25 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import com.libdbm.bigdata.core.*;
 
 import java.math.BigInteger;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Random;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * A hash join chains its build rows by the hash of their keys and compares keys on the typed columns. Joins on every
@@ -132,7 +143,7 @@ class JoinKeysTests {
      * The pairs {@code rn_a|rn_b} (with {@code -} for a padded side) of the join of {@code left} and {@code right}.
      */
     private static List<String> expected(final String type, final List<Map<String, Object>> left,
-                                         final List<Map<String, Object>> right, final List<Equality> keys) {
+            final List<Map<String, Object>> right, final List<Equality> keys) {
         final var out = new ArrayList<String>();
         final var matched = new HashSet<Object>();
         for (final var x : left) {
@@ -189,7 +200,7 @@ class JoinKeysTests {
     @ParameterizedTest(name = "{0} JOIN on {1}, {2} with {3}")
     @MethodSource("joins")
     void testTypeJOINOnNameFromWithOther(final String type, final String name, final String from,
-                                         final String other) {
+            final String other) {
         final var keys = CASES.get(name);
         final var on = keys.stream().map(key -> "x." + key.left() + (key.safe() ? " IS NOT DISTINCT FROM " : " = ")
                 + "y." + key.right()).collect(Collectors.joining(" AND "));

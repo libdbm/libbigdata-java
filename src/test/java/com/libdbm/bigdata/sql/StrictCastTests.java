@@ -1,10 +1,5 @@
 package com.libdbm.bigdata.sql;
 
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import com.libdbm.bigdata.core.DataType;
 import com.libdbm.bigdata.core.Field;
 import com.libdbm.bigdata.core.Kind;
@@ -13,13 +8,18 @@ import com.libdbm.bigdata.core.internal.Partitions;
 import com.libdbm.bigdata.format.csv.CSVOptions;
 import com.libdbm.bigdata.format.csv.CSVReader;
 import com.libdbm.bigdata.scan.ScanOptions;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.time.Instant;
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * CAST of text takes only the strict form of the target type, and text that does not convert is an error; a CAST with
@@ -58,9 +58,9 @@ class StrictCastTests {
     void testStrictFormsStillCastSurroundingSpacesIgnored() {
         assertEquals(List.of(List.of(12L, 5L, 16L, 2.5, Instant.parse("2024-01-02T00:00:00Z"),
                 Instant.parse("2024-01-02T01:04:05Z"), true)), JoinTests.values(engine,
-                "SELECT CAST(' 12 ' AS INT) AS a, CAST('+5' AS INT) AS b, CAST('0x10' AS INT) AS c, "
-                        + "CAST(' 2.5 ' AS DOUBLE) AS d, CAST(' 2024-01-02 ' AS DATE) AS e, "
-                        + "CAST('2024-01-02T03:04:05+02:00' AS TIMESTAMP) AS f, CAST(' yes ' AS BOOLEAN) AS g"));
+                        "SELECT CAST(' 12 ' AS INT) AS a, CAST('+5' AS INT) AS b, CAST('0x10' AS INT) AS c, "
+                                + "CAST(' 2.5 ' AS DOUBLE) AS d, CAST(' 2024-01-02 ' AS DATE) AS e, "
+                                + "CAST('2024-01-02T03:04:05+02:00' AS TIMESTAMP) AS f, CAST(' yes ' AS BOOLEAN) AS g"));
     }
 
     @Test
@@ -88,11 +88,11 @@ class StrictCastTests {
         assertEquals(List.of(List.of(Instant.parse("2023-12-31T16:30:00Z"), Instant.parse("2023-12-31T16:00:00Z"),
                 Instant.parse("2024-01-01T08:30:00Z"), Instant.parse("2024-01-01T08:30:00Z"),
                 Instant.parse("2024-01-01T10:30:00Z"))), JoinTests.values(engine,
-                "SELECT CAST('2024-01-01 10:30:00+18:00' AS TIMESTAMP) AS a, "
-                        + "CAST('2024-01-01 10:30:00+18:30' AS TIMESTAMP) AS b, "
-                        + "CAST('2024-01-01 10:30:00+0200' AS TIMESTAMP) AS c, "
-                        + "CAST('2024-01-01 10:30:00+02' AS TIMESTAMP) AS d, "
-                        + "CAST('2024-01-01 10:30' AS TIMESTAMP) AS e"));
+                        "SELECT CAST('2024-01-01 10:30:00+18:00' AS TIMESTAMP) AS a, "
+                                + "CAST('2024-01-01 10:30:00+18:30' AS TIMESTAMP) AS b, "
+                                + "CAST('2024-01-01 10:30:00+0200' AS TIMESTAMP) AS c, "
+                                + "CAST('2024-01-01 10:30:00+02' AS TIMESTAMP) AS d, "
+                                + "CAST('2024-01-01 10:30' AS TIMESTAMP) AS e"));
     }
 
     @Test
@@ -141,7 +141,7 @@ class StrictCastTests {
         assertEquals("Cannot CAST a time to boolean: there is no conversion",
                 failsWith(engine.execute("SELECT CAST(TIME '10:11' AS BOOLEAN)"), Kind.INVALID).message());
         assertEquals("Cannot CAST a int32 to date: there is no conversion; a date or time is made from text or by "
-                        + "MAKE_DATE, MAKE_TIMESTAMP and TO_TIMESTAMP",
+                + "MAKE_DATE, MAKE_TIMESTAMP and TO_TIMESTAMP",
                 failsWith(engine.execute("SELECT CAST(5 AS DATE)"), Kind.INVALID).message());
     }
 

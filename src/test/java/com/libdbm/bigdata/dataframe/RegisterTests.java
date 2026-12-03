@@ -1,11 +1,5 @@
 package com.libdbm.bigdata.dataframe;
 
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.RegisterExtension;
-import org.junit.jupiter.api.io.TempDir;
 import com.libdbm.bigdata.Measured;
 import com.libdbm.bigdata.core.Field;
 import com.libdbm.bigdata.core.Kind;
@@ -19,6 +13,12 @@ import com.libdbm.bigdata.sql.SQLEngine;
 import com.libdbm.bigdata.sql.internal.spill.Session;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -30,9 +30,13 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.dataframe.DataFrameTests.row;
-import static com.libdbm.bigdata.sql.Results.*;
+import static com.libdbm.bigdata.sql.Results.err;
+import static com.libdbm.bigdata.sql.Results.failsWith;
+import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * A frame registered with an engine (over CSV, and over Parquet where a test counts row groups or columns), the
@@ -161,7 +165,7 @@ class RegisterTests {
         @Test
         void testAnAggregatedFrameAnswersAsItsMaterializedResult() {
             agree(DataFrame.of(people()).groupBy(List.of("dept"))
-                            .agg(DataFrame.Aggregate.of("id", "SUM")).orderBy("dept"),
+                    .agg(DataFrame.Aggregate.of("id", "SUM")).orderBy("dept"),
                     List.of("SELECT * FROM f", "SELECT dept FROM f WHERE id > 3"));
         }
 

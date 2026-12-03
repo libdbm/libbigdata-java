@@ -1,17 +1,39 @@
 package com.libdbm.bigdata.format.parquet.internal.reader;
 
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.core.internal.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.Conversions;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Err;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Interval;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.StringColumn;
+import com.libdbm.bigdata.core.internal.Access;
+import com.libdbm.bigdata.core.internal.Encodings;
+import com.libdbm.bigdata.core.internal.Internals;
+import com.libdbm.bigdata.core.internal.Limits;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.format.parquet.ParquetOptions;
-import com.libdbm.bigdata.format.parquet.internal.encoding.*;
+import com.libdbm.bigdata.format.parquet.internal.encoding.ByteReader;
+import com.libdbm.bigdata.format.parquet.internal.encoding.Decoder;
 import com.libdbm.bigdata.format.parquet.internal.encoding.Decoder.Body;
+import com.libdbm.bigdata.format.parquet.internal.encoding.Delta;
 import com.libdbm.bigdata.format.parquet.internal.encoding.Dictionary;
+import com.libdbm.bigdata.format.parquet.internal.encoding.Plain;
 import com.libdbm.bigdata.format.parquet.internal.schema.Converter;
 import com.libdbm.bigdata.format.parquet.internal.schema.Levels;
-import com.libdbm.bigdata.format.parquet.internal.thrift.*;
+import com.libdbm.bigdata.format.parquet.internal.thrift.ColumnMetaData;
+import com.libdbm.bigdata.format.parquet.internal.thrift.ConvertedType;
 import com.libdbm.bigdata.format.parquet.internal.thrift.LogicalType.DecimalType;
 import com.libdbm.bigdata.format.parquet.internal.thrift.LogicalType.TimeType;
 import com.libdbm.bigdata.format.parquet.internal.thrift.LogicalType.TimestampType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.PageHeader;
+import com.libdbm.bigdata.format.parquet.internal.thrift.ParquetType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.SchemaElement;
+import com.libdbm.bigdata.format.parquet.internal.thrift.TimeUnit;
 import com.libdbm.bigdata.storage.Input;
 
 import java.lang.reflect.Array;
@@ -19,8 +41,14 @@ import java.math.BigInteger;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
 import java.util.function.Function;
+
+import static com.libdbm.bigdata.core.internal.Calendar.DAY;
 
 /**
  * One column chunk's reading, shared by its cursors. It holds the chunk's metadata and
@@ -47,8 +75,6 @@ public final class Columns {
      * The microseconds either side of 1970 a timestamp may hold.
      */
     private static final long RANGE = Limits.RANGE;
-
-    private static final long DAY = 86_400_000_000L;
 
     /**
      * The Julian day of 1970-01-01, the epoch of INT96 timestamps.
@@ -109,7 +135,7 @@ public final class Columns {
      * @return the column, with {@code metadata.values()} rows, or a row for each record of a repeated column
      */
     public static Column read(final Input input, final ColumnMetaData metadata, final SchemaElement element,
-                              final Levels levels, final String name, final ParquetOptions options) {
+            final Levels levels, final String name, final ParquetOptions options) {
         final var total = metadata.values();
         if (total < 0) {
             throw Malformed.corrupt("Parquet column \"" + name + "\": negative numValues " + total);
@@ -156,7 +182,7 @@ public final class Columns {
      * @return a list for each record, each unmodifiable
      */
     public static List<Object> assemble(final List<Object> values, final int[] repetitions, final int[] definitions,
-                                        final int definition, final boolean optional) {
+            final int definition, final boolean optional) {
         if (repetitions.length < values.size() || definitions.length < values.size()) {
             throw Malformed.corrupt("Parquet levels (" + repetitions.length + " repetition, " + definitions.length
                     + " definition) are fewer than the " + values.size() + " values (corrupt levels)");
@@ -322,9 +348,8 @@ public final class Columns {
      * The pages of the chunk, from its dictionary page when it has one, read whole within the budget.
      */
     Pages pages() {
-        final var dictionary = metadata.dictionaryOffset();
-        final var start = dictionary != null && dictionary > 0 ? dictionary : metadata.dataOffset();
-        return new Pages(input, start, metadata.compressed(), metadata.codec(), options.verify(), options.page(),
+        return new Pages(input, Blocks.start(metadata), metadata.compressed(), metadata.codec(), options.verify(),
+                options.page(),
                 budget, skipped);
     }
 
@@ -633,7 +658,7 @@ public final class Columns {
      * logical form is CORRUPT, or null in tolerant mode.
      */
     private List<Object> logical(final List<Object> values, final DataType logical,
-                                 final Function<Object, Object> convert) {
+            final Function<Object, Object> convert) {
         final var out = new ArrayList<Object>(values.size());
         for (var i = 0; i < values.size(); i++) {
             final var value = values.get(i);

@@ -1,27 +1,46 @@
 package com.libdbm.bigdata.format.avro;
 
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.format.avro.internal.Cursor;
+import com.libdbm.bigdata.format.avro.internal.Header;
+import com.libdbm.bigdata.scan.ScanOptions;
+import com.libdbm.bigdata.storage.Fault;
+import com.libdbm.bigdata.storage.LocalStorage;
+import com.libdbm.bigdata.storage.Location;
+import com.libdbm.bigdata.storage.MemoryStorage;
+import com.libdbm.bigdata.storage.Storage;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.format.avro.internal.Cursor;
-import com.libdbm.bigdata.format.avro.internal.Header;
-import com.libdbm.bigdata.scan.ScanOptions;
-import com.libdbm.bigdata.storage.*;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link AvroWriter.Sink} and the stream-of-tables write, as
@@ -263,7 +282,7 @@ class SinkTests {
         final var location = at("err.avro");
         final var closed = new AtomicBoolean();
         final var batches = Stream.of(Result.<Table, ErrorDetails>ok(rows(0, 30)),
-                        Result.<Table>fail(Kind.IO, "upstream gone"), Result.<Table, ErrorDetails>ok(rows(30, 3)))
+                Result.<Table>fail(Kind.IO, "upstream gone"), Result.<Table, ErrorDetails>ok(rows(30, 3)))
                 .onClose(() -> closed.set(true));
         failsWith(writer(AvroCodec.DEFLATE, 10).write(LOCAL, location, null, batches), Kind.IO, "upstream gone");
         assertTrue(closed.get());

@@ -1,17 +1,26 @@
 package com.libdbm.bigdata.sql.internal;
 
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.scan.*;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.core.internal.Malformed;
+import com.libdbm.bigdata.scan.Context;
+import com.libdbm.bigdata.scan.External;
+import com.libdbm.bigdata.scan.Formats;
+import com.libdbm.bigdata.scan.InvariantEvaluator;
+import com.libdbm.bigdata.scan.Mutations;
+import com.libdbm.bigdata.scan.Scan;
+import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.sql.EngineOptions;
 import com.libdbm.bigdata.sql.SQLInvariantEvaluator;
-import com.libdbm.bigdata.storage.Entry;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Storage;
 import com.libdbm.bigdata.storage.internal.Paths;
 import com.libdbm.bigdata.storage.internal.References;
 
 import java.util.Objects;
-import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.function.Consumer;
 
@@ -47,7 +56,7 @@ public final class Sources {
         final var relative = location.scheme().equals("file") && !Paths.HOST.isAbsolute(location.path());
         final var mounts = relative ? options.mounts().stream().limit(1).toList()
                 : options.mounts().stream().filter(mount -> mount.root().scheme().equals(location.scheme())
-                && mount.root().authority().equals(location.authority())).toList();
+                        && mount.root().authority().equals(location.authority())).toList();
         if (mounts.isEmpty()) {
             return deny(text, "names no mounted storage");
         }
@@ -80,18 +89,12 @@ public final class Sources {
      * @return Ok, or an Err of kind MISSING {@code File not found: path}, or the failure to look
      */
     public static Result<Void, ErrorDetails> exists(final Target target, final String text,
-                                                    final EngineOptions options) {
-        final var entry = target.storage().stat(target.location());
-        if (!(entry instanceof Ok<Optional<Entry>, ErrorDetails>(var found))) {
-            return entry.cast();
-        }
+            final EngineOptions options) {
+        final var found = Malformed.unwrap(target.storage().stat(target.location()));
         if (found.isPresent() && !found.get().directory()) {
             return Result.ok(null);
         }
-        final var table = options.formats().table(target.storage(), target.location());
-        if (!(table instanceof Ok<Boolean, ErrorDetails>(var yes))) {
-            return table.cast();
-        }
+        final var yes = Malformed.unwrap(options.formats().table(target.storage(), target.location()));
         return yes ? Result.ok(null) : Result.fail(Kind.MISSING, "File not found: " + text);
     }
 
@@ -111,7 +114,7 @@ public final class Sources {
      * @return Ok, or an Err of kind UNSUPPORTED for a format no installed format reads, or the reader's failure
      */
     public static Result<Void, ErrorDetails> register(final Catalog catalog, final String key, final Target target,
-                                                      final String label, final EngineOptions options) {
+            final String label, final EngineOptions options) {
         return read(key, target, label, options).map(change -> {
             change.accept(catalog);
             return null;
@@ -129,15 +132,9 @@ public final class Sources {
      * @return the change, or an Err as {@link #register} gives
      */
     public static Result<Consumer<Catalog>, ErrorDetails> read(final String key, final Target target,
-                                                               final String label, final EngineOptions options) {
-        final var opened = open(target, options);
-        if (!(opened instanceof Ok<Scan, ErrorDetails>(var scan))) {
-            return opened.cast();
-        }
-        final var schema = scan.schema();
-        if (!(schema instanceof Ok<Optional<Schema>, ErrorDetails>(var found))) {
-            return schema.cast();
-        }
+            final String label, final EngineOptions options) {
+        final var scan = Malformed.unwrap(open(target, options));
+        final var found = Malformed.unwrap(scan.schema());
         if (found.isPresent()) {
             // The rows the metadata reports, read once; a failure is no estimate.
             final var rows = scan.rows() instanceof Ok<OptionalLong, ErrorDetails>(var count) ? count
@@ -185,7 +182,7 @@ public final class Sources {
      * @return the table, or an Err of kind LIMIT past the caps, or as {@link #read(Target, EngineOptions)} fails
      */
     public static Result<Table, ErrorDetails> read(final Target target, final EngineOptions options,
-                                                   final ScanOptions caps) {
+            final ScanOptions caps) {
         return open(target, options).then(scan -> scan.read(caps));
     }
 

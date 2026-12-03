@@ -1,6 +1,10 @@
 package com.libdbm.bigdata.core.internal;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
 
 import java.util.List;
 import java.util.Objects;
@@ -52,7 +56,7 @@ public final class Binding {
      * precision, scale, id or children
      */
     public synchronized Result<Void, ErrorDetails> check(final Schema schema, final String format,
-                                                         final String table) {
+            final String table) {
         if (this.schema == null) {
             this.schema = schema;
         } else if (!same(this.schema.fields(), schema.fields())) {

@@ -1,8 +1,18 @@
 package com.libdbm.bigdata.sql.internal.physical;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.sql.EngineOptions;
-import com.libdbm.bigdata.sql.internal.*;
+import com.libdbm.bigdata.sql.internal.Batch;
+import com.libdbm.bigdata.sql.internal.Deadline;
+import com.libdbm.bigdata.sql.internal.Kernels;
+import com.libdbm.bigdata.sql.internal.MemoryManager;
+import com.libdbm.bigdata.sql.internal.Operator;
+import com.libdbm.bigdata.sql.internal.PhysicalPlan;
 import com.libdbm.bigdata.sql.internal.expression.PhysicalExpression;
 import com.libdbm.bigdata.sql.internal.spill.Codec;
 import com.libdbm.bigdata.sql.internal.spill.Run;
@@ -11,7 +21,14 @@ import com.libdbm.bigdata.sql.internal.spill.Spill;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.*;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.function.Supplier;
 
 /**
@@ -51,10 +68,7 @@ public record PhysicalSort(PhysicalPlan input, List<Key> keys, EngineOptions opt
     static Result<List<Column>, ErrorDetails> evaluate(final List<Key> keys, final Batch batch) {
         final var out = new ArrayList<Column>(keys.size());
         for (final var key : keys) {
-            final var column = key.expression().column(batch);
-            if (!(column instanceof Ok<Column, ErrorDetails>(var value))) {
-                return column.cast();
-            }
+            final var value = Malformed.unwrap(key.expression().column(batch));
             out.add(value);
         }
         return Result.ok(out);
@@ -148,10 +162,7 @@ public record PhysicalSort(PhysicalPlan input, List<Key> keys, EngineOptions opt
             final var buffer = new ArrayList<Batch>();
             var bytes = 0L;
             while (true) {
-                final var pulled = input.next();
-                if (!(pulled instanceof Ok<Optional<Batch>, ErrorDetails>(var next))) {
-                    return pulled;
-                }
+                final var next = Malformed.unwrap(input.next());
                 if (next.isEmpty()) {
                     break;
                 }
@@ -161,45 +172,27 @@ public record PhysicalSort(PhysicalPlan input, List<Key> keys, EngineOptions opt
                 // The memory manager is in force only while spilling is on.
                 final var reserved = reservation.reserve(batch.memory());
                 if (options.spills() && bytes > options.threshold() || !reserved) {
-                    final var written = spill(buffer);
-                    if (!written.ok()) {
-                        return written.cast();
-                    }
+                    Malformed.unwrap(spill(buffer));
                     buffer.clear();
                     bytes = 0;
                     reservation.release(); // the run is on disk now
                 }
-                final var deadline = Deadline.check();
-                if (!deadline.ok()) {
-                    return deadline.cast();
-                }
+                Malformed.unwrap(Deadline.check());
             }
             if (runs.isEmpty()) {
                 if (buffer.isEmpty()) {
                     return Result.ok(Optional.empty());
                 }
-                final var merged = Batch.concat(buffer, buffer.getFirst().schema());
-                if (!(merged instanceof Ok<Batch, ErrorDetails>(var batch))) {
-                    return merged.cast();
-                }
+                final var batch = Malformed.unwrap(Batch.concat(buffer, buffer.getFirst().schema()));
                 return sort(batch).map(Optional::of);
             }
             if (!buffer.isEmpty()) {
-                final var written = spill(buffer);
-                if (!written.ok()) {
-                    return written.cast();
-                }
+                Malformed.unwrap(spill(buffer));
                 reservation.release();
             }
-            final var combined = combine();
-            if (!combined.ok()) {
-                return combined.cast();
-            }
+            Malformed.unwrap(combine());
             merge = new Merge();
-            final var opened = merge.open(List.copyOf(runs));
-            if (!opened.ok()) {
-                return opened.cast();
-            }
+            Malformed.unwrap(merge.open(List.copyOf(runs)));
             return merge.next();
         }
 
@@ -207,10 +200,7 @@ public record PhysicalSort(PhysicalPlan input, List<Key> keys, EngineOptions opt
          * {@code batch} in key order: each key evaluated once, then the rows sorted stably by {@link Ordering}.
          */
         private Result<Batch, ErrorDetails> sort(final Batch batch) {
-            final var evaluated = evaluate(keys, batch);
-            if (!(evaluated instanceof Ok<List<Column>, ErrorDetails>(var columns))) {
-                return evaluated.cast();
-            }
+            final var columns = Malformed.unwrap(evaluate(keys, batch));
             return Ordering.sorted(keys, columns, batch.rows(), "sort").map(batch::gather);
         }
 
@@ -218,10 +208,7 @@ public record PhysicalSort(PhysicalPlan input, List<Key> keys, EngineOptions opt
          * Sort {@code buffer} and write it as one run.
          */
         private Result<Void, ErrorDetails> spill(final List<Batch> buffer) {
-            final var merged = Batch.concat(buffer, buffer.getFirst().schema());
-            if (!(merged instanceof Ok<Batch, ErrorDetails>(var batch))) {
-                return merged.cast();
-            }
+            final var batch = Malformed.unwrap(Batch.concat(buffer, buffer.getFirst().schema()));
             final var sorted = sort(batch);
             if (!(sorted instanceof Ok<Batch, ErrorDetails>(var rows))) {
                 return sorted.cast();
@@ -236,23 +223,17 @@ public record PhysicalSort(PhysicalPlan input, List<Key> keys, EngineOptions opt
          * A run of the batches {@code source} gives until it is empty, in the session's directory.
          */
         private Result<Run, ErrorDetails> write(final Schema schema,
-                                                final Supplier<Result<Optional<Batch>, ErrorDetails>> source) {
+                final Supplier<Result<Optional<Batch>, ErrorDetails>> source) {
             if (session == null) {
                 throw new IllegalStateException("A sort spills only with a spill session in force");
             }
             spill = Spill.open(session.directory(), schema, session.budget());
             while (true) {
-                final var pulled = source.get();
-                if (!(pulled instanceof Ok<Optional<Batch>, ErrorDetails>(var next))) {
-                    return pulled.cast();
-                }
+                final var next = Malformed.unwrap(source.get());
                 if (next.isEmpty()) {
                     break;
                 }
-                final var added = spill.add(next.get());
-                if (!added.ok()) {
-                    return added.cast();
-                }
+                Malformed.unwrap(spill.add(next.get()));
             }
             final var finished = spill.finish();
             spill = null;
@@ -274,10 +255,7 @@ public record PhysicalSort(PhysicalPlan input, List<Key> keys, EngineOptions opt
                         next.add(group.getFirst());
                         continue;
                     }
-                    final var combined = combine(group);
-                    if (!(combined instanceof Ok<Run, ErrorDetails>(var run))) {
-                        return combined.cast();
-                    }
+                    final var run = Malformed.unwrap(combine(group));
                     next.add(run);
                 }
                 runs.clear();
@@ -301,10 +279,7 @@ public record PhysicalSort(PhysicalPlan input, List<Key> keys, EngineOptions opt
             }
             for (final var old : group) {
                 runs.remove(old);
-                final var deleted = old.delete();
-                if (!deleted.ok()) {
-                    return deleted.cast();
-                }
+                Malformed.unwrap(old.delete());
             }
             return written;
         }
@@ -370,16 +345,10 @@ public record PhysicalSort(PhysicalPlan input, List<Key> keys, EngineOptions opt
              */
             Result<Void, ErrorDetails> open(final List<Run> group) {
                 for (var i = 0; i < group.size(); i++) {
-                    final var read = group.get(i).read();
-                    if (!(read instanceof Ok<Codec.Reader, ErrorDetails>(var reader))) {
-                        return read.cast();
-                    }
+                    final var reader = Malformed.unwrap(group.get(i).read());
                     final var cursor = new Cursor(i, reader);
                     cursors.add(cursor);
-                    final var advanced = cursor.advance();
-                    if (!(advanced instanceof Ok<Boolean, ErrorDetails>(var more))) {
-                        return advanced.cast();
-                    }
+                    final var more = Malformed.unwrap(cursor.advance());
                     if (more) {
                         heap = Arrays.copyOf(heap, size + 1);
                         heap[size++] = cursor;
@@ -487,10 +456,7 @@ public record PhysicalSort(PhysicalPlan input, List<Key> keys, EngineOptions opt
                     picks[rows] = cursor.row;
                     rows++;
                     // The top cursor moves on, and down the heap in place, or leaves it once its run is read.
-                    final var advanced = cursor.advance();
-                    if (!(advanced instanceof Ok<Boolean, ErrorDetails>(var more))) {
-                        return advanced.cast();
-                    }
+                    final var more = Malformed.unwrap(cursor.advance());
                     if (!more) {
                         cursor.reader.close();
                         heap[0] = heap[--size];
@@ -512,10 +478,7 @@ public record PhysicalSort(PhysicalPlan input, List<Key> keys, EngineOptions opt
                     for (final var batch : batches) {
                         parts.add(batch.columns().get(j));
                     }
-                    final var column = Kernels.interleave(parts, from, at);
-                    if (!(column instanceof Ok<Column, ErrorDetails>(var value))) {
-                        return column.cast();
-                    }
+                    final var value = Malformed.unwrap(Kernels.interleave(parts, from, at));
                     columns.add(value);
                 }
                 return Result.ok(Optional.of(new Batch(columns, schema, rows)));
@@ -558,10 +521,7 @@ public record PhysicalSort(PhysicalPlan input, List<Key> keys, EngineOptions opt
                     return Result.ok(true);
                 }
                 while (true) {
-                    final var read = reader.next();
-                    if (!(read instanceof Ok<Optional<Batch>, ErrorDetails>(var next))) {
-                        return read.cast();
-                    }
+                    final var next = Malformed.unwrap(reader.next());
                     if (next.isEmpty()) {
                         batch = null;
                         return Result.ok(false);
@@ -569,10 +529,7 @@ public record PhysicalSort(PhysicalPlan input, List<Key> keys, EngineOptions opt
                     if (next.get().rows() == 0) {
                         continue;
                     }
-                    final var evaluated = evaluate(keys, next.get());
-                    if (!(evaluated instanceof Ok<List<Column>, ErrorDetails>(var value))) {
-                        return evaluated.cast();
-                    }
+                    final var value = Malformed.unwrap(evaluate(keys, next.get()));
                     batch = next.get();
                     row = 0;
                     parts = Ordering.parts(value);

@@ -1,17 +1,17 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.Table;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.Table;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * A spill threshold far below any partition still answers. A spilled partition may hold at least 1 MiB in memory, as
@@ -24,7 +24,8 @@ class TinyThresholdTests {
     private static final Map<String, Long> QUERIES = Map.of(
             "SELECT COUNT(*) AS n FROM (SELECT i % 25000 AS k, COUNT(*) AS c FROM t GROUP BY i % 25000) z", 25000L,
             "SELECT COUNT(*) AS n FROM (SELECT i % 3 AS g, COUNT(DISTINCT i) AS a, SUM(DISTINCT i % 7) AS b FROM t "
-                    + "GROUP BY i % 3) z", 3L,
+                    + "GROUP BY i % 3) z",
+            3L,
             "SELECT COUNT(*) AS n FROM (SELECT i FROM t UNION SELECT i FROM u) z", 50000L,
             "SELECT COUNT(*) AS n FROM (SELECT i FROM t INTERSECT SELECT i FROM u) z", 30000L,
             "SELECT COUNT(*) AS n FROM (SELECT i FROM t EXCEPT SELECT i FROM u) z", 20000L);

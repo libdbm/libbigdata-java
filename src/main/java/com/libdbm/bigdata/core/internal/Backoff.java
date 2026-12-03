@@ -60,7 +60,7 @@ public final class Backoff {
      */
     public static Result<OptionalLong, ErrorDetails> again(
             final IntFunction<Result<OptionalLong, ErrorDetails>> operation) {
-        for (var attempt = 0; ; attempt++) {
+        for (var attempt = 0;; attempt++) {
             final var outcome = operation.apply(attempt);
             if (outcome instanceof Err<OptionalLong, ErrorDetails>(var error) && error.kind() == Kind.CONFLICT
                     && attempt + 1 < ATTEMPTS) {

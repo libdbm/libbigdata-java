@@ -1,12 +1,12 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Table;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import com.libdbm.bigdata.core.DataType;
-import com.libdbm.bigdata.core.Kind;
-import com.libdbm.bigdata.core.Table;
 
 import java.util.Arrays;
 import java.util.HashMap;
@@ -14,9 +14,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * The string functions, regular expressions, {@code E''} strings, dollar-quoted strings and adjacent string literals.
@@ -144,8 +144,8 @@ class StringFunctionsTests {
         ok(engine.register("t", ok(Table.rows("t", List.of(row(1L, "Eng", "b"), row(3L, "HR", "c"),
                 row(4L, null, "d"))))));
         assertEquals(List.of(List.of("Enb", "Eng-b", 0L, "ng", "b", true, false, 69L, "E"),
-                        List.of("HRc", "HR-c", 2L, "HR", "ccc", false, false, 72L, ""),
-                        Arrays.asList(null, "d", null, null, "dddd", null, null, null, null)),
+                List.of("HRc", "HR-c", 2L, "HR", "ccc", false, false, 72L, ""),
+                Arrays.asList(null, "d", null, null, "dddd", null, null, null, null)),
                 JoinTests.values(engine, "SELECT LPAD(name, 3, dept), CONCAT_WS('-', dept, name), STRPOS(dept, 'R'), "
                         + "LTRIM(dept, 'E'), REPEAT(name, id), STARTS_WITH(dept, 'E'), ENDS_WITH(dept, name), "
                         + "ASCII(dept), SPLIT_PART(dept, 'n', id) FROM t ORDER BY id"));
@@ -203,7 +203,7 @@ class StringFunctionsTests {
                         + "FORMAT('{:>5}|{:<5}|{:05}|{:.2f}|{:x}', 'a', 'b', 42, 3.14159, 255)"));
         fails("FORMAT('{} {}', 1)", Kind.INVALID, "out of range");
         assertEquals(List.of("1-a", " 3.14|", "ff %", "00042", "ab  |",
-                        "abc|   42|42   |+5|1.234568e+04|0.0001|10|FF|A"),
+                "abc|   42|42   |+5|1.234568e+04|0.0001|10|FF|A"),
                 row("PRINTF('%d-%s', 1, 'a'), PRINTF('%5.2f|', 3.14159), "
                         + "PRINTF('%x %%', 255), PRINTF('%05d', 42), PRINTF('%-4s|', 'ab'), "
                         + "PRINTF('%.3s|%5d|%-5d|%+d|%e|%g|%o|%X|%c', 'abcdef', 42, 42, 5, "
@@ -220,17 +220,17 @@ class StringFunctionsTests {
     void testFORMATReadsItsSpecs() {
         // A spec is read by UTF-16 unit, so a supplementary fill is refused.
         assertEquals(List.of("a}b{c}", "aab", "😀x😀", "**ab**", "**ab***", "+5", "000+5", "-0005", "   42",
-                        "a    "),
+                "a    "),
                 row("FORMAT('a}b{{c}}', 'a'), FORMAT('{}{0}{}', 'a', 'b'), FORMAT('😀{}😀', 'x'), "
                         + "FORMAT('{:*^6}', 'ab'), FORMAT('{:*^7}', 'ab'), FORMAT('{:+}', 5), FORMAT('{:+05}', 5), "
                         + "FORMAT('{:05}', -5), FORMAT('{:5}', 42), FORMAT('{:5}', 'a')"));
         assertEquals(List.of("3.14", "5", "5.00", "1.234568e+04", "1000000", "1.23457e+08", "1.234e-05", "-101",
-                        "FF", "10"),
+                "FF", "10"),
                 row("FORMAT('{:.2}', 3.14159), FORMAT('{:.2}', 5), FORMAT('{:.2f}', 5), FORMAT('{:e}', 12345.678), "
                         + "FORMAT('{:g}', 1000000), FORMAT('{:g}', 123456789), FORMAT('{:g}', 0.00001234), "
                         + "FORMAT('{:b}', -5), FORMAT('{:X}', 255), FORMAT('{:o}', 8)"));
         assertEquals(List.of("-0.00", "3", "0.3", "0.00e+00", "1e+21", "-1.234e-04", "1e+02", "1.23e+03", "    -3.142",
-                        "  -5  "),
+                "  -5  "),
                 row("FORMAT('{:.2f}', -0.001), FORMAT('{:.0f}', 2.5), FORMAT('{:.1f}', 0.25), FORMAT('{:.2e}', 0), "
                         + "FORMAT('{:f}', 1e21), FORMAT('{:.3e}', -0.00012345), FORMAT('{:.0g}', 123), "
                         + "FORMAT('{:.3g}', 1234.5), FORMAT('{:10.3f}', -3.14159), FORMAT('{:^+6}', -5)"));
@@ -258,7 +258,7 @@ class StringFunctionsTests {
     void testPRINTFReadsCsConversions() {
         // A conversion PRINTF does not know is itself.
         assertEquals(List.of("%q % 1", " 5|000 5|+0005|+5   |ff", "1.234568E+04|1.234E-05|1.500000",
-                        "😀a|😀|   😀", "+A", "1.000000", "-ff", "1.50"),
+                "😀a|😀|   😀", "+A", "1.000000", "-ff", "1.50"),
                 row("PRINTF('%q %5% %d', 1), PRINTF('% d|% 05d|%+05d|%-+5d|%#x', 5, 5, 5, 5, 255), "
                         + "PRINTF('%E|%G|%F', 12345.678, 0.00001234, 1.5), "
                         + "PRINTF('%.2s|%.1s|%5s', '😀a', '😀', '😀'), PRINTF('%+c', 65), PRINTF('%f', 1), "
@@ -303,7 +303,7 @@ class StringFunctionsTests {
         assertEquals(Arrays.asList("2a02eac39d716a70ecf37579185927b6", null, "a6acbd7fe3dcc4f4328712278f6da218"),
                 row("MD5('😀'), MD5(NULL), MD5(1.50)"));
         assertEquals(Arrays.asList(List.of(""), List.of(), null, List.of("a", "😀", "b"), "VARCHAR[]",
-                        List.of("12", "5"), List.of("a")),
+                List.of("12", "5"), List.of("a")),
                 row("STRING_SPLIT('', ','), STRING_SPLIT('', ''), STRING_SPLIT(NULL, ','), STRING_SPLIT('a😀b', ''), "
                         + "TYPEOF(STRING_SPLIT('a', ',')), STRING_SPLIT(12.5, '.'), STRING_SPLIT('a', 1)"));
         assertEquals(List.of(false, false, true),

@@ -1,25 +1,35 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.StringColumn;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.core.internal.Internals;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.core.internal.Internals;
 
 import java.math.BigInteger;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * A sort orders its rows by comparators made for each key's storage, or by keys normalized to 64 bits with a radix
@@ -171,7 +181,7 @@ class SortKeysTests {
 
     static Stream<Arguments> trials() {
         return TRIALS.stream().map(keys -> Arguments.of(keys.stream().map(key -> key.column() + " "
-                        + (key.ascending() ? "ASC" : "DESC") + " NULLS " + (key.first() ? "FIRST" : "LAST"))
+                + (key.ascending() ? "ASC" : "DESC") + " NULLS " + (key.first() ? "FIRST" : "LAST"))
                 .collect(Collectors.joining(", ")), keys));
     }
 
@@ -225,7 +235,7 @@ class SortKeysTests {
         final var schema = new Schema(List.of(Field.of("rn", DataType.INT64), Field.of("v", DataType.FLOAT64),
                 Field.of("s", DataType.STRING)));
         final var table = ok(Table.of("g", List.of(ok(IntegerColumn.of("rn", DataType.INT64, numbers)),
-                        Internals.access().floats("v", DataType.FLOAT64, values, nulls), ok(StringColumn.of("s", names))),
+                Internals.access().floats("v", DataType.FLOAT64, values, nulls), ok(StringColumn.of("s", names))),
                 schema));
         try (var engine = ok(SQLEngine.open(EngineOptions.unbounded()))) {
             ok(engine.register("g", table));

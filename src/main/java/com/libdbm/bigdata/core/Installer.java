@@ -40,13 +40,13 @@ final class Installer implements Access {
 
     @Override
     public FixedColumn fixed(final String name, final DataType type, final int width, final byte[] data,
-                             final byte[] bitmap) {
+            final byte[] bitmap) {
         return FixedColumn.adopt(name, type, width, data, bitmap);
     }
 
     @Override
     public Optional<Column> encode(final String name, final DataType type, final List<?> values,
-                                   final boolean nullable) {
+            final boolean nullable) {
         return Optional.ofNullable(PrimitiveColumn.encode(name, type, values, nullable));
     }
 

@@ -1,16 +1,20 @@
 package com.libdbm.bigdata.format.delta;
 
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Decimal;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.format.delta.internal.Checkpoints;
+import com.libdbm.bigdata.scan.ScanOptions;
+import com.libdbm.bigdata.storage.LocalStorage;
+import com.libdbm.bigdata.storage.Location;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.format.delta.internal.Checkpoints;
-import com.libdbm.bigdata.scan.ScanOptions;
-import com.libdbm.bigdata.storage.LocalStorage;
-import com.libdbm.bigdata.storage.Location;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -32,15 +36,15 @@ import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static com.libdbm.bigdata.format.delta.DeleteTests.id;
 import static com.libdbm.bigdata.format.delta.DeleteTests.mutations;
 import static com.libdbm.bigdata.format.delta.MergeTests.pair;
 import static com.libdbm.bigdata.format.delta.ReaderTests.row;
 import static com.libdbm.bigdata.format.delta.UpdateTests.set;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * DuckDB's {@code delta} extension reading tables written here: deletion vectors from
@@ -211,7 +215,7 @@ class DuckDBTests {
                         DataType.STRING))),
                 Field.nested("m", DataType.MAP, List.of(Field.nested("key_value", DataType.STRUCT, List.of(
                         Field.of("key", DataType.STRING, false), Field.of("value", DataType.INT64))).withNullable(
-                        false))));
+                                false))));
         final var big = BigInteger.TEN.pow(37).subtract(BigInteger.ONE);
         return table(fields, List.of(
                 row("id", 1L, "b", true, "i8", -128L, "i16", -32_768L, "i32", (long) Integer.MIN_VALUE, "f32", 1.5,
@@ -386,12 +390,12 @@ class DuckDBTests {
         final var root = at("every");
         ok(WRITER.write(LOCAL, root, every()));
         assertEquals(List.of(
-                        "1\ttrue\t-128\t-32768\t-2147483648\t1.5\t-0.0\théllo \"q\"\t\\x00\\x01\\xFF\t2024-02-29\t"
-                                + "2024-02-29 12:34:56.789012+00\t123.45\t9999999999999999999999999999999.999999\t[1, 2]\t"
-                                + "{'a': 1, 'z': x}\t{k=1}",
-                        "2\tNULL\tNULL\tNULL\tNULL\tNULL\tNULL\tNULL\tNULL\tNULL\tNULL\tNULL\tNULL\tNULL\tNULL\tNULL",
-                        "3\tfalse\t127\t32767\t2147483647\t-0.25\tnan\t\t\t1969-12-31\t1969-12-31 23:59:59.999999+00\t-0.01\t"
-                                + "-9999999999999999999999999999999.999999\t[]\t{'a': NULL, 'z': y}\t{}"),
+                "1\ttrue\t-128\t-32768\t-2147483648\t1.5\t-0.0\théllo \"q\"\t\\x00\\x01\\xFF\t2024-02-29\t"
+                        + "2024-02-29 12:34:56.789012+00\t123.45\t9999999999999999999999999999999.999999\t[1, 2]\t"
+                        + "{'a': 1, 'z': x}\t{k=1}",
+                "2\tNULL\tNULL\tNULL\tNULL\tNULL\tNULL\tNULL\tNULL\tNULL\tNULL\tNULL\tNULL\tNULL\tNULL\tNULL",
+                "3\tfalse\t127\t32767\t2147483647\t-0.25\tnan\t\t\t1969-12-31\t1969-12-31 23:59:59.999999+00\t-0.01\t"
+                        + "-9999999999999999999999999999999.999999\t[]\t{'a': NULL, 'z': y}\t{}"),
                 duckdb(reader, "SELECT COLUMNS(*)::VARCHAR FROM delta_scan('" + root.path() + "') ORDER BY id"));
     }
 

@@ -22,7 +22,8 @@ import java.util.Set;
  * @param scale     the decimal scale, or null
  */
 public record PhysicalLiteralExpression(Object value, DataType type, Integer precision, Integer scale)
-        implements PhysicalExpression {
+        implements
+            PhysicalExpression {
 
     /**
      * Checks the type.

@@ -2,7 +2,16 @@ package com.libdbm.bigdata.core;
 
 import com.libdbm.bigdata.core.internal.Columns;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 
 /**
  * The schema of a table or DataFrame: its fields in column order, and free-form metadata.
@@ -210,7 +219,7 @@ public final class Schema {
      * @return the inferred schema, fields in the order of {@code columns}; empty for no columns
      */
     public static Schema infer(final Map<String, ? extends List<?>> columns, final boolean nullable,
-                               final int sample) {
+            final int sample) {
         final var fields = new ArrayList<Field>();
         for (final var entry : columns.entrySet()) {
             final var key = entry.getKey();

@@ -1,8 +1,10 @@
 package com.libdbm.bigdata.format.iceberg;
 
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Schema;
 import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.format.iceberg.internal.Metadata;
 import com.libdbm.bigdata.format.iceberg.internal.Schemas;
@@ -15,6 +17,8 @@ import com.libdbm.bigdata.format.iceberg.internal.Transform;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.util.JSON;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
 
 import java.net.URISyntaxException;
 import java.nio.file.Path;
@@ -23,8 +27,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link Specs}: each transform's field parsed, the version 1 form, {@code current}, reuse and registration,
@@ -35,7 +42,8 @@ class SpecTests {
     private static final String TABLE = "mem://test/t";
 
     private static Map<String, Object> json(final String text) {
-        @SuppressWarnings("unchecked") final var json = (Map<String, Object>) JSON.parse(text, true).value();
+        @SuppressWarnings("unchecked")
+        final var json = (Map<String, Object>) JSON.parse(text, true).value();
         return json;
     }
 
@@ -61,7 +69,7 @@ class SpecTests {
     }
 
     private static Source source(final String name, final String column, final int id, final Transform transform,
-                                 final DataType type) {
+            final DataType type) {
         return new Source(name, column, id, transform, type, null, null);
     }
 
@@ -93,7 +101,7 @@ class SpecTests {
         @Test
         void testAnUnknownTransformIsKeptByName() {
             final var spec = Specs.specs(json("{\"partition-specs\":[{\"spec-id\":0,\"fields\":["
-                            + field("z", 1, 1000, "zorder") + "," + field("b", 2, 1001, "bucket[0]") + "]}]}"), TABLE)
+                    + field("z", 1, 1000, "zorder") + "," + field("b", 2, 1001, "bucket[0]") + "]}]}"), TABLE)
                     .getFirst();
             assertEquals("zorder", spec.fields().getFirst().transform());
             assertEquals(Optional.empty(), spec.fields().getFirst().parsed());
@@ -151,9 +159,9 @@ class SpecTests {
                     + field("ts_day", 4, 1001, "day") + "," + field("m", 5, 1002, "identity") + ","
                     + field("s_trunc", 2, 1003, "truncate[3]") + "]}]}");
             assertEquals(List.of(source("i_bucket", "i", 1, new Transform.Bucket(4), DataType.INT32),
-                            source("ts_day", "ts", 4, new Transform.Day(), DataType.DATE),
-                            new Source("m", "m", 5, new Transform.Identity(), DataType.DECIMAL, 10, 2),
-                            source("s_trunc", "s", 2, new Transform.Truncate(3), DataType.STRING)),
+                    source("ts_day", "ts", 4, new Transform.Day(), DataType.DATE),
+                    new Source("m", "m", 5, new Transform.Identity(), DataType.DECIMAL, 10, 2),
+                    source("s_trunc", "s", 2, new Transform.Truncate(3), DataType.STRING)),
                     Specs.current(json, schema(), TABLE, null));
             assertEquals(List.of(), Specs.current(json, schema(), TABLE, 0));
         }
@@ -213,7 +221,7 @@ class SpecTests {
             final var resolved = Specs.resolve(null, sources, TABLE);
             assertEquals(0, resolved.id());
             assertEquals(List.of(new Partition("region", 2, 1000, new Transform.Identity(), DataType.STRING, null,
-                            null), new Partition("i_bucket", 1, 1001, new Transform.Bucket(8), DataType.INT32, null, null)),
+                    null), new Partition("i_bucket", 1, 1001, new Transform.Bucket(8), DataType.INT32, null, null)),
                     resolved.fields());
             assertEquals(1001, resolved.last());
             assertEquals(List.of(json("{\"spec-id\":0,\"fields\":[{\"source-id\":2,\"field-id\":1000,"
@@ -316,8 +324,9 @@ class SpecTests {
             assertEquals(List.of("null", json("{\"type\":\"long\",\"logicalType\":\"timestamp-micros\","
                     + "\"adjust-to-utc\":false}")), Specs.avro(DataType.TIMESTAMP, null, null, "f", true));
             final var spec = List.of(new Partition("ts", 2, 1000, new Transform.Identity(), DataType.TIMESTAMP, null,
-                    null, false, true), new Partition("tz", 3, 1001, new Transform.Identity(), DataType.TIMESTAMP,
-                    null, null));
+                    null, false, true),
+                    new Partition("tz", 3, 1001, new Transform.Identity(), DataType.TIMESTAMP,
+                            null, null));
             final var fields = Specs.fields(spec);
             assertEquals(false, ((Map<?, ?>) ((List<?>) fields.getFirst().get("type")).get(1)).get("adjust-to-utc"));
             assertEquals(true, ((Map<?, ?>) ((List<?>) fields.get(1).get("type")).get(1)).get("adjust-to-utc"));
@@ -327,13 +336,13 @@ class SpecTests {
         void testADecimalCarriesItsPrecisionAndScale() {
             // The Iceberg spec's fixed of the fewest bytes that hold the precision.
             assertEquals(List.of("null", json("{\"type\":\"fixed\",\"name\":\"f\",\"size\":5,"
-                            + "\"logicalType\":\"decimal\",\"precision\":10,\"scale\":2}")),
+                    + "\"logicalType\":\"decimal\",\"precision\":10,\"scale\":2}")),
                     Specs.avro(DataType.DECIMAL, 10, 2, "f"));
             assertEquals(List.of("null", json("{\"type\":\"fixed\",\"name\":\"f\",\"size\":16,"
-                            + "\"logicalType\":\"decimal\",\"precision\":38,\"scale\":0}")),
+                    + "\"logicalType\":\"decimal\",\"precision\":38,\"scale\":0}")),
                     Specs.avro(DataType.DECIMAL, null, null, "f"));
             assertEquals(List.of("null", json("{\"type\":\"fixed\",\"name\":\"f\",\"size\":1,"
-                            + "\"logicalType\":\"decimal\",\"precision\":2,\"scale\":0}")),
+                    + "\"logicalType\":\"decimal\",\"precision\":2,\"scale\":0}")),
                     Specs.avro(DataType.DECIMAL, 2, 0, "f"));
         }
 

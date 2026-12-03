@@ -80,11 +80,7 @@ final class Bitmap {
      */
     static byte[] slice(final byte[] bits, final int start, final int count) {
         final var out = allocate(count);
-        for (var i = 0; i < count; i++) {
-            if (get(bits, start + i)) {
-                set(out, i);
-            }
-        }
+        copy(bits, start, out, 0, count);
         return out;
     }
 

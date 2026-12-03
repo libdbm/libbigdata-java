@@ -1,6 +1,11 @@
 package com.libdbm.bigdata.sql.internal.planner;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.sql.EngineOptions;
 import com.libdbm.bigdata.sql.internal.Catalog;
 import com.libdbm.bigdata.sql.internal.Explain;
@@ -11,7 +16,11 @@ import com.libdbm.bigdata.sql.internal.logical.LogicalPlan;
 import com.libdbm.bigdata.sql.parser.Expression;
 import com.libdbm.bigdata.sql.parser.Statement;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 
 /**
@@ -61,8 +70,11 @@ public record QueryPlanner(Catalog catalog, EngineOptions options) {
         if (fields.isEmpty()) {
             return plan;
         }
-        return new LogicalPlan.Projection(plan, fields.stream().map(field -> (LogicalExpression)
-                new LogicalExpression.Column(field.name(), field.qualifier(), field.type(), field.nullable())).toList(),
+        return new LogicalPlan.Projection(plan,
+                fields.stream()
+                        .map(field -> (LogicalExpression) new LogicalExpression.Column(field.name(), field.qualifier(),
+                                field.type(), field.nullable()))
+                        .toList(),
                 fields.stream().map(Field::name).toList());
     }
 
@@ -179,7 +191,7 @@ public record QueryPlanner(Catalog catalog, EngineOptions options) {
      * @return the compiled expression, or the Err of its conversion, binding or planning
      */
     public Result<PhysicalExpression, ErrorDetails> compileScalar(final Expression expression, final Schema input,
-                                                                  final Function<Expression, Result<LogicalExpression, ErrorDetails>> subqueries) {
+            final Function<Expression, Result<LogicalExpression, ErrorDetails>> subqueries) {
         final var builder = new PhysicalPlanBuilder(catalog, options);
         return new Converter(subqueries).convert(expression).then(converted -> builder.expression(converted, input))
                 .then(compiled -> builder.validate(compiled, input).map(_ -> compiled));

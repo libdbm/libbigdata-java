@@ -1,14 +1,32 @@
 package com.libdbm.bigdata.format.arrow.internal;
 
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.core.internal.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.Conversions;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Interval;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.internal.Access;
+import com.libdbm.bigdata.core.internal.Encodings;
+import com.libdbm.bigdata.core.internal.Internals;
+import com.libdbm.bigdata.core.internal.Limits;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.format.arrow.internal.Messages.Node;
 import com.libdbm.bigdata.format.arrow.internal.Messages.Slice;
 
 import java.math.BigInteger;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import static com.libdbm.bigdata.core.internal.Calendar.DAY;
 
 /**
  * Builds core columns from a record batch's Arrow buffers. A fixed-width buffer is copied into its column's primitive
@@ -28,9 +46,6 @@ public final class Decoder {
     private static final long LONGEST = Limits.ARRAY;
 
     private static final BigInteger UNSIGNED = BigInteger.ONE.shiftLeft(64);
-
-    // The microseconds in a day.
-    private static final long DAY = 86_400_000_000L;
 
     // The most seconds whose microseconds fit in 64 bits: 2^63 / 10^6.
     private static final long SECONDS = 9_223_372_036_854L;
@@ -66,7 +81,7 @@ public final class Decoder {
      * @throws IllegalArgumentException for a LIST, MAP or STRUCT field, which {@link #tree} decodes
      */
     public static Column column(final Declared declared, final Node node, final List<Slice> slices,
-                                final byte[] body) {
+            final byte[] body) {
         final var field = declared.field();
         final var name = field.name();
         if (node.length() > LONGEST) {
@@ -97,8 +112,8 @@ public final class Decoder {
                 trim(bits, rows);
                 yield access.booleans(name, rows, bits, bitmap);
             }
-            case Declared.UTF8, Declared.BINARY, Declared.LARGE_UTF8, Declared.LARGE_BINARY ->
-                    variable(declared, rows, body, slices, bitmap, access);
+            case Declared.UTF8, Declared.BINARY, Declared.LARGE_UTF8,
+                    Declared.LARGE_BINARY -> variable(declared, rows, body, slices, bitmap, access);
             case Declared.FIXED_BINARY -> {
                 // A FixedSizeBinary reads as BINARY, each value its byteWidth bytes; one of the arrow.uuid extension
                 // type as a UUID, its buffer copied whole.
@@ -148,7 +163,7 @@ public final class Decoder {
      *                   no batch gave or an index outside its dictionary; LIMIT as {@link #column}
      */
     public static Column tree(final Declared declared, final List<Node> nodes, final List<Slice> slices,
-                              final byte[] body, final Position position, final Map<Long, Column> dictionaries) {
+            final byte[] body, final Position position, final Map<Long, Column> dictionaries) {
         if (declared.encoding() != null) {
             return dictionary(declared, nodes, slices, body, position, dictionaries);
         }
@@ -204,7 +219,7 @@ public final class Decoder {
             for (var i = 0; i < rows; i++) {
                 out.add(bitmap != null && missing(bitmap, i) ? null
                         : Collections.unmodifiableList(new ArrayList<>(items.subList((int) (i * size),
-                        (int) ((i + 1) * size)))));
+                                (int) ((i + 1) * size)))));
             }
             return Malformed.unwrap(ListColumn.of(name, DataType.LIST, out, bitmap != null));
         }
@@ -263,7 +278,7 @@ public final class Decoder {
     // (so an unsigned index is its unsigned value), each replaced by its value in
     // the dictionary of the encoding's id. A null index is a null value.
     private static Column dictionary(final Declared declared, final List<Node> nodes, final List<Slice> slices,
-                                     final byte[] body, final Position position, final Map<Long, Column> dictionaries) {
+            final byte[] body, final Position position, final Map<Long, Column> dictionaries) {
         final var field = declared.field();
         final var name = field.name();
         final var encoding = declared.encoding();
@@ -330,7 +345,7 @@ public final class Decoder {
     // A Utf8 or Binary column from its offsets and data buffers; a LargeUtf8 or LargeBinary from 64-bit
     // offsets. Each valid row's range must lie within the data buffer; a null row's range is not read.
     private static Column variable(final Declared declared, final int rows, final byte[] body,
-                                   final List<Slice> slices, final byte[] bitmap, final Access access) {
+            final List<Slice> slices, final byte[] bitmap, final Access access) {
         final var name = declared.field().name();
         final var wide = declared.code() == Declared.LARGE_UTF8 || declared.code() == Declared.LARGE_BINARY;
         final var size = wide ? 8 : 4;
@@ -392,7 +407,7 @@ public final class Decoder {
     // longer than its rows need), 4-byte otherwise (a DAY buffer written to its exact length). The days are the
     // column's integers, as a date column holds them.
     private static Column dates(final Declared declared, final int rows, final byte[] body, final Slice data,
-                                final byte[] bitmap, final Access access) {
+            final byte[] bitmap, final Access access) {
         final var unit = declared.unit();
         final var wide = unit < 0 ? rows > 0 && data.length() >= rows * 8L : unit == Declared.MILLISECOND;
         final var view = view(body, data, rows, wide ? 8 : 4);
@@ -424,7 +439,7 @@ public final class Decoder {
     // A time32 (SECOND, MILLISECOND) or time64 (MICROSECOND, NANOSECOND) as microseconds since midnight, nanoseconds
     // truncated toward zero, as the column's integers; a value outside a day is CORRUPT.
     private static Column times(final Declared declared, final int rows, final byte[] body, final Slice data,
-                                final byte[] bitmap, final Access access) {
+            final byte[] bitmap, final Access access) {
         final var unit = declared.unit();
         final var wide = unit >= Declared.MICROSECOND;
         final var view = view(body, data, rows, wide ? 8 : 4);
@@ -452,7 +467,7 @@ public final class Decoder {
     // A month_day_nano as an interval: 32-bit months and days, and 64-bit nanoseconds as micros truncated toward
     // zero.
     private static Column intervals(final Declared declared, final int rows, final ByteBuffer data,
-                                    final byte[] bitmap) {
+            final byte[] bitmap) {
         final var out = new ArrayList<Interval>(rows);
         for (var i = 0; i < rows; i++) {
             out.add(bitmap != null && missing(bitmap, i) ? null : new Interval(data.getInt(i * 16),
@@ -465,7 +480,7 @@ public final class Decoder {
     // Date: past it, CORRUPT naming the column (seconds past a 64-bit count of microseconds have their own message).
     // The microseconds are the column's integers.
     private static Column timestamps(final Declared declared, final int rows, final ByteBuffer data,
-                                     final byte[] bitmap, final Access access) {
+            final byte[] bitmap, final Access access) {
         final var name = declared.field().name();
         final var out = new long[rows];
         for (var i = 0; i < rows; i++) {
@@ -507,7 +522,7 @@ public final class Decoder {
     // A decimal of at most 18 digits is its unscaled longs, as a decimal column of that precision holds it, when
     // every value fits 18 digits.
     private static Column decimals(final Declared declared, final int rows, final byte[] body, final Slice data,
-                                   final byte[] bitmap, final Access access) {
+            final byte[] bitmap, final Access access) {
         final var name = declared.field().name();
         // The width is 32, 64, 128 or 256 bits, checked when the schema is read.
         final var width = declared.width() / 8;
@@ -536,7 +551,7 @@ public final class Decoder {
         for (var i = 0; i < rows; i++) {
             out.add(bitmap != null && missing(bitmap, i) ? null
                     : Conversions.integer(Arrays.copyOfRange(body, offset + i * width, offset + (i + 1) * width),
-                    true));
+                            true));
         }
         return Malformed.unwrap(ListColumn.of(name, DataType.DECIMAL, out, bitmap != null));
     }
@@ -548,7 +563,7 @@ public final class Decoder {
     // The core null bitmap (a set bit is null) from the Arrow validity bitmap (a set bit is valid), or null when the
     // field is not nullable and has no nulls. A field with nulls must say which rows they are, one bit per row.
     private static byte[] bitmap(final byte[] body, final Slice validity, final Node node, final int rows,
-                                 final boolean nullable) {
+            final boolean nullable) {
         final var bytes = (rows + 7) >> 3;
         if (node.nulls() == 0) {
             return nullable ? new byte[bytes] : null;
@@ -571,7 +586,7 @@ public final class Decoder {
     }
 
     private static Column integers(final Declared declared, final int rows, final ByteBuffer data,
-                                   final byte[] bitmap, final Access access) {
+            final byte[] bitmap, final Access access) {
         final var name = declared.field().name();
         final var signed = declared.signed();
         return switch (declared.width()) {
@@ -630,7 +645,7 @@ public final class Decoder {
     }
 
     private static Column floats(final Declared declared, final int rows, final ByteBuffer data,
-                                 final byte[] bitmap, final Access access) {
+            final byte[] bitmap, final Access access) {
         final var name = declared.field().name();
         return switch (declared.width()) {
             case 16 -> {

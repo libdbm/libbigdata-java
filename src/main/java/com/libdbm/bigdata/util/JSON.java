@@ -1,6 +1,10 @@
 package com.libdbm.bigdata.util;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Conversions;
+import com.libdbm.bigdata.core.Decimal;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.core.internal.Doubles;
 
 import java.math.BigDecimal;
@@ -81,7 +85,7 @@ public final class JSON {
      * @return the value, {@code sink} for each record, or an Err of kind CORRUPT as {@link #parse(String)} fails
      */
     public static Result<Object, ErrorDetails> parse(final String text, final boolean exact, final boolean decimals,
-                                                     final Sink sink, final boolean array) {
+            final Sink sink, final boolean array) {
         final var parser = new Parser(text, exact, decimals, sink, array);
         parser.space();
         final var record = sink != null && parser.index < text.length() && text.charAt(parser.index) == '{';
@@ -162,7 +166,7 @@ public final class JSON {
      * Writes {@code value}, {@code depth} arrays and objects deep in the value written, at most {@link #DEPTH}.
      */
     private static void write(final Object value, final StringBuilder out, final String indent, final int level,
-                              final int depth) {
+            final int depth) {
         if ((value instanceof Map<?, ?> || value instanceof List<?>) && depth >= DEPTH) {
             // A guard, as the reader's, so a value nested deeper (or a cycle) is refused, never a stack overflow.
             throw new IllegalArgumentException("JSON nesting deeper than " + DEPTH + " levels");

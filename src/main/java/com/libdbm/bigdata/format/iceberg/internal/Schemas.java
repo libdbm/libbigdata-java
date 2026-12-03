@@ -1,6 +1,12 @@
 package com.libdbm.bigdata.format.iceberg.internal;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Conversions;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Err;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Schema;
 import com.libdbm.bigdata.core.internal.Limits;
 import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.format.parquet.ParquetWriter;
@@ -8,7 +14,14 @@ import com.libdbm.bigdata.format.parquet.internal.schema.Converter;
 import com.libdbm.bigdata.util.JSON;
 
 import java.util.AbstractMap.SimpleEntry;
-import java.util.*;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
@@ -166,7 +179,7 @@ public final class Schemas {
      * A field named {@code name} of an Iceberg type: a name for a primitive, an object for a nested type.
      */
     private static Field field(final String path, final String name, final Object type, final boolean nullable,
-                               final Integer id, final Set<Integer> seen) {
+            final Integer id, final Set<Integer> seen) {
         if (type instanceof Map<?, ?> object) {
             final var kind = object.get("type");
             if ("struct".equals(kind)) {

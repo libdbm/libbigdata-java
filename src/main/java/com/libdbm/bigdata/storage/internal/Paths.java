@@ -1,6 +1,10 @@
 package com.libdbm.bigdata.storage.internal;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 
 /**
  * The path operations {@code Location} uses, for a POSIX or Windows path style, so a path normalizes, joins and

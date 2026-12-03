@@ -1,19 +1,24 @@
 package com.libdbm.bigdata.format.iceberg;
 
+import com.libdbm.bigdata.core.BoolColumn;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.FilterOp;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.scan.Reads;
+import com.libdbm.bigdata.scan.ScanOptions;
+import com.libdbm.bigdata.storage.Fault;
+import com.libdbm.bigdata.storage.LocalStorage;
+import com.libdbm.bigdata.storage.Location;
+import com.libdbm.bigdata.storage.MemoryStorage;
+import com.libdbm.bigdata.util.JSON;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import com.libdbm.bigdata.core.BoolColumn;
-import com.libdbm.bigdata.core.ErrorDetails;
-import com.libdbm.bigdata.core.Result;
-import com.libdbm.bigdata.core.Table;
-import com.libdbm.bigdata.scan.ScanOptions;
-import com.libdbm.bigdata.storage.LocalStorage;
-import com.libdbm.bigdata.storage.Location;
-import com.libdbm.bigdata.util.JSON;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -23,7 +28,10 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.Callable;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -32,8 +40,8 @@ import java.util.function.Consumer;
 import java.util.function.LongPredicate;
 import java.util.stream.LongStream;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * A DELETE built on a head another writer moved on commits on the new head without planning again when every commit
@@ -80,7 +88,8 @@ class IsolationTests {
         final var base = new AtomicInteger();
         final var first = new AtomicBoolean(true);
         ok(new IcebergMutations(STORAGE, at, IcebergOptions.defaults()).delete(chunk -> {
-            final var values = chunk.column("id").value().orElseThrow().values().stream().map(Long.class::cast).toList();
+            final var values = chunk.column("id").value().orElseThrow().values().stream().map(Long.class::cast)
+                    .toList();
             if (values.stream().anyMatch(id -> id < 100)) {
                 base.incrementAndGet();
             }
@@ -129,6 +138,44 @@ class IsolationTests {
         assertEquals(List.of(0L, 2L, 4L, 6L, 8L, 100L), ids());
     }
 
+    @Test
+    void testAnAppendIsCheckedByReadingItsOwnFilesAlone() {
+        // Five files, of ids 0 to 9, 10 to 19, ... 40 to 49: a DELETE pruned to the last, racing one append.
+        final Set<String> opened = ConcurrentHashMap.newKeySet();
+        final Fault fault = (operation, location) -> {
+            if (operation == Fault.Operation.OPEN && location.toString().endsWith(".parquet")) {
+                opened.add(location.toString());
+            }
+            return Optional.empty();
+        };
+        final var memory = new MemoryStorage(fault);
+        final var root = ok(Location.parse("mem://lake/t"));
+        for (var start = 0L; start < 50; start += 10) {
+            ok(WRITER.write(memory, root, rows(LongStream.range(start, start + 10).boxed().toList())));
+        }
+        final var first = new AtomicBoolean(true);
+        final Set<String> scanned = ConcurrentHashMap.newKeySet();
+        final var filter = new Reads(Set.of("id"), RowFilter.compare("id", FilterOp.GE, 40L));
+        ok(new IcebergMutations(memory, root, IcebergOptions.defaults()).delete(chunk -> {
+            final var values = chunk.column("id").value().orElseThrow().values().stream().map(Long.class::cast)
+                    .toList();
+            if (first.getAndSet(false)) {
+                scanned.addAll(opened);
+                ok(WRITER.write(memory, root, rows(List.of(100L, 102L))));
+                opened.clear();
+            }
+            return BoolColumn.of("where", values.stream().map(id -> id >= 45 && id < 100).toList());
+        }, filter));
+        // After the append, the commit reads the appended file to check it, and none of the four the scan pruned: the
+        // one file the scan read is opened again to write its deletes.
+        assertEquals(1, scanned.size(), scanned.toString());
+        opened.removeAll(scanned);
+        assertEquals(1, opened.size(), opened.toString());
+        final var left = ok(new IcebergReader(IcebergOptions.defaults()).read(memory, root, ScanOptions.defaults()))
+                .column("id").value().orElseThrow().values().stream().map(Long.class::cast).sorted().toList();
+        assertEquals(LongStream.concat(LongStream.range(0, 45), LongStream.of(100, 102)).boxed().toList(), left);
+    }
+
     /**
      * A DELETE on a head another DELETE moved runs again, though the rows it removed are not the ones this
      * one matches: only appends leave a head this one may commit on.
@@ -139,12 +186,14 @@ class IsolationTests {
         final var base = new AtomicInteger();
         final var first = new AtomicBoolean(true);
         ok(new IcebergMutations(STORAGE, at, IcebergOptions.defaults()).delete(chunk -> {
-            final var values = chunk.column("id").value().orElseThrow().values().stream().map(Long.class::cast).toList();
+            final var values = chunk.column("id").value().orElseThrow().values().stream().map(Long.class::cast)
+                    .toList();
             base.incrementAndGet();
             if (first.getAndSet(false)) {
                 ok(new IcebergMutations(STORAGE, at, IcebergOptions.defaults()).delete(other -> BoolColumn.of(
                         "where", other.column("id").value().orElseThrow().values().stream().map(id -> id.equals(0L))
-                                .toList()), null));
+                                .toList()),
+                        null));
             }
             return BoolColumn.of("where", values.stream().map(id -> id == 9).toList());
         }, null));
@@ -162,7 +211,8 @@ class IsolationTests {
         final var base = new AtomicInteger();
         final var first = new AtomicBoolean(true);
         ok(new IcebergMutations(STORAGE, at, IcebergOptions.defaults()).delete(chunk -> {
-            final var values = chunk.column("id").value().orElseThrow().values().stream().map(Long.class::cast).toList();
+            final var values = chunk.column("id").value().orElseThrow().values().stream().map(Long.class::cast)
+                    .toList();
             base.incrementAndGet();
             if (first.getAndSet(false)) {
                 // Another engine's schema change, the same columns under a new schema id, and no snapshot.
@@ -212,7 +262,8 @@ class IsolationTests {
             final var target = d;
             tasks.add(() -> new IcebergMutations(STORAGE, at, IcebergOptions.defaults()).delete(chunk -> BoolColumn
                     .of("where", chunk.column("id").value().orElseThrow().values().stream().map(id -> id.equals(target))
-                            .toList()), null));
+                            .toList()),
+                    null));
         }
         for (var a = 0L; a < 3; a++) {
             final var id = 100 + a;

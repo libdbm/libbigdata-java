@@ -1,14 +1,19 @@
 package com.libdbm.bigdata.sql.internal;
 
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.Result;
 import org.junit.jupiter.api.Test;
-import com.libdbm.bigdata.core.*;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * Integer arithmetic over int64 columns and literals, on their {@code long}s,
@@ -54,8 +59,10 @@ class LongsTests {
                         outcome(Kernels.arithmetic(a, operator, b, "r", 0, 0, null, DataType.INT64)),
                         x + " " + operator + " " + y);
                 assertEquals(outcome(Kernels.arithmetic(boxedA, operator, literal, "r", 0, 0, null,
-                        DataType.INT64)), outcome(Kernels.arithmetic(a, operator, literal, "r", 0, 0, null,
-                        DataType.INT64)), x + " " + operator + " " + literal);
+                        DataType.INT64)), outcome(
+                                Kernels.arithmetic(a, operator, literal, "r", 0, 0, null,
+                                        DataType.INT64)),
+                        x + " " + operator + " " + literal);
             }
         }
     }

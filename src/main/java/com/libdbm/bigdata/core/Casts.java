@@ -1,6 +1,7 @@
 package com.libdbm.bigdata.core;
 
 import com.libdbm.bigdata.core.internal.Columns;
+import com.libdbm.bigdata.core.internal.Limits;
 
 import java.math.BigInteger;
 import java.util.ArrayList;
@@ -131,6 +132,19 @@ final class Casts {
                         "concat: column name mismatch (\"" + piece.name() + "\" vs \"" + name + "\")");
             }
         }
+        // A column is held in arrays: past an array's length its rows, or a fixed-width column's bytes, do not fit.
+        var rows = 0L;
+        var bytes = 0L;
+        for (final var piece : pieces) {
+            rows += piece.size();
+            if (piece instanceof FixedColumn fixed) {
+                bytes += (long) fixed.size() * fixed.width();
+            }
+        }
+        if (rows > Limits.ARRAY || bytes > Limits.ARRAY) {
+            return Result.fail(Kind.INVALID, "Column \"" + name + "\" would hold " + rows + " rows of " + bytes
+                    + " fixed-width bytes, past the " + Limits.ARRAY + " an array holds");
+        }
         // The result type is the first concrete piece's; a piece of nulls widens to it.
         var type = DataType.NULL;
         for (final var piece : pieces) {
@@ -215,7 +229,7 @@ final class Casts {
      * Typed pieces of one numeric family copied into a buffer of {@code widest}, null bitmaps realigned.
      */
     private static Column numeric(final String name, final DataType widest, final List<Column> pieces,
-                                  final boolean nullable) {
+            final boolean nullable) {
         var total = 0;
         for (final var piece : pieces) {
             total += piece.size();

@@ -1,11 +1,15 @@
 package com.libdbm.bigdata.format.arrow;
 
-import com.libdbm.compress.zstd.ZSTDCodec;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FloatColumn;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.format.arrow.internal.Encoder;
 import com.libdbm.bigdata.format.arrow.internal.Flat;
@@ -16,6 +20,11 @@ import com.libdbm.bigdata.storage.Fault;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.MemoryStorage;
+import com.libdbm.compress.zstd.ZSTDCodec;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -27,11 +36,21 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link ArrowWriter}'s whole-file write through storage: round trips of core, extended and nested types over local
@@ -108,12 +127,12 @@ class WriterTests {
     // A date, a timestamp, a decimal(10, 2) and a null column.
     static Table extended() {
         return ok(Table.of("t", List.of(
-                        column("d", DataType.DATE, Instant.parse("2021-01-01T00:00:00Z"), null,
-                                Instant.parse("1990-06-15T00:00:00Z")),
-                        column("ts", DataType.TIMESTAMP, Instant.parse("2021-03-15T10:30:15.123456Z"),
-                                Instant.parse("2000-01-01T00:00:00Z"), null),
-                        column("dec", DataType.DECIMAL, BigInteger.valueOf(12_345), BigInteger.valueOf(-99), null),
-                        column("nul", DataType.NULL, null, null, null)),
+                column("d", DataType.DATE, Instant.parse("2021-01-01T00:00:00Z"), null,
+                        Instant.parse("1990-06-15T00:00:00Z")),
+                column("ts", DataType.TIMESTAMP, Instant.parse("2021-03-15T10:30:15.123456Z"),
+                        Instant.parse("2000-01-01T00:00:00Z"), null),
+                column("dec", DataType.DECIMAL, BigInteger.valueOf(12_345), BigInteger.valueOf(-99), null),
+                column("nul", DataType.NULL, null, null, null)),
                 new Schema(List.of(Field.of("d", DataType.DATE, true), Field.of("ts", DataType.TIMESTAMP, true),
                         Field.decimal("dec", 10, 2).withNullable(true), Field.of("nul", DataType.NULL, true)))));
     }
@@ -123,10 +142,10 @@ class WriterTests {
         final var entries = Field.nested("entries", DataType.STRUCT, List.of(Field.of("key", DataType.STRING, false),
                 Field.of("value", DataType.INT64, true))).withNullable(false);
         return ok(Table.of("t", List.of(
-                        column("l", DataType.LIST, List.of(1L, 2L), List.of(3L), null, List.of()),
-                        column("s", DataType.STRUCT, map("a", 1L, "b", "x"), map("a", 2L, "b", "y"), null,
-                                map("a", 4L, "b", null)),
-                        column("m", DataType.MAP, map("k1", 1L, "k2", 2L), map(), null, map("z", 9L))),
+                column("l", DataType.LIST, List.of(1L, 2L), List.of(3L), null, List.of()),
+                column("s", DataType.STRUCT, map("a", 1L, "b", "x"), map("a", 2L, "b", "y"), null,
+                        map("a", 4L, "b", null)),
+                column("m", DataType.MAP, map("k1", 1L, "k2", 2L), map(), null, map("z", 9L))),
                 new Schema(List.of(
                         Field.nested("l", DataType.LIST, List.of(Field.of("item", DataType.INT64, true))),
                         Field.nested("s", DataType.STRUCT, List.of(Field.of("a", DataType.INT64, true),
@@ -190,7 +209,8 @@ class WriterTests {
             assertEquals(table.schema().fields().stream().map(Field::type).toList(),
                     back.schema().fields().stream().map(Field::type).toList());
             for (final var name : NAMES) {
-                assertEquals(table.column(name).value().orElseThrow().values(), back.column(name).value().orElseThrow().values(),
+                assertEquals(table.column(name).value().orElseThrow().values(),
+                        back.column(name).value().orElseThrow().values(),
                         "column " + name);
             }
         }
@@ -204,7 +224,8 @@ class WriterTests {
             final var back = ok(READER.read(LOCAL, location, ScanOptions.defaults()));
             assertEquals(2500, back.size());
             for (final var name : List.of("id", "name", "score")) {
-                assertEquals(table.column(name).value().orElseThrow().values(), back.column(name).value().orElseThrow().values(),
+                assertEquals(table.column(name).value().orElseThrow().values(),
+                        back.column(name).value().orElseThrow().values(),
                         name);
             }
         }
@@ -252,7 +273,8 @@ class WriterTests {
                 ok(WRITER.write(LOCAL, location, table));
                 final var back = ok(READER.read(LOCAL, location, ScanOptions.defaults()));
                 for (final var name : List.of("d", "ts", "dec", "nul")) {
-                    assertEquals(table.column(name).value().orElseThrow().values(), back.column(name).value().orElseThrow().values(),
+                    assertEquals(table.column(name).value().orElseThrow().values(),
+                            back.column(name).value().orElseThrow().values(),
                             name);
                 }
                 // Microsecond precision preserved.
@@ -273,7 +295,8 @@ class WriterTests {
                 ok(WRITER.write(LOCAL, location, table));
                 final var back = ok(READER.read(LOCAL, location, ScanOptions.defaults()));
                 for (final var name : List.of("l", "s", "m")) {
-                    assertEquals(table.column(name).value().orElseThrow().values(), back.column(name).value().orElseThrow().values(),
+                    assertEquals(table.column(name).value().orElseThrow().values(),
+                            back.column(name).value().orElseThrow().values(),
                             name);
                 }
                 // Schema children preserved.
@@ -332,8 +355,9 @@ class WriterTests {
                 ids.add(i);
             }
             final var table = ok(Table.of("t", List.of(ok(IntegerColumn.of("id", DataType.INT64, ids, false)),
-                    ok(ListColumn.of("t", DataType.TIME, values, true))), new Schema(List.of(
-                    Field.of("id", DataType.INT64, false), Field.of("t", DataType.TIME, true)))));
+                    ok(ListColumn.of("t", DataType.TIME, values, true))),
+                    new Schema(List.of(
+                            Field.of("id", DataType.INT64, false), Field.of("t", DataType.TIME, true)))));
             final var location = at("t.arrow");
             ok(WRITER.write(LOCAL, location, table));
             final var back = ok(READER.read(LOCAL, location, ScanOptions.defaults()));

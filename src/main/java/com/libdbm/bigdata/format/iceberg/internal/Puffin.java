@@ -64,7 +64,7 @@ public final class Puffin {
      *                   a vector of another cardinality; UNSUPPORTED for a compressed footer; or the storage's failure
      */
     public static Roaring vector(final Storage storage, final Location location, final long offset,
-                                 final long length, final long cardinality) {
+            final long length, final long cardinality) {
         final var input = Malformed.unwrap(storage.open(location));
         try {
             final var start = footer(input, location, offset, length);

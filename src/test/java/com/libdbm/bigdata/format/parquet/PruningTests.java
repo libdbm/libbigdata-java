@@ -1,12 +1,16 @@
 package com.libdbm.bigdata.format.parquet;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.RegisterExtension;
-import org.junit.jupiter.api.io.TempDir;
 import com.libdbm.bigdata.Measured;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.ColumnBounds;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FilterOp;
+import com.libdbm.bigdata.core.FloatColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.StringColumn;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Counters;
 import com.libdbm.bigdata.dataframe.DataFrame;
 import com.libdbm.bigdata.format.parquet.internal.Bounds;
@@ -21,6 +25,11 @@ import com.libdbm.bigdata.sql.SQLEngine;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Storage;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -34,9 +43,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.IntStream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Statistics and row-group pruning: pushdown, statistics of binary columns, and pruning in all-required nested files.
@@ -133,7 +146,7 @@ class PruningTests {
      * A row group of 100 rows covering [low, high] for {@code column}, with no nulls.
      */
     private static Map<String, ColumnBounds> range(final String column, final Object low, final Object high,
-                                                   final long nulls) {
+            final long nulls) {
         return Map.of(column, new ColumnBounds(low, high, nulls, null, 100, true));
     }
 
@@ -146,7 +159,7 @@ class PruningTests {
             rows.add(Written.map("a", i));
         }
         return Written.table(List.of(Written.longs("id", DataType.INT32, Written.range(count), false),
-                        ok(ListColumn.of("s", DataType.STRUCT, rows, false))), Field.of("id", DataType.INT32, false),
+                ok(ListColumn.of("s", DataType.STRUCT, rows, false))), Field.of("id", DataType.INT32, false),
                 Field.nested("s", DataType.STRUCT, List.of(Field.of("a", DataType.INT64, false)))
                         .withNullable(false));
     }
@@ -259,8 +272,9 @@ class PruningTests {
             void setup() {
                 path = at("d.parquet");
                 write(path, Written.table(List.of(Written.longs("id", DataType.INT32, Written.range(1000), false),
-                                ok(StringColumn.of("name", IntStream.range(0, 1000).mapToObj(i -> "n" + i).toList(),
-                                        false))), Field.of("id", DataType.INT32, false),
+                        ok(StringColumn.of("name", IntStream.range(0, 1000).mapToObj(i -> "n" + i).toList(),
+                                false))),
+                        Field.of("id", DataType.INT32, false),
                         Field.of("name", DataType.STRING, false)), groups(100));
             }
 
@@ -328,7 +342,7 @@ class PruningTests {
             void testANaNRowSurvivesPruningFor() {
                 final var file = at("nan.parquet");
                 write(file, Written.table(List.of(ok(FloatColumn.of("x", DataType.FLOAT64,
-                                Arrays.asList(5.0, Double.NaN)))), Field.of("x", DataType.FLOAT64, true)),
+                        Arrays.asList(5.0, Double.NaN)))), Field.of("x", DataType.FLOAT64, true)),
                         ParquetOptions.defaults());
                 // The filter only prunes groups: the group is kept whole.
                 assertEquals(2, frame(file, RowFilter.compare("x", FilterOp.NE, 5L)).size());
@@ -357,7 +371,7 @@ class PruningTests {
             void testBatchesPruneAsAReadDoes() {
                 final var before = Counters.current().pruned.get();
                 final var batches = new ParquetReader(ParquetOptions.defaults()).batches(LOCAL, path, 64,
-                                ScanOptions.builder().filter(RowFilter.compare("id", FilterOp.LT, 200L)).build())
+                        ScanOptions.builder().filter(RowFilter.compare("id", FilterOp.LT, 200L)).build())
                         .map(result -> ok(result)).toList();
                 assertEquals(8, Counters.current().pruned.get() - before);
                 assertEquals(200, batches.stream().mapToLong(Table::size).sum());
@@ -534,7 +548,7 @@ class PruningTests {
             write(path, nested(1000), groups(100));
             final var before = Counters.current().pruned.get();
             final var batches = new ParquetReader(ParquetOptions.defaults()).batches(LOCAL, path, 1000,
-                            ScanOptions.builder().filter(RowFilter.compare("s.a", FilterOp.GE, 900L)).build())
+                    ScanOptions.builder().filter(RowFilter.compare("s.a", FilterOp.GE, 900L)).build())
                     .map(result -> ok(result)).toList();
             assertEquals(9, Counters.current().pruned.get() - before);
             assertEquals(100, batches.stream().mapToLong(Table::size).sum());

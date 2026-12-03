@@ -16,7 +16,13 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.zip.GZIPInputStream;
 
 /**
@@ -61,7 +67,7 @@ public final class Metadata {
      * @throws Malformed as {@link Listing#latest} and {@link #read} fail
      */
     public static Optional<IcebergMetadata> current(final Storage storage, final Location root,
-                                                    final boolean oversized) {
+            final boolean oversized) {
         final var latest = Listing.latest(storage, Malformed.unwrap(root.child("metadata")));
         return latest.map(found -> new IcebergMetadata(found.version(), Paths.reference(found.location()),
                 confined(storage, root, found.location(), oversized)));
@@ -101,7 +107,7 @@ public final class Metadata {
      * @throws Malformed DENIED for a file linked out of the table, or as {@link #read} fails
      */
     static Map<String, Object> confined(final Storage storage, final Location root, final Location location,
-                                        final boolean oversized) {
+            final boolean oversized) {
         Malformed.unwrap(storage.confine(root, location));
         return read(storage, location, oversized);
     }
@@ -143,7 +149,8 @@ public final class Metadata {
         if (!(decoded instanceof Map<?, ?> map)) {
             throw Malformed.corrupt("Iceberg metadata " + location + " is not a JSON object");
         }
-        @SuppressWarnings("unchecked") final var json = (Map<String, Object>) map;
+        @SuppressWarnings("unchecked")
+        final var json = (Map<String, Object>) map;
         shaped(json, "Iceberg metadata " + location);
         return json;
     }
@@ -223,7 +230,7 @@ public final class Metadata {
      * {@code json}'s {@code key} as a {@code type}: one absent or of another type is CORRUPT naming the key.
      */
     private static Object need(final Map<String, Object> json, final String key, final Class<?> type,
-                               final String where) {
+            final String where) {
         final var value = json.get(key);
         if (type.isInstance(value)) {
             return value;
@@ -236,7 +243,7 @@ public final class Metadata {
      * {@code json}'s {@code key} as a {@code type}, or null when it is absent, as {@link #need}.
      */
     private static Object want(final Map<String, Object> json, final String key, final Class<?> type,
-                               final String where) {
+            final String where) {
         return json.get(key) == null ? null : need(json, key, type, where);
     }
 
@@ -244,7 +251,7 @@ public final class Metadata {
      * {@code json}'s {@code key}, a list of objects, as {@link #need}.
      */
     private static List<Map<String, Object>> list(final Map<String, Object> json, final String key,
-                                                  final String where) {
+            final String where) {
         final var items = (List<?>) need(json, key, List.class, where);
         final var objects = new ArrayList<Map<String, Object>>(items.size());
         for (final var item : items) {
@@ -360,7 +367,7 @@ public final class Metadata {
      * @throws Malformed CORRUPT for a {@code schema-id} no schema declares, or as {@link #schema(Map, String)}
      */
     public static Map<String, Object> schema(final Map<String, Object> json, final Map<String, Object> snapshot,
-                                             final String table) {
+            final String table) {
         final var id = snapshot == null ? null : snapshot.get("schema-id");
         if (id == null) {
             return schema(json, table);
@@ -405,7 +412,7 @@ public final class Metadata {
      * @throws Malformed CORRUPT when the value is not a list of objects
      */
     public static List<Map<String, Object>> objects(final Map<String, Object> json, final String key,
-                                                    final String table) {
+            final String table) {
         final var value = json.get(key);
         if (value == null) {
             return List.of();

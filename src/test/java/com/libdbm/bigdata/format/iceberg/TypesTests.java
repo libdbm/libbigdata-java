@@ -1,13 +1,11 @@
 package com.libdbm.bigdata.format.iceberg;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.BoolColumn;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Columns;
 import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.format.iceberg.internal.Schemas;
@@ -22,6 +20,13 @@ import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.util.JSON;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -37,9 +42,11 @@ import java.util.function.Consumer;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 /**
  * Iceberg type names and the types an append and a new table take: the type names, a data file of the wrong type being
@@ -110,9 +117,10 @@ class TypesTests {
                         (Consumer<Map<String, Object>>) json -> json.put("properties", List.of(1L))),
                 Arguments.of("snapshots holds a number", "snapshots",
                         (Consumer<Map<String, Object>>) json -> json.put("snapshots", List.of(1L))),
-                Arguments.of("a field has no id", "id", (Consumer<Map<String, Object>>) json -> ((List<Map<String,
-                        Object>>) ((List<Map<String, Object>>) json.get("schemas")).getFirst().get("fields"))
-                        .getFirst().put("id", null)),
+                Arguments.of("a field has no id", "id",
+                        (Consumer<Map<String, Object>>) json -> ((List<Map<String, Object>>) ((List<Map<String, Object>>) json
+                                .get("schemas")).getFirst().get("fields"))
+                                .getFirst().put("id", null)),
                 Arguments.of("a manifest list is a number", "manifest-list",
                         (Consumer<Map<String, Object>>) json -> ((List<Map<String, Object>>) json.get("snapshots"))
                                 .getFirst().put("manifest-list", 5L)),
@@ -153,7 +161,7 @@ class TypesTests {
     @ParameterizedTest(name = "metadata where {0} is corrupt, naming the key")
     @MethodSource("shapes")
     void testMetadataWhereIsCorruptNamingTheKey(final String label, final String key,
-                                                final Consumer<Map<String, Object>> change) {
+            final Consumer<Map<String, Object>> change) {
         ok(WRITER.write(STORAGE, root, ok(Table.rows("t", List.of(Map.<String, Object>of("id", 1L, "s", "a"))))));
         Tables.patch(path, change);
         final var reference = Pattern.compile("is not a subtype|type '|Stack Overflow|Null check|_Map<|ClassCast");
@@ -178,8 +186,10 @@ class TypesTests {
         Tables.properties(path, Map.of("write.update.mode", "copy-on-write"));
         final var before = data();
         ok(new IcebergMutations(STORAGE, root, IcebergOptions.defaults()).update(rows -> BoolColumn.of("w",
-                Collections.nCopies(rows.size(), true)), Map.of("id", rows -> Columns.values("id", DataType.INT64,
-                List.of(7L))), null));
+                Collections.nCopies(rows.size(), true)), Map.of("id",
+                        rows -> Columns.values("id", DataType.INT64,
+                                List.of(7L))),
+                null));
         final var added = data().stream().filter(file -> !before.contains(file) && !file.toString()
                 .contains("deletes")).toList();
         assertEquals(1, added.size());
@@ -267,8 +277,9 @@ class TypesTests {
     @SuppressWarnings("unchecked")
     void testTheParquetFixedMarkerWritesFixedLengthBytesNestedToo() {
         final var schema = new Schema(List.of(Field.of("f", DataType.BINARY).withMetadata(Map.of(ParquetWriter.FIXED,
-                3)), Field.nested("l", DataType.LIST, List.of(Field.of("element", DataType.BINARY).withMetadata(
-                Map.of(ParquetWriter.FIXED, 2))))));
+                3)), Field.nested("l", DataType.LIST,
+                        List.of(Field.of("element", DataType.BINARY).withMetadata(
+                                Map.of(ParquetWriter.FIXED, 2))))));
         final var file = Location.file(path + ".parquet");
         final var writer = new ParquetWriter(ParquetOptions.defaults());
         ok(writer.write(STORAGE, file, ok(Table.rows("t", List.of(Map.of("f", new byte[]{1, 2, 3},
@@ -285,7 +296,7 @@ class TypesTests {
         assertArrayEquals(new byte[]{1, 2, 3}, (byte[]) row.get("f"));
         assertArrayEquals(new byte[]{4, 5}, ((List<byte[]>) row.get("l")).getFirst());
         failsWith(writer.write(STORAGE, file, ok(Table.rows("t", List.of(Map.of("f",
-                        new byte[]{1, 2, 3}, "l", List.of(new byte[]{4}))), schema))), Kind.INVALID,
+                new byte[]{1, 2, 3}, "l", List.of(new byte[]{4}))), schema))), Kind.INVALID,
                 "Column \"element\" is fixed[2], and a value is 1 bytes");
     }
 

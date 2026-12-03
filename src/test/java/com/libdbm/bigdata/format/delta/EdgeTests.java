@@ -1,16 +1,20 @@
 package com.libdbm.bigdata.format.delta;
 
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.format.delta.internal.Replay;
+import com.libdbm.bigdata.scan.ScanOptions;
+import com.libdbm.bigdata.sql.SQLInvariantEvaluator;
+import com.libdbm.bigdata.util.JSON;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.format.delta.internal.Replay;
-import com.libdbm.bigdata.scan.ScanOptions;
-import com.libdbm.bigdata.sql.SQLInvariantEvaluator;
-import com.libdbm.bigdata.util.JSON;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -19,16 +23,22 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static com.libdbm.bigdata.format.delta.FixtureTests.LOCAL;
 import static com.libdbm.bigdata.format.delta.FixtureTests.location;
-import static com.libdbm.bigdata.format.delta.ReaderTests.*;
+import static com.libdbm.bigdata.format.delta.ReaderTests.row;
+import static com.libdbm.bigdata.format.delta.ReaderTests.schema;
+import static com.libdbm.bigdata.format.delta.ReaderTests.table;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 /**
  * Delta edges: NOT NULL is walked through nested types, time travel searches adjusted commit timestamps, a partition
@@ -136,7 +146,7 @@ class EdgeTests {
         final var dated = schema(Field.of("d", DataType.DATE), nullable("v"));
         final var day = LocalDate.of(-43, 3, 15).atStartOfDay(ZoneOffset.UTC).toInstant();
         failsWith(new DeltaWriter(DeltaOptions.builder().partitions(List.of("d")).build()).write(LOCAL,
-                        location(root()), table(dated, List.of(row("d", day, "v", 1L)))), Kind.UNSUPPORTED,
+                location(root()), table(dated, List.of(row("d", day, "v", 1L)))), Kind.UNSUPPORTED,
                 "A partition date must lie in years 1 to 9999: -43-3-15");
         // Refused before anything is written.
         assertFalse(Files.exists(root()));
@@ -147,7 +157,7 @@ class EdgeTests {
         final var values = new LinkedHashMap<String, Object>();
         values.put("n", null);
         failsWith(new DeltaWriter(DeltaOptions.defaults()).write(LOCAL, location(root()),
-                        table(schema(Field.of("n", DataType.NULL)), List.of(values))), Kind.UNSUPPORTED,
+                table(schema(Field.of("n", DataType.NULL)), List.of(values))), Kind.UNSUPPORTED,
                 "Delta has no type for a null column");
         assertFalse(Files.exists(root().resolve("_delta_log")));
     }
@@ -170,8 +180,9 @@ class EdgeTests {
         final var declared = (String) body.get("schemaString");
         final var invariant = JSON.write(Map.of("expression", Map.of("expression", "s.a > 0")));
         body.put("schemaString", declared.replace("{\"name\":\"a\",\"type\":\"long\",\"nullable\":true,"
-                + "\"metadata\":{}}", "{\"name\":\"a\",\"type\":\"long\",\"nullable\":true,\"metadata\":"
-                + JSON.write(Map.of("delta.invariants", invariant)) + "}"));
+                + "\"metadata\":{}}",
+                "{\"name\":\"a\",\"type\":\"long\",\"nullable\":true,\"metadata\":"
+                        + JSON.write(Map.of("delta.invariants", invariant)) + "}"));
         Files.writeString(log.resolve(Replay.name(1)), JSON.write(Map.of("metaData", body)) + "\n",
                 StandardCharsets.UTF_8);
         final var batch = table(nested, List.of(row("s", Map.of("a", 2L))));

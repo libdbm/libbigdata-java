@@ -1,28 +1,40 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.scan.ScanOptions;
+import com.libdbm.bigdata.sql.internal.MemoryManager;
+import com.libdbm.bigdata.storage.Entry;
+import com.libdbm.bigdata.storage.Input;
+import com.libdbm.bigdata.storage.LocalStorage;
+import com.libdbm.bigdata.storage.Location;
+import com.libdbm.bigdata.storage.Mount;
+import com.libdbm.bigdata.storage.Output;
+import com.libdbm.bigdata.storage.Storage;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.FieldSource;
-import com.libdbm.bigdata.core.ErrorDetails;
-import com.libdbm.bigdata.core.Result;
-import com.libdbm.bigdata.core.Table;
-import com.libdbm.bigdata.scan.ScanOptions;
-import com.libdbm.bigdata.sql.internal.MemoryManager;
-import com.libdbm.bigdata.storage.*;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 /**
  * Every blocking operator (sort, aggregate, join, semi and anti join, the set operations
@@ -81,7 +93,8 @@ class SpillEquivalenceTests {
                         .directory(directory.resolve("spilled")).build())),
                 ok(SQLEngine.open(EngineOptions.builder().threshold(4096).memory(8192L)
                         .directory(directory.resolve("budget")).mounts(List.of(new Mount(storage,
-                                Location.file(directory.toString())))).build())));
+                                Location.file(directory.toString()))))
+                        .build())));
         // A file read by the budget engine shows the budget its queries share.
         ok(engines.getLast().execute("SELECT x FROM 'probe.csv'"));
         budget = storage.seen.get();

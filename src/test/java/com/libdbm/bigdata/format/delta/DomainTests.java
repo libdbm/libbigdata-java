@@ -1,7 +1,5 @@
 package com.libdbm.bigdata.format.delta;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
 import com.libdbm.bigdata.core.DataType;
 import com.libdbm.bigdata.core.Field;
 import com.libdbm.bigdata.core.Kind;
@@ -13,14 +11,16 @@ import com.libdbm.bigdata.format.delta.DeltaLog.Transaction;
 import com.libdbm.bigdata.format.delta.internal.Actions;
 import com.libdbm.bigdata.format.delta.internal.Replay;
 import com.libdbm.bigdata.storage.MemoryStorage;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.format.delta.ReplayTests.ROOT;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * The {@code txn} and {@code domainMetadata} actions committed through {@link DeltaLog#commit}: each read back

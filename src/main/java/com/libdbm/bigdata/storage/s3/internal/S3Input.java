@@ -1,12 +1,26 @@
 package com.libdbm.bigdata.storage.s3.internal;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Err;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.storage.Input;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.internal.Checks;
 
-import java.util.*;
-import java.util.concurrent.*;
+import java.util.ArrayDeque;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.NoSuchElementException;
+import java.util.Spliterator;
+import java.util.Spliterators;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 
@@ -49,7 +63,7 @@ public final class S3Input implements Input {
      * @param tail     the object's last bytes, read at open; empty for none
      */
     public S3Input(final Client client, final Location location, final long length, final String tag,
-                   final byte[] tail) {
+            final byte[] tail) {
         this.client = client;
         this.location = location;
         this.length = length;

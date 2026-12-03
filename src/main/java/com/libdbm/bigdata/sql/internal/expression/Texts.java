@@ -1,8 +1,14 @@
 package com.libdbm.bigdata.sql.internal.expression;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.StringColumn;
 import com.libdbm.bigdata.core.internal.Internals;
 import com.libdbm.bigdata.core.internal.Limits;
+import com.libdbm.bigdata.core.internal.Malformed;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -31,10 +37,7 @@ final class Texts {
         return (call, batch) -> {
             final var columns = new ArrayList<StringColumn>(call.arguments().size());
             for (final var argument : call.arguments()) {
-                final var evaluated = argument.column(batch);
-                if (!(evaluated instanceof Ok<Column, ErrorDetails>(var column))) {
-                    return evaluated;
-                }
+                final var column = Malformed.unwrap(argument.column(batch));
                 if (!(column instanceof StringColumn strings) || argument.type() != DataType.STRING) {
                     return fallback.evaluate(call, batch);
                 }

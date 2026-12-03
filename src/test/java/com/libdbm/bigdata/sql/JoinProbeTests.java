@@ -1,11 +1,11 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.Table;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import com.libdbm.bigdata.core.Table;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -13,8 +13,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * The pairs of a probe batch are those of the row-by-row probe, through a batch of pairs that fills and resumes
@@ -29,7 +29,7 @@ class JoinProbeTests {
      * The pairs of {@code l JOIN r ON l.k = r.k} (and {@code l.s = r.s} when {@code text}), worked out directly.
      */
     private static List<String> expected(final List<Map<String, Object>> left, final List<Map<String, Object>> right,
-                                         final boolean text) {
+            final boolean text) {
         final var out = new ArrayList<String>();
         for (final var a : left) {
             for (final var b : right) {

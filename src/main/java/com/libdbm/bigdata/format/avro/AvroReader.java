@@ -1,15 +1,33 @@
 package com.libdbm.bigdata.format.avro;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.core.internal.Ending;
 import com.libdbm.bigdata.core.internal.Limits;
 import com.libdbm.bigdata.core.internal.Malformed;
-import com.libdbm.bigdata.format.avro.internal.*;
+import com.libdbm.bigdata.format.avro.internal.Blocks;
+import com.libdbm.bigdata.format.avro.internal.Container;
+import com.libdbm.bigdata.format.avro.internal.Cursor;
+import com.libdbm.bigdata.format.avro.internal.Decoder;
+import com.libdbm.bigdata.format.avro.internal.Header;
+import com.libdbm.bigdata.format.avro.internal.Tables;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.Input;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Storage;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Spliterator;
+import java.util.Spliterators;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 
@@ -129,9 +147,9 @@ public final class AvroReader {
             input.close();
             return Stream.of(container.cast());
         }
-        final var records = new Records(input, file);
+        final var records = Ending.of(file::next, input::close);
         return StreamSupport.stream(Spliterators.spliteratorUnknownSize(records, Spliterator.ORDERED), false)
-                .onClose(records::close);
+                .onClose(records::release);
     }
 
     /**
@@ -145,7 +163,7 @@ public final class AvroReader {
      * a record or a selected field with no core form
      */
     public Result<Schema, ErrorDetails> schema(final Storage storage, final Location location,
-                                               final ScanOptions options) {
+            final ScanOptions options) {
         Objects.requireNonNull(storage, "storage");
         Objects.requireNonNull(location, "location");
         Objects.requireNonNull(options, "options");
@@ -202,7 +220,7 @@ public final class AvroReader {
      * filtered column the file lacks, or as {@link #read(Storage, Location)} fails
      */
     public Result<Table, ErrorDetails> read(final Storage storage, final Location location,
-                                            final ScanOptions options) {
+            final ScanOptions options) {
         Objects.requireNonNull(storage, "storage");
         Objects.requireNonNull(location, "location");
         Objects.requireNonNull(options, "options");
@@ -262,7 +280,7 @@ public final class AvroReader {
      * that cannot be opened or mapped, are its only element
      */
     public Stream<Result<Table, ErrorDetails>> batches(final Storage storage, final Location location,
-                                                       final int size, final ScanOptions options) {
+            final int size, final ScanOptions options) {
         Objects.requireNonNull(storage, "storage");
         Objects.requireNonNull(location, "location");
         Objects.requireNonNull(options, "options");
@@ -270,8 +288,9 @@ public final class AvroReader {
         if (!checked.ok()) {
             return Stream.of(checked.cast());
         }
-        if (size < 1) {
-            return Stream.of(Result.fail(Kind.INVALID, "The batch size must be at least 1: " + size));
+        final var sized = Limits.batch(size);
+        if (!sized.ok()) {
+            return Stream.of(sized.cast());
         }
         final var opened = storage.open(location);
         if (!(opened instanceof Ok<Input, ErrorDetails>(var input))) {
@@ -281,14 +300,21 @@ public final class AvroReader {
             final var container = container(input);
             final var tables = Tables.of(container.header().definition(), options.projection());
             tables.known(options.filter());
-            return new Batches(input, container, tables, size);
+            return Ending.<Table>of(() -> {
+                final var places = tables.places();
+                var count = 0;
+                while (count < size && container.next(places)) {
+                    count++;
+                }
+                return count == 0 ? null : tables.table(places);
+            }, input::close);
         });
-        if (!(started instanceof Ok<Batches, ErrorDetails>(var batches))) {
+        if (!(started instanceof Ok<Ending<Table>, ErrorDetails>(var batches))) {
             input.close();
             return Stream.of(started.cast());
         }
         return StreamSupport.stream(Spliterators.spliteratorUnknownSize(batches, Spliterator.ORDERED), false)
-                .onClose(batches::close);
+                .onClose(batches::release);
     }
 
     private Container container(final Input input) {
@@ -343,123 +369,8 @@ public final class AvroReader {
     // LIMIT once size records pass the record cap.
     private void count(final int size) {
         if (options.records() != null && size > options.records()) {
-            throw new Malformed(new ErrorDetails(Kind.LIMIT, "Avro OCF exceeds maxRecords=" + options.records()
-                    + "; pass maxRecords: null to allow it"));
-        }
-    }
-
-    /**
-     * The records of a stream, closing the file once, at the end, on a failure, or when the stream is closed.
-     */
-    private static final class Records implements Iterator<Result<Map<String, Object>, ErrorDetails>> {
-
-        private final Input input;
-        private final Container container;
-        private Result<Map<String, Object>, ErrorDetails> next;
-        private boolean done;
-        private boolean closed;
-
-        Records(final Input input, final Container container) {
-            this.input = input;
-            this.container = container;
-        }
-
-        @Override
-        public boolean hasNext() {
-            if (next == null && !done) {
-                final var result = Malformed.capture(container::next);
-                if (result.ok() && result.value() == null) {
-                    done = true;
-                    close();
-                } else {
-                    next = result;
-                    if (!result.ok()) {
-                        done = true;
-                        close();
-                    }
-                }
-            }
-            return next != null;
-        }
-
-        @Override
-        public Result<Map<String, Object>, ErrorDetails> next() {
-            if (!hasNext()) {
-                throw new NoSuchElementException();
-            }
-            final var out = next;
-            next = null;
-            return out;
-        }
-
-        void close() {
-            if (!closed) {
-                closed = true;
-                input.close();
-            }
-        }
-    }
-
-    /**
-     * The tables of a stream, closing the file once, at the end, on a failure, or when the stream is closed.
-     */
-    private static final class Batches implements Iterator<Result<Table, ErrorDetails>> {
-
-        private final Input input;
-        private final Container container;
-        private final Tables tables;
-        private final int size;
-        private Result<Table, ErrorDetails> next;
-        private boolean done;
-        private boolean closed;
-
-        Batches(final Input input, final Container container, final Tables tables, final int size) {
-            this.input = input;
-            this.container = container;
-            this.tables = tables;
-            this.size = size;
-        }
-
-        @Override
-        public boolean hasNext() {
-            if (next == null && !done) {
-                final var result = Malformed.capture(() -> {
-                    final var places = tables.places();
-                    var count = 0;
-                    while (count < size && container.next(places)) {
-                        count++;
-                    }
-                    return count == 0 ? null : tables.table(places);
-                });
-                if (result.ok() && result.value() == null) {
-                    done = true;
-                    close();
-                } else {
-                    next = result;
-                    if (!result.ok()) {
-                        done = true;
-                        close();
-                    }
-                }
-            }
-            return next != null;
-        }
-
-        @Override
-        public Result<Table, ErrorDetails> next() {
-            if (!hasNext()) {
-                throw new NoSuchElementException();
-            }
-            final var out = next;
-            next = null;
-            return out;
-        }
-
-        void close() {
-            if (!closed) {
-                closed = true;
-                input.close();
-            }
+            throw new Malformed(new ErrorDetails(Kind.LIMIT, "Avro OCF exceeds records=" + options.records()
+                    + "; pass AvroOptions.builder().records(null) to allow it"));
         }
     }
 }

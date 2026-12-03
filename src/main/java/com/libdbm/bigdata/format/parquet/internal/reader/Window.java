@@ -59,7 +59,7 @@ final class Window {
     int value;
 
     Window(final Decoder.Open page, final Runs indices, final int[] starts, final int[] lengths, final int located,
-           final List<Object> decoded) {
+            final List<Object> decoded) {
         this.page = page;
         this.levels = page.definitions();
         this.repetitions = page.repetitions();

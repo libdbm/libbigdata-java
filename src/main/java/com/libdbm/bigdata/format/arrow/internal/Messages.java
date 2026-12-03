@@ -1,6 +1,11 @@
 package com.libdbm.bigdata.format.arrow.internal;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Conversions;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Schema;
 import com.libdbm.bigdata.core.internal.Limits;
 import com.libdbm.bigdata.core.internal.Malformed;
 
@@ -79,7 +84,7 @@ public final class Messages {
      * @return the message's FlatBuffer
      */
     public static byte[] batch(final long rows, final List<Node> nodes, final List<Slice> slices, final long body,
-                               final int codec) {
+            final int codec) {
         final var builder = new Builder();
         final var vector = builder.structs(nodes.stream().map(node -> pair(node.length(), node.nulls())).toList(), 8);
         final var buffers = builder.structs(
@@ -421,7 +426,7 @@ public final class Messages {
 
     // One Field table, its children parsed depth first.
     private static Declared field(final Flat flat, final long table, final String fallback, final Budget budget,
-                                  final int depth) {
+            final int depth) {
         if (depth > Limits.DEPTH) {
             throw Malformed.corrupt("Arrow schema nesting exceeds depth " + Limits.DEPTH);
         }

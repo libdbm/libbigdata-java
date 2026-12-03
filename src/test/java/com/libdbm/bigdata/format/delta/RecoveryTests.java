@@ -1,12 +1,12 @@
 package com.libdbm.bigdata.format.delta;
 
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.format.delta.internal.Replay;
+import com.libdbm.bigdata.scan.ScanOptions;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.Kind;
-import com.libdbm.bigdata.format.delta.internal.Replay;
-import com.libdbm.bigdata.scan.ScanOptions;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -17,12 +17,15 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static com.libdbm.bigdata.format.delta.ClaimTests.claim;
-import static com.libdbm.bigdata.format.delta.FixtureTests.*;
+import static com.libdbm.bigdata.format.delta.FixtureTests.LOCAL;
+import static com.libdbm.bigdata.format.delta.FixtureTests.ids;
+import static com.libdbm.bigdata.format.delta.FixtureTests.location;
+import static com.libdbm.bigdata.format.delta.FixtureTests.read;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * A crashed commit, through the writer and the reader. An old claim is what a writer's crashed publish left, the

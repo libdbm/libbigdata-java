@@ -1,17 +1,24 @@
 package com.libdbm.bigdata.sql.internal;
 
-import org.junit.jupiter.api.Test;
 import com.libdbm.bigdata.core.ErrorDetails;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
+import com.libdbm.bigdata.util.Parallel;
+import org.junit.jupiter.api.Test;
 
 import java.nio.file.Path;
+import java.util.List;
 import java.util.function.Supplier;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.err;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * An exception the library does not raise for a caller (a {@link ClassCastException}, an
@@ -72,6 +79,35 @@ class FailureMessagesTests {
     @Test
     void testTheOperationIsTheFirstFrameOfTheLibrary() {
         assertEquals("internal error in FailureMessagesTests.cast", failure(() -> cast("x")).message());
+    }
+
+    /**
+     * A failure internal code throws as a {@link Malformed} is an answer, reported under its own kind and text.
+     */
+    @Test
+    void testAThrownFailureKeepsItsKindAndText() {
+        final var limit = new ErrorDetails(Kind.LIMIT, "too many");
+        final var error = failure(() -> {
+            throw new Malformed(limit);
+        });
+        assertEquals(limit, error);
+        assertNull(error.cause());
+    }
+
+    @Test
+    void testAThrownFailureOnAWorkerKeepsItsKindAndText() {
+        final var limit = new ErrorDetails(Kind.LIMIT, "too many");
+        assertEquals(limit, err(Runner.deep("test", () -> {
+            throw new Malformed(limit);
+        })));
+    }
+
+    @Test
+    void testAThrownFailureInAParallelTaskKeepsItsKindAndText() {
+        final var limit = new ErrorDetails(Kind.LIMIT, "too many");
+        assertEquals(limit, failure(() -> Parallel.<Integer, Object>map(List.of(1, 2, 3), item -> {
+            throw new Malformed(limit);
+        }, 2, null).map(Object.class::cast)));
     }
 
     @Test

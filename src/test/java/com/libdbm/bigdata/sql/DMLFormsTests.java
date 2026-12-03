@@ -1,13 +1,11 @@
 package com.libdbm.bigdata.sql;
 
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.BoolColumn;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.dataframe.DataFrame;
 import com.libdbm.bigdata.format.delta.DeltaMutations;
 import com.libdbm.bigdata.format.delta.DeltaOptions;
@@ -19,16 +17,29 @@ import com.libdbm.bigdata.format.iceberg.IcebergWriter;
 import com.libdbm.bigdata.format.iceberg.Tables;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.Location;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.DeltaSQLTests.LOCAL;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * INSERT ... SELECT, UPDATE ... FROM, subqueries in DML, MERGE {@code WHEN MATCHED AND} and
@@ -49,8 +60,9 @@ class DMLFormsTests {
     void setup() {
         engine = ok(SQLEngine.open(EngineOptions.builder().readOnly(false).external(true).build()));
         ok(engine.register("s", ok(Table.rows("s", List.of(Map.of("key", 2L, "label", "a"),
-                Map.of("key", 5L, "label", "b"), Map.of("key", 20L, "label", "c")), new Schema(List.of(
-                Field.of("key", DataType.INT64, true), Field.of("label", DataType.STRING, true)))))));
+                Map.of("key", 5L, "label", "b"), Map.of("key", 20L, "label", "c")),
+                new Schema(List.of(
+                        Field.of("key", DataType.INT64, true), Field.of("label", DataType.STRING, true)))))));
     }
 
     @AfterEach
@@ -82,7 +94,8 @@ class DMLFormsTests {
                     // The first deletion vector adds the table feature.
                     ok(new DeltaMutations(LOCAL, root, DeltaOptions.defaults()).delete(rows -> BoolColumn.of("where",
                             rows.column(rows.schema().index("id")).values().stream().map(id -> (Long) id == 99L)
-                                    .toList()), null));
+                                    .toList()),
+                            null));
                 }
                 return;
             }
@@ -171,8 +184,9 @@ class DMLFormsTests {
         @BeforeEach
         void setup() {
             ok(engine.register("t", ok(Table.rows("t", List.of(Map.of("id", 1L, "name", "a", "age", 30L),
-                    Map.of("id", 2L, "name", "b", "age", 40L)), new Schema(List.of(Field.of("id", DataType.INT64,
-                    true), Field.of("name", DataType.STRING, true), Field.of("age", DataType.INT64, true)))))));
+                    Map.of("id", 2L, "name", "b", "age", 40L)),
+                    new Schema(List.of(Field.of("id", DataType.INT64,
+                            true), Field.of("name", DataType.STRING, true), Field.of("age", DataType.INT64, true)))))));
         }
 
         /**
@@ -285,7 +299,7 @@ class DMLFormsTests {
         void testAFailingMERGELeavesTheTableAsItWas() {
             // Two source rows match id 1: a cardinality violation, after id 2 has been matched.
             failsWith(engine.execute("MERGE INTO t USING (SELECT 2 AS id UNION ALL SELECT 1 UNION ALL SELECT 1) s "
-                            + "ON t.id = s.id WHEN MATCHED THEN UPDATE SET age = 0"), Kind.INVALID,
+                    + "ON t.id = s.id WHEN MATCHED THEN UPDATE SET age = 0"), Kind.INVALID,
                     "Table MERGE cardinality violation");
             assertEquals(List.of("1 a 30", "2 b 40"), read());
         }
@@ -461,16 +475,18 @@ class DMLFormsTests {
                     List.of("MERGE INTO t USING s ON t.id = s.key WHEN NOT MATCHED THEN INSERT (id, zz) "
                             + "VALUES (s.key, 1)", "invalid", "MERGE inserts column \"zz\", which the target lacks"),
                     List.of("MERGE INTO t USING s ON t.id = s.key WHEN NOT MATCHED THEN INSERT (id, name) "
-                            + "VALUES (s.key, 5)", "invalid", "SET value of type int32 cannot be stored in column "
-                            + "\"name\" of type string; CAST it explicitly"),
+                            + "VALUES (s.key, 5)", "invalid",
+                            "SET value of type int32 cannot be stored in column "
+                                    + "\"name\" of type string; CAST it explicitly"),
                     List.of("MERGE INTO t USING s ON t.id = s.key WHEN NOT MATCHED THEN INSERT (id, name) "
                             + "VALUES (t.id, 'x')", "invalid", "Unknown column: t.id"),
                     List.of("MERGE INTO t USING s ON t.id = s.key WHEN MATCHED THEN DELETE WHEN MATCHED THEN DELETE",
                             "invalid", "SQL Parse Error: MERGE takes at most one WHEN MATCHED and one WHEN NOT "
                                     + "MATCHED clause"),
                     List.of("MERGE INTO t USING s ON t.id = s.key WHEN NOT MATCHED THEN INSERT * "
-                            + "WHEN NOT MATCHED THEN INSERT *", "invalid", "SQL Parse Error: MERGE takes at most one "
-                            + "WHEN MATCHED and one WHEN NOT MATCHED clause"))) {
+                            + "WHEN NOT MATCHED THEN INSERT *", "invalid",
+                            "SQL Parse Error: MERGE takes at most one "
+                                    + "WHEN MATCHED and one WHEN NOT MATCHED clause"))) {
                 final var error = Results.err(engine.execute(entry.getFirst()));
                 assertEquals(Kind.valueOf(entry.get(1).toUpperCase(Locale.ROOT)), error.kind(), entry.getFirst());
                 assertEquals(entry.get(2), error.message(), entry.getFirst());

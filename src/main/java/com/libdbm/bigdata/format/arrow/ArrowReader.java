@@ -1,6 +1,16 @@
 package com.libdbm.bigdata.format.arrow;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.Err;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.core.internal.Ending;
 import com.libdbm.bigdata.core.internal.Limits;
 import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.format.arrow.internal.Bodies;
@@ -13,7 +23,15 @@ import com.libdbm.bigdata.storage.Input;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Storage;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.Spliterator;
+import java.util.Spliterators;
 import java.util.function.BiFunction;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
@@ -196,7 +214,7 @@ public final class ArrowReader {
      * @return the schema, or the failure
      */
     public Result<Schema, ErrorDetails> schema(final Storage storage, final Location location,
-                                               final ScanOptions options) {
+            final ScanOptions options) {
         Objects.requireNonNull(storage, "storage");
         Objects.requireNonNull(location, "location");
         Objects.requireNonNull(options, "options");
@@ -226,7 +244,7 @@ public final class ArrowReader {
      * @return the table, or the failure
      */
     public Result<Table, ErrorDetails> read(final Storage storage, final Location location,
-                                            final ScanOptions options) {
+            final ScanOptions options) {
         Objects.requireNonNull(storage, "storage");
         Objects.requireNonNull(location, "location");
         Objects.requireNonNull(options, "options");
@@ -239,25 +257,33 @@ public final class ArrowReader {
             return opened.cast();
         }
         try (input) {
-            return Malformed.capture(() -> {
-                final var source = source(input);
-                final var fields = fields(source.fields(), options.projection());
-                known(source.fields(), options.filter());
-                final var keep = keep(options.projection());
-                final var parts = new ArrayList<List<Column>>();
-                var rows = 0L;
-                var bytes = 0L;
-                for (var columns = source.next().apply(keep, options.maxBytes()); columns != null;
-                     columns = source.next().apply(keep, options.maxBytes())) {
-                    rows += columns.isEmpty() ? 0 : columns.getFirst().size();
-                    bytes += columns.stream().mapToLong(Column::memory).sum();
-                    Malformed.unwrap(Limits.enforce(rows, bytes, options.maxRows(), options.maxBytes(),
-                            source.label()));
-                    parts.add(columns);
-                }
-                return join(NAME, fields, parts);
-            });
+            return read(input, options);
         }
+    }
+
+    /**
+     * The table {@code input} holds, under the caps of {@code options}, as
+     * {@link #read(Storage, Location, ScanOptions)}.
+     */
+    private static Result<Table, ErrorDetails> read(final Input input, final ScanOptions options) {
+        return Malformed.capture(() -> {
+            final var source = source(input);
+            final var fields = fields(source.fields(), options.projection());
+            known(source.fields(), options.filter());
+            final var keep = keep(options.projection());
+            final var parts = new ArrayList<List<Column>>();
+            var rows = 0L;
+            var bytes = 0L;
+            for (var columns = source.next().apply(keep, options.maxBytes()); columns != null; columns = source.next()
+                    .apply(keep, options.maxBytes())) {
+                rows += columns.isEmpty() ? 0 : columns.getFirst().size();
+                bytes += columns.stream().mapToLong(Column::memory).sum();
+                Malformed.unwrap(Limits.enforce(rows, bytes, options.maxRows(), options.maxBytes(),
+                        source.label()));
+                parts.add(columns);
+            }
+            return join(NAME, fields, parts);
+        });
     }
 
     /**
@@ -277,7 +303,7 @@ public final class ArrowReader {
      * message) fails, are its only element
      */
     public Stream<Result<Table, ErrorDetails>> batches(final Storage storage, final Location location,
-                                                       final int size, final ScanOptions options) {
+            final int size, final ScanOptions options) {
         Objects.requireNonNull(storage, "storage");
         Objects.requireNonNull(location, "location");
         Objects.requireNonNull(options, "options");
@@ -285,8 +311,9 @@ public final class ArrowReader {
         if (!checked.ok()) {
             return Stream.of(checked.cast());
         }
-        if (size < 1) {
-            return Stream.of(Result.fail(Kind.INVALID, "The batch size must be at least 1: " + size));
+        final var sized = Limits.batch(size);
+        if (!sized.ok()) {
+            return Stream.of(sized.cast());
         }
         final var opened = storage.open(location);
         if (!(opened instanceof Ok<Input, ErrorDetails>(var input))) {
@@ -297,54 +324,46 @@ public final class ArrowReader {
             final var fields = fields(source.fields(), options.projection());
             known(source.fields(), options.filter());
             final var keep = keep(options.projection());
-            return new Batches(input, fields, () -> source.next().apply(keep, options.maxBytes()), size);
+            return new Pieces(fields, () -> source.next().apply(keep, options.maxBytes()), size);
         });
-        if (!(started instanceof Ok<Batches, ErrorDetails>(var batches))) {
+        if (!(started instanceof Ok<Pieces, ErrorDetails>(var pieces))) {
             input.close();
             return Stream.of(started.cast());
         }
+        final var batches = Ending.of(pieces, input::close);
         return StreamSupport.stream(Spliterators.spliteratorUnknownSize(batches, Spliterator.ORDERED), false)
-                .onClose(batches::close);
+                .onClose(batches::release);
     }
 
     /**
-     * The table in the whole file held in {@code bytes}. No cap applies but the value count of
-     * each batch. Bytes that do not begin with the magic are read as a stream, unless they end with it and do not
-     * begin with a stream's continuation marker: a file with a damaged leading magic, read by its footer.
+     * The table in the whole file held in {@code bytes}, under the default caps of {@link ScanOptions#defaults()}: a
+     * batch that decompresses past its {@code maxBytes} is LIMIT. Bytes that do not begin with the magic are read as
+     * a stream, unless they end with it and do not begin with a stream's continuation marker: a file with a damaged
+     * leading magic, read by its footer.
      *
      * @param bytes the whole file or stream
      * @return the table, or the failure
      */
     public Result<Table, ErrorDetails> read(final byte[] bytes) {
+        return read(bytes, ScanOptions.defaults());
+    }
+
+    /**
+     * The table in the whole file held in {@code bytes}, under the projection and caps of {@code options}, as
+     * {@link #read(Storage, Location, ScanOptions)} reads a file: {@code maxBytes(null)} lifts the byte cap.
+     *
+     * @param bytes   the whole file or stream
+     * @param options the projection and caps; a filter prunes nothing
+     * @return the table, or the failure
+     */
+    public Result<Table, ErrorDetails> read(final byte[] bytes, final ScanOptions options) {
         Objects.requireNonNull(bytes, "bytes");
-        final var checked = options.check();
+        Objects.requireNonNull(options, "options");
+        final var checked = this.options.check();
         if (!checked.ok()) {
             return checked.cast();
         }
-        return Malformed.capture(() -> {
-            if (!(magic(bytes) || !continued(bytes) && bytes.length >= 12 && Footer.magic(bytes, bytes.length - 6))) {
-                final var cursor = Cursor.of(bytes);
-                final var parts = new ArrayList<List<Column>>();
-                for (var columns = cursor.next(null, null); columns != null; columns = cursor.next(null, null)) {
-                    parts.add(columns);
-                }
-                return join(NAME, fields(cursor.fields(), null), parts);
-            }
-            final var footer = Footer.of(bytes);
-            final var dictionaries = new HashMap<Long, Column>();
-            final var parts = new ArrayList<List<Column>>();
-            final var blocks = blocks(footer.dictionaries(), footer.blocks());
-            for (var i = 0; i < blocks.size(); i++) {
-                final var block = blocks.get(i);
-                Bodies.range(block.offset(), block.metadata() + block.body(), bytes.length, "footer block");
-                final var columns = Bodies.batch(bytes, (int) block.offset(), block.body(), footer.fields(), null, null,
-                        dictionaries);
-                if (columns != null) {
-                    parts.add(placed(columns, i, footer.dictionaries().size()));
-                }
-            }
-            return join(NAME, fields(footer.fields(), null), parts);
-        });
+        return read(new Bytes(bytes), options);
     }
 
     /**
@@ -355,11 +374,40 @@ public final class ArrowReader {
     }
 
     /**
-     * The tables of a stream, a block read at a time, closing the file once: at the end, on a failure, or on close.
+     * A file or stream held in memory, read as storage reads one.
      */
-    private static final class Batches implements Iterator<Result<Table, ErrorDetails>> {
+    private record Bytes(byte[] bytes) implements Input {
 
-        private final Input input;
+        @Override
+        public long length() {
+            return bytes.length;
+        }
+
+        @Override
+        public Result<byte[], ErrorDetails> read(final long offset, final int count) {
+            if (offset < 0 || count < 0 || offset > bytes.length) {
+                return Result.fail(Kind.INVALID, "read of " + count + " bytes at " + offset + " outside "
+                        + bytes.length);
+            }
+            return Result.ok(Arrays.copyOfRange(bytes, (int) offset, (int) Math.min(offset + count, bytes.length)));
+        }
+
+        @Override
+        public Stream<Result<byte[], ErrorDetails>> stream(final long offset) {
+            return Stream.of(read(offset, (int) Math.max(0, bytes.length - offset)));
+        }
+
+        @Override
+        public void close() {
+        }
+    }
+
+    /**
+     * The tables of a stream, a block read at a time: the rest of the current block's, up to the batch size, or the
+     * next block's; null at the end.
+     */
+    private static final class Pieces implements Supplier<Table> {
+
         private final List<Field> fields;
         /**
          * The columns of the next block, or null at the end.
@@ -368,47 +416,15 @@ public final class ArrowReader {
         private final int size;
         private Table current;
         private int start;
-        private Result<Table, ErrorDetails> next;
-        private boolean done;
-        private boolean closed;
 
-        Batches(final Input input, final List<Field> fields, final Supplier<List<Column>> blocks, final int size) {
-            this.input = input;
+        Pieces(final List<Field> fields, final Supplier<List<Column>> blocks, final int size) {
             this.fields = fields;
             this.blocks = blocks;
             this.size = size;
         }
 
         @Override
-        public boolean hasNext() {
-            if (next == null && !done) {
-                final var result = Malformed.capture(this::advance);
-                if (result.ok() && result.value() == null) {
-                    done = true;
-                    close();
-                } else {
-                    next = result;
-                    if (!result.ok()) {
-                        done = true;
-                        close();
-                    }
-                }
-            }
-            return next != null;
-        }
-
-        @Override
-        public Result<Table, ErrorDetails> next() {
-            if (!hasNext()) {
-                throw new NoSuchElementException();
-            }
-            final var out = next;
-            next = null;
-            return out;
-        }
-
-        // The next table: the rest of the current block's, up to size rows, or the next block's; null at the end.
-        private Table advance() {
+        public Table get() {
             while (current == null || start >= current.size()) {
                 final var columns = blocks.get();
                 if (columns == null) {
@@ -421,13 +437,6 @@ public final class ArrowReader {
             final var piece = start == 0 && end == current.size() ? current : current.slice(start, end);
             start = end;
             return piece;
-        }
-
-        void close() {
-            if (!closed) {
-                closed = true;
-                input.close();
-            }
         }
     }
 }

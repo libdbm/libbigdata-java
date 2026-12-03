@@ -5,7 +5,12 @@ import com.libdbm.bigdata.core.Ok;
 import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.format.iceberg.internal.Cache;
 import com.libdbm.bigdata.format.iceberg.internal.Listing;
-import com.libdbm.bigdata.scan.*;
+import com.libdbm.bigdata.scan.Caches;
+import com.libdbm.bigdata.scan.Context;
+import com.libdbm.bigdata.scan.External;
+import com.libdbm.bigdata.scan.Format;
+import com.libdbm.bigdata.scan.Mutations;
+import com.libdbm.bigdata.scan.Scan;
 import com.libdbm.bigdata.storage.Entry;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Storage;
@@ -51,7 +56,7 @@ public final class IcebergFormat implements Format {
             return metadata.cast();
         }
         try (var entries = storage.list(directory)) {
-            for (final var iterator = entries.iterator(); iterator.hasNext(); ) {
+            for (final var iterator = entries.iterator(); iterator.hasNext();) {
                 final var entry = iterator.next();
                 if (!(entry instanceof Ok<Entry, ErrorDetails>(var found))) {
                     return entry.cast();
@@ -92,7 +97,7 @@ public final class IcebergFormat implements Format {
     public Result<Scan, ErrorDetails> open(final Storage storage, final Location location, final Context context) {
         final var options = context.find(IcebergOptions.class).orElse(IcebergOptions.defaults());
         return Result.ok(IcebergScan.builder(storage, location).options(context.find(External.class).isPresent()
-                        ? options.toBuilder().external(true).build() : options)
+                ? options.toBuilder().external(true).build() : options)
                 .catalog(context.find(IcebergCatalog.class).orElse(null))
                 .cache(context.find(Caches.class).map(caches -> caches.get(Cache.class, Cache::new)).orElse(null))
                 .build());

@@ -35,7 +35,7 @@ final class Group {
      * @return the row group's metadata
      */
     static RowGroup write(final Output output, final List<Field> fields, final List<SchemaElement> tops,
-                          final List<List<Object>> values, final int rows, final ParquetOptions options, final List<Indexes> sink) {
+            final List<List<Object>> values, final int rows, final ParquetOptions options, final List<Indexes> sink) {
         final var offset = output.position();
         final var chunks = new ArrayList<ColumnChunk>();
         for (var i = 0; i < fields.size(); i++) {
@@ -60,7 +60,7 @@ final class Group {
      * Writes one shredded nested leaf, PLAIN with its levels.
      */
     private static ColumnChunk leaf(final Output output, final Shredder.Leaf leaf, final ParquetOptions options,
-                                    final List<Indexes> sink) {
+            final List<Indexes> sink) {
         final var offset = output.position();
         final var pages = new Pages(output, options);
         final var metadata = pages.write(leaf.path(), leaf.type(), leaf.values(), Encoding.PLAIN, leaf.repetitions(),

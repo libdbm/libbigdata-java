@@ -1,10 +1,15 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.dataframe.DataFrame;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.dataframe.DataFrame;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -15,9 +20,11 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.stream.LongStream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Opening and disposing of an engine: dispose removes the spill directory, use after dispose fails, dispose is
@@ -72,8 +79,9 @@ class LifecycleTests {
     void testDisposeFailsFastWhenAnOperationIsPinned() {
         final var engine = ok(SQLEngine.open(EngineOptions.defaults()));
         ok(engine.register("t", ok(Table.of("t", List.of(ok(IntegerColumn.of("id", DataType.INT64,
-                LongStream.range(0, 5000).boxed().toList(), false))), new Schema(List.of(Field.of("id",
-                DataType.INT64, false)))))));
+                LongStream.range(0, 5000).boxed().toList(), false))), new Schema(List.of(
+                        Field.of("id",
+                                DataType.INT64, false)))))));
         // Read but neither drained nor closed: the stream is still in flight.
         final var batches = engine.stream("SELECT * FROM t");
         ok(batches.iterator().next());
@@ -106,8 +114,9 @@ class LifecycleTests {
         // session was removed, and its spill would make the directory again.
         final var base = Files.createDirectory(directory.resolve("spill"));
         final var rows = ok(Table.of("t", List.of(ok(IntegerColumn.of("id", DataType.INT64,
-                LongStream.range(0, 2000).boxed().toList(), false))), new Schema(List.of(Field.of("id",
-                DataType.INT64, false)))));
+                LongStream.range(0, 2000).boxed().toList(), false))), new Schema(List.of(
+                        Field.of("id",
+                                DataType.INT64, false)))));
         for (var round = 0; round < 25; round++) {
             final var engine = ok(SQLEngine.open(EngineOptions.builder().threshold(2048).directory(base).build()));
             ok(engine.register("t", rows));

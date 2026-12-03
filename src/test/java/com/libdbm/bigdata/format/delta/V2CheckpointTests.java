@@ -1,10 +1,10 @@
 package com.libdbm.bigdata.format.delta;
 
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.scan.ScanOptions;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import com.libdbm.bigdata.core.Kind;
-import com.libdbm.bigdata.scan.ScanOptions;
 
 import java.io.IOException;
 import java.net.URISyntaxException;
@@ -14,9 +14,12 @@ import java.util.List;
 import java.util.Objects;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static com.libdbm.bigdata.format.delta.FixtureTests.*;
+import static com.libdbm.bigdata.format.delta.FixtureTests.LOCAL;
+import static com.libdbm.bigdata.format.delta.FixtureTests.ids;
+import static com.libdbm.bigdata.format.delta.FixtureTests.location;
+import static com.libdbm.bigdata.format.delta.FixtureTests.read;
 import static com.libdbm.bigdata.sql.Results.failsWith;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * Tables delta-spark 4.1 wrote with {@code delta.checkpointPolicy=v2},

@@ -1,17 +1,21 @@
 package com.libdbm.bigdata.format.iceberg;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.RegisterExtension;
 import com.libdbm.bigdata.Measured;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Counters;
 import com.libdbm.bigdata.format.parquet.ParquetOptions;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.MemoryStorage;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.extension.RegisterExtension;
 
 import java.net.URISyntaxException;
 import java.nio.file.Path;
@@ -21,11 +25,13 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static com.libdbm.bigdata.format.iceberg.Handmade.*;
+import static com.libdbm.bigdata.format.iceberg.Handmade.field;
+import static com.libdbm.bigdata.format.iceberg.Handmade.file;
+import static com.libdbm.bigdata.format.iceberg.Handmade.table;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link IcebergReader#batches} and the projection of both reads, over hand-built tables and the pyiceberg fixture:
@@ -48,7 +54,7 @@ class BatchTests {
     private Handmade made;
 
     private static List<Result<Table, ErrorDetails>> drain(final IcebergReader reader, final MemoryStorage storage,
-                                                           final Location root, final int size, final ScanOptions scan) {
+            final Location root, final int size, final ScanOptions scan) {
         try (var batches = reader.batches(storage, root, size, scan)) {
             return batches.toList();
         }
@@ -80,8 +86,10 @@ class BatchTests {
      */
     private void files() {
         final var first = made.data("a.parquet", table(List.of(field("id", DataType.INT64, 1),
-                field("name", DataType.STRING, 2)), List.of(List.of(1L, 2L, 3L, 4L, 5L),
-                List.of("a", "b", "c", "d", "e"))), ParquetOptions.builder().rows(2).build());
+                field("name", DataType.STRING, 2)),
+                List.of(List.of(1L, 2L, 3L, 4L, 5L),
+                        List.of("a", "b", "c", "d", "e"))),
+                ParquetOptions.builder().rows(2).build());
         final var second = made.data("b.parquet", table(List.of(field("id", DataType.INT64, 1),
                 field("name", DataType.STRING, 2)), List.of(List.of(6L, 7L), List.of("f", "g"))));
         made.commit(FIELDS, "{}", List.of(file(first, 5), file(second, 2)));

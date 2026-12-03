@@ -1,9 +1,9 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.sql.internal.spill.Session;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.sql.internal.spill.Session;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -11,10 +11,12 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.function.BooleanSupplier;
 
+import static com.libdbm.bigdata.sql.Results.ok;
+import static com.libdbm.bigdata.sql.SortSpillTests.data;
+import static com.libdbm.bigdata.sql.SortSpillTests.engine;
+import static com.libdbm.bigdata.sql.SortSpillTests.files;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static com.libdbm.bigdata.sql.Results.ok;
-import static com.libdbm.bigdata.sql.SortSpillTests.*;
 
 /**
  * A stream of {@link SQLEngine#stream} dropped unclosed and collected ends its operation: its operators close, its

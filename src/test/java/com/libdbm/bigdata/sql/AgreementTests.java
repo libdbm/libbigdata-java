@@ -1,5 +1,15 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.Conversions;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.core.internal.Calendar;
+import com.libdbm.bigdata.format.parquet.ParquetOptions;
+import com.libdbm.bigdata.format.parquet.ParquetWriter;
+import com.libdbm.bigdata.storage.LocalStorage;
+import com.libdbm.bigdata.storage.Location;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
@@ -7,12 +17,6 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.core.internal.Calendar;
-import com.libdbm.bigdata.format.parquet.ParquetOptions;
-import com.libdbm.bigdata.format.parquet.ParquetWriter;
-import com.libdbm.bigdata.storage.LocalStorage;
-import com.libdbm.bigdata.storage.Location;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -24,14 +28,19 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Random;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import static com.libdbm.bigdata.sql.Results.ok;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
-import static com.libdbm.bigdata.sql.Results.ok;
 
 /**
  * The agreement suites with the {@code duckdb} command, for joins and for the time functions: the same statement over
@@ -329,8 +338,9 @@ class AgreementTests {
             out.add(new Case("TO_TIMESTAMP(EPOCH(ts))", micros("to_timestamp(epoch(ts))")));
             out.add(new Case("MAKE_DATE(YEAR(d), MONTH(d), DAY(d))", micros("make_date(year(d), month(d), day(d))")));
             out.add(new Case("MAKE_TIMESTAMP(YEAR(ts), MONTH(ts), DAY(ts), HOUR(ts), MINUTE(ts), "
-                    + "EXTRACT(microsecond FROM ts) / 1000000.0)", micros("make_timestamp(year(ts), month(ts), "
-                    + "day(ts), hour(ts), minute(ts), extract(microsecond FROM ts) / 1000000.0)")));
+                    + "EXTRACT(microsecond FROM ts) / 1000000.0)",
+                    micros("make_timestamp(year(ts), month(ts), "
+                            + "day(ts), hour(ts), minute(ts), extract(microsecond FROM ts) / 1000000.0)")));
             out.add(new Case("MAKE_TIME(HOUR(t), MINUTE(t), EXTRACT(microsecond FROM t) / 1000000.0)",
                     "make_time(hour(t), minute(t), extract(microsecond FROM t) / 1000000.0)"));
             out.add(new Case("LAST_DAY(d)", micros("last_day(d)")));

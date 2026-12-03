@@ -1,17 +1,40 @@
 package com.libdbm.bigdata.format.delta;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Ids;
 import com.libdbm.bigdata.core.internal.Malformed;
-import com.libdbm.bigdata.format.delta.DeltaLog.*;
-import com.libdbm.bigdata.format.delta.internal.*;
+import com.libdbm.bigdata.format.delta.DeltaLog.Action;
+import com.libdbm.bigdata.format.delta.DeltaLog.Add;
+import com.libdbm.bigdata.format.delta.DeltaLog.Metadata;
+import com.libdbm.bigdata.format.delta.DeltaLog.Protocol;
+import com.libdbm.bigdata.format.delta.DeltaLog.Remove;
+import com.libdbm.bigdata.format.delta.DeltaLog.Snapshot;
+import com.libdbm.bigdata.format.delta.internal.Commits;
+import com.libdbm.bigdata.format.delta.internal.Invariants;
+import com.libdbm.bigdata.format.delta.internal.Parts;
+import com.libdbm.bigdata.format.delta.internal.Schemas;
+import com.libdbm.bigdata.format.delta.internal.Statistics;
+import com.libdbm.bigdata.format.delta.internal.Times;
 import com.libdbm.bigdata.format.parquet.ParquetWriter;
 import com.libdbm.bigdata.scan.Invariant;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Storage;
 import com.libdbm.bigdata.util.JSON;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
@@ -40,7 +63,6 @@ public final class DeltaWriter {
 
     private static final String POLICY = "delta.checkpointPolicy";
 
-
     private final DeltaOptions options;
 
     /**
@@ -57,7 +79,7 @@ public final class DeltaWriter {
      * Runs {@code write}, removing the {@code staged} files when it fails before the coordinator returns.
      */
     private static Result<Long, ErrorDetails> run(final Commits commits, final List<String> staged,
-                                                  final Supplier<Result<Long, ErrorDetails>> write) {
+            final Supplier<Result<Long, ErrorDetails>> write) {
         try {
             final var outcome = Malformed.capture(write::get);
             if (!(outcome instanceof Ok<Result<Long, ErrorDetails>, ErrorDetails>(var committed))) {
@@ -105,7 +127,7 @@ public final class DeltaWriter {
         readers.add(V2);
         writers.add(V2);
         Metadata metadata = snapshot.metadata();
-        for (final var iterator = actions.iterator(); iterator.hasNext(); ) {
+        for (final var iterator = actions.iterator(); iterator.hasNext();) {
             final var action = iterator.next();
             if (action instanceof Metadata changed) {
                 metadata = changed;
@@ -191,7 +213,7 @@ public final class DeltaWriter {
      * {@code schema} in name, order or exact type, and a failed batch's own Err
      */
     public Result<Long, ErrorDetails> write(final Storage storage, final Location root, final Schema schema,
-                                            final Stream<Result<Table, ErrorDetails>> batches) {
+            final Stream<Result<Table, ErrorDetails>> batches) {
         Objects.requireNonNull(storage, "storage");
         Objects.requireNonNull(root, "root");
         Objects.requireNonNull(schema, "schema");
@@ -255,7 +277,7 @@ public final class DeltaWriter {
      * or once the write fails ({@link Parts} removes its own on a failure while writing).
      */
     private Result<Long, ErrorDetails> write(final Commits commits, final Schema schema,
-                                             final Stream<Result<Table, ErrorDetails>> batches, final List<String> staged) {
+            final Stream<Result<Table, ErrorDetails>> batches, final List<String> staged) {
         every(schema);
         marked(schema);
         final var start = start(commits);
@@ -357,7 +379,7 @@ public final class DeltaWriter {
      * after the protocol and table properties are checked.
      */
     private Result<Long, ErrorDetails> commit(final Commits commits, final Start start, final String incoming,
-                                              final List<Add> adds, final List<String> staged, final Consumer<Snapshot> verify) {
+            final List<Add> adds, final List<String> staged, final Consumer<Snapshot> verify) {
         final var root = commits.root();
         final var log = start.log();
         final var now = start.now();
@@ -424,7 +446,7 @@ public final class DeltaWriter {
      * as it exists, and returns its size.
      */
     private long stage(final Storage storage, final Location root, final String name, final Table table,
-                       final List<String> staged) {
+            final List<String> staged) {
         Malformed.unwrap(new ParquetWriter(options.parquet()).write(storage, Malformed.unwrap(root.child(name)),
                 table));
         staged.add(name);

@@ -14,7 +14,8 @@ import java.util.List;
  * @param counts each page's NULL count, or null when not written
  */
 public record ColumnIndex(List<Boolean> nulls, List<byte[]> mins, List<byte[]> maxes, int order, List<Long> counts)
-        implements Struct {
+        implements
+            Struct {
 
     /**
      * Read the index; one without a required field is {@code Malformed} (CORRUPT), naming those it lacks.

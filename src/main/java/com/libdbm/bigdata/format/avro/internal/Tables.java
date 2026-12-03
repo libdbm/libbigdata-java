@@ -1,13 +1,34 @@
 package com.libdbm.bigdata.format.avro.internal;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Decimal;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Columns;
 import com.libdbm.bigdata.core.internal.Malformed;
-import com.libdbm.bigdata.format.avro.internal.Type.*;
+import com.libdbm.bigdata.format.avro.internal.Type.Array;
 import com.libdbm.bigdata.format.avro.internal.Type.Enumeration;
+import com.libdbm.bigdata.format.avro.internal.Type.Fixed;
+import com.libdbm.bigdata.format.avro.internal.Type.Mapping;
+import com.libdbm.bigdata.format.avro.internal.Type.Member;
+import com.libdbm.bigdata.format.avro.internal.Type.Primitive;
+import com.libdbm.bigdata.format.avro.internal.Type.Reference;
+import com.libdbm.bigdata.format.avro.internal.Type.Struct;
+import com.libdbm.bigdata.format.avro.internal.Type.Union;
 import com.libdbm.bigdata.util.JSON;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
@@ -132,7 +153,7 @@ public final class Tables {
 
     // A record of fields; column names the top-level column in messages, null for the root.
     private static Map<String, Object> record(final String name, final String space, final String column,
-                                              final List<Field> fields) {
+            final List<Field> fields) {
         final var full = space == null ? name : space + "." + name;
         final var members = new ArrayList<Object>(fields.size());
         for (final var field : fields) {
@@ -434,8 +455,8 @@ public final class Tables {
             final var logical = primitive.logical() == null ? "" : primitive.logical();
             final var type = switch (logical) {
                 case "date" -> DataType.DATE;
-                case "timestamp-millis", "timestamp-micros", "local-timestamp-millis", "local-timestamp-micros" ->
-                        DataType.TIMESTAMP;
+                case "timestamp-millis", "timestamp-micros", "local-timestamp-millis",
+                        "local-timestamp-micros" -> DataType.TIMESTAMP;
                 case "time-millis", "time-micros" -> DataType.TIME;
                 case "uuid" -> physical == DataType.STRING ? DataType.UUID : physical;
                 // The decoder makes a decimal of bytes only; on another physical type the value is kept.

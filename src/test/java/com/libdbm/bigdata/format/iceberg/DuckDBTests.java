@@ -1,12 +1,5 @@
 package com.libdbm.bigdata.format.iceberg;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Tag;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import com.libdbm.bigdata.core.DataType;
 import com.libdbm.bigdata.core.Field;
 import com.libdbm.bigdata.core.Schema;
@@ -14,6 +7,13 @@ import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.io.IOException;
 import java.math.BigInteger;
@@ -21,16 +21,21 @@ import java.net.URISyntaxException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.LongStream;
 
+import static com.libdbm.bigdata.format.iceberg.DMLInteropTests.duckdb;
+import static com.libdbm.bigdata.sql.Results.ok;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
-import static com.libdbm.bigdata.format.iceberg.DMLInteropTests.duckdb;
-import static com.libdbm.bigdata.sql.Results.ok;
 
 /**
  * DuckDB's {@code iceberg} extension reading tables written here: a table partitioned by each transform,
@@ -100,8 +105,8 @@ class DuckDBTests {
             final var value = row.get(column);
             return switch (value) {
                 case null -> "NULL";
-                case Instant at when table.schema().field(column).orElseThrow().type() == DataType.DATE ->
-                        at.toString().substring(0, 10);
+                case Instant at when table.schema().field(column).orElseThrow().type() == DataType.DATE -> at.toString()
+                        .substring(0, 10);
                 case Instant at -> at.toString().replace('T', ' ').replace("Z", "+00");
                 default -> String.valueOf(value);
             };
@@ -165,7 +170,7 @@ class DuckDBTests {
                         DataType.STRING))),
                 Field.nested("m", DataType.MAP, List.of(Field.nested("key_value", DataType.STRUCT, List.of(
                         Field.of("key", DataType.STRING, false), Field.of("value", DataType.INT64))).withNullable(
-                        false))));
+                                false))));
         final var big = BigInteger.TEN.pow(37).subtract(BigInteger.ONE);
         return table(fields, List.of(
                 row("id", 1L, "b", true, "i32", (long) Integer.MIN_VALUE, "f32", 1.5, "f64", -0.0,
@@ -219,7 +224,8 @@ class DuckDBTests {
     private static List<String> rows(final Location root) {
         return ok(new IcebergReader(IcebergOptions.defaults()).read(LOCAL, root, ScanOptions.defaults())).rows()
                 .stream().sorted(Comparator.comparing(row -> (Long) row.get("id"))).map(row -> row.get("id") + "\t"
-                        + row.get("u") + "\tUUID").toList();
+                        + row.get("u") + "\tUUID")
+                .toList();
     }
 
     @BeforeEach
@@ -286,12 +292,12 @@ class DuckDBTests {
         final var root = at("every");
         ok(WRITER.write(LOCAL, root, every()));
         assertEquals(List.of(
-                        "1\ttrue\t-2147483648\t1.5\t-0.0\théllo \"q\"\t\\x00\\x01\\xFF\t2024-02-29\t09:15:00\t"
-                                + "2024-02-29 12:34:56.789012+00\t123.45\t9999999999999999999999999999999.999999\t[1, 2]\t"
-                                + "{'a': 1, 'z': x}\t{k=1}",
-                        "2\tNULL\tNULL\tNULL\tNULL\tNULL\tNULL\tNULL\tNULL\tNULL\tNULL\tNULL\tNULL\tNULL\tNULL",
-                        "3\tfalse\t2147483647\t-0.25\tnan\t\t\t1969-12-31\t23:59:59.000005\t1969-12-31 23:59:59.999999+00\t"
-                                + "-0.01\t-9999999999999999999999999999999.999999\t[]\t{'a': NULL, 'z': y}\t{}"),
+                "1\ttrue\t-2147483648\t1.5\t-0.0\théllo \"q\"\t\\x00\\x01\\xFF\t2024-02-29\t09:15:00\t"
+                        + "2024-02-29 12:34:56.789012+00\t123.45\t9999999999999999999999999999999.999999\t[1, 2]\t"
+                        + "{'a': 1, 'z': x}\t{k=1}",
+                "2\tNULL\tNULL\tNULL\tNULL\tNULL\tNULL\tNULL\tNULL\tNULL\tNULL\tNULL\tNULL\tNULL\tNULL",
+                "3\tfalse\t2147483647\t-0.25\tnan\t\t\t1969-12-31\t23:59:59.000005\t1969-12-31 23:59:59.999999+00\t"
+                        + "-0.01\t-9999999999999999999999999999999.999999\t[]\t{'a': NULL, 'z': y}\t{}"),
                 duckdb("SELECT COLUMNS(*)::VARCHAR FROM iceberg_scan('" + root.path() + "') ORDER BY id"));
     }
 

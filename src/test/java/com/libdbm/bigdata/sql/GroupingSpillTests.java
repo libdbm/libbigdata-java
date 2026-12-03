@@ -1,11 +1,16 @@
 package com.libdbm.bigdata.sql;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Err;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.sql.internal.MemoryManager;
 import com.libdbm.bigdata.sql.internal.PhysicalPlan;
@@ -14,22 +19,31 @@ import com.libdbm.bigdata.sql.internal.expression.Functions;
 import com.libdbm.bigdata.sql.internal.expression.PhysicalAggregateExpression;
 import com.libdbm.bigdata.sql.internal.expression.PhysicalColumnExpression;
 import com.libdbm.bigdata.sql.internal.physical.PhysicalAggregate;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.LongStream;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
 import static com.libdbm.bigdata.sql.SortSpillTests.files;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Each grouping set's table spills under the budget through the aggregate's partitions and answers as
@@ -68,8 +82,10 @@ class GroupingSpillTests {
     private static PhysicalAggregate rollup(final PhysicalPlan input, final long threshold) {
         return new PhysicalAggregate(input, List.of(new PhysicalColumnExpression("k", DataType.INT64, null)),
                 List.of(new PhysicalAggregateExpression("COUNT", null, false, null,
-                        Builtin.Signature.of(DataType.INT64)), new PhysicalAggregateExpression(Functions.GROUPING_SET,
-                        null, false, null, Builtin.Signature.of(DataType.INT64))), List.of("c", "s"),
+                        Builtin.Signature.of(DataType.INT64)),
+                        new PhysicalAggregateExpression(Functions.GROUPING_SET,
+                                null, false, null, Builtin.Signature.of(DataType.INT64))),
+                List.of("c", "s"),
                 List.of(List.of(0), List.of()), EngineOptions.builder().threshold(threshold).build());
     }
 
@@ -95,10 +111,10 @@ class GroupingSpillTests {
                     + "SELECT h, NULL, COUNT(*), SUM(v), 1 FROM t GROUP BY h UNION ALL "
                     + "SELECT NULL, NULL, COUNT(*), SUM(v), 3 FROM t"})
     void testEachSetSpillsAndAnswersAsAUnionOfPlainGroupings(final String sets, final String keys,
-                                                             final String union) throws IOException {
+            final String union) throws IOException {
         final var sql = "SELECT " + keys + ", COUNT(*), SUM(v), GROUPING(" + keys + ") FROM t GROUP BY " + sets;
         try (var roomy = ok(SQLEngine.open(EngineOptions.builder().unbounded(true).build()));
-             var engine = tight()) {
+                var engine = tight()) {
             ok(roomy.register("t", table(N)));
             final var want = GroupingPassTests.answer(roomy, union);
             assertEquals(want, GroupingPassTests.answer(roomy, sql), sets);
@@ -147,7 +163,7 @@ class GroupingSpillTests {
         final var sql = "SELECT g, h, COUNT(DISTINCT s) AS d, MAX(v) AS m FROM t GROUP BY ROLLUP (g, h) "
                 + "HAVING GROUPING(g, h) < 3";
         try (var roomy = ok(SQLEngine.open(EngineOptions.builder().unbounded(true).build()));
-             var engine = tight()) {
+                var engine = tight()) {
             ok(roomy.register("t", table(N)));
             assertEquals(GroupingPassTests.answer(roomy, sql), GroupingPassTests.answer(engine, sql));
         }
@@ -190,7 +206,7 @@ class GroupingSpillTests {
         try (var engine = ok(SQLEngine.open(EngineOptions.builder().directory(directory).unbounded(true)
                 .threshold(1 << 16).build()))) {
             ok(engine.register("b", ok(Table.of("b", List.of(ok(IntegerColumn.of("v", DataType.INT64,
-                            LongStream.range(0, 2_000_000).map(i -> i * 7919 % 2000003).boxed().toList(), false))),
+                    LongStream.range(0, 2_000_000).map(i -> i * 7919 % 2000003).boxed().toList(), false))),
                     new Schema(List.of(Field.of("v", DataType.INT64, true)))))));
             failsWith(engine.execute("SELECT v, v % 7 AS w, COUNT(*) AS n FROM b GROUP BY CUBE (v, v % 7)",
                     new ScanOptions(null, null, null, null, null), Duration.ofMillis(300)), Kind.TIMEOUT);
@@ -209,7 +225,7 @@ class GroupingSpillTests {
                 .toList())), 20000);
         Inputs.run(directory, manager, () -> {
             final var operator = plan.execute();
-            failsWith(operator.next(), Kind.IO, Inputs.FAILED);
+            failsWith(Malformed.caught(operator::next), Kind.IO, Inputs.FAILED);
             assertTrue(manager.used() > 0, "the groups are reserved");
             assertTrue(Inputs.spilled(directory) > 0, "the groups past the table's cap are spilled");
             operator.close();
@@ -240,7 +256,7 @@ class GroupingSpillTests {
     private String child(final String sql, final int limit) throws IOException, InterruptedException {
         final var java = ProcessHandle.current().info().command().orElseThrow();
         final var path = Stream.of(System.getProperty("java.class.path", ""),
-                        System.getProperty("jdk.module.path", ""))
+                System.getProperty("jdk.module.path", ""))
                 .flatMap(entries -> Arrays.stream(entries.split(File.pathSeparator)))
                 .filter(entry -> !entry.isEmpty()).collect(Collectors.joining(File.pathSeparator));
         final var outcome = directory.resolve("outcome-" + limit + ".txt");
@@ -279,7 +295,7 @@ class GroupingSpillTests {
             final var n = 40_000;
             final var names = List.of("a", "b", "c", "d");
             final var columns = names.stream().map(name -> (Column) ok(IntegerColumn.of(name, DataType.INT64,
-                            LongStream.range(0, n).map(i -> i * (name.charAt(0) * 31L) % 5000).boxed().toList(), false)))
+                    LongStream.range(0, n).map(i -> i * (name.charAt(0) * 31L) % 5000).boxed().toList(), false)))
                     .toList();
             final var table = ok(Table.of("t", columns, new Schema(names.stream()
                     .map(name -> Field.of(name, DataType.INT64, false)).toList())));

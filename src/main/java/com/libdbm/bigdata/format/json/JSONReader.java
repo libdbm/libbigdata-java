@@ -1,7 +1,16 @@
 package com.libdbm.bigdata.format.json;
 
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.core.internal.*;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.core.internal.Columns;
+import com.libdbm.bigdata.core.internal.Copies;
+import com.libdbm.bigdata.core.internal.Encodings;
+import com.libdbm.bigdata.core.internal.Ending;
+import com.libdbm.bigdata.core.internal.Limits;
 import com.libdbm.bigdata.format.json.internal.Selection;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.Input;
@@ -18,7 +27,13 @@ import java.nio.charset.CharacterCodingException;
 import java.nio.charset.Charset;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.Spliterator;
+import java.util.Spliterators;
 import java.util.function.IntFunction;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
@@ -191,7 +206,7 @@ public final class JSONReader {
         }
         if (options.maxBytes() != null && text.length() > options.maxBytes()) {
             return Result.fail(Kind.LIMIT, "JSON exceeds maxBytes=" + options.maxBytes()
-                    + "; pass maxBytes: null to allow it");
+                    + "; pass ScanOptions.builder().maxBytes(null) to allow it");
         }
         // The layout is read from the content, as DuckDB's format = auto reads it.
         final var found = new Lists(records, this.options);
@@ -201,8 +216,8 @@ public final class JSONReader {
             return parsed.cast();
         }
         if (options.maxRows() != null && found.rows() > options.maxRows()) {
-            return Result.fail(Kind.LIMIT, "JSON exceeds maxRows=" + options.maxRows() + "; pass maxRows: null to "
-                    + "allow it or use batches for bounded-memory streaming");
+            return Result.fail(Kind.LIMIT, "JSON exceeds maxRows=" + options.maxRows() + "; pass "
+                    + "ScanOptions.builder().maxRows(null) to allow it or use batches for bounded-memory streaming");
         }
         if (options.filter() == null) {
             return table(found, options);
@@ -253,7 +268,8 @@ public final class JSONReader {
                 text.append(buffer, 0, read);
                 if (options.maxBytes() != null && text.length() > options.maxBytes()) {
                     return Result.fail(Kind.LIMIT, "JSON stream exceeds maxBytes=" + options.maxBytes()
-                            + "; pass maxBytes: null to allow it or use batches for bounded-memory streaming");
+                            + "; pass ScanOptions.builder().maxBytes(null) to allow it or use batches for "
+                            + "bounded-memory streaming");
                 }
             }
         } catch (final CharacterCodingException error) {
@@ -279,7 +295,7 @@ public final class JSONReader {
      * @return the table, or an Err of kind MISSING for an absent file, or as {@link #read(String, ScanOptions)} fails
      */
     public Result<Table, ErrorDetails> read(final Storage storage, final Location location,
-                                            final ScanOptions options) {
+            final ScanOptions options) {
         final var checked = this.options.check();
         if (!checked.ok()) {
             return checked.cast();
@@ -313,7 +329,7 @@ public final class JSONReader {
         var rows = 0L;
         var bytes = 0L;
         try (var batches = batches(storage, location, SIZE, streamed, null)) {
-            for (final var iterator = batches.iterator(); iterator.hasNext(); ) {
+            for (final var iterator = batches.iterator(); iterator.hasNext();) {
                 final var batch = iterator.next();
                 if (!(batch instanceof Ok<Table, ErrorDetails>(var read))) {
                     return batch;
@@ -330,7 +346,8 @@ public final class JSONReader {
                 bytes += table.memory();
                 if (Limits.over(bytes, options.maxBytes())) {
                     return Result.fail(Kind.LIMIT, "JSON exceeds maxBytes=" + options.maxBytes() + "; pass "
-                            + "maxBytes: null to allow it or use batches for bounded-memory streaming");
+                            + "ScanOptions.builder().maxBytes(null) to allow it or use batches for "
+                            + "bounded-memory streaming");
                 }
                 if (options.maxRows() != null && rows > options.maxRows()) {
                     return Result.fail(Kind.LIMIT, "JSON exceeds maxRows=" + options.maxRows() + "; pass maxRows: "
@@ -364,10 +381,10 @@ public final class JSONReader {
      * {@link JSONOptions#check} are its only element, and {@code expand} is an Err of kind UNSUPPORTED
      */
     public Stream<Result<Table, ErrorDetails>> batches(final Storage storage, final Location location, final int size,
-                                                       final ScanOptions options, final Schema schema) {
-        if (size < 1) {
-            // Bad caller input is an Err, never thrown.
-            return Stream.of(Result.fail(Kind.INVALID, "The batch size must be at least 1: " + size));
+            final ScanOptions options, final Schema schema) {
+        final var sized = Limits.batch(size);
+        if (!sized.ok()) {
+            return Stream.of(sized.cast());
         }
         final var checked = this.options.check();
         if (!checked.ok()) {
@@ -399,9 +416,9 @@ public final class JSONReader {
         // The file is closed when the batches end or fail, or the stream is closed, whichever is first.
         final var batches = Ending.of(new Batches(this.options, location, records, raw, where, lined, size,
                 options.projection(), schema, options.limit()), () -> {
-            chunks.close();
-            input.close();
-        });
+                    chunks.close();
+                    input.close();
+                });
         return StreamSupport.stream(Spliterators.spliteratorUnknownSize(batches, Spliterator.ORDERED), false)
                 .onClose(batches::release);
     }

@@ -1,15 +1,20 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.storage.LocalStorage;
+import com.libdbm.bigdata.storage.Location;
+import com.libdbm.bigdata.storage.MemoryStorage;
+import com.libdbm.bigdata.storage.Mount;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.storage.LocalStorage;
-import com.libdbm.bigdata.storage.Location;
-import com.libdbm.bigdata.storage.MemoryStorage;
-import com.libdbm.bigdata.storage.Mount;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -20,8 +25,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static com.libdbm.bigdata.sql.Results.*;
+import static com.libdbm.bigdata.sql.Results.err;
+import static com.libdbm.bigdata.sql.Results.failsWith;
+import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The path sandbox: which file paths SQL may read, symlinks inside a sandbox, then mounts of a {@link MemoryStorage}.
@@ -61,7 +70,7 @@ class SandboxTests {
     void testDefaultDenyRejectsAnAbsolutePath() {
         try (var engine = open(EngineOptions.defaults())) {
             assertEquals("Access denied: \"/etc/hosts\" resolves outside every mount root (mount its storage, or set "
-                            + "allowExternalPaths to reach outside a mount root)",
+                    + "allowExternalPaths to reach outside a mount root)",
                     failsWith(engine.execute("SELECT * FROM '/etc/hosts'"), Kind.DENIED).message());
         }
     }
@@ -252,10 +261,10 @@ class SandboxTests {
         void testALocationOutsideTheMountRootIsDenied() {
             try (var engine = engine(false)) {
                 assertEquals("Access denied: \"mem://store/other.csv\" resolves outside every mount root (mount its "
-                                + "storage, or set allowExternalPaths to reach outside a mount root)",
+                        + "storage, or set allowExternalPaths to reach outside a mount root)",
                         failsWith(engine.execute("SELECT * FROM 'mem://store/other.csv'"), Kind.DENIED).message());
                 assertEquals("Access denied: \"../other.csv\" resolves outside mem://store/root (mount its storage, or"
-                                + " set allowExternalPaths to reach outside a mount root)",
+                        + " set allowExternalPaths to reach outside a mount root)",
                         failsWith(engine.execute("SELECT * FROM '../other.csv'"), Kind.DENIED).message());
             }
         }
@@ -273,7 +282,7 @@ class SandboxTests {
         void testAPathNamingAnUnmountedStorageIsDenied() {
             try (var engine = engine(false)) {
                 assertEquals("Access denied: \"mem://elsewhere/x.csv\" names no mounted storage (mount its storage, "
-                                + "or set allowExternalPaths to reach outside a mount root)",
+                        + "or set allowExternalPaths to reach outside a mount root)",
                         failsWith(engine.execute("SELECT * FROM 'mem://elsewhere/x.csv'"), Kind.DENIED).message());
                 failsWith(engine.execute("SELECT * FROM '/etc/hosts'"), Kind.DENIED, "names no mounted storage");
             }

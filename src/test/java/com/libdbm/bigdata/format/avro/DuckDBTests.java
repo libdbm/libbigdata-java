@@ -1,11 +1,5 @@
 package com.libdbm.bigdata.format.avro;
 
-import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import com.libdbm.bigdata.core.Decimal;
 import com.libdbm.bigdata.core.Field;
 import com.libdbm.bigdata.core.Result;
@@ -13,6 +7,12 @@ import com.libdbm.bigdata.core.Schema;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -24,15 +24,19 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import static com.libdbm.bigdata.sql.Results.ok;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
-import static com.libdbm.bigdata.sql.Results.ok;
 
 /**
  * DuckDB's {@code read_avro} (its {@code avro} extension, through the {@code duckdb} command) against this module:
@@ -263,14 +267,14 @@ class DuckDBTests {
         final var columns = "b, i, l, f, d, hex(\"by\"), hex(fx), s, e, u, dt, tsm, tsu, tm, tu, arr, m, rec, n, ni, "
                 + "nn, na";
         assertEquals(List.of(
-                        "true\t7\t1099511627776\t1.5\t2.25\t0102\t09080706\ttext\tGREEN\t"
-                                + "00000000-0000-0000-0000-000000000001\t2024-03-01\t2024-03-01 12:34:56.789\t"
-                                + "2024-03-01 12:34:56.789012\t12:34:56.789\t12:34:56.789012\t[1, 2, 3]\t{k=0.5}\t"
-                                + "{'x': 4, 'y': why}\tNULL\t5\tNULL\t[1, NULL]",
-                        "true\t7\t1099511627776\t1.5\t2.25\t0102\t09080706\ttext\tGREEN\t"
-                                + "00000000-0000-0000-0000-000000000001\t2024-03-01\t2024-03-01 12:34:56.789\t"
-                                + "2024-03-01 12:34:56.789012\t12:34:56.789\t12:34:56.789012\t[1, 2, 3]\t{k=0.5}\t"
-                                + "{'x': 4, 'y': NULL}\tNULL\tNULL\tNULL\tNULL"),
+                "true\t7\t1099511627776\t1.5\t2.25\t0102\t09080706\ttext\tGREEN\t"
+                        + "00000000-0000-0000-0000-000000000001\t2024-03-01\t2024-03-01 12:34:56.789\t"
+                        + "2024-03-01 12:34:56.789012\t12:34:56.789\t12:34:56.789012\t[1, 2, 3]\t{k=0.5}\t"
+                        + "{'x': 4, 'y': why}\tNULL\t5\tNULL\t[1, NULL]",
+                "true\t7\t1099511627776\t1.5\t2.25\t0102\t09080706\ttext\tGREEN\t"
+                        + "00000000-0000-0000-0000-000000000001\t2024-03-01\t2024-03-01 12:34:56.789\t"
+                        + "2024-03-01 12:34:56.789012\t12:34:56.789\t12:34:56.789012\t[1, 2, 3]\t{k=0.5}\t"
+                        + "{'x': 4, 'y': NULL}\tNULL\tNULL\tNULL\tNULL"),
                 duckdb("SELECT " + columns + " FROM read_avro('" + location.path() + "')"));
         // The decimals DuckDB reads as their two's-complement bytes, as written.
         assertEquals(List.of("CFC7\t00AB54A98CEB1F0AD2\t7B", "CFC7\t00AB54A98CEB1F0AD2\tNULL"),

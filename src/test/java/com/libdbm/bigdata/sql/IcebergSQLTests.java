@@ -1,28 +1,40 @@
 package com.libdbm.bigdata.sql;
 
-import org.junit.jupiter.api.*;
-import org.junit.jupiter.api.extension.RegisterExtension;
-import org.junit.jupiter.api.io.TempDir;
 import com.libdbm.bigdata.Measured;
 import com.libdbm.bigdata.core.DataType;
 import com.libdbm.bigdata.core.Field;
 import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Counters;
-import com.libdbm.bigdata.format.iceberg.*;
+import com.libdbm.bigdata.format.iceberg.IcebergBackend;
+import com.libdbm.bigdata.format.iceberg.IcebergCatalog;
+import com.libdbm.bigdata.format.iceberg.IcebergMutations;
+import com.libdbm.bigdata.format.iceberg.IcebergOptions;
+import com.libdbm.bigdata.format.iceberg.IcebergReader;
+import com.libdbm.bigdata.format.iceberg.IcebergWriter;
 import com.libdbm.bigdata.format.parquet.ParquetOptions;
 import com.libdbm.bigdata.format.parquet.ParquetWriter;
 import com.libdbm.bigdata.scan.Context;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.LocalCatalog;
 import com.libdbm.bigdata.storage.Location;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
 import java.util.List;
 import java.util.stream.IntStream;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static com.libdbm.bigdata.sql.DeltaSQLTests.*;
+import static com.libdbm.bigdata.sql.DeltaSQLTests.LOCAL;
+import static com.libdbm.bigdata.sql.DeltaSQLTests.row;
+import static com.libdbm.bigdata.sql.DeltaSQLTests.table;
+import static com.libdbm.bigdata.sql.DeltaSQLTests.writable;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * SQL reads and DML on Iceberg tables, through the engine and the {@code iceberg} format's mutations: SQL UPDATE,
@@ -129,7 +141,8 @@ class IcebergSQLTests {
         final var result = ok(engine.execute("INSERT INTO '" + root + "' VALUES (5, 'v', 2), (6, NULL, 0)"));
         assertEquals(1L, DMLTests.version(result));
         assertEquals(List.of("0 n0 0", "1 n1 1", "5 v 2", "6 null 0"), lines());
-        @SuppressWarnings("unchecked") final var snapshots = (List<Object>) ok(IcebergCatalog.filesystem().current(LOCAL, at, false)).orElseThrow()
+        @SuppressWarnings("unchecked")
+        final var snapshots = (List<Object>) ok(IcebergCatalog.filesystem().current(LOCAL, at, false)).orElseThrow()
                 .json().get("snapshots");
         assertEquals(2, snapshots.size());
     }

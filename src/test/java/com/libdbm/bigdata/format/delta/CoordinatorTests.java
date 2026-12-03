@@ -1,9 +1,5 @@
 package com.libdbm.bigdata.format.delta;
 
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
 import com.libdbm.bigdata.core.ErrorDetails;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Result;
@@ -11,8 +7,17 @@ import com.libdbm.bigdata.format.delta.DeltaLog.Action;
 import com.libdbm.bigdata.format.delta.DeltaLog.Add;
 import com.libdbm.bigdata.format.delta.DeltaLog.Metadata;
 import com.libdbm.bigdata.format.delta.DeltaLog.Protocol;
-import com.libdbm.bigdata.storage.*;
+import com.libdbm.bigdata.storage.Fault;
+import com.libdbm.bigdata.storage.LocalCatalog;
+import com.libdbm.bigdata.storage.LocalStorage;
+import com.libdbm.bigdata.storage.Location;
+import com.libdbm.bigdata.storage.MemoryStorage;
+import com.libdbm.bigdata.storage.Storage;
 import com.libdbm.bigdata.storage.internal.StorageInternals;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -27,10 +32,12 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.format.delta.FixtureTests.LOCAL;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The commit coordinators ({@link DeltaCoordinator}), with hand-built actions: retries then CONFLICT, a lost
@@ -220,8 +227,9 @@ class CoordinatorTests {
                         + "on mem storage");
         final var catalog = new LocalCatalog(Location.file(directory.resolve("registry.json").toString()));
         failsWith(DeltaCoordinator.catalog(catalog, DeltaCoordinator.filesystem(16)).commit(log, build(asked),
-                "append"), Kind.UNSUPPORTED, "Delta commit coordination by a local catalog needs a local table; "
-                + "mem://test/table is on mem storage");
+                "append"), Kind.UNSUPPORTED,
+                "Delta commit coordination by a local catalog needs a local table; "
+                        + "mem://test/table is on mem storage");
         assertEquals(List.of(), asked);
     }
 
@@ -239,9 +247,10 @@ class CoordinatorTests {
             ok(new DeltaWriter(DeltaOptions.defaults()).write(storage, ROOT, WriterTests.only(1)));
             contended.set(true);
             failsWith(new DeltaWriter(DeltaOptions.builder().coordinator(DeltaCoordinator.filesystem(0)).build())
-                    .write(storage, ROOT, WriterTests.only(2)), Kind.CONFLICT, "Delta append aborted after 0 commit "
-                    + "conflicts on mem://test/table; the last: Delta commit 1 already claimed by a "
-                    + "concurrent writer (taken)");
+                    .write(storage, ROOT, WriterTests.only(2)), Kind.CONFLICT,
+                    "Delta append aborted after 0 commit "
+                            + "conflicts on mem://test/table; the last: Delta commit 1 already claimed by a "
+                            + "concurrent writer (taken)");
             // Its data file is cleaned up rather than left as an orphan.
             assertEquals(1, parts(storage, ROOT));
         }
@@ -287,7 +296,7 @@ class CoordinatorTests {
             final var catalog = new LocalCatalog(Location.file(directory.resolve("registry.json").toString()));
             // Raw, the writer would take this for a failure before the publish and remove the staged files.
             failsWith(new DeltaWriter(DeltaOptions.builder().coordinator(DeltaCoordinator.catalog(catalog,
-                            DeltaCoordinator.filesystem(16))).build()).write(LOCAL, local(), WriterTests.only(1, 2, 3)),
+                    DeltaCoordinator.filesystem(16))).build()).write(LOCAL, local(), WriterTests.only(1, 2, 3)),
                     Kind.INDETERMINATE);
             // The commit published and its data files survive.
             assertEquals(List.of(0L), ok(new DeltaLog(LOCAL, local()).versions()));

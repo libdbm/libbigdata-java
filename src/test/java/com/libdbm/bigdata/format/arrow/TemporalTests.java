@@ -1,8 +1,13 @@
 package com.libdbm.bigdata.format.arrow;
 
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.Conversions;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.format.arrow.internal.Declared;
 import com.libdbm.bigdata.format.arrow.internal.Encoder;
@@ -11,6 +16,8 @@ import com.libdbm.bigdata.format.arrow.internal.Messages.Node;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
 
 import java.math.BigInteger;
 import java.net.URISyntaxException;
@@ -21,11 +28,15 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static com.libdbm.bigdata.format.arrow.DecoderTests.*;
+import static com.libdbm.bigdata.format.arrow.DecoderTests.declared;
+import static com.libdbm.bigdata.format.arrow.DecoderTests.decode;
+import static com.libdbm.bigdata.format.arrow.DecoderTests.little;
+import static com.libdbm.bigdata.format.arrow.DecoderTests.slices;
+import static com.libdbm.bigdata.format.arrow.DecoderTests.trip;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * Temporal and decimal columns through {@link Encoder} and the decoder: DATE in days or milliseconds (a date with no
@@ -201,8 +212,9 @@ class TemporalTests {
             // At the decoder level, timestamp[ns] truncates toward zero.
             final var field = Field.of("a", DataType.TIMESTAMP, true);
             assertEquals(List.of(Instant.parse("1970-01-01T00:00:01.000001Z"), Instant.parse("1970-01-01T00:00:00Z"),
-                    Instant.parse("1969-12-31T23:59:59.999999Z")), ok(read(crafted(field, Declared.TIMESTAMP, 0,
-                    Declared.NANOSECOND), 8, 1_000_001_999L, -999L, -1_999L)).values());
+                    Instant.parse("1969-12-31T23:59:59.999999Z")),
+                    ok(read(crafted(field, Declared.TIMESTAMP, 0,
+                            Declared.NANOSECOND), 8, 1_000_001_999L, -999L, -1_999L)).values());
         }
 
         @Test

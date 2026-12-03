@@ -4,6 +4,7 @@ import com.libdbm.bigdata.core.ErrorDetails;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.core.internal.Ids;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.sql.EngineOptions;
 import com.libdbm.bigdata.sql.internal.spill.Session;
 import com.libdbm.bigdata.sql.internal.spill.SpillBudget;
@@ -34,8 +35,9 @@ public final class Runner {
     }
 
     /**
-     * Run {@code body}, reporting anything it throws as an Err. Internal code returns its failures, so a throw here is
-     * a programming error; it is logged with its stack trace and reported as {@link Kind#INVALID}
+     * Run {@code body}, reporting anything it throws as an Err. A {@link Malformed} is a failure internal code throws
+     * rather than returns, reported as its own details. Any other throw is a programming error; it is logged with its
+     * stack trace and reported as {@link Kind#INVALID}
      * ({@link Kind#UNSUPPORTED} for an {@link UnsupportedOperationException}). The library's own exceptions
      * ({@link IllegalArgumentException}, {@link IllegalStateException}, an {@link IndexOutOfBoundsException}, and those
      * {@link ErrorDetails#of} maps by type) keep their text; any other (a {@link ClassCastException}, a
@@ -50,6 +52,8 @@ public final class Runner {
     public static <T> Result<T, ErrorDetails> report(final Supplier<Result<T, ErrorDetails>> body) {
         try {
             return body.get();
+        } catch (final Malformed error) {
+            return Result.err(error.details());
         } catch (final RuntimeException error) {
             LOGGER.warn("Failed with {}", error, error);
             return Result.err(describe(error));
@@ -165,7 +169,7 @@ public final class Runner {
      * @return what {@code body} returns
      */
     public static <T> Result<T, ErrorDetails> session(final EngineOptions options,
-                                                      final Supplier<Result<T, ErrorDetails>> body) {
+            final Supplier<Result<T, ErrorDetails>> body) {
         try (var scope = scope(options)) {
             return scope.run(body);
         }

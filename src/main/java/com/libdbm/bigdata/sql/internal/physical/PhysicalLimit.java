@@ -1,11 +1,24 @@
 package com.libdbm.bigdata.sql.internal.physical;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
 import com.libdbm.bigdata.core.internal.Limits;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.sql.EngineOptions;
-import com.libdbm.bigdata.sql.internal.*;
+import com.libdbm.bigdata.sql.internal.Batch;
+import com.libdbm.bigdata.sql.internal.Deadline;
+import com.libdbm.bigdata.sql.internal.MemoryManager;
+import com.libdbm.bigdata.sql.internal.Operator;
+import com.libdbm.bigdata.sql.internal.PhysicalPlan;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalLong;
 
 /**
  * LIMIT and OFFSET. The first {@code offset} rows are skipped, then at most {@code limit} are yielded, and the input is
@@ -23,7 +36,8 @@ import java.util.*;
  * @param options the engine's settings, for the caps and the memory budget of a percentage
  */
 public record PhysicalLimit(PhysicalPlan input, Long limit, Long offset, Double percent, EngineOptions options)
-        implements PhysicalPlan {
+        implements
+            PhysicalPlan {
 
     /**
      * Checks the components. Throws {@link IllegalArgumentException} for a negative limit or offset, or a percentage
@@ -96,10 +110,7 @@ public record PhysicalLimit(PhysicalPlan input, Long limit, Long offset, Double 
                 return checked.cast();
             }
             if (limited == null) {
-                final var read = read();
-                if (!read.ok()) {
-                    return read.cast();
-                }
+                Malformed.unwrap(read());
             }
             return limited.next();
         }
@@ -114,29 +125,20 @@ public record PhysicalLimit(PhysicalPlan input, Long limit, Long offset, Double 
             var rows = 0L;
             var held = 0L;
             while (true) {
-                final var pulled = input.next();
-                if (!(pulled instanceof Ok<Optional<Batch>, ErrorDetails>(var next))) {
-                    return pulled.cast();
-                }
+                final var next = Malformed.unwrap(input.next());
                 if (next.isEmpty()) {
                     break;
                 }
                 final var batch = next.get();
                 rows += batch.rows();
                 held += batch.memory();
-                final var capped = Limits.enforce(rows, held, options.maxMaterializedRows(), bytes,
-                        "LIMIT percent input");
-                if (!capped.ok()) {
-                    return capped;
-                }
+                Malformed.unwrap(Limits.enforce(rows, held, options.maxMaterializedRows(), bytes,
+                        "LIMIT percent input"));
                 if (!reservation.reserve(batch.memory())) {
                     return Result.fail(Kind.LIMIT, "LIMIT percent input exceeds the memory budget");
                 }
                 batches.add(batch);
-                final var deadline = Deadline.check();
-                if (!deadline.ok()) {
-                    return deadline;
-                }
+                Malformed.unwrap(Deadline.check());
             }
             limited = new Limiter(new Replay(plan.schema(), batches.iterator()),
                     (long) Math.floor(rows * plan.percent() / 100),

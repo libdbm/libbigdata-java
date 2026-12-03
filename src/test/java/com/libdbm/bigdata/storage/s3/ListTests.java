@@ -1,26 +1,28 @@
 package com.libdbm.bigdata.storage.s3;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import com.libdbm.bigdata.core.Err;
 import com.libdbm.bigdata.core.ErrorDetails;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.storage.Entry;
 import com.libdbm.bigdata.storage.s3.internal.Reply;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.time.Instant;
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.err;
 import static com.libdbm.bigdata.sql.Results.ok;
 import static com.libdbm.bigdata.storage.s3.FakeS3.at;
 import static com.libdbm.bigdata.storage.s3.ReadTests.bytes;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Tests the listing of an {@link S3Storage}: its entries, pages and errors mapped to kinds, and keys decoded only when
@@ -163,7 +165,7 @@ class ListTests {
                     + "<ListBucketResult></ListBucketResult>"));
             final var listed = first(storage);
             assertEquals(Kind.IO, listed.kind());
-            assertTrue(listed.message().contains("DTD"));
+            assertTrue(listed.message().contains("DOCTYPE is disallowed"), listed.message());
         }
     }
 

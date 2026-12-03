@@ -1,6 +1,11 @@
 package com.libdbm.bigdata.sql.internal.expression;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.sql.internal.Batch;
 import com.libdbm.bigdata.sql.internal.BoolMask;
 import com.libdbm.bigdata.sql.internal.Kernels;
@@ -22,7 +27,7 @@ import java.util.Set;
  * @param children  the nested children, empty for a scalar
  */
 public record PhysicalColumnExpression(String name, DataType type, String qualifier, Integer precision,
-                                       Integer scale, List<Field> children) implements PhysicalExpression {
+        Integer scale, List<Field> children) implements PhysicalExpression {
 
     /**
      * Checks the name and type and copies the children.

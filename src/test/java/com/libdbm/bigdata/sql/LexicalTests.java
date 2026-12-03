@@ -1,18 +1,25 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Decimal;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import com.libdbm.bigdata.core.*;
 
 import java.math.BigInteger;
 import java.util.Arrays;
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Lexical forms run through the engine: float literals, keyword whitespace, double-quoted identifiers and comments
@@ -120,9 +127,9 @@ class LexicalTests {
 
     private void quoted() {
         ok(engine.register("t", ok(Table.of("t", List.of(
-                        ok(IntegerColumn.of("id", DataType.INT64, List.of(1L, 2L), false)),
-                        ok(ListColumn.of("name", DataType.STRING, List.of("a", "b"), true)),
-                        ok(ListColumn.of("two words", DataType.STRING, List.of("x", "y"), true))),
+                ok(IntegerColumn.of("id", DataType.INT64, List.of(1L, 2L), false)),
+                ok(ListColumn.of("name", DataType.STRING, List.of("a", "b"), true)),
+                ok(ListColumn.of("two words", DataType.STRING, List.of("x", "y"), true))),
                 new Schema(List.of(Field.of("id", DataType.INT64), Field.of("name", DataType.STRING),
                         Field.of("two words", DataType.STRING)))))));
     }

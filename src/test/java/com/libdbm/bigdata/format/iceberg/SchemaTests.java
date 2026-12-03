@@ -1,22 +1,35 @@
 package com.libdbm.bigdata.format.iceberg;
 
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.internal.Malformed;
+import com.libdbm.bigdata.format.iceberg.internal.Schemas;
+import com.libdbm.bigdata.util.JSON;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.core.internal.Malformed;
-import com.libdbm.bigdata.format.iceberg.internal.Schemas;
-import com.libdbm.bigdata.util.JSON;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link Schemas}: nested schemas, field-id preservation, the decimal schema mapping, every type both ways against
@@ -72,7 +85,7 @@ class SchemaTests {
         final var ids = new ArrayList<String>();
         for (final var field : built.schema().fields()) {
             ids.add(field.name() + ":" + field.id() + field.children().stream().map(child -> child.name() + ":"
-                            + child.id() + child.children().stream().map(inner -> inner.name() + ":" + inner.id()).toList())
+                    + child.id() + child.children().stream().map(inner -> inner.name() + ":" + inner.id()).toList())
                     .toList());
         }
         // The id-stamped schema: depth first, the key_value struct with no id.
@@ -160,7 +173,7 @@ class SchemaTests {
                 Field.nested("element", DataType.MAP, List.of(entry)))), Field.of("after", DataType.INT32)));
         final var built = Schemas.build(schema, 0, Map.of(), 0);
         assertEquals("{deep=1, deep.element=2, deep.element.key=3, deep.element.value=4, deep.element.value.ds=5, "
-                        + "deep.element.value.ds.element=6, deep.element.value.x=7, after=8}",
+                + "deep.element.value.ds.element=6, deep.element.value.x=7, after=8}",
                 Schemas.ids(built.json()).toString());
         final var back = Schemas.parse(built.json());
         final var map = back.fields().getFirst().children().getFirst();
@@ -183,7 +196,7 @@ class SchemaTests {
     @ValueSource(strings = {"variant", "geometry", "geography", "unknown", "interval", "geometry(srid:4326)"})
     void testAVersion3OrUnknownTypeIsUnsupportedNamingTheColumn(final String type) {
         failsWith(parsed("[{\"id\":1,\"name\":\"s\",\"required\":false,\"type\":{\"type\":\"struct\",\"fields\":"
-                        + "[{\"id\":2,\"name\":\"v\",\"required\":false,\"type\":\"" + type + "\"}]}}]"), Kind.UNSUPPORTED,
+                + "[{\"id\":2,\"name\":\"v\",\"required\":false,\"type\":\"" + type + "\"}]}}]"), Kind.UNSUPPORTED,
                 "Unsupported Iceberg type \"" + type + "\" for column \"s.v\"");
     }
 
@@ -194,7 +207,7 @@ class SchemaTests {
     @ValueSource(strings = {"decimal", "decimal(10)", "decimal(10,", "fixed", "fixed[x]", "fixed[]"})
     void testAMalformedDecimalOrFixedIsCorruptNamingTheColumn(final String type) {
         failsWith(parsed("[{\"id\":1,\"name\":\"s\",\"required\":false,\"type\":{\"type\":\"struct\",\"fields\":"
-                        + "[{\"id\":2,\"name\":\"v\",\"required\":false,\"type\":\"" + type + "\"}]}}]"), Kind.CORRUPT,
+                + "[{\"id\":2,\"name\":\"v\",\"required\":false,\"type\":\"" + type + "\"}]}}]"), Kind.CORRUPT,
                 "Malformed Iceberg type \"" + type + "\" for column \"s.v\"");
     }
 
@@ -254,13 +267,13 @@ class SchemaTests {
         assertEquals("{id=1, m=4, m.key=5, m.value=6, info=7, info.a=8, info.b=9, d=10, t=11, n=12}",
                 reuse.toString());
         assertEquals("{\"type\":\"struct\",\"schema-id\":1,\"fields\":["
-                        + "{\"id\":1,\"name\":\"id\",\"required\":true,\"type\":\"long\"},"
-                        + "{\"id\":13,\"name\":\"tags\",\"required\":false,\"type\":{\"type\":\"list\",\"element-id\":14,"
-                        + "\"element-required\":false,\"element\":\"string\"}},"
-                        + "{\"id\":7,\"name\":\"info\",\"required\":false,\"type\":{\"type\":\"struct\",\"fields\":["
-                        + "{\"id\":8,\"name\":\"a\",\"required\":false,\"type\":\"long\"},"
-                        + "{\"id\":9,\"name\":\"b\",\"required\":false,\"type\":\"string\"}]}},"
-                        + "{\"id\":15,\"name\":\"z\",\"required\":false,\"type\":\"string\"}]}",
+                + "{\"id\":1,\"name\":\"id\",\"required\":true,\"type\":\"long\"},"
+                + "{\"id\":13,\"name\":\"tags\",\"required\":false,\"type\":{\"type\":\"list\",\"element-id\":14,"
+                + "\"element-required\":false,\"element\":\"string\"}},"
+                + "{\"id\":7,\"name\":\"info\",\"required\":false,\"type\":{\"type\":\"struct\",\"fields\":["
+                + "{\"id\":8,\"name\":\"a\",\"required\":false,\"type\":\"long\"},"
+                + "{\"id\":9,\"name\":\"b\",\"required\":false,\"type\":\"string\"}]}},"
+                + "{\"id\":15,\"name\":\"z\",\"required\":false,\"type\":\"string\"}]}",
                 JSON.write(Schemas.build(incoming, 1, reuse, 12).json()));
     }
 
@@ -319,7 +332,7 @@ class SchemaTests {
             assertTrue(Schemas.same(table, Set.of(), new Schema(List.of(Field.of("a", core)))), type);
         }
         failsWith(Malformed.capture(() -> Schemas.same(json("{\"fields\":[{\"id\":1,\"name\":\"a\",\"type\":"
-                        + "\"variant\"}]}"), Set.of(), every())), Kind.UNSUPPORTED,
+                + "\"variant\"}]}"), Set.of(), every())), Kind.UNSUPPORTED,
                 "Unsupported Iceberg type \"variant\" for column \"a\"");
     }
 

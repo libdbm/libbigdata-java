@@ -57,7 +57,7 @@ public final class Output {
      * @throws Malformed CORRUPT as {@link Specs#resolve}
      */
     public Output(final Storage storage, final Location root, final IcebergOptions options,
-                  final Map<String, Object> metadata, final Schema schema, final List<Specs.Source> sources) {
+            final Map<String, Object> metadata, final Schema schema, final List<Specs.Source> sources) {
         this.storage = storage;
         this.root = root;
         this.options = options;
@@ -205,7 +205,7 @@ public final class Output {
         private long rows;
 
         private File(final ParquetWriter.Sink sink, final Location path, final Map<String, Object> values,
-                     final Statistics statistics) {
+                final Statistics statistics) {
             this.sink = sink;
             this.path = path;
             this.values = values;

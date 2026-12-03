@@ -1,6 +1,11 @@
 package com.libdbm.bigdata.format.delta.internal;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Ids;
 import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.format.delta.DeltaLog.Snapshot;
@@ -17,7 +22,17 @@ import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -112,9 +127,9 @@ public final class Checkpoints {
      * A V2 checkpoint's schema: {@link #SCHEMA}, then its {@code checkpointMetadata} and {@code sidecar} actions.
      */
     private static final Schema UNIQUE_SCHEMA = new Schema(Stream.concat(SCHEMA.fields().stream(), Stream.of(
-                    Field.nested("checkpointMetadata", DataType.STRUCT, List.of(Field.of("version", DataType.INT64))),
-                    Field.nested("sidecar", DataType.STRUCT, List.of(Field.of("path", DataType.STRING),
-                            Field.of("sizeInBytes", DataType.INT64), Field.of("modificationTime", DataType.INT64)))))
+            Field.nested("checkpointMetadata", DataType.STRUCT, List.of(Field.of("version", DataType.INT64))),
+            Field.nested("sidecar", DataType.STRUCT, List.of(Field.of("path", DataType.STRING),
+                    Field.of("sizeInBytes", DataType.INT64), Field.of("modificationTime", DataType.INT64)))))
             .toList());
 
     private Checkpoints() {
@@ -125,7 +140,7 @@ public final class Checkpoints {
      */
     private static Field strings(final String name) {
         return Field.nested(name, DataType.MAP, List.of(Field.nested("key_value", DataType.STRUCT,
-                        List.of(Field.of("key", DataType.STRING, false), Field.of("value", DataType.STRING)))
+                List.of(Field.of("key", DataType.STRING, false), Field.of("value", DataType.STRING)))
                 .withNullable(false)));
     }
 
@@ -325,7 +340,7 @@ public final class Checkpoints {
      * @param fold       the fold to apply its actions to
      */
     public static void fold(final Storage storage, final Location root, final Checkpoint checkpoint,
-                            final Replay.Fold fold) {
+            final Replay.Fold fold) {
         if (checkpoint.json()) {
             final var file = checkpoint.files().getFirst();
             // Confined to the table through any symlink, as every log file is; opened as named, for its messages.
@@ -340,7 +355,7 @@ public final class Checkpoints {
      * Each action of a V2 checkpoint's JSON top-level file, then of the sidecar files it names, as checkpoint rows.
      */
     private static void lines(final Storage storage, final Location root, final Checkpoint checkpoint,
-                              final Consumer<Map<String, Object>> action) {
+            final Consumer<Map<String, Object>> action) {
         final var file = checkpoint.files().getFirst();
         Malformed.unwrap(storage.confine(root, file));
         final var sidecars = new ArrayList<String>();
@@ -350,7 +365,8 @@ public final class Checkpoints {
                 if (object.get("sidecar") instanceof Map<?, ?> sidecar) {
                     sidecars.add(path(sidecar, checkpoint, root));
                 } else if (!object.containsKey("checkpointMetadata")) {
-                    @SuppressWarnings("unchecked") final var value = (Map<String, Object>) object;
+                    @SuppressWarnings("unchecked")
+                    final var value = (Map<String, Object>) object;
                     action.accept(value);
                 }
             }
@@ -374,7 +390,7 @@ public final class Checkpoints {
      * sidecar missing is CORRUPT: the checkpoint's files are in it, and reading without it would lose them.
      */
     private static void sidecars(final Storage storage, final Location root, final Checkpoint checkpoint,
-                                 final List<String> paths, final Consumer<Map<String, Object>> action) {
+            final List<String> paths, final Consumer<Map<String, Object>> action) {
         if (paths.isEmpty()) {
             return;
         }
@@ -408,7 +424,7 @@ public final class Checkpoints {
      * @param action     what to do with each action
      */
     public static void actions(final Storage storage, final Location root, final Checkpoint checkpoint,
-                               final Consumer<Map<String, Object>> action) {
+            final Consumer<Map<String, Object>> action) {
         if (checkpoint.files().getFirst().name().endsWith(".json")) {
             lines(storage, root, checkpoint, action);
             return;
@@ -423,7 +439,7 @@ public final class Checkpoints {
      * {@code sidecars}; a sidecar row where {@code sidecars} is null (in a sidecar file) is CORRUPT.
      */
     private static void rows(final Storage storage, final Location root, final Checkpoint checkpoint,
-                             final Consumer<Map<String, Object>> action, final List<String> sidecars) {
+            final Consumer<Map<String, Object>> action, final List<String> sidecars) {
         // Only the action columns replay reads: a checkpoint may also hold commitInfo,
         // cdc or checkpointMetadata, and one without a column of them is read without it.
         final var reader = new ParquetReader(ParquetOptions.builder().optional(true).build());
@@ -514,7 +530,8 @@ public final class Checkpoints {
                 snapshot.domains().values().stream().map(domain -> Map.<String, Object>of("domainMetadata", domain)),
                 snapshot.files().stream().map(Actions::json),
                 snapshot.tombstones().stream().filter(tombstone -> (tombstone.deleted() == null ? 0
-                        : tombstone.deleted()) >= retained).map(Actions::json)).flatMap(stream -> stream);
+                        : tombstone.deleted()) >= retained).map(Actions::json))
+                .flatMap(stream -> stream);
         final var rows = actions.map(action -> fit(action, SCHEMA.fields())).iterator();
         final var count = new long[1];
         final var batches = Stream.generate(() -> {
@@ -544,9 +561,9 @@ public final class Checkpoints {
     private static void unique(final Storage storage, final Location log, final Snapshot snapshot, final int limit) {
         final var retained = System.currentTimeMillis() - retention(snapshot.metadata().configuration()).toMillis();
         final var others = Stream.of(snapshot.protocol().stream().map(Actions::json),
-                        Stream.of(Actions.json(snapshot.metadata())),
-                        snapshot.transactions().values().stream().map(Actions::json),
-                        snapshot.domains().values().stream().map(domain -> Map.<String, Object>of("domainMetadata", domain)))
+                Stream.of(Actions.json(snapshot.metadata())),
+                snapshot.transactions().values().stream().map(Actions::json),
+                snapshot.domains().values().stream().map(domain -> Map.<String, Object>of("domainMetadata", domain)))
                 .flatMap(stream -> stream).toList();
         final var files = Stream.concat(snapshot.files().stream().map(Actions::json), snapshot.tombstones().stream()
                 .filter(tombstone -> (tombstone.deleted() == null ? 0 : tombstone.deleted()) >= retained)
@@ -595,7 +612,7 @@ public final class Checkpoints {
      * Writes {@code actions} to the Parquet file {@code file} under {@code schema}, a batch at a time.
      */
     private static void parquet(final Storage storage, final Location file, final List<Map<String, Object>> actions,
-                                final Schema schema) {
+            final Schema schema) {
         final var rows = actions.stream().map(action -> fit(action, schema.fields())).iterator();
         final var batches = Stream.generate(() -> {
             final var batch = new ArrayList<Map<String, Object>>(BATCH);

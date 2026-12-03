@@ -1,11 +1,5 @@
 package com.libdbm.bigdata.storage.s3;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import com.libdbm.bigdata.core.Err;
 import com.libdbm.bigdata.core.ErrorDetails;
 import com.libdbm.bigdata.core.Kind;
@@ -13,6 +7,12 @@ import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.storage.Input;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.s3.internal.Request;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.ByteArrayOutputStream;
 import java.net.URI;
@@ -24,10 +24,13 @@ import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
 import static com.libdbm.bigdata.storage.s3.FakeS3.at;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Tests the requests (URLs and signing), reads and confinement of an {@link S3Storage}, on the in-process
@@ -178,7 +181,7 @@ class ReadTests {
             final var input = ok(storage.open(at("k")));
             fake.fault(request -> !"GET".equals(request.method()) ? null
                     : name.startsWith("a 200") ? FakeS3.reply(200, data)
-                    : FakeS3.reply(206, Arrays.copyOfRange(data, 2, 4)));
+                            : FakeS3.reply(206, Arrays.copyOfRange(data, 2, 4)));
             failsWith(input.read(2, 3), Kind.IO, "(the server ignored or cut short the Range header)");
             try (var chunks = input.stream(0)) {
                 assertTrue(chunks.anyMatch(chunk -> chunk instanceof Err));
@@ -365,7 +368,7 @@ class ReadTests {
             fake.put("e", new byte[0]);
             fake.fault(request -> "HEAD".equals(request.method()) ? FakeS3.reply(403, new byte[0])
                     : "bytes=-65536".equals(request.header("range")) ? FakeS3.error(416, "InvalidRange")
-                    : FakeS3.error(403, "ExpiredToken"));
+                            : FakeS3.error(403, "ExpiredToken"));
             assertEquals("S3 open of s3://bucket/e failed with status 403 (ExpiredToken: ExpiredToken)",
                     failsWith(storage.open(at("e")), Kind.DENIED).message());
         }
@@ -379,7 +382,7 @@ class ReadTests {
                         "S3 stat of s3://bucket/k returned no readable Content-Length (" + length + ")");
                 fake.fault(request -> "GET".equals(request.method()) ? FakeS3.error(416, "InvalidRange")
                         : length == null ? FakeS3.reply(200, new byte[0])
-                        : FakeS3.reply(200, new byte[0], "content-length", length));
+                                : FakeS3.reply(200, new byte[0], "content-length", length));
                 failsWith(storage.open(at("k")), Kind.IO,
                         "S3 open of s3://bucket/k returned no readable Content-Length");
             }

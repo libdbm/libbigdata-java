@@ -1,18 +1,38 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Decimal;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FloatColumn;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.StringColumn;
+import com.libdbm.bigdata.core.Table;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import com.libdbm.bigdata.core.*;
 
 import java.math.BigInteger;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Aggregates: aggregate expressions, aggregates over a decimal column, DISTINCT aggregates over by-identity values,
@@ -402,9 +422,10 @@ class AggregateTests {
     void testMEDIANAndQUANTILECONTInterpolateTemporalValues() {
         semantics();
         assertEquals(List.of(List.of(Instant.parse("2024-01-02T12:00:00Z"), Instant.parse("2024-01-01T18:00:00Z"),
-                Instant.parse("2024-01-01T00:00:00Z"))), JoinTests.values(engine, "SELECT median(x), "
-                + "quantile_cont(x, 0.25), quantile_disc(x, 0.5) FROM (VALUES (DATE '2024-01-01'), "
-                + "(DATE '2024-01-04')) v(x)"));
+                Instant.parse("2024-01-01T00:00:00Z"))), JoinTests.values(engine,
+                        "SELECT median(x), "
+                                + "quantile_cont(x, 0.25), quantile_disc(x, 0.5) FROM (VALUES (DATE '2024-01-01'), "
+                                + "(DATE '2024-01-04')) v(x)"));
         assertEquals(List.of(List.of(Instant.parse("2024-01-01T12:00:00.500Z"))), JoinTests.values(engine,
                 "SELECT median(x) FROM (VALUES (TIMESTAMP '2024-01-01 00:00:00'), (TIMESTAMP '2024-01-02 00:00:01')) "
                         + "v(x)"));
@@ -458,7 +479,7 @@ class AggregateTests {
             ok(spilled.register("t", semantic()));
             assertEquals(Map.of(1L, decimal(1), 2L, decimal(2)), JoinTests.values(spilled,
                     "SELECT g, SUM(x > 2) AS s FROM t GROUP BY g").stream().collect(HashMap::new,
-                    (map, each) -> map.put(each.getFirst(), each.get(1)), Map::putAll));
+                            (map, each) -> map.put(each.getFirst(), each.get(1)), Map::putAll));
         }
     }
 
@@ -498,7 +519,7 @@ class AggregateTests {
     // DISTINCT aggregates over by-identity values
 
     private void table(final String name, final List<String> groups, final String column, final DataType type,
-                       final List<?> values) {
+            final List<?> values) {
         final var data = type == DataType.BINARY ? ok(ListColumn.of(column, type, values, false))
                 : ok(IntegerColumn.of(column, type, values.stream().map(Long.class::cast).toList(), false));
         ok(engine.register(name, ok(Table.of(name, List.of(ok(StringColumn.of("g", groups, false)), data),
@@ -569,11 +590,11 @@ class AggregateTests {
     //   cat=B: x in {5,5}    y in {40,50}
     private void small() {
         ok(engine.register("t", ok(Table.of("t", List.of(
-                        ok(StringColumn.of("cat", List.of("A", "A", "A", "B", "B"), false)),
-                        ok(IntegerColumn.of("x", DataType.INT64, List.of(1L, 1L, 2L, 5L, 5L), false)),
-                        ok(IntegerColumn.of("y", DataType.INT64, List.of(10L, 20L, 30L, 40L, 50L), false)),
-                        // xn is entirely NULL for group A, set for group B.
-                        ok(IntegerColumn.of("xn", DataType.INT64, Arrays.asList(null, null, null, 7L, 7L), true))),
+                ok(StringColumn.of("cat", List.of("A", "A", "A", "B", "B"), false)),
+                ok(IntegerColumn.of("x", DataType.INT64, List.of(1L, 1L, 2L, 5L, 5L), false)),
+                ok(IntegerColumn.of("y", DataType.INT64, List.of(10L, 20L, 30L, 40L, 50L), false)),
+                // xn is entirely NULL for group A, set for group B.
+                ok(IntegerColumn.of("xn", DataType.INT64, Arrays.asList(null, null, null, 7L, 7L), true))),
                 new Schema(List.of(Field.of("cat", DataType.STRING, false), Field.of("x", DataType.INT64, false),
                         Field.of("y", DataType.INT64, false), Field.of("xn", DataType.INT64, true)))))));
     }
@@ -641,7 +662,7 @@ class AggregateTests {
 
     private void grouped() {
         ok(engine.register("g", ok(Table.of("g", List.of(ok(StringColumn.of("k", List.of("a", "a", "b"), false)),
-                        ok(IntegerColumn.of("n", DataType.INT64, List.of(1L, 2L, 3L), false))),
+                ok(IntegerColumn.of("n", DataType.INT64, List.of(1L, 2L, 3L), false))),
                 new Schema(List.of(Field.of("k", DataType.STRING, false), Field.of("n", DataType.INT64, false)))))));
     }
 
@@ -654,7 +675,8 @@ class AggregateTests {
     @Test
     void testAnAggregateNestedInArithmeticIsHoisted() {
         grouped();
-        assertEquals(big(7), query("SELECT SUM(n) + 1 AS s FROM g").column("s").value().orElseThrow().values().getFirst());
+        assertEquals(big(7),
+                query("SELECT SUM(n) + 1 AS s FROM g").column("s").value().orElseThrow().values().getFirst());
     }
 
     @Test
@@ -670,7 +692,7 @@ class AggregateTests {
     @Test
     void testDuplicateUnaliasedAggregatesGetDistinctNames() {
         ok(engine.register("t2", ok(Table.of("t2", List.of(ok(IntegerColumn.of("a", DataType.INT64, List.of(1L, 2L),
-                        false)), ok(IntegerColumn.of("b", DataType.INT64, List.of(3L, 4L), false))),
+                false)), ok(IntegerColumn.of("b", DataType.INT64, List.of(3L, 4L), false))),
                 new Schema(List.of(Field.of("a", DataType.INT64, false), Field.of("b", DataType.INT64, false)))))));
         assertEquals(2, new HashSet<>(query("SELECT COUNT(a), COUNT(b) FROM t2").schema().names()).size());
         final var m = query("SELECT MAX(a), MAX(b) FROM t2");
@@ -683,7 +705,7 @@ class AggregateTests {
     @Test
     void testMINAndMAXCompareBytes() {
         ok(engine.register("b", ok(Table.of("b", List.of(ok(ListColumn.of("x", DataType.BINARY,
-                        Arrays.asList(new byte[]{2, 3}, new byte[]{1}, new byte[]{2}, null), true))),
+                Arrays.asList(new byte[]{2, 3}, new byte[]{1}, new byte[]{2}, null), true))),
                 new Schema(List.of(Field.of("x", DataType.BINARY, true)))))));
         final var row = run("SELECT MIN(x) AS lo, MAX(x) AS hi FROM b").getFirst();
         assertArrayEquals(new byte[]{1}, (byte[]) row.get("lo"));
@@ -708,11 +730,11 @@ class AggregateTests {
 
     private void mixed() {
         ok(engine.register("m", ok(Table.of("m", List.of(
-                        ok(StringColumn.of("k", Arrays.asList("a", "a", "a", "b", null), true)),
-                        ok(IntegerColumn.of("x", DataType.INT32, List.of(1L, 1L, 3L, 10L, 4L), false)),
-                        ok(FloatColumn.of("f", DataType.FLOAT64, Arrays.asList(1.5, 2.5, Double.NaN, Double.NaN, -0.0),
-                                false)),
-                        ok(IntegerColumn.of("n", DataType.INT64, Arrays.asList(null, 2L, 3L, null, 5L), true))),
+                ok(StringColumn.of("k", Arrays.asList("a", "a", "a", "b", null), true)),
+                ok(IntegerColumn.of("x", DataType.INT32, List.of(1L, 1L, 3L, 10L, 4L), false)),
+                ok(FloatColumn.of("f", DataType.FLOAT64, Arrays.asList(1.5, 2.5, Double.NaN, Double.NaN, -0.0),
+                        false)),
+                ok(IntegerColumn.of("n", DataType.INT64, Arrays.asList(null, 2L, 3L, null, 5L), true))),
                 new Schema(List.of(Field.of("k", DataType.STRING, true), Field.of("x", DataType.INT32, false),
                         Field.of("f", DataType.FLOAT64, false), Field.of("n", DataType.INT64, true)))))));
     }
@@ -722,8 +744,9 @@ class AggregateTests {
         mixed();
         final var t = query("SELECT COUNT(*), COUNT(n), SUM(x), SUM(f), AVG(x), MIN(x), MAX(k) FROM m");
         assertEquals(List.of("COUNT:int64", "COUNT_2:int64", "SUM:decimal", "SUM_4:float64", "AVG:float64",
-                "MIN:int32", "MAX:string"), t.schema().fields().stream().map(field -> field.name() + ":"
-                + field.type()).toList());
+                "MIN:int32", "MAX:string"),
+                t.schema().fields().stream().map(field -> field.name() + ":"
+                        + field.type()).toList());
         assertTrue(t.schema().fields().stream().allMatch(Field::nullable));
         assertEquals(38, t.schema().get(2).precision());
         final var row = t.rows().getFirst();

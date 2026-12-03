@@ -49,6 +49,8 @@
     <source.version>3.4.0</source.version>
     <gpg.version>3.2.8</gpg.version>
     <central.version>0.12.0</central.version>
+    <spotless.version>3.12.0</spotless.version>
+    <rewrite.version>6.46.1</rewrite.version>
   </properties>
 
   <dependencies>
@@ -95,6 +97,52 @@
           <compilerArgs>
             <arg>-Xlint:all</arg>
           </compilerArgs>
+        </configuration>
+      </plugin>
+      <!-- ./mvnw spotless:apply: the Eclipse formatter with eclipse-formatter.xml (4-space indents, 8-space
+           continuations, 120 columns, existing line breaks and comments kept), unused imports removed, imports in
+           IntelliJ's default order, no trailing whitespace. -->
+      <plugin>
+        <groupId>com.diffplug.spotless</groupId>
+        <artifactId>spotless-maven-plugin</artifactId>
+        <version>${spotless.version}</version>
+        <configuration>
+          <java>
+            <eclipse>
+              <file>${project.basedir}/eclipse-formatter.xml</file>
+            </eclipse>
+            <removeUnusedImports/>
+            <importOrder>
+              <order>,javax|java,\#</order>
+            </importOrder>
+            <forbidWildcardImports/>
+            <trimTrailingWhitespace/>
+            <endWithNewline/>
+          </java>
+        </configuration>
+        <executions>
+          <!-- The build fails on code spotless:apply would change. -->
+          <execution>
+            <goals>
+              <goal>check</goal>
+            </goals>
+            <phase>verify</phase>
+          </execution>
+        </executions>
+      </plugin>
+      <!-- ./mvnw rewrite:run: the recipes rewrite.yml names, run on demand and bound to no phase. -->
+      <plugin>
+        <groupId>org.openrewrite.maven</groupId>
+        <artifactId>rewrite-maven-plugin</artifactId>
+        <version>${rewrite.version}</version>
+        <configuration>
+          <configLocation>${project.basedir}/rewrite.yml</configLocation>
+          <activeRecipes>
+            <recipe>com.libdbm.ExpandImports</recipe>
+          </activeRecipes>
+          <activeStyles>
+            <style>com.libdbm.Imports</style>
+          </activeStyles>
         </configuration>
       </plugin>
       <plugin>

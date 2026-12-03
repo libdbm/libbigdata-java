@@ -74,17 +74,13 @@ public final class Errors {
     }
 
     /**
-     * {@code body} parsed as XML. A document with a DTD is refused: S3 never sends one, and entity expansion is a way
-     * to exhaust memory.
+     * {@code body} parsed as XML. A document with a DTD is refused by the parser, which allows none: S3 never sends
+     * one, and entity expansion is a way to exhaust memory.
      *
      * @param body the reply's text
-     * @return the root element, or an Err of kind IO {@code S3 response has a DTD} or
-     * {@code S3 response is not XML: <reason>}
+     * @return the root element, or an Err of kind IO {@code S3 response is not XML: <reason>}, a DTD among them
      */
     public static Result<Element, ErrorDetails> parse(final String body) {
-        if (body.contains("<!DOCTYPE") || body.contains("<!ENTITY")) {
-            return Result.fail(Kind.IO, "S3 response has a DTD");
-        }
         try {
             return Result.ok(builder().parse(new ByteArrayInputStream(body.getBytes(StandardCharsets.UTF_8)))
                     .getDocumentElement());
@@ -199,7 +195,7 @@ public final class Errors {
      * @return the failure
      */
     public static ErrorDetails failure(final String operation, final Location location, final int status,
-                                       final String body) {
+            final String body) {
         final var details = details(body);
         if ("RequestTimeTooSkewed".equals(details.code())) {
             return new ErrorDetails(Kind.IO, "S3 " + operation + " of " + location

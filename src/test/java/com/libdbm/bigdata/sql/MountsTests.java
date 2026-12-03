@@ -1,14 +1,11 @@
 package com.libdbm.bigdata.sql;
 
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.RegisterExtension;
-import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.MethodSource;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.format.delta.DeltaOptions;
 import com.libdbm.bigdata.format.delta.DeltaReader;
 import com.libdbm.bigdata.format.delta.DeltaWriter;
@@ -17,7 +14,19 @@ import com.libdbm.bigdata.format.iceberg.IcebergWriter;
 import com.libdbm.bigdata.format.parquet.ParquetOptions;
 import com.libdbm.bigdata.format.parquet.ParquetWriter;
 import com.libdbm.bigdata.scan.ScanOptions;
-import com.libdbm.bigdata.storage.*;
+import com.libdbm.bigdata.storage.LocalStorage;
+import com.libdbm.bigdata.storage.Location;
+import com.libdbm.bigdata.storage.MemoryStorage;
+import com.libdbm.bigdata.storage.Mount;
+import com.libdbm.bigdata.storage.Stores;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -28,9 +37,9 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * Mounts: a local mount and a memory mount over CSV files, then the same tests over Parquet in
@@ -61,8 +70,9 @@ class MountsTests {
      */
     private static Table table(final long... ids) {
         return ok(Table.of("t", List.of(ok(IntegerColumn.of("id", DataType.INT64,
-                Arrays.stream(ids).boxed().toList(), false))), new Schema(List.of(Field.of("id", DataType.INT64,
-                false)))));
+                Arrays.stream(ids).boxed().toList(), false))), new Schema(List.of(
+                        Field.of("id", DataType.INT64,
+                                false)))));
     }
 
     @Nested
@@ -428,7 +438,7 @@ class MountsTests {
             final var storage = stores.storage(kind);
             final var root = stores.root(kind);
             final var regions = ok(Table.rows("t", List.of(Map.of("id", 1L, "region", "us"), Map.of("id", 2L,
-                            "region", "eu"), Map.of("id", 3L, "region", "us"), Map.of("id", 4L, "region", "eu")),
+                    "region", "eu"), Map.of("id", 3L, "region", "us"), Map.of("id", 4L, "region", "eu")),
                     new Schema(List.of(Field.of("id", DataType.INT64, false), Field.of("region", DataType.STRING,
                             false)))));
             ok(new DeltaWriter(DeltaOptions.builder().partitions(List.of("region")).build()).write(storage,

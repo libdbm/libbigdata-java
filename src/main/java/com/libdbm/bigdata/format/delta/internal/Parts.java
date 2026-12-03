@@ -1,6 +1,10 @@
 package com.libdbm.bigdata.format.delta.internal;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Ids;
 import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.core.internal.Partitions;
@@ -14,7 +18,12 @@ import com.libdbm.bigdata.storage.internal.Staging;
 
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 
 /**
@@ -47,7 +56,7 @@ public final class Parts {
      * @param cap        the most partitions the statement may write to, or null for no cap
      */
     public Parts(final Storage storage, final Location root, final ParquetOptions options,
-                 final List<String> partitions, final long version, final long now, final Integer cap) {
+            final List<String> partitions, final long version, final long now, final Integer cap) {
         this.storage = storage;
         this.root = root;
         this.options = options;
@@ -150,7 +159,7 @@ public final class Parts {
     public static long size(final Storage storage, final Location root, final String relative) {
         final var location = Malformed.unwrap(root.child(relative));
         return Malformed.unwrap(storage.stat(location)).orElseThrow(() -> new Malformed(
-                        new ErrorDetails(Kind.MISSING, "Delta data file " + location + " vanished after it was written")))
+                new ErrorDetails(Kind.MISSING, "Delta data file " + location + " vanished after it was written")))
                 .size();
     }
 
@@ -177,7 +186,7 @@ public final class Parts {
     public List<Add> write(final Stream<Table> tables) {
         final var open = new LinkedHashMap<Map<String, String>, Output>();
         try {
-            for (final var iterator = tables.iterator(); iterator.hasNext(); ) {
+            for (final var iterator = tables.iterator(); iterator.hasNext();) {
                 final var table = iterator.next();
                 if (table.size() == 0) {
                     continue;
@@ -265,6 +274,6 @@ public final class Parts {
      * One open data file: its sink and statistics, its paths on storage and as logged, and partition values.
      */
     private record Output(ParquetWriter.Sink sink, Statistics statistics, String relative, String logged,
-                          Map<String, String> values) {
+            Map<String, String> values) {
     }
 }

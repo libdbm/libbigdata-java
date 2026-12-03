@@ -1,6 +1,11 @@
 package com.libdbm.bigdata.format.parquet;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.format.parquet.internal.writer.Writer;
 import com.libdbm.bigdata.storage.Location;
@@ -107,7 +112,7 @@ public final class ParquetWriter {
      * @return Ok once the file is published, or the failure (a failed batch's own), with nothing published
      */
     public Result<Void, ErrorDetails> write(final Storage storage, final Location location,
-                                            final Stream<Result<Table, ErrorDetails>> batches) {
+            final Stream<Result<Table, ErrorDetails>> batches) {
         Objects.requireNonNull(storage, "storage");
         Objects.requireNonNull(location, "location");
         Objects.requireNonNull(batches, "batches");
@@ -119,7 +124,7 @@ public final class ParquetWriter {
         final Writer[] open = new Writer[1];
         try (batches) {
             final Result<Void, ErrorDetails> written = Malformed.capture(() -> {
-                for (final var iterator = batches.iterator(); iterator.hasNext(); ) {
+                for (final var iterator = batches.iterator(); iterator.hasNext();) {
                     final var batch = iterator.next();
                     if (!(batch instanceof Ok<Table, ErrorDetails>(var table))) {
                         throw new Malformed(batch.error());

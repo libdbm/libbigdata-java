@@ -1,6 +1,12 @@
 package com.libdbm.bigdata.dataframe.internal;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.dataframe.DataFrame;
 import com.libdbm.bigdata.format.arrow.ArrowOptions;
 import com.libdbm.bigdata.format.arrow.ArrowWriter;
@@ -56,11 +62,8 @@ public final class Writers {
      * format this library writes
      */
     public static <T> Result<T, ErrorDetails> write(final DataFrame frame, final Storage storage,
-                                                    final Location location, final Sink<T> options, final ScanOptions caps) {
-        final var checked = options.check();
-        if (!checked.ok()) {
-            return checked.cast();
-        }
+            final Location location, final Sink<T> options, final ScanOptions caps) {
+        Malformed.unwrap(options.check());
         if (options instanceof ArrowOptions arrow && !streamed(arrow, location)) {
             final var writer = new ArrowWriter(arrow.toBuilder().stream(false).build());
             return as(frame.execute(caps, EngineOptions.defaults()).then(result -> writer.write(storage, location,
@@ -84,11 +87,8 @@ public final class Writers {
      * batch, or UNSUPPORTED for options of no format this library writes
      */
     public static <T> Result<T, ErrorDetails> write(final Storage storage, final Location location,
-                                                    final Stream<Result<Table, ErrorDetails>> batches, final Sink<T> options) {
-        final var checked = options.check();
-        if (!checked.ok()) {
-            return checked.cast();
-        }
+            final Stream<Result<Table, ErrorDetails>> batches, final Sink<T> options) {
+        Malformed.unwrap(options.check());
         return switch (options) {
             case CSVOptions csv -> as(new CSVWriter(csv).write(storage, location, batches));
             case JSONOptions json -> as(new JSONWriter(json).write(storage, location, batches));
@@ -151,7 +151,7 @@ public final class Writers {
      * a table format is given a stream whose schema it must know before the first file. A first Err is the result.
      */
     private static Result<Long, ErrorDetails> headed(final Stream<Result<Table, ErrorDetails>> batches,
-                                                     final BiFunction<Schema, Stream<Result<Table, ErrorDetails>>, Result<Long, ErrorDetails>> write) {
+            final BiFunction<Schema, Stream<Result<Table, ErrorDetails>>, Result<Long, ErrorDetails>> write) {
         final var iterator = batches.iterator();
         if (!iterator.hasNext()) {
             return Result.fail(Kind.INVALID, "Nothing to write: no batch gives the table's schema");

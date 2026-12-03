@@ -1,20 +1,27 @@
 package com.libdbm.bigdata.sql;
 
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.StringColumn;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.sql.internal.Catalog;
 import com.libdbm.bigdata.sql.internal.logical.LogicalPlan;
 import com.libdbm.bigdata.sql.internal.planner.QueryPlanner;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * LIMIT and OFFSET, alone, over a full sort and over a top-N, and their messages.
@@ -35,7 +42,7 @@ class LimitTests {
     void setup() {
         engine = ok(SQLEngine.open(EngineOptions.defaults()));
         ok(engine.register("t", ok(Table.of("t", List.of(ok(StringColumn.of("k", List.of("a", "b", "a", "c"), false)),
-                        ok(IntegerColumn.of("v", DataType.INT64, List.of(3L, 1L, 4L, 2L), false))),
+                ok(IntegerColumn.of("v", DataType.INT64, List.of(3L, 1L, 4L, 2L), false))),
                 new Schema(List.of(Field.of("k", DataType.STRING, false), Field.of("v", DataType.INT64, false)))))));
     }
 
@@ -117,9 +124,9 @@ class LimitTests {
         catalog.register("t", ok(engine.execute("SELECT * FROM t")));
         final var planner = new QueryPlanner(catalog, EngineOptions.defaults());
         final var scan = new LogicalPlan.Scan("t", null, catalog.table("t").orElseThrow().schema());
-        failsWith(planner.lower(new LogicalPlan.Limit(scan, -1L, null)), Kind.INVALID,
+        failsWith(Malformed.caught(() -> planner.lower(new LogicalPlan.Limit(scan, -1L, null))), Kind.INVALID,
                 "LIMIT must not be negative, got -1");
-        failsWith(planner.lower(new LogicalPlan.Limit(scan, 1L, -2L)), Kind.INVALID,
+        failsWith(Malformed.caught(() -> planner.lower(new LogicalPlan.Limit(scan, 1L, -2L))), Kind.INVALID,
                 "OFFSET must not be negative, got -2");
     }
 }

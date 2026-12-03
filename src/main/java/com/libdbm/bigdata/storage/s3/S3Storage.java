@@ -4,9 +4,21 @@ import com.libdbm.bigdata.core.ErrorDetails;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Ok;
 import com.libdbm.bigdata.core.Result;
-import com.libdbm.bigdata.storage.*;
+import com.libdbm.bigdata.storage.Entry;
+import com.libdbm.bigdata.storage.Input;
+import com.libdbm.bigdata.storage.Location;
+import com.libdbm.bigdata.storage.Output;
+import com.libdbm.bigdata.storage.Storage;
 import com.libdbm.bigdata.storage.internal.Checks;
-import com.libdbm.bigdata.storage.s3.internal.*;
+import com.libdbm.bigdata.storage.s3.internal.Call;
+import com.libdbm.bigdata.storage.s3.internal.Client;
+import com.libdbm.bigdata.storage.s3.internal.Errors;
+import com.libdbm.bigdata.storage.s3.internal.HTTPTransport;
+import com.libdbm.bigdata.storage.s3.internal.Listing;
+import com.libdbm.bigdata.storage.s3.internal.Reply;
+import com.libdbm.bigdata.storage.s3.internal.S3Input;
+import com.libdbm.bigdata.storage.s3.internal.S3Output;
+import com.libdbm.bigdata.storage.s3.internal.Transport;
 
 import java.util.Map;
 import java.util.Optional;
@@ -78,7 +90,7 @@ public final class S3Storage implements Storage, AutoCloseable {
      * A {@code HEAD} 200's {@code Content-Length}: IO when it has none it can be read by.
      */
     private static Result<Long, ErrorDetails> length(final String operation, final Location location,
-                                                     final Reply reply) {
+            final Reply reply) {
         final var header = reply.header("content-length");
         try {
             final var length = header == null ? -1 : Long.parseLong(header.trim());

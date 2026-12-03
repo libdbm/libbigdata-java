@@ -24,12 +24,13 @@ import java.util.List;
  * @param bloomLength      the bytes of the bloom filter, its header included, or null when the writer gave none
  */
 public record ColumnMetaData(ParquetType type, List<Encoding> encodings, List<String> path, CompressionCodec codec,
-                             long values, long uncompressed, long compressed, List<KeyValue> metadata, long dataOffset,
-                             Long indexOffset,
-                             Long dictionaryOffset, Statistics statistics, List<PageEncodingStats> encodingStats,
-                             Long bloomOffset,
-                             Integer bloomLength)
-        implements Struct {
+        long values, long uncompressed, long compressed, List<KeyValue> metadata, long dataOffset,
+        Long indexOffset,
+        Long dictionaryOffset, Statistics statistics, List<PageEncodingStats> encodingStats,
+        Long bloomOffset,
+        Integer bloomLength)
+        implements
+            Struct {
 
     /**
      * Read the struct; one without a required field is {@code Malformed} (CORRUPT), naming those it lacks.

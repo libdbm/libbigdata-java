@@ -1,12 +1,12 @@
 package com.libdbm.bigdata.format.arrow;
 
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.StringColumn;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.format.parquet.ParquetOptions;
 import com.libdbm.bigdata.format.parquet.ParquetWriter;
 import com.libdbm.bigdata.sql.EngineOptions;
@@ -14,6 +14,12 @@ import com.libdbm.bigdata.sql.SQLEngine;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Mount;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -22,9 +28,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * SQL over {@code 'x.arrow'}, {@code 'x.feather'}, {@code 'x.arrows'} and {@code 'x.ipc'} files: the engine opens
@@ -116,8 +122,9 @@ class SQLTests {
     @Test
     void testAnArrowFileJoinsAParquetFile() {
         final var table = ok(Table.of("t", List.of(ok(IntegerColumn.of("id", DataType.INT64, List.of(3L, 5L), false)),
-                ok(StringColumn.of("label", List.of("three", "five"), false))), new Schema(List.of(
-                Field.of("id", DataType.INT64, false), Field.of("label", DataType.STRING, false)))));
+                ok(StringColumn.of("label", List.of("three", "five"), false))),
+                new Schema(List.of(
+                        Field.of("id", DataType.INT64, false), Field.of("label", DataType.STRING, false)))));
         ok(new ParquetWriter(ParquetOptions.defaults()).write(LOCAL, at("p.parquet"), table));
         assertEquals(List.of(row("name", "n3", "label", "three"), row("name", "n5", "label", "five")),
                 rows("SELECT a.name, p.label FROM 'd.arrow' a JOIN 'p.parquet' p ON a.id = p.id ORDER BY a.id"));

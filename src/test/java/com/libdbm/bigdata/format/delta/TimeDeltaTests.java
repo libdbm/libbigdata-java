@@ -1,30 +1,40 @@
 package com.libdbm.bigdata.format.delta;
 
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FilterOp;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.scan.ScanOptions;
+import com.libdbm.bigdata.util.JSON;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.scan.ScanOptions;
-import com.libdbm.bigdata.util.JSON;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static com.libdbm.bigdata.format.delta.FixtureTests.LOCAL;
 import static com.libdbm.bigdata.format.delta.FixtureTests.location;
 import static com.libdbm.bigdata.format.delta.ReaderTests.row;
 import static com.libdbm.bigdata.format.delta.ReaderTests.table;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@code TIME} columns through the writer and reader, in each stored form; SQL and mutations are in
@@ -137,8 +147,9 @@ class TimeDeltaTests {
     void testATableListingTheTimeTypeReaderFeatureIsUnsupported() throws IOException {
         ok(writer(TimeForm.MICROS).write(LOCAL, location(path()), times(VALUES, 0)));
         Files.writeString(path().resolve("_delta_log/" + String.format("%020d", 1) + ".json"), JSON.write(Map.of(
-                        "protocol", Map.of("minReaderVersion", 3, "minWriterVersion", 7, "readerFeatures",
-                                List.of("timeType"), "writerFeatures", List.of("timeType")))) + "\n",
+                "protocol", Map.of("minReaderVersion", 3, "minWriterVersion", 7, "readerFeatures",
+                        List.of("timeType"), "writerFeatures", List.of("timeType"))))
+                + "\n",
                 StandardCharsets.UTF_8);
         failsWith(new DeltaReader(DeltaOptions.defaults()).read(LOCAL, location(path()), ScanOptions.defaults()),
                 Kind.UNSUPPORTED, "timeType");

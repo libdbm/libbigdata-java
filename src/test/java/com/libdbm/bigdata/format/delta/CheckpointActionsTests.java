@@ -1,15 +1,15 @@
 package com.libdbm.bigdata.format.delta;
 
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
 import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.format.delta.DeltaLog.Remove;
 import com.libdbm.bigdata.format.delta.internal.Actions;
 import com.libdbm.bigdata.format.delta.internal.Checkpoints;
 import com.libdbm.bigdata.format.delta.internal.Replay;
 import com.libdbm.bigdata.util.JSON;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -21,12 +21,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.format.delta.DeleteTests.id;
-import static com.libdbm.bigdata.format.delta.FixtureTests.*;
+import static com.libdbm.bigdata.format.delta.FixtureTests.LOCAL;
+import static com.libdbm.bigdata.format.delta.FixtureTests.location;
+import static com.libdbm.bigdata.format.delta.FixtureTests.read;
 import static com.libdbm.bigdata.format.delta.MetadataTests.patch;
 import static com.libdbm.bigdata.format.delta.WriterTests.actions;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * A checkpoint keeps every protocol action a reader needs, the latest {@code txn}
@@ -204,8 +208,9 @@ class CheckpointActionsTests {
             assertFalse(with.with(null).raw().containsKey("deletionVector"));
             // Tags made here are written though no field was read.
             assertEquals("{\"add\":{\"tags\":{\"t\":\"1\"},\"path\":\"p\",\"partitionValues\":{},\"size\":1,"
-                    + "\"modificationTime\":2,\"dataChange\":true}}", Actions.write(new DeltaLog.Add("p", Map.of(), 1,
-                    2, true, null, null, Map.of("t", "1"), Map.of())));
+                    + "\"modificationTime\":2,\"dataChange\":true}}",
+                    Actions.write(new DeltaLog.Add("p", Map.of(), 1,
+                            2, true, null, null, Map.of("t", "1"), Map.of())));
         }
 
         @Test

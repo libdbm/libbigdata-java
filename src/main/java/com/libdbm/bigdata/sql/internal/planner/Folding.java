@@ -4,8 +4,17 @@ import com.libdbm.bigdata.core.Column;
 import com.libdbm.bigdata.core.ErrorDetails;
 import com.libdbm.bigdata.core.Ok;
 import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.sql.internal.Batch;
-import com.libdbm.bigdata.sql.internal.expression.*;
+import com.libdbm.bigdata.sql.internal.expression.PhysicalBinaryExpression;
+import com.libdbm.bigdata.sql.internal.expression.PhysicalCaseExpression;
+import com.libdbm.bigdata.sql.internal.expression.PhysicalCastExpression;
+import com.libdbm.bigdata.sql.internal.expression.PhysicalColumnExpression;
+import com.libdbm.bigdata.sql.internal.expression.PhysicalExpression;
+import com.libdbm.bigdata.sql.internal.expression.PhysicalFunctionExpression;
+import com.libdbm.bigdata.sql.internal.expression.PhysicalInExpression;
+import com.libdbm.bigdata.sql.internal.expression.PhysicalLiteralExpression;
+import com.libdbm.bigdata.sql.internal.expression.PhysicalMarkedExpression;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -76,7 +85,7 @@ final class Folding {
                 inputs.addAll(list);
                 yield literal(new PhysicalInExpression(value, list, in.negated()), inputs);
             }
-            case PhysicalColumnExpression _, PhysicalLiteralExpression _, PhysicalMarkedExpression _ -> expression;
+            case PhysicalColumnExpression _,PhysicalLiteralExpression _,PhysicalMarkedExpression _ -> expression;
         };
     }
 
@@ -88,11 +97,11 @@ final class Folding {
      * {@code expression} as a literal when each of its {@code inputs} is one and it evaluates; else itself.
      */
     private static PhysicalExpression literal(final PhysicalExpression expression,
-                                              final List<PhysicalExpression> inputs) {
+            final List<PhysicalExpression> inputs) {
         if (expression.type().nested() || !inputs.stream().allMatch(PhysicalLiteralExpression.class::isInstance)) {
             return expression;
         }
-        final var evaluated = expression.column(ONE);
+        final var evaluated = Malformed.caught(() -> expression.column(ONE));
         if (!(evaluated instanceof Ok<Column, ErrorDetails>(var column))) {
             return expression;
         }

@@ -1,11 +1,13 @@
 package com.libdbm.bigdata.format.avro;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
-import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.ValueSource;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Decimal;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.format.avro.internal.Header;
 import com.libdbm.bigdata.format.avro.internal.Sink;
@@ -17,16 +19,33 @@ import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.MemoryStorage;
 import com.libdbm.bigdata.storage.Storage;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.math.BigInteger;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Avro files as core tables: the mapping of each Avro type and its nullability after DuckDB's
@@ -83,9 +102,8 @@ class TableTests {
 
     private static final Instant MICROS = Instant.parse("2024-03-01T12:34:56.789012Z");
 
-    private static final String LONGS =
-            "{\"type\":\"record\",\"name\":\"r\",\"fields\":[{\"name\":\"a\",\"type\":\"long\"},"
-                    + "{\"name\":\"s\",\"type\":\"string\"}]}";
+    private static final String LONGS = "{\"type\":\"record\",\"name\":\"r\",\"fields\":[{\"name\":\"a\",\"type\":\"long\"},"
+            + "{\"name\":\"s\",\"type\":\"string\"}]}";
     private static final Instant WHEN = Instant.parse("2024-03-01T12:34:56.789012Z");
 
     private static Location at(final String file) {
@@ -93,7 +111,7 @@ class TableTests {
     }
 
     private static Location write(final Storage storage, final String file, final String schema,
-                                  final List<? extends Map<String, ?>> records) {
+            final List<? extends Map<String, ?>> records) {
         final var location = at(file);
         ok(new AvroWriter(AvroOptions.defaults()).write(storage, location, schema, records));
         return location;
@@ -377,7 +395,7 @@ class TableTests {
     void testADecimalWithNoScaleHasScaleZero() {
         final var storage = new MemoryStorage();
         final var location = write(storage, "dec.avro", "{\"type\":\"record\",\"name\":\"r\",\"fields\":[{\"name\":"
-                        + "\"a\",\"type\":{\"type\":\"bytes\",\"logicalType\":\"decimal\",\"precision\":4}}]}",
+                + "\"a\",\"type\":{\"type\":\"bytes\",\"logicalType\":\"decimal\",\"precision\":4}}]}",
                 List.of(Map.of("a", new Decimal(BigInteger.TEN, 0))));
         final var field = ok(READER.schema(storage, location, ALL)).fields().getFirst();
         assertEquals(4, field.precision());
@@ -436,8 +454,8 @@ class TableTests {
     void testANestedDecimalIsHeldUnscaled() {
         final var storage = new MemoryStorage();
         final var location = write(storage, "nested.avro", "{\"type\":\"record\",\"name\":\"r\",\"fields\":[{\"name\":"
-                        + "\"a\",\"type\":{\"type\":\"array\",\"items\":{\"type\":\"bytes\",\"logicalType\":\"decimal\","
-                        + "\"precision\":6,\"scale\":3}}}]}",
+                + "\"a\",\"type\":{\"type\":\"array\",\"items\":{\"type\":\"bytes\",\"logicalType\":\"decimal\","
+                + "\"precision\":6,\"scale\":3}}}]}",
                 List.of(Map.of("a", List.of(new Decimal(BigInteger.valueOf(1500), 3)))));
         final var table = ok(READER.read(storage, location, ALL));
         assertEquals(List.of(BigInteger.valueOf(1500)), table.column(0).value(0));
@@ -477,7 +495,7 @@ class TableTests {
     void testAProjectionLeavingOutAnUnsupportedUnionReads() {
         final var storage = new MemoryStorage();
         final var location = write(storage, "union.avro", "{\"type\":\"record\",\"name\":\"r\",\"fields\":["
-                        + "{\"name\":\"a\",\"type\":\"long\"},{\"name\":\"u\",\"type\":[\"int\",\"string\"]}]}",
+                + "{\"name\":\"a\",\"type\":\"long\"},{\"name\":\"u\",\"type\":[\"int\",\"string\"]}]}",
                 List.of(Map.of("a", 1L, "u", "x")));
         failsWith(READER.read(storage, location, ALL), Kind.UNSUPPORTED, "Avro column \"u\"");
         final var table = ok(READER.read(storage, location, ScanOptions.builder().projection(List.of("a")).build()));
@@ -512,7 +530,7 @@ class TableTests {
         final var location = write(storage, "rows.avro", LONGS, rows(10));
         final var reader = new AvroReader(AvroOptions.builder().records(1L).build());
         assertEquals(10, ok(reader.read(storage, location, ALL)).size());
-        failsWith(reader.read(storage, location), Kind.LIMIT, "maxRecords=1");
+        failsWith(reader.read(storage, location), Kind.LIMIT, "records=1");
     }
 
     @Test

@@ -1,10 +1,11 @@
 package com.libdbm.bigdata.format.parquet;
 
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.Conversions;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.StringColumn;
 import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.format.parquet.internal.reader.Columns;
 import com.libdbm.bigdata.format.parquet.internal.reader.Footer;
@@ -17,6 +18,10 @@ import com.libdbm.bigdata.format.parquet.internal.thrift.SchemaElement;
 import com.libdbm.bigdata.format.parquet.internal.thrift.TimeUnit;
 import com.libdbm.bigdata.storage.Input;
 import com.libdbm.bigdata.storage.LocalStorage;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.math.BigInteger;
@@ -24,12 +29,24 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static com.libdbm.bigdata.format.parquet.Chunks.*;
+import static com.libdbm.bigdata.format.parquet.Chunks.columns;
+import static com.libdbm.bigdata.format.parquet.Chunks.concat;
+import static com.libdbm.bigdata.format.parquet.Chunks.doubles;
+import static com.libdbm.bigdata.format.parquet.Chunks.first;
+import static com.libdbm.bigdata.format.parquet.Chunks.read;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Reading flat column chunks into core columns ({@link Columns}): every flat column of every fixture against what the
@@ -149,19 +166,19 @@ class ColumnTests {
         class Truncation {
 
             private Result<Column, ErrorDetails> overstated(final String name, final ParquetType type,
-                                                            final byte[] values, final boolean nullable, final ParquetOptions options) {
+                    final byte[] values, final boolean nullable, final ParquetOptions options) {
                 final var element = SchemaElement.builder().type(type).name(name)
                         .repetition(nullable ? Repetition.OPTIONAL : Repetition.REQUIRED).build();
                 return Chunks.read(element, values, 5, 5 + 3, options);
             }
 
             private Result<Column, ErrorDetails> integers(final boolean nullable,
-                                                          final ParquetOptions options) {
+                    final ParquetOptions options) {
                 return overstated("i", ParquetType.INT64, Chunks.int64s(1, 2, 3, 4, 5), nullable, options);
             }
 
             private Result<Column, ErrorDetails> doubles(final boolean nullable,
-                                                         final ParquetOptions options) {
+                    final ParquetOptions options) {
                 return overstated("d", ParquetType.DOUBLE, Chunks.doubles(1.5, 2.5, 3.5, 4.5, 5.5), nullable,
                         options);
             }

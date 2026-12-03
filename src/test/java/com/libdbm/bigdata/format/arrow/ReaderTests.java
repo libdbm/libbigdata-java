@@ -1,16 +1,34 @@
 package com.libdbm.bigdata.format.arrow;
 
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FilterOp;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Limits;
 import com.libdbm.bigdata.format.arrow.internal.Flat;
 import com.libdbm.bigdata.format.arrow.internal.Frames;
 import com.libdbm.bigdata.format.arrow.internal.Messages;
 import com.libdbm.bigdata.format.arrow.internal.Messages.Block;
 import com.libdbm.bigdata.scan.ScanOptions;
-import com.libdbm.bigdata.storage.*;
+import com.libdbm.bigdata.storage.Entry;
+import com.libdbm.bigdata.storage.Fault;
+import com.libdbm.bigdata.storage.Input;
+import com.libdbm.bigdata.storage.LocalStorage;
+import com.libdbm.bigdata.storage.Location;
+import com.libdbm.bigdata.storage.MemoryStorage;
+import com.libdbm.bigdata.storage.Output;
+import com.libdbm.bigdata.storage.Storage;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 import java.io.ByteArrayOutputStream;
 import java.net.URISyntaxException;
@@ -18,15 +36,21 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Path;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.LongStream;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link ArrowReader}'s storage reads, {@code schema}, {@code read} and {@code batches}: the footer by range, each
@@ -49,7 +73,7 @@ class ReaderTests {
     }
 
     private static Column column(final String name, final DataType type, final boolean nullable,
-                                 final Object... values) {
+            final Object... values) {
         return ok(ListColumn.of(name, type, Arrays.asList(values), nullable));
     }
 
@@ -164,7 +188,8 @@ class ReaderTests {
         assertEquals(1000, values(many).size());
         final var results = drain(READER.batches(storage, AT, 1000, ScanOptions.builder().maxBytes(100L).build()));
         assertEquals(1, results.size());
-        failsWith(results.getFirst(), Kind.LIMIT, "exceeds maxBlockBytes=100; pass maxBlockBytes: null to allow it");
+        failsWith(results.getFirst(), Kind.LIMIT,
+                "exceeds maxBytes=100; pass ScanOptions.builder().maxBytes(null)");
         assertEquals(storage.opened.get(), storage.closed.get());
     }
 
@@ -184,8 +209,9 @@ class ReaderTests {
     @Test
     void testTheSchemaIsProjected() {
         final var table = ok(Table.of("t", List.of(column("a", DataType.INT64, false, 1L),
-                column("b", DataType.STRING, true, "x")), new Schema(List.of(Field.of("a", DataType.INT64, false),
-                Field.of("b", DataType.STRING, true)))));
+                column("b", DataType.STRING, true, "x")),
+                new Schema(List.of(Field.of("a", DataType.INT64, false),
+                        Field.of("b", DataType.STRING, true)))));
         final var storage = stored(table);
         assertEquals(new Schema(List.of(Field.of("b", DataType.STRING, true))),
                 ok(READER.schema(storage, AT, projected("b"))));
@@ -198,7 +224,7 @@ class ReaderTests {
     @Test
     void testAProjectionKeepsFileOrder() {
         final var table = ok(Table.of("t", List.of(column("a", DataType.INT64, false, 1L),
-                        column("b", DataType.STRING, true, "x"), column("c", DataType.INT64, true, 9L)),
+                column("b", DataType.STRING, true, "x"), column("c", DataType.INT64, true, 9L)),
                 new Schema(List.of(Field.of("a", DataType.INT64, false), Field.of("b", DataType.STRING, true),
                         Field.of("c", DataType.INT64, true)))));
         final var read = ok(READER.read(stored(table), AT, projected("c", "a")));
@@ -283,8 +309,8 @@ class ReaderTests {
     @Test
     void testAReadFailureEndsTheStreamAndClosesTheFile() {
         final var reads = new AtomicInteger();
-        final var storage = new Watched(new MemoryStorage((operation, location) ->
-                operation == Fault.Operation.READ && reads.incrementAndGet() > 4
+        final var storage = new Watched(new MemoryStorage(
+                (operation, location) -> operation == Fault.Operation.READ && reads.incrementAndGet() > 4
                         ? Optional.of(new Fault.Injection(new ErrorDetails(Kind.IO, "disk gone"), false))
                         : Optional.empty()));
         ok(new ArrowWriter(ArrowOptions.builder().rows(100).build()).write(storage, AT, ids(300)));
@@ -398,7 +424,7 @@ class ReaderTests {
         void testReadMaxBytesTinyRejectsAnOversizedBlockPreDecode() {
             final var storage = stored(ids(1000));
             final var error = failsWith(READER.read(storage, AT, ScanOptions.builder().maxBytes(1L).build()),
-                    Kind.LIMIT, "exceeds maxBlockBytes=1; pass maxBlockBytes: null to allow it");
+                    Kind.LIMIT, "exceeds maxBytes=1; pass ScanOptions.builder().maxBytes(null)");
             assertTrue(error.message().startsWith("Arrow record batch is "), error::message);
             // The leading magic, the tail and the footer are read; the block is not.
             assertEquals(3, storage.reads.get());
@@ -432,8 +458,9 @@ class ReaderTests {
             @Test
             void testReadSchemaReturnsTheFooterSchemaWithoutDecodingABatch() {
                 final var table = ok(Table.of("t", List.of(column("a", DataType.INT64, true, 1L, 2L),
-                        column("b", DataType.STRING, true, "x", "y")), new Schema(List.of(
-                        Field.of("a", DataType.INT64, true), Field.of("b", DataType.STRING, true)))));
+                        column("b", DataType.STRING, true, "x", "y")),
+                        new Schema(List.of(
+                                Field.of("a", DataType.INT64, true), Field.of("b", DataType.STRING, true)))));
                 final var storage = stored(table);
                 assertEquals(List.of("a", "b"), ok(READER.schema(storage, AT, ScanOptions.defaults())).names());
                 // The leading magic, the tail and the footer only.
@@ -487,7 +514,7 @@ class ReaderTests {
         @Test
         void testArrowProjectionYieldsOnlySelectedColumns() {
             final var table = ok(Table.of("t", List.of(column("a", DataType.INT64, false, 1L, 2L),
-                            column("b", DataType.STRING, false, "x", "y"), column("c", DataType.INT64, false, 9L, 8L)),
+                    column("b", DataType.STRING, false, "x", "y"), column("c", DataType.INT64, false, 9L, 8L)),
                     new Schema(List.of(Field.of("a", DataType.INT64, false), Field.of("b", DataType.STRING, false),
                             Field.of("c", DataType.INT64, false)))));
             assertEquals(List.of(row("a", 1L, "c", 9L), row("a", 2L, "c", 8L)), rows(table, "a", "c"));
@@ -498,8 +525,9 @@ class ReaderTests {
             final var tags = Field.nested("tags", DataType.LIST, List.of(Field.of("item", DataType.INT64, true)));
             final var table = ok(Table.of("t", List.of(column("a", DataType.INT64, false, 1L, 2L),
                     column("tags", DataType.LIST, true, List.of(1L, 2L), List.of(3L)),
-                    column("z", DataType.INT64, false, 70L, 80L)), new Schema(List.of(
-                    Field.of("a", DataType.INT64, false), tags, Field.of("z", DataType.INT64, false)))));
+                    column("z", DataType.INT64, false, 70L, 80L)),
+                    new Schema(List.of(
+                            Field.of("a", DataType.INT64, false), tags, Field.of("z", DataType.INT64, false)))));
             assertEquals(List.of(row("a", 1L, "z", 70L), row("a", 2L, "z", 80L)), rows(table, "a", "z"));
         }
 

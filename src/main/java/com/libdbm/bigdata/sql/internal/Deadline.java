@@ -75,14 +75,37 @@ public final class Deadline {
      */
     public static <T> Result<Void, ErrorDetails> sort(final T[] order, final Comparator<? super T> comparator) {
         final var compared = new long[1];
-        try {
+        return bounded(() -> {
             Arrays.sort(order, (a, b) -> {
-                if ((++compared[0] & EVERY) == 0 && check() instanceof Err<Void, ErrorDetails>(var error)) {
-                    throw new Expired(error);
-                }
+                step(++compared[0]);
                 return comparator.compare(a, b);
             });
             return Result.ok(null);
+        });
+    }
+
+    /**
+     * Checks the deadline once every 65,536 steps of a loop that cannot return between them, as counted by
+     * {@code count}, ending the loop once past it; {@link #bounded} answers for it.
+     *
+     * @param count how many steps the loop has taken
+     */
+    public static void step(final long count) {
+        if ((count & EVERY) == 0 && check() instanceof Err<Void, ErrorDetails>(var error)) {
+            throw new Expired(error);
+        }
+    }
+
+    /**
+     * The answer of {@code body}, or the TIMEOUT Err that a {@link #step} in it ended it with.
+     *
+     * @param <T>  the answer's type
+     * @param body the work, which may call {@link #step}
+     * @return its answer, or an Err of kind TIMEOUT once past the deadline
+     */
+    public static <T> Result<T, ErrorDetails> bounded(final Supplier<Result<T, ErrorDetails>> body) {
+        try {
+            return body.get();
         } catch (final Expired expired) {
             return Result.err(expired.details);
         }

@@ -1,6 +1,16 @@
 package com.libdbm.bigdata.format.delta.internal;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.ColumnBounds;
+import com.libdbm.bigdata.core.Conversions;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Err;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Columns;
 import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.core.internal.Partitions;
@@ -11,7 +21,13 @@ import com.libdbm.bigdata.storage.Storage;
 import com.libdbm.bigdata.util.JSON;
 
 import java.nio.charset.StandardCharsets;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * The per-file pieces of a Delta read: partition columns, file skipping, path resolution and deletion vectors, and
@@ -35,7 +51,7 @@ public final class Files {
      * @throws Malformed DENIED for a path outside the root, CORRUPT for a malformed path
      */
     public static Location resolve(final Storage storage, final Location root, final String path,
-                                   final boolean external) {
+            final boolean external) {
         final var location = Malformed.unwrap(root.resolve(path, true));
         return Malformed.unwrap(Storage.confined(storage, root, location.orElse(null), path, external));
     }
@@ -138,7 +154,7 @@ public final class Files {
      * @throws Malformed CORRUPT for a value that does not decode as its column's type
      */
     public static Table withPartitions(final Table table, final Map<String, String> values, final Schema schema,
-                                       final Set<String> ntz) {
+            final Set<String> ntz) {
         if (values.isEmpty()) {
             return table;
         }
@@ -147,9 +163,9 @@ public final class Files {
             final var text = values.get(field.name());
             return ntz.contains(field.name()) && !Partitions.isNullValue(text)
                     ? Conversions.parse(text).orElseThrow(() -> Malformed.corrupt("Partition value \"" + text
-                    + "\" of column \"" + field.name() + "\" is not a timestamp_ntz"))
+                            + "\" of column \"" + field.name() + "\" is not a timestamp_ntz"))
                     : Malformed.unwrap(Partitions.decode(text, field.type(), field.scale() == null ? 0
-                    : field.scale(), field.name()));
+                            : field.scale(), field.name()));
         }));
     }
 
@@ -269,7 +285,7 @@ public final class Files {
      * @throws Malformed CORRUPT for a partition value that does not decode
      */
     public static boolean mayMatch(final Add add, final RowFilter filter, final Schema schema, final Schema physical,
-                                   final Map<String, ColumnBounds> known) {
+            final Map<String, ColumnBounds> known) {
         final var stats = stats(add.stats());
         final var rows = stats != null && stats.get("numRecords") instanceof Long count ? count : null;
         final var bounds = new HashMap<String, ColumnBounds>();

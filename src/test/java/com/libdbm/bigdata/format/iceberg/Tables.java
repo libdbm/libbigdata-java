@@ -115,7 +115,7 @@ public final class Tables {
      */
     @SuppressWarnings("unchecked")
     private static Map<String, Object> find(final Map<String, Object> metadata, final String key, final String id,
-                                            final String current) {
+            final String current) {
         return ((List<Map<String, Object>>) metadata.get(key)).stream()
                 .filter(item -> item.get(id).equals(metadata.get(current))).findFirst().orElseThrow();
     }

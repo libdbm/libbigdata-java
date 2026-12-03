@@ -1,6 +1,14 @@
 package com.libdbm.bigdata.dataframe.internal;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.core.internal.Limits;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.dataframe.DataFrame;
 import com.libdbm.bigdata.format.arrow.ArrowOptions;
 import com.libdbm.bigdata.format.arrow.ArrowReader;
@@ -17,7 +25,6 @@ import com.libdbm.bigdata.format.dataset.DatasetScan;
 import com.libdbm.bigdata.format.delta.DeltaOptions;
 import com.libdbm.bigdata.format.delta.DeltaReader;
 import com.libdbm.bigdata.format.delta.DeltaScan;
-import com.libdbm.bigdata.format.iceberg.IcebergMetadata;
 import com.libdbm.bigdata.format.iceberg.IcebergOptions;
 import com.libdbm.bigdata.format.iceberg.IcebergReader;
 import com.libdbm.bigdata.format.iceberg.IcebergScan;
@@ -28,13 +35,21 @@ import com.libdbm.bigdata.format.json.internal.Selection;
 import com.libdbm.bigdata.format.parquet.ParquetOptions;
 import com.libdbm.bigdata.format.parquet.ParquetReader;
 import com.libdbm.bigdata.format.parquet.ParquetScan;
-import com.libdbm.bigdata.scan.*;
 import com.libdbm.bigdata.scan.Context;
+import com.libdbm.bigdata.scan.Formats;
+import com.libdbm.bigdata.scan.Scan;
+import com.libdbm.bigdata.scan.ScanOptions;
+import com.libdbm.bigdata.scan.Source;
 import com.libdbm.bigdata.sql.internal.Catalog;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Storage;
 
-import java.util.*;
+import java.util.Iterator;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Spliterator;
+import java.util.Spliterators;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
@@ -61,13 +76,10 @@ public final class Readers {
      * @return the frame, or the failure to open the scan or read its schema
      */
     public static Result<DataFrame, ErrorDetails> read(final Storage storage, final Location location,
-                                                       final Function<Operation.Scan, DataFrame> lazy) {
+            final Function<Operation.Scan, DataFrame> lazy) {
         final Supplier<Result<Scan, ErrorDetails>> open = () -> Formats.installed().open(storage, location,
                 Context.empty());
-        final var scan = open.get();
-        if (!(scan instanceof Ok<Scan, ErrorDetails>(var opened))) {
-            return scan.cast();
-        }
+        final var opened = Malformed.unwrap(open.get());
         final var caps = ScanOptions.defaults();
         return probe(location, opened, open, () -> opened.read(caps).map(DataFrame::of), caps, lazy);
     }
@@ -85,7 +97,7 @@ public final class Readers {
      * @return the frame, the reader's failure, or UNSUPPORTED for options of no format this library reads
      */
     public static Result<DataFrame, ErrorDetails> read(final Storage storage, final Location location,
-                                                       final Source options, final ScanOptions scan, final Function<Operation.Scan, DataFrame> lazy) {
+            final Source options, final ScanOptions scan, final Function<Operation.Scan, DataFrame> lazy) {
         return switch (options) {
             case CSVOptions csv -> csv(storage, location, csv, null, scan, lazy);
             case JSONOptions json -> json(storage, location, json, scan, lazy);
@@ -113,7 +125,7 @@ public final class Readers {
      * format this library reads
      */
     public static Stream<Result<Table, ErrorDetails>> batches(final Storage storage, final Location location,
-                                                              final Source options, final int size, final ScanOptions scan) {
+            final Source options, final int size, final ScanOptions scan) {
         return switch (options) {
             case CSVOptions csv -> sized(size, () -> new CSVReader(csv).batches(storage, location, size,
                     new ScanOptions(null, null, scan.projection(), scan.filter(), scan.limit())));
@@ -132,8 +144,8 @@ public final class Readers {
      * The batches {@code batches} gives for a size of at least 1, else INVALID as the stream's only element.
      */
     private static Stream<Result<Table, ErrorDetails>> sized(final int size,
-                                                             final Supplier<Stream<Result<Table, ErrorDetails>>> batches) {
-        final var checked = check(size);
+            final Supplier<Stream<Result<Table, ErrorDetails>>> batches) {
+        final var checked = Limits.batch(size);
         return checked.ok() ? batches.get() : Stream.of(checked.cast());
     }
 
@@ -185,12 +197,9 @@ public final class Readers {
      * @return the frame, or INVALID for bad options or size, or the reader's failure
      */
     public static Result<DataFrame, ErrorDetails> csv(final Storage storage, final Location location,
-                                                      final CSVOptions options, final Integer size, final ScanOptions scan,
-                                                      final Function<Operation.Scan, DataFrame> lazy) {
-        final var checked = size == null ? Result.<Void, ErrorDetails>ok(null) : check(size);
-        if (!checked.ok()) {
-            return checked.cast();
-        }
+            final CSVOptions options, final Integer size, final ScanOptions scan,
+            final Function<Operation.Scan, DataFrame> lazy) {
+        Malformed.unwrap(size == null ? Result.<Void, ErrorDetails>ok(null) : Limits.batch(size));
         final var reader = new CSVReader(options);
         final Supplier<Result<DataFrame, ErrorDetails>> eager = () -> reader.read(storage, location, scan)
                 .map(DataFrame::of);
@@ -219,7 +228,7 @@ public final class Readers {
      * the file is read, for options that fail {@link JSONOptions#check})
      */
     public static Result<DataFrame, ErrorDetails> json(final Storage storage, final Location location,
-                                                       final JSONOptions options, final ScanOptions scan, final Function<Operation.Scan, DataFrame> lazy) {
+            final JSONOptions options, final ScanOptions scan, final Function<Operation.Scan, DataFrame> lazy) {
         final var caps = new ScanOptions(scan.maxRows(), scan.maxBytes(), null, null, null);
         final Supplier<Result<DataFrame, ErrorDetails>> eager = () -> new JSONReader(options)
                 .read(storage, location, caps).then(table -> Selection.select(table, scan)).map(DataFrame::of);
@@ -243,7 +252,7 @@ public final class Readers {
      * @return the batches; a failure ends the stream with an Err
      */
     public static Stream<Result<Table, ErrorDetails>> batches(final Storage storage, final Location location,
-                                                              final JSONOptions options, final int size, final ScanOptions scan) {
+            final JSONOptions options, final int size, final ScanOptions scan) {
         final var selected = new Selected(storage, location, options, scan);
         if (scan.filter() != null || scan.projection() != null) {
             final var schema = selected.schema();
@@ -270,7 +279,7 @@ public final class Readers {
      * @return the frame, or the reader's failure
      */
     public static Result<DataFrame, ErrorDetails> parquet(final Storage storage, final Location location,
-                                                          final ParquetOptions options, final ScanOptions scan, final Function<Operation.Scan, DataFrame> lazy) {
+            final ParquetOptions options, final ScanOptions scan, final Function<Operation.Scan, DataFrame> lazy) {
         final Supplier<Scan> open = () -> ParquetScan.builder(storage, location).options(options)
                 .filter(scan.filter()).columns(scan.projection()).build();
         // A Parquet footer always has a schema, so the eager read is never taken; probe asks for one.
@@ -293,7 +302,7 @@ public final class Readers {
      * @return the batches; a failure ends the stream with an Err
      */
     public static Stream<Result<Table, ErrorDetails>> batches(final Storage storage, final Location location,
-                                                              final ParquetOptions options, final int size, final ScanOptions scan) {
+            final ParquetOptions options, final int size, final ScanOptions scan) {
         final var batches = new ParquetReader(options).batches(storage, location, size,
                 new ScanOptions(null, null, scan.projection(), scan.filter(), null));
         return scan.limit() == null ? batches : first(batches, scan.limit());
@@ -314,7 +323,7 @@ public final class Readers {
      * @return the frame, or the reader's failure
      */
     public static Result<DataFrame, ErrorDetails> avro(final Storage storage, final Location location,
-                                                       final AvroOptions options, final ScanOptions scan, final Function<Operation.Scan, DataFrame> lazy) {
+            final AvroOptions options, final ScanOptions scan, final Function<Operation.Scan, DataFrame> lazy) {
         final Supplier<Scan> open = () -> AvroScan.builder(storage, location).options(options)
                 .filter(scan.filter()).columns(scan.projection()).build();
         // An Avro header always has a schema, so the eager read is never taken; probe asks for one.
@@ -337,7 +346,7 @@ public final class Readers {
      * @return the batches; a failure ends the stream with an Err
      */
     public static Stream<Result<Table, ErrorDetails>> batches(final Storage storage, final Location location,
-                                                              final AvroOptions options, final int size, final ScanOptions scan) {
+            final AvroOptions options, final int size, final ScanOptions scan) {
         final var batches = new AvroReader(options).batches(storage, location, size,
                 new ScanOptions(null, null, scan.projection(), scan.filter(), null));
         return scan.limit() == null ? batches : first(batches, scan.limit());
@@ -359,7 +368,7 @@ public final class Readers {
      * @return the frame, or the reader's failure
      */
     public static Result<DataFrame, ErrorDetails> arrow(final Storage storage, final Location location,
-                                                        final ArrowOptions options, final ScanOptions scan, final Function<Operation.Scan, DataFrame> lazy) {
+            final ArrowOptions options, final ScanOptions scan, final Function<Operation.Scan, DataFrame> lazy) {
         final Supplier<Scan> open = () -> ArrowScan.builder(storage, location).options(options)
                 .block(scan.maxBytes()).filter(scan.filter()).columns(scan.projection()).build();
         // An Arrow footer or Schema message always has a schema, so the eager read is never taken; probe asks for one.
@@ -383,7 +392,7 @@ public final class Readers {
      * @return the batches; a failure ends the stream with an Err
      */
     public static Stream<Result<Table, ErrorDetails>> batches(final Storage storage, final Location location,
-                                                              final ArrowOptions options, final int size, final ScanOptions scan) {
+            final ArrowOptions options, final int size, final ScanOptions scan) {
         final var batches = new ArrowReader(options).batches(storage, location, size,
                 new ScanOptions(null, scan.maxBytes(), scan.projection(), scan.filter(), null));
         return scan.limit() == null ? batches : first(batches, scan.limit());
@@ -406,31 +415,19 @@ public final class Readers {
      * @return the frame, or the reader's failure
      */
     public static Result<DataFrame, ErrorDetails> delta(final Storage storage, final Location location,
-                                                        final DeltaOptions options, final ScanOptions scan, final Function<Operation.Scan, DataFrame> lazy) {
-        final var checked = options.check();
-        if (!checked.ok()) {
-            return checked.cast();
-        }
+            final DeltaOptions options, final ScanOptions scan, final Function<Operation.Scan, DataFrame> lazy) {
+        Malformed.unwrap(options.check());
         if (options.concurrency() > 1) {
             final var frame = new DeltaReader(options).read(storage, location, scan).map(DataFrame::of);
             return scan.limit() == null ? frame : frame.map(found -> found.limit(scan.limit()));
         }
         var pinned = options;
         if (options.version() == null && options.asOf() == null) {
-            final var version = new DeltaReader(options).version(storage, location);
-            if (!(version instanceof Ok<Long, ErrorDetails>(var current))) {
-                return version.cast();
-            }
+            final var current = Malformed.unwrap(new DeltaReader(options).version(storage, location));
             pinned = options.toBuilder().version(current).build();
         }
-        final var read = new DeltaReader(pinned).schema(storage, location);
-        if (!(read instanceof Ok<Schema, ErrorDetails>(var whole))) {
-            return read.cast();
-        }
-        final var schema = projected(whole, scan.projection(), location);
-        if (!(schema instanceof Ok<Schema, ErrorDetails>(var found))) {
-            return schema.cast();
-        }
+        final var whole = Malformed.unwrap(new DeltaReader(pinned).schema(storage, location));
+        final var found = Malformed.unwrap(projected(whole, scan.projection(), location));
         final var selected = pinned;
         return Result.ok(pinned(location, found, () -> Result.ok(DeltaScan.builder(storage, location)
                 .options(selected).filter(scan.filter()).columns(scan.projection()).build()), scan, lazy));
@@ -441,7 +438,7 @@ public final class Readers {
      * INVALID, with its message, for a name the table lacks.
      */
     private static Result<Schema, ErrorDetails> projected(final Schema schema, final List<String> projection,
-                                                          final Location location) {
+            final Location location) {
         if (projection == null) {
             return Result.ok(schema);
         }
@@ -467,7 +464,7 @@ public final class Readers {
      * or a size below 1 (INVALID) are its only element
      */
     public static Stream<Result<Table, ErrorDetails>> batches(final Storage storage, final Location location,
-                                                              final DeltaOptions options, final int size, final ScanOptions scan) {
+            final DeltaOptions options, final int size, final ScanOptions scan) {
         final var batches = new DeltaReader(options).batches(storage, location, size,
                 new ScanOptions(null, null, scan.projection(), scan.filter(), null));
         return scan.limit() == null ? batches : first(batches, scan.limit());
@@ -489,25 +486,16 @@ public final class Readers {
      * @return the frame, or the reader's failure
      */
     public static Result<DataFrame, ErrorDetails> iceberg(final Storage storage, final Location location,
-                                                          final IcebergOptions options, final ScanOptions scan, final Function<Operation.Scan, DataFrame> lazy) {
+            final IcebergOptions options, final ScanOptions scan, final Function<Operation.Scan, DataFrame> lazy) {
         final var builder = IcebergScan.builder(storage, location).options(options).filter(scan.filter())
                 .columns(scan.projection());
         if (options.snapshot() == null && options.asOf() == null) {
-            final var head = new IcebergReader(options).metadata(storage, location);
-            if (!(head instanceof Ok<IcebergMetadata, ErrorDetails>(var metadata))) {
-                return head.cast();
-            }
+            final var metadata = Malformed.unwrap(new IcebergReader(options).metadata(storage, location));
             builder.metadata(metadata);
         }
         final var built = builder.build();
-        final var read = built.schema();
-        if (!(read instanceof Ok<Optional<Schema>, ErrorDetails>(var whole))) {
-            return read.cast();
-        }
-        final var schema = projected(whole.orElseThrow(), scan.projection(), location);
-        if (!(schema instanceof Ok<Schema, ErrorDetails>(var found))) {
-            return schema.cast();
-        }
+        final var whole = Malformed.unwrap(built.schema());
+        final var found = Malformed.unwrap(projected(whole.orElseThrow(), scan.projection(), location));
         return Result.ok(pinned(location, found, () -> Result.ok(built), scan, lazy));
     }
 
@@ -525,7 +513,7 @@ public final class Readers {
      * {@link IcebergOptions#check} or a size below 1 (INVALID) are its only element
      */
     public static Stream<Result<Table, ErrorDetails>> batches(final Storage storage, final Location location,
-                                                              final IcebergOptions options, final int size, final ScanOptions scan) {
+            final IcebergOptions options, final int size, final ScanOptions scan) {
         final var batches = new IcebergReader(options).batches(storage, location, size,
                 new ScanOptions(null, null, scan.projection(), scan.filter(), null));
         return scan.limit() == null ? batches : first(batches, scan.limit());
@@ -549,11 +537,8 @@ public final class Readers {
      * @return the frame, or the reader's failure
      */
     public static Result<DataFrame, ErrorDetails> dataset(final Storage storage, final Location location,
-                                                          final DatasetOptions options, final ScanOptions scan, final Function<Operation.Scan, DataFrame> lazy) {
-        final var checked = options.check();
-        if (!checked.ok()) {
-            return checked.cast();
-        }
+            final DatasetOptions options, final ScanOptions scan, final Function<Operation.Scan, DataFrame> lazy) {
+        Malformed.unwrap(options.check());
         final Supplier<Result<DataFrame, ErrorDetails>> eager = () -> new DatasetReader(options).read(storage,
                 location, scan).map(DataFrame::of);
         if (options.concurrency() > 1 && scan.maxRows() == null && scan.maxBytes() == null) {
@@ -561,10 +546,7 @@ public final class Readers {
         }
         final var built = DatasetScan.builder(storage, location).options(options).filter(scan.filter())
                 .columns(scan.projection()).build();
-        final var read = built.schema();
-        if (!(read instanceof Ok<Optional<Schema>, ErrorDetails>(var found))) {
-            return read.cast();
-        }
+        final var found = Malformed.unwrap(built.schema());
         if (found.isEmpty()) {
             return eager.get();
         }
@@ -585,7 +567,7 @@ public final class Readers {
      * or a size below 1 (INVALID) are its only element
      */
     public static Stream<Result<Table, ErrorDetails>> batches(final Storage storage, final Location location,
-                                                              final DatasetOptions options, final int size, final ScanOptions scan) {
+            final DatasetOptions options, final int size, final ScanOptions scan) {
         final var batches = new DatasetReader(options).batches(storage, location, size,
                 new ScanOptions(null, null, scan.projection(), scan.filter(), null));
         return scan.limit() == null ? batches : first(batches, scan.limit());
@@ -597,21 +579,11 @@ public final class Readers {
      * version, snapshot or listing they pin at the call.
      */
     private static DataFrame pinned(final Location location, final Schema schema,
-                                    final Supplier<Result<Scan, ErrorDetails>> open, final ScanOptions scan,
-                                    final Function<Operation.Scan, DataFrame> lazy) {
+            final Supplier<Result<Scan, ErrorDetails>> open, final ScanOptions scan,
+            final Function<Operation.Scan, DataFrame> lazy) {
         final var source = new Catalog.Source(location.toString(), schema, open);
         final var frame = lazy.apply(new Operation.Scan(source, scan.maxRows(), scan.maxBytes()));
         return scan.limit() == null ? frame : frame.limit(scan.limit());
-    }
-
-    /**
-     * A batch size of at least 1.
-     *
-     * @param size the most rows in a batch
-     * @return Ok, or INVALID for a size below 1
-     */
-    public static Result<Void, ErrorDetails> check(final int size) {
-        return size < 1 ? Result.fail(Kind.INVALID, "The batch size must be at least 1: " + size) : Result.ok(null);
     }
 
     /**
@@ -619,12 +591,9 @@ public final class Readers {
      * and bounded by the caps of {@code caps}; or {@code eager}'s when the source has no schema to read.
      */
     private static Result<DataFrame, ErrorDetails> probe(final Location location, final Scan scan,
-                                                         final Supplier<Result<Scan, ErrorDetails>> open, final Supplier<Result<DataFrame, ErrorDetails>> eager,
-                                                         final ScanOptions caps, final Function<Operation.Scan, DataFrame> lazy) {
-        final var schema = scan.schema();
-        if (!(schema instanceof Ok<Optional<Schema>, ErrorDetails>(var found))) {
-            return schema.cast();
-        }
+            final Supplier<Result<Scan, ErrorDetails>> open, final Supplier<Result<DataFrame, ErrorDetails>> eager,
+            final ScanOptions caps, final Function<Operation.Scan, DataFrame> lazy) {
+        final var found = Malformed.unwrap(scan.schema());
         if (found.isEmpty()) {
             return eager.get();
         }
@@ -637,7 +606,7 @@ public final class Readers {
      * found. A failure ends the stream.
      */
     private static Stream<Result<Table, ErrorDetails>> first(final Stream<Result<Table, ErrorDetails>> batches,
-                                                             final int limit) {
+            final int limit) {
         final var source = batches.iterator();
         final var iterator = new Iterator<Result<Table, ErrorDetails>>() {
             private long kept;
@@ -671,7 +640,8 @@ public final class Readers {
      * read stops once it is reached.
      */
     private record Selected(Storage storage, Location location, JSONOptions options, ScanOptions selection)
-            implements Scan {
+            implements
+                Scan {
 
         @Override
         public String label() {
@@ -694,7 +664,7 @@ public final class Readers {
 
         @Override
         public Stream<Result<Table, ErrorDetails>> batches(final int size, final List<String> projection,
-                                                           final RowFilter filter) {
+                final RowFilter filter) {
             final var reader = new JSONReader(options);
             final var columns = projection != null ? projection : selection.projection();
             final var rows = selection.filter();

@@ -1,17 +1,25 @@
 package com.libdbm.bigdata.sql;
 
-import org.junit.jupiter.api.*;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Table;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * LATERAL derived tables, written or implied by a correlation, each answer as DuckDB gives it.
@@ -183,11 +191,13 @@ class LateralTests {
                     List.of("SELECT t.id, s.x FROM t, LATERAL (SELECT t.id x LIMIT 10%) s",
                             "A LATERAL subquery that reads the columns before it cannot have a LIMIT percentage"),
                     List.of("SELECT t.id, s.c FROM t, LATERAL (SELECT COUNT(*) c FROM t t2 WHERE t2.id < t.id "
-                            + "HAVING COUNT(*) > 1) s", "A LATERAL subquery that reads the columns before it cannot "
-                            + "have HAVING without GROUP BY"),
+                            + "HAVING COUNT(*) > 1) s",
+                            "A LATERAL subquery that reads the columns before it cannot "
+                                    + "have HAVING without GROUP BY"),
                     List.of("SELECT t.id, s.c FROM t, LATERAL (SELECT COUNT(*) c FROM t t2 WHERE t2.id < t.id "
-                            + "LIMIT 1) s", "A LATERAL subquery that reads the columns before it cannot have LIMIT "
-                            + "over an aggregate without GROUP BY"))) {
+                            + "LIMIT 1) s",
+                            "A LATERAL subquery that reads the columns before it cannot have LIMIT "
+                                    + "over an aggregate without GROUP BY"))) {
                 assertEquals(run.getLast(), failsWith(forms.execute(run.getFirst()), Kind.UNSUPPORTED).message());
             }
         }
@@ -203,8 +213,9 @@ class LateralTests {
             assertEquals(List.of(values(3L, "HR", "c", 30L), values(4L, null, "d", 40L), values(10L, "HR", "e", 100L)),
                     query("SELECT * FROM t JOIN LATERAL (SELECT t.id * 10 AS z) s ON s.z > 20 ORDER BY t.id"));
             assertEquals(List.of(values(2L, 1L), values(3L, 1L), values(3L, 2L), values(4L, 1L), values(4L, 2L),
-                    values(10L, 1L), values(10L, 2L)), query("SELECT t.id, s.k FROM t, LATERAL (SELECT k FROM "
-                    + "(VALUES (1), (2)) v(k) WHERE k < t.id) s ORDER BY t.id, s.k"));
+                    values(10L, 1L), values(10L, 2L)),
+                    query("SELECT t.id, s.k FROM t, LATERAL (SELECT k FROM "
+                            + "(VALUES (1), (2)) v(k) WHERE k < t.id) s ORDER BY t.id, s.k"));
             assertEquals(List.of(values(1L), values(2L), values(3L)), query("SELECT t.id FROM t, LATERAL (SELECT 1 x "
                     + "WHERE EXISTS (SELECT 1 FROM t t3 WHERE t3.id = t.id + 1)) s ORDER BY t.id"));
         }
@@ -227,8 +238,9 @@ class LateralTests {
                     query("SELECT t.id, s.n FROM t, LATERAL (SELECT id n FROM t t2 WHERE t2.id < t.id ORDER BY n DESC "
                             + "LIMIT 2 OFFSET 1) s ORDER BY t.id, s.n"));
             assertEquals(List.of(values(3L, "b"), values(4L, "a"), values(4L, "b"), values(10L, "a"), values(10L, "b"),
-                    values(10L, "c")), query("SELECT t.id, s.n FROM t, LATERAL (SELECT name n FROM t t2 WHERE t2.id "
-                    + "<= t.id ORDER BY t2.id * -1 OFFSET 2) s ORDER BY t.id, s.n"));
+                    values(10L, "c")),
+                    query("SELECT t.id, s.n FROM t, LATERAL (SELECT name n FROM t t2 WHERE t2.id "
+                            + "<= t.id ORDER BY t2.id * -1 OFFSET 2) s ORDER BY t.id, s.n"));
             assertEquals(List.of(values(1L, null), values(2L, 1L), values(3L, 1L), values(4L, 1L), values(10L, 1L)),
                     query("SELECT t.id, s.n FROM t LEFT JOIN LATERAL (SELECT id n FROM t t2 WHERE t2.id < t.id ORDER "
                             + "BY id LIMIT 1) s ON true ORDER BY t.id"));
@@ -237,13 +249,15 @@ class LateralTests {
             assertEquals(List.of("id", "dept", "name", "n"), star.schema().names());
             assertEquals(4, star.size());
             assertEquals(List.of(values(1L, "Eng", 1L), values(2L, "Eng", 2L), values(3L, "Eng", 2L),
-                    values(4L, "Eng", 2L), values(10L, "Eng", 2L)), query("SELECT t.id, s.d, s.c FROM t, LATERAL "
-                    + "(SELECT dept d, COUNT(*) c FROM t t2 WHERE t2.id <= t.id GROUP BY dept ORDER BY c DESC, d "
-                    + "LIMIT 1) s ORDER BY t.id"));
+                    values(4L, "Eng", 2L), values(10L, "Eng", 2L)),
+                    query("SELECT t.id, s.d, s.c FROM t, LATERAL "
+                            + "(SELECT dept d, COUNT(*) c FROM t t2 WHERE t2.id <= t.id GROUP BY dept ORDER BY c DESC, d "
+                            + "LIMIT 1) s ORDER BY t.id"));
             assertEquals(List.of(values(1L, "Eng"), values(2L, "Eng"), values(3L, "Eng"), values(3L, "HR"),
-                    values(4L, "Eng"), values(4L, null), values(10L, "Eng"), values(10L, null)), query("SELECT t.id, "
-                    + "s.d FROM t, LATERAL (SELECT DISTINCT dept d FROM t t2 WHERE t2.id <= t.id ORDER BY d NULLS "
-                    + "FIRST LIMIT 2) s ORDER BY t.id, s.d"));
+                    values(4L, "Eng"), values(4L, null), values(10L, "Eng"), values(10L, null)),
+                    query("SELECT t.id, "
+                            + "s.d FROM t, LATERAL (SELECT DISTINCT dept d FROM t t2 WHERE t2.id <= t.id ORDER BY d NULLS "
+                            + "FIRST LIMIT 2) s ORDER BY t.id, s.d"));
             final var within = "SELECT t.id, s.n FROM t, LATERAL (SELECT id n FROM t t2 WHERE t2.id < t.id ORDER BY id "
                     + "LIMIT %s) s ORDER BY t.id, s.n";
             assertEquals(List.of(), query(within.formatted("0")));

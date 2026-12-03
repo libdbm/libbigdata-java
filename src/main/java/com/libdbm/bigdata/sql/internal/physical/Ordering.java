@@ -1,8 +1,16 @@
 package com.libdbm.bigdata.sql.internal.physical;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.BoolColumn;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.FloatColumn;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.StringColumn;
 import com.libdbm.bigdata.core.internal.Access;
 import com.libdbm.bigdata.core.internal.Internals;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.sql.internal.Deadline;
 import com.libdbm.bigdata.sql.internal.Kernels;
 
@@ -50,13 +58,13 @@ final class Ordering {
         // The parts are indexed from 0: a slice's values and bitmap from its first row.
         final var nulls = ACCESS.nulls(column);
         return switch (column) {
-            case IntegerColumn integers ->
-                    new Longs(column, Lanes.widened(ACCESS.range(integers)), nulls, DataType.INT64);
+            case IntegerColumn integers -> new Longs(column, Lanes.widened(ACCESS.range(integers)), nulls,
+                    DataType.INT64);
             case FloatColumn floats -> new Doubles(column, doubles(ACCESS.range(floats)), nulls);
             case StringColumn text -> new Text(column, text, nulls);
             case BoolColumn booleans -> new Bools(column, (byte[]) ACCESS.range(booleans), nulls);
-            case Column primitive when ACCESS.primitive(primitive) ->
-                    new Longs(column, (long[]) ACCESS.range(primitive), nulls, primitive.type());
+            case Column primitive when ACCESS.primitive(primitive) -> new Longs(column,
+                    (long[]) ACCESS.range(primitive), nulls, primitive.type());
             default -> new Boxed(column);
         };
     }
@@ -138,7 +146,7 @@ final class Ordering {
      * @return negative, zero or positive as row {@code a} sorts before, with or after row {@code b}
      */
     static int compare(final List<PhysicalSort.Key> keys, final List<Part> x, final int a, final List<Part> y,
-                       final int b) {
+            final int b) {
         for (var k = 0; k < keys.size(); k++) {
             final var key = keys.get(k);
             final var left = x.get(k);
@@ -234,7 +242,7 @@ final class Ordering {
      * @return the row positions in order, or an Err of kind TIMEOUT once past the deadline
      */
     static Result<int[], ErrorDetails> sorted(final List<PhysicalSort.Key> keys, final List<Column> columns,
-                                              final int n, final String operator) {
+            final int n, final String operator) {
         final var parts = parts(columns);
         final var boxed = boxed(parts);
         if (boxed == null) {
@@ -245,10 +253,7 @@ final class Ordering {
         for (var k = 0; k < parts.size(); k++) {
             if (parts.get(k) instanceof Text(Column column, StringColumn text1, byte[] nulls)) {
                 // One column against itself: each distinct value ranked once, then rows compare by rank.
-                final var ranked = ranks(text1);
-                if (!(ranked instanceof Ok<long[], ErrorDetails>(var ranks))) {
-                    return ranked.cast();
-                }
+                final var ranks = Malformed.unwrap(ranks(text1));
                 parts.set(k, new Longs(column, ranks, nulls, DataType.STRING));
             }
         }
@@ -256,10 +261,7 @@ final class Ordering {
         final var indices = new Integer[n];
         Arrays.setAll(indices, i -> i);
         // A stable sort, so equal keys keep their input order.
-        final var done = Deadline.sort(indices, order::applyAsInt);
-        if (!done.ok()) {
-            return done.cast();
-        }
+        Malformed.unwrap(Deadline.sort(indices, order::applyAsInt));
         final var out = new int[n];
         Arrays.setAll(out, i -> indices[i]);
         return Result.ok(out);
@@ -276,20 +278,14 @@ final class Ordering {
      * checked each pass.
      */
     private static Result<int[], ErrorDetails> radix(final List<PhysicalSort.Key> keys, final List<Part> parts,
-                                                     final int n) {
-        final var made = packed(keys, parts, n);
-        if (!(made instanceof Ok<Packed, ErrorDetails>(var packed))) {
-            return made.cast();
-        }
+            final int n) {
+        final var packed = Malformed.unwrap(packed(keys, parts, n));
         final var words = packed.words();
         final var tied = packed.tied();
         var order = new int[n];
         Arrays.setAll(order, i -> i);
         if (!words.isEmpty() && !presorted(words, n)) {
-            final var sorted = words(words, tied >= 0, order, n);
-            if (!(sorted instanceof Ok<int[], ErrorDetails>(var next))) {
-                return sorted;
-            }
+            final var next = Malformed.unwrap(words(words, tied >= 0, order, n));
             order = next;
         }
         if (tied >= 0) {
@@ -301,11 +297,8 @@ final class Ordering {
                 return comparison != 0 ? comparison : Integer.compare(a, b);
             };
             final var text = (Text) parts.get(tied);
-            final var untied = untie(words, packed.end(), order, compare, new Tie(text.text,
-                    keys.get(tied).ascending(), packed.shared() + 8, tied == keys.size() - 1));
-            if (!untied.ok()) {
-                return untied.cast();
-            }
+            Malformed.unwrap(untie(words, packed.end(), order, compare, new Tie(text.text,
+                    keys.get(tied).ascending(), packed.shared() + 8, tied == keys.size() - 1)));
         }
         return Result.ok(order);
     }
@@ -316,7 +309,7 @@ final class Ordering {
      * words. The words are overwritten, unless {@code keep} (they are read again by {@link #untie}).
      */
     private static Result<int[], ErrorDetails> words(final List<long[]> words, final boolean keep, final int[] rows,
-                                                     final int n) {
+            final int n) {
         var order = rows;
         var spare = new int[n];
         // The buffers a sorted word leaves free, so each word after the first gathers into one: one array of n longs
@@ -341,10 +334,7 @@ final class Ordering {
                 }
             }
             final var target = free.pop();
-            final var sorted = carried(carried, target, order, spare, n);
-            if (!(sorted instanceof Ok<int[], ErrorDetails>(var next))) {
-                return sorted;
-            }
+            final var next = Malformed.unwrap(carried(carried, target, order, spare, n));
             free.push(carried);
             free.push(target);
             if (next != order) {
@@ -365,7 +355,7 @@ final class Ordering {
      * information is {@link Packed}'s.
      */
     private static Result<Packed, ErrorDetails> packed(final List<PhysicalSort.Key> keys, final List<Part> parts,
-                                                       final int n) {
+            final int n) {
         final var count = parts.size();
         var tied = -1;
         var skip = 0;
@@ -503,7 +493,7 @@ final class Ordering {
      * {@code order} or {@code rest}. The deadline is checked each pass.
      */
     private static Result<int[], ErrorDetails> carried(final long[] keys, final long[] buffer, final int[] order,
-                                                       final int[] rest, final int n) {
+            final int[] rest, final int n) {
         if (n < 2) {
             return Result.ok(order);
         }
@@ -530,10 +520,7 @@ final class Ordering {
         var rows = order;
         var spare = rest;
         for (var pass = 0; pass < passes; pass++) {
-            final var checked = Deadline.check();
-            if (!checked.ok()) {
-                return checked.cast();
-            }
+            Malformed.unwrap(Deadline.check());
             final var shift = low + pass * bits;
             if (pass > 0) {
                 Arrays.fill(counts, 0);
@@ -604,7 +591,7 @@ final class Ordering {
      * @return Ok, or an Err of kind TIMEOUT once past the deadline
      */
     private static Result<Void, ErrorDetails> untie(final List<long[]> words, final int end, final int[] order,
-                                                    final IntBinaryOperator compare, final Tie tie) {
+            final IntBinaryOperator compare, final Tie tie) {
         final var whole = end >> 6;
         final var rest = end & 63;
         final var mask = rest == 0 ? 0 : -1L << (64 - rest);
@@ -626,10 +613,7 @@ final class Ordering {
                 }
             }
             if (i - start >= REFINED) {
-                final var refined = refine(tie, order, start, i, compare);
-                if (!refined.ok()) {
-                    return refined;
-                }
+                Malformed.unwrap(refine(tie, order, start, i, compare));
             } else if (i - start > 1) {
                 sort(order, start, i, compare);
             }
@@ -649,7 +633,7 @@ final class Ordering {
      * @return Ok, or an Err of kind TIMEOUT once past the deadline
      */
     private static Result<Void, ErrorDetails> refine(final Tie tie, final int[] order, final int from, final int to,
-                                                     final IntBinaryOperator compare) {
+            final IntBinaryOperator compare) {
         final var column = tie.column();
         final var bytes = (byte[]) ACCESS.buffer(column);
         final var offsets = ACCESS.offsets(column);
@@ -683,10 +667,7 @@ final class Ordering {
                 keys[i] = word(bytes, offsets, order[low + i], at, tie.ascending());
             }
             final var rows = Arrays.copyOfRange(order, low, high);
-            final var made = carried(keys, new long[m], rows, new int[m], m);
-            if (!(made instanceof Ok<int[], ErrorDetails>(var sorted))) {
-                return made.cast();
-            }
+            final var sorted = Malformed.unwrap(carried(keys, new long[m], rows, new int[m], m));
             System.arraycopy(sorted, 0, order, low, m);
             var start = low;
             var key = word(bytes, offsets, order[low], at, tie.ascending());
@@ -723,7 +704,7 @@ final class Ordering {
      * The 8 bytes of {@code row}'s text from {@code at}, big-endian, a shorter text padded with zero bytes.
      */
     private static long word(final byte[] bytes, final int[] offsets, final int row, final int at,
-                             final boolean ascending) {
+            final boolean ascending) {
         final var start = offsets[row] + at;
         final var length = Math.max(0, offsets[row + 1] - start);
         final var take = Math.min(length, 8);

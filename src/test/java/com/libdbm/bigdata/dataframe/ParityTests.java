@@ -1,15 +1,15 @@
 package com.libdbm.bigdata.dataframe;
 
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.RegisterExtension;
-import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import com.libdbm.bigdata.Measured;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FilterOp;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Counters;
 import com.libdbm.bigdata.dataframe.DataFrame.Aggregate;
 import com.libdbm.bigdata.format.arrow.ArrowOptions;
@@ -35,6 +35,14 @@ import com.libdbm.bigdata.sql.SQLEngine;
 import com.libdbm.bigdata.sql.internal.physical.PhysicalFileScan;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -45,10 +53,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.dataframe.DataFrameTests.row;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Each DataFrame operation gives the same column names, types and rows as the equivalent SQL query over the same
@@ -64,12 +75,12 @@ class ParityTests {
      * and 6 share {@code name} and {@code dept}.
      */
     private static final Table PEOPLE = ok(Table.rows("p", List.of(
-                    row("id", 1L, "name", "Alice", "First Name", "Alice", "dept", "eng", "salary", 100.0, "age", 30L),
-                    row("id", 2L, "name", "Bob", "First Name", "Bob", "dept", "eng", "salary", 80.0, "age", null),
-                    row("id", 3L, "name", "Carol", "First Name", "Carol", "dept", "ops", "salary", null, "age", 41L),
-                    row("id", 4L, "name", "Dan", "First Name", "Dan", "dept", null, "salary", 60.0, "age", 25L),
-                    row("id", 5L, "name", "Eve", "First Name", "Eve", "dept", "ops", "salary", 90.0, "age", 35L),
-                    row("id", 6L, "name", "Bob", "First Name", "Bob", "dept", "eng", "salary", 85.0, "age", 28L)),
+            row("id", 1L, "name", "Alice", "First Name", "Alice", "dept", "eng", "salary", 100.0, "age", 30L),
+            row("id", 2L, "name", "Bob", "First Name", "Bob", "dept", "eng", "salary", 80.0, "age", null),
+            row("id", 3L, "name", "Carol", "First Name", "Carol", "dept", "ops", "salary", null, "age", 41L),
+            row("id", 4L, "name", "Dan", "First Name", "Dan", "dept", null, "salary", 60.0, "age", 25L),
+            row("id", 5L, "name", "Eve", "First Name", "Eve", "dept", "ops", "salary", 90.0, "age", 35L),
+            row("id", 6L, "name", "Bob", "First Name", "Bob", "dept", "eng", "salary", 85.0, "age", 28L)),
             new Schema(List.of(Field.of("id", DataType.INT64, false), Field.of("name", DataType.STRING),
                     Field.of("First Name", DataType.STRING), Field.of("dept", DataType.STRING),
                     Field.of("salary", DataType.FLOAT64), Field.of("age", DataType.INT64)))));
@@ -79,9 +90,9 @@ class ParityTests {
      * no people and {@code p} has a person with no department.
      */
     private static final Table DEPTS = ok(Table.rows("d", List.of(
-                    row("dept", "eng", "floor", 3L, "name", "Engineering"),
-                    row("dept", "ops", "floor", 1L, "name", "Operations"),
-                    row("dept", "hr", "floor", 2L, "name", "People")),
+            row("dept", "eng", "floor", 3L, "name", "Engineering"),
+            row("dept", "ops", "floor", 1L, "name", "Operations"),
+            row("dept", "hr", "floor", 2L, "name", "People")),
             new Schema(List.of(Field.of("dept", DataType.STRING), Field.of("floor", DataType.INT64),
                     Field.of("name", DataType.STRING)))));
 
@@ -89,17 +100,17 @@ class ParityTests {
      * {@code f}: floors, a third side that also has {@code name}.
      */
     private static final Table FLOORS = ok(Table.rows("f", List.of(
-                    row("dept", "eng", "name", "Third"),
-                    row("dept", "ops", "name", "First")),
+            row("dept", "eng", "name", "Third"),
+            row("dept", "ops", "name", "First")),
             new Schema(List.of(Field.of("dept", DataType.STRING), Field.of("name", DataType.STRING)))));
 
     /**
      * {@code e}: events, for typing a literal against a timestamp column.
      */
     private static final Table EVENTS = ok(Table.rows("e", List.of(
-                    row("id", 1L, "seen", Instant.parse("2024-05-01T00:00:00Z")),
-                    row("id", 2L, "seen", Instant.parse("2024-07-01T00:00:00Z")),
-                    row("id", 3L, "seen", null)),
+            row("id", 1L, "seen", Instant.parse("2024-05-01T00:00:00Z")),
+            row("id", 2L, "seen", Instant.parse("2024-07-01T00:00:00Z")),
+            row("id", 3L, "seen", null)),
             new Schema(List.of(Field.of("id", DataType.INT64, false), Field.of("seen", DataType.TIMESTAMP)))));
 
     private final DataFrame p = DataFrame.of(PEOPLE);
@@ -439,7 +450,7 @@ class ParityTests {
         @Test
         void testGroupByAndAggAvgMinAndMaxPerGroup() {
             same(p.groupBy(List.of("dept"))
-                            .agg(Aggregate.of("salary", "AVG"), Aggregate.of("age", "MIN"), Aggregate.of("id", "MAX")),
+                    .agg(Aggregate.of("salary", "AVG"), Aggregate.of("age", "MIN"), Aggregate.of("id", "MAX")),
                     "SELECT dept, AVG(salary) AS salary, MIN(age) AS age, MAX(id) AS id FROM p GROUP BY dept");
         }
 
@@ -560,7 +571,7 @@ class ParityTests {
          * Run {@code frame} and {@code sql}, expect the same rows and {@code names} for the frame's result.
          */
         private void values(final DataFrame frame, final String sql, final List<String> names,
-                            final boolean ordered) {
+                final boolean ordered) {
             final var actual = ok(frame.execute());
             final var expected = ok(engine.execute(sql));
             assertEquals(names, actual.schema().names(), "column names");
@@ -667,23 +678,25 @@ class ParityTests {
         @Test
         void testFilterSelectGroupByAndAggOrderByLimit() {
             same(p.filter("age > 20").select(List.of("dept", "salary")).groupBy(List.of("dept"))
-                            .agg(Aggregate.of("salary", "SUM")).orderBy("salary", false).limit(2),
+                    .agg(Aggregate.of("salary", "SUM")).orderBy("salary", false).limit(2),
                     "SELECT * FROM (SELECT dept, SUM(salary) AS salary FROM p WHERE age > 20 GROUP BY dept) AS s "
-                            + "ORDER BY salary DESC LIMIT 2", true);
+                            + "ORDER BY salary DESC LIMIT 2",
+                    true);
         }
 
         @Test
         void testJoinFilterSelectOrderBy() {
             same(p.join(d.drop(List.of("name")), "dept").filter("floor > 1").select(List.of("id", "floor"))
-                            .orderBy("id"),
+                    .orderBy("id"),
                     "SELECT id, floor FROM p JOIN (SELECT dept, floor FROM d) AS d USING (dept) WHERE floor > 1 "
-                            + "ORDER BY id", true);
+                            + "ORDER BY id",
+                    true);
         }
 
         @Test
         void testWithColumnFilterOnItOrderByDescending() {
             same(p.withColumn("total", "salary + age").filter("total > 110").select(List.of("id", "total"))
-                            .orderBy("total", false),
+                    .orderBy("total", false),
                     "SELECT id, salary + age AS total FROM p WHERE salary + age > 110 ORDER BY total DESC", true);
         }
 
@@ -702,7 +715,7 @@ class ParityTests {
         @Test
         void testUnionGroupByAndAgg() {
             same(p.select(List.of("dept", "id")).union(d.select(List.of("dept", "floor"))).groupBy(List.of("dept"))
-                            .agg(Aggregate.of("id", "COUNT")),
+                    .agg(Aggregate.of("id", "COUNT")),
                     "SELECT dept, COUNT(id) AS id FROM (SELECT dept, id FROM p UNION ALL SELECT dept, floor FROM d) "
                             + "AS u GROUP BY dept");
         }
@@ -710,7 +723,7 @@ class ParityTests {
         @Test
         void testAQuotedFilterWithColumnWithPrecedenceOrderBy() {
             same(p.filter("\"First Name\" <> 'Dan'").withColumn("x", "age + 10 * 2").select(List.of("id", "x"))
-                            .orderBy("x"),
+                    .orderBy("x"),
                     "SELECT id, age + 10 * 2 AS x FROM p WHERE \"First Name\" <> 'Dan' ORDER BY x", true);
         }
     }
@@ -854,7 +867,7 @@ class ParityTests {
         @ValueSource(strings = {"read", "scan"})
         void testGroupByAndAgg(final String root) {
             same(open(root, wide).groupBy(List.of("group"))
-                            .agg(Aggregate.of("value", "SUM"), Aggregate.of("id", "COUNT")),
+                    .agg(Aggregate.of("value", "SUM"), Aggregate.of("id", "COUNT")),
                     "SELECT \"group\", SUM(value) AS value, COUNT(id) AS id FROM '" + wide + "' GROUP BY \"group\"",
                     false);
         }
@@ -864,7 +877,8 @@ class ParityTests {
         void testJoinTwoFiles(final String root) {
             same(open(root, left).join(open(root, right).drop(List.of("name")), "dept"),
                     "SELECT * FROM '" + left + "' AS p JOIN (SELECT dept, floor FROM '" + right
-                            + "') AS d USING (dept)", false);
+                            + "') AS d USING (dept)",
+                    false);
         }
 
         @ParameterizedTest
@@ -878,9 +892,10 @@ class ParityTests {
         @ValueSource(strings = {"read", "scan"})
         void testFilterSelectGroupByAndAggOrderByLimit(final String root) {
             same(open(root, wide).filter("id >= 300").select(List.of("group", "value")).groupBy(List.of("group"))
-                            .agg(Aggregate.of("value", "MAX")).orderBy("value").limit(3),
+                    .agg(Aggregate.of("value", "MAX")).orderBy("value").limit(3),
                     "SELECT * FROM (SELECT \"group\", MAX(value) AS value FROM '" + wide
-                            + "' WHERE id >= 300 GROUP BY \"group\") AS s ORDER BY value LIMIT 3", true);
+                            + "' WHERE id >= 300 GROUP BY \"group\") AS s ORDER BY value LIMIT 3",
+                    true);
         }
 
         // 'filter and select prune as SQL does' counts Parquet row groups: in ParityFileBackedOverParquet.
@@ -1320,7 +1335,8 @@ class ParityTests {
             iceberg();
             agree(DataFrame.read(at("iceberg"), IcebergOptions.defaults()),
                     ok(new IcebergReader(IcebergOptions.defaults()).read(local, at("iceberg"),
-                            ScanOptions.defaults())), "SELECT * FROM '" + path("iceberg") + "'");
+                            ScanOptions.defaults())),
+                    "SELECT * FROM '" + path("iceberg") + "'");
             final var before = Counters.current().columns.get();
             final var plans = Counters.current().manifests.get();
             final Table expected;

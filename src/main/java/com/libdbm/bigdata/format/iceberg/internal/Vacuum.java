@@ -15,7 +15,11 @@ import org.slf4j.LoggerFactory;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * The removal of orphaned files, as Delta's {@code Vacuum} does: a writer that died before its
@@ -57,7 +61,7 @@ public final class Vacuum {
      * @return the deleted files
      */
     public static List<Location> run(final Storage storage, final Location root, final IcebergOptions options,
-                                     final Duration older) {
+            final Duration older) {
         final Set<Location> referenced;
         try {
             referenced = referenced(storage, root, options);
@@ -104,11 +108,12 @@ public final class Vacuum {
      * The identity of every file the table's live metadata names.
      */
     private static Set<Location> referenced(final Storage storage, final Location root,
-                                            final IcebergOptions options) {
+            final IcebergOptions options) {
         final var name = root.toString();
         final IcebergMetadata metadata = Malformed.unwrap(Backends.of(options, storage).current(storage, root,
-                options.oversized())).orElseThrow(() -> new Malformed(new ErrorDetails(Kind.MISSING,
-                "Not an Iceberg table (no current metadata): " + root)));
+                options.oversized())).orElseThrow(
+                        () -> new Malformed(new ErrorDetails(Kind.MISSING,
+                                "Not an Iceberg table (no current metadata): " + root)));
         final var json = metadata.json();
         final var out = new HashSet<Location>();
         add(storage, root, metadata.file(), out);
@@ -147,7 +152,7 @@ public final class Vacuum {
      * version 1 snapshot's inline {@code manifests}.
      */
     private static List<String> manifests(final Storage storage, final Location root, final IcebergOptions options,
-                                          final Map<String, Object> snapshot, final Set<Location> out) {
+            final Map<String, Object> snapshot, final Set<Location> out) {
         final var name = root.toString();
         if (!(snapshot.get("manifest-list") instanceof String list)) {
             return snapshot.get("manifests") == null ? List.of()
@@ -171,9 +176,9 @@ public final class Vacuum {
      * Adds the identity of {@code location}, when it lies within the table.
      */
     private static void add(final Storage storage, final Location root, final Location location,
-                            final Set<Location> out) {
-        if (root.within(location).isPresent() && storage.confine(root, location) instanceof Ok<Location,
-                ErrorDetails>(var resolved)) {
+            final Set<Location> out) {
+        if (root.within(location).isPresent()
+                && storage.confine(root, location) instanceof Ok<Location, ErrorDetails>(var resolved)) {
             out.add(resolved);
         }
     }

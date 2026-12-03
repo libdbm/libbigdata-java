@@ -1,7 +1,5 @@
 package com.libdbm.bigdata.format.avro;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
 import com.libdbm.bigdata.core.ErrorDetails;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Result;
@@ -12,14 +10,20 @@ import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.MemoryStorage;
 import com.libdbm.bigdata.storage.Storage;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * A table read decodes each record's fields into the lists of their columns,
@@ -59,7 +63,7 @@ class PlacesTests {
 
     // A file of one block holding the encoded records, under the null codec.
     private static Location file(final Storage storage, final String name, final String schema,
-                                 final int count, final byte[] data) {
+            final int count, final byte[] data) {
         final var sink = new Sink();
         Header.write(sink, schema, "null", SYNC);
         sink.writeLong(count);
@@ -103,7 +107,7 @@ class PlacesTests {
     }
 
     private static Location publish(final Storage storage, final String name, final AvroOptions options,
-                                    final List<Map<String, Object>> records) {
+            final List<Map<String, Object>> records) {
         final var location = at(name);
         ok(new AvroWriter(options).write(storage, location, LONGS, records));
         return location;

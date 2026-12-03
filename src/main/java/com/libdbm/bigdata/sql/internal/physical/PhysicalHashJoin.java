@@ -1,22 +1,50 @@
 package com.libdbm.bigdata.sql.internal.physical;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
 import com.libdbm.bigdata.core.internal.Columns;
 import com.libdbm.bigdata.core.internal.Counters;
 import com.libdbm.bigdata.core.internal.Key;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.core.internal.Profile;
 import com.libdbm.bigdata.sql.EngineOptions;
-import com.libdbm.bigdata.sql.internal.*;
+import com.libdbm.bigdata.sql.internal.Batch;
+import com.libdbm.bigdata.sql.internal.BoolMask;
+import com.libdbm.bigdata.sql.internal.Deadline;
+import com.libdbm.bigdata.sql.internal.Kernels;
+import com.libdbm.bigdata.sql.internal.MemoryManager;
+import com.libdbm.bigdata.sql.internal.Narrowing;
+import com.libdbm.bigdata.sql.internal.Operator;
+import com.libdbm.bigdata.sql.internal.PhysicalPlan;
 import com.libdbm.bigdata.sql.internal.expression.PhysicalExpression;
 import com.libdbm.bigdata.sql.internal.logical.LogicalPlan;
-import com.libdbm.bigdata.sql.internal.spill.*;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import com.libdbm.bigdata.sql.internal.spill.Codec;
+import com.libdbm.bigdata.sql.internal.spill.Run;
+import com.libdbm.bigdata.sql.internal.spill.Session;
+import com.libdbm.bigdata.sql.internal.spill.Spill;
+import com.libdbm.bigdata.sql.internal.spill.Spills;
 
-import java.util.*;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalLong;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.function.IntConsumer;
-import java.util.function.Supplier;
 
 /**
  * A join of two inputs: the one operator for every join type. With key equalities it hashes one side by key and probes
@@ -47,8 +75,8 @@ import java.util.function.Supplier;
  *                 would walk the whole chain of joins below each time
  */
 public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equality> keys, LogicalPlan.Join.Type type,
-                               PhysicalExpression residual, boolean own, EngineOptions options,
-                               Schema schema) implements PhysicalPlan {
+        PhysicalExpression residual, boolean own, EngineOptions options,
+        Schema schema) implements PhysicalPlan {
 
     /**
      * The suffix of a side's own USING key column: {@code t.id} over {@code t JOIN u USING (id)} reads t's own key,
@@ -96,8 +124,8 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
      * @param options  the engine's settings
      */
     public PhysicalHashJoin(final PhysicalPlan left, final PhysicalPlan right, final List<Equality> keys,
-                            final LogicalPlan.Join.Type type, final PhysicalExpression residual, final boolean own,
-                            final EngineOptions options) {
+            final LogicalPlan.Join.Type type, final PhysicalExpression residual, final boolean own,
+            final EngineOptions options) {
         this(left, right, keys, type, residual, own, options, new Schema(fields(left.schema(), right.schema(), keys,
                 type, own)));
     }
@@ -124,11 +152,8 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
      * @return the indices in order, or the Err of a schema or reference that does not resolve
      */
     static Result<List<Integer>, ErrorDetails> reads(final List<Field> pairs,
-                                                     final List<PhysicalExpression> expressions) {
-        final var all = Schema.of(pairs);
-        if (!(all instanceof Ok<Schema, ErrorDetails>(var schema))) {
-            return all.cast();
-        }
+            final List<PhysicalExpression> expressions) {
+        final var schema = Malformed.unwrap(Schema.of(pairs));
         final var indices = new TreeSet<Integer>();
         for (final var expression : expressions) {
             final var references = expression.references();
@@ -139,10 +164,7 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
                 continue;
             }
             for (final var reference : references.get()) {
-                final var resolved = schema.resolve(reference.name(), reference.qualifier(), false);
-                if (!(resolved instanceof Ok<Integer, ErrorDetails>(var index))) {
-                    return resolved.cast();
-                }
+                final var index = Malformed.unwrap(schema.resolve(reference.name(), reference.qualifier(), false));
                 if (index >= 0) {
                     indices.add(index);
                 }
@@ -212,7 +234,7 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
      * @return the fields, which may repeat a qualifier and name (the caller checks)
      */
     public static List<Field> fields(final Schema left, final Schema right, final List<Equality> keys,
-                                     final LogicalPlan.Join.Type type, final boolean own) {
+            final LogicalPlan.Join.Type type, final boolean own) {
         if (type.semi()) {
             return left.fields();
         }
@@ -478,25 +500,6 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
     }
 
     /**
-     * One piece of the join's work, done a step at a time as pull steps: a build and probe, a partition, a block
-     * nested loop or a nested loop.
-     */
-    private interface Task {
-
-        /**
-         * Do one unit of work: queue output batches, or push tasks that run before this one.
-         *
-         * @return true once this task is finished, or an Err that ends the join
-         */
-        Result<Boolean, ErrorDetails> step();
-
-        /**
-         * Close what the task holds open; idempotent.
-         */
-        void close();
-    }
-
-    /**
      * A column a key reads on one side.
      *
      * @param name      the column's name
@@ -571,7 +574,7 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
     /**
      * A growing list of index pairs: a left row, a right row, either negative for a null-padded side.
      */
-    private static final class Pairs {
+    static final class Pairs {
 
         private int[] left = new int[64];
         private int[] right = new int[64];
@@ -669,14 +672,9 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
      */
     static final class Joiner implements Operator {
 
-        private static final Logger LOGGER = LoggerFactory.getLogger(Joiner.class);
-
         private static final int SIZE = PhysicalTableScan.SIZE;
         // The partitions of a re-partition, how often a partition is partitioned again, and the size under which a
         // partition is always built in memory.
-        private static final int FANOUT = 16;
-        private static final int DEPTH = 6;
-        private static final long FLOOR = 1 << 20;
         // What a null key routes by: every null key of both sides to one partition.
         private static final Key NULL = new Key(List.of());
 
@@ -708,9 +706,8 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
         private final List<Column> leftEmpty;
         private final List<Column> rightEmpty;
         private final Long cap;
-        private final ArrayDeque<Batch> queue = new ArrayDeque<>();
         // The work left, the next on top.
-        private final ArrayDeque<Task> tasks = new ArrayDeque<>();
+        private final Tasks tasks = new Tasks();
         // The build side's share of the engine's memory budget, held until close.
         private final MemoryManager.Reservation reservation = MemoryManager.reservation();
         // A partition's distinct-key set's share, held while the partition is probed.
@@ -725,8 +722,6 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
         private final long limit;
         private List<Field> pairs;
         private List<Integer> reads;
-        private boolean started;
-        private boolean done;
         private long emitted;
         private long compared;
 
@@ -819,7 +814,7 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
          * Adds {@code batch}'s values of each key {@code gathers} gathers, read by {@code keys}.
          */
         private static Result<Void, ErrorDetails> gather(final Narrowing.Gather[] gathers, final Batch batch,
-                                                         final List<Reference> keys) {
+                final List<Reference> keys) {
             if (gathers == null) {
                 return Result.ok(null);
             }
@@ -838,7 +833,7 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
          * as it leaves nothing to keep.
          */
         private static void hand(final Narrowing.Gather[] gathers, final Operator probing,
-                                 final List<Reference> keys) {
+                final List<Reference> keys) {
             if (gathers == null) {
                 return;
             }
@@ -873,24 +868,15 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
          * @return true when the run was read to its end, false when {@code each} stopped it, or the first Err
          */
         static Result<Boolean, ErrorDetails> scan(final Run run,
-                                                  final Function<Batch, Result<Boolean, ErrorDetails>> each) {
-            final var opened = run.read();
-            if (!(opened instanceof Ok<Codec.Reader, ErrorDetails>(var reader))) {
-                return opened.cast();
-            }
+                final Function<Batch, Result<Boolean, ErrorDetails>> each) {
+            final var reader = Malformed.unwrap(run.read());
             try {
                 while (true) {
-                    final var pulled = reader.next();
-                    if (!(pulled instanceof Ok<Optional<Batch>, ErrorDetails>(var next))) {
-                        return pulled.cast();
-                    }
+                    final var next = Malformed.unwrap(reader.next());
                     if (next.isEmpty()) {
                         return Result.ok(true);
                     }
-                    final var kept = each.apply(next.get());
-                    if (!(kept instanceof Ok<Boolean, ErrorDetails>(var going))) {
-                        return kept;
-                    }
+                    final var going = Malformed.unwrap(each.apply(next.get()));
                     if (!going) {
                         return Result.ok(false);
                     }
@@ -908,7 +894,7 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
          * @return the columns, or INVALID for one not found
          */
         static Result<List<Column>, ErrorDetails> columns(final Batch batch,
-                                                          final List<Reference> references) {
+                final List<Reference> references) {
             final var out = new ArrayList<Column>(references.size());
             for (final var reference : references) {
                 final var found = batch.column(reference.name(), reference.qualifier());
@@ -984,42 +970,7 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
 
         @Override
         public Result<Optional<Batch>, ErrorDetails> next() {
-            final var checked = Deadline.check();
-            if (!checked.ok()) {
-                return checked.cast();
-            }
-            if (!started) {
-                started = true;
-                final var begun = start();
-                if (!begun.ok()) {
-                    return failed(begun);
-                }
-            }
-            while (queue.isEmpty() && !done && !tasks.isEmpty()) {
-                final var task = tasks.peek();
-                final var stepped = task.step();
-                if (!(stepped instanceof Ok<Boolean, ErrorDetails>(var finished))) {
-                    return failed(stepped.cast());
-                }
-                if (finished) {
-                    tasks.remove(task);
-                    task.close();
-                }
-                final var deadline = Deadline.check();
-                if (!deadline.ok()) {
-                    return failed(deadline);
-                }
-            }
-            return Result.ok(Optional.ofNullable(queue.poll()));
-        }
-
-        /**
-         * End the join with {@code failure}: nothing more is read or queued.
-         */
-        private Result<Optional<Batch>, ErrorDetails> failed(final Result<Void, ErrorDetails> failure) {
-            done = true;
-            queue.clear();
-            return failure.cast();
+            return tasks.next(this::start);
         }
 
         /**
@@ -1027,10 +978,7 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
          */
         private Result<Void, ErrorDetails> start() {
             if (plan.residual() != null) {
-                final var read = reads();
-                if (!read.ok()) {
-                    return read;
-                }
+                Malformed.unwrap(reads());
             }
             final var loop = plan.keys().isEmpty() && plan.residual() != null;
             if (loop || type == LogicalPlan.Join.Type.CROSS) {
@@ -1041,18 +989,12 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
             }
             final var replay = new ArrayList<Batch>();
             if (plan.swapped()) {
-                final var drained = fill(replay);
-                if (!(drained instanceof Ok<Boolean, ErrorDetails>(var fits))) {
-                    return drained.cast();
-                }
+                final var fits = Malformed.unwrap(fill(replay));
                 if (fits) {
                     // Built on the left: its keys narrow the right side, not yet read.
                     final var gathers = gathers(true, true);
                     for (final var batch : replay) {
-                        final var gathered = gather(gathers, batch, leftKeys);
-                        if (!gathered.ok()) {
-                            return gathered;
-                        }
+                        Malformed.unwrap(gather(gathers, batch, leftKeys));
                     }
                     hand(gathers, right, rightKeys);
                     return whole(replay, left.schema()).map(build -> {
@@ -1172,7 +1114,7 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
          * null-padded side's column, or any once the join has started reading.
          */
         private Source source(final int column) {
-            if (started) {
+            if (tasks.started()) {
                 return null;
             }
             if (type.semi()) {
@@ -1204,10 +1146,7 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
         private Result<Boolean, ErrorDetails> fill(final List<Batch> replay) {
             var bytes = 0L;
             while (true) {
-                final var pulled = left.next();
-                if (!(pulled instanceof Ok<Optional<Batch>, ErrorDetails>(var next))) {
-                    return pulled.cast();
-                }
+                final var next = Malformed.unwrap(left.next());
                 if (next.isEmpty()) {
                     return Result.ok(true);
                 }
@@ -1235,10 +1174,7 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
             List<Spill> builds = null;
             List<Spill> probes = null;
             while (true) {
-                final var pulled = right.next();
-                if (!(pulled instanceof Ok<Optional<Batch>, ErrorDetails>(var next))) {
-                    return pulled.cast();
-                }
+                final var next = Malformed.unwrap(right.next());
                 if (next.isEmpty()) {
                     break;
                 }
@@ -1251,10 +1187,7 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
                 // `x NOT IN (S)` is UNKNOWN for every row when S holds a null: a property of the whole build side,
                 // which no partition can decide, so it is tracked while the build side is read.
                 if (type == LogicalPlan.Join.Type.ANTI_NULL_AWARE && !nulls) {
-                    final var columns = columns(batch, rightKeys);
-                    if (!(columns instanceof Ok<List<Column>, ErrorDetails>(var values))) {
-                        return columns.cast();
-                    }
+                    final var values = Malformed.unwrap(columns(batch, rightKeys));
                     for (var j = 0; j < batch.rows() && !nulls; j++) {
                         nulls = key(values, rights, j) == null;
                     }
@@ -1267,8 +1200,8 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
                     }
                     // FANOUT always: spilling starts as the buffered bytes would pass the reservation, which the
                     // threshold bounds, so a count from bytes over the threshold is never above it.
-                    builds = spills.open(FANOUT, Batch.schema(batch.columns(), right.schema()));
-                    probes = spills.open(FANOUT, left.schema());
+                    builds = spills.open(Tasks.FANOUT, Batch.schema(batch.columns(), right.schema()));
+                    probes = spills.open(Tasks.FANOUT, left.schema());
                     // Spilling: the build's keys filter the probe rows before they are written, though no scan takes
                     // them: every key, those a scan takes gathered already, the others gathered from here, the rows
                     // read so far first.
@@ -1285,26 +1218,17 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
                         final var read = new ArrayList<>(buffer);
                         read.add(batch);
                         for (final var each : read) {
-                            final var filled = gather(added, each, rightKeys);
-                            if (!filled.ok()) {
-                                return filled;
-                            }
+                            Malformed.unwrap(gather(added, each, rightKeys));
                         }
                     }
                     for (final var buffered : buffer) {
-                        final var routed = route(buffered, builds, rightKeys, rights, 0);
-                        if (!routed.ok()) {
-                            return routed;
-                        }
+                        Malformed.unwrap(route(buffered, builds, rightKeys, rights, 0));
                     }
                     // The buffered build rows are on disk now.
                     buffer.clear();
                     reservation.release();
                 }
-                final var routed = route(batch, builds, rightKeys, rights, 0);
-                if (!routed.ok()) {
-                    return routed;
-                }
+                Malformed.unwrap(route(batch, builds, rightKeys, rights, 0));
             }
             // The build is read: its keys narrow the probe side before it is.
             hand(gathers, left, leftKeys);
@@ -1327,33 +1251,18 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
             }
             final var narrowings = narrowings(gathers);
             while (true) {
-                final var pulled = probe.next();
-                if (!(pulled instanceof Ok<Optional<Batch>, ErrorDetails>(var next))) {
-                    return pulled.cast();
-                }
+                final var next = Malformed.unwrap(probe.next());
                 if (next.isEmpty()) {
                     break;
                 }
-                final var kept = keep(next.get(), narrowings);
-                if (!(kept instanceof Ok<Batch, ErrorDetails>(var batch))) {
-                    return kept.cast();
-                }
+                final var batch = Malformed.unwrap(keep(next.get(), narrowings));
                 if (batch.rows() == 0) {
                     continue;
                 }
-                final var routed = route(batch, probes, leftKeys, lefts, 0);
-                if (!routed.ok()) {
-                    return routed;
-                }
+                Malformed.unwrap(route(batch, probes, leftKeys, lefts, 0));
             }
-            final var built = spills.finish(builds);
-            if (!(built instanceof Ok<List<Run>, ErrorDetails>(var buildRuns))) {
-                return built.cast();
-            }
-            final var probed = spills.finish(probes);
-            if (!(probed instanceof Ok<List<Run>, ErrorDetails>(var probeRuns))) {
-                return probed.cast();
-            }
+            final var buildRuns = Malformed.unwrap(spills.finish(builds));
+            final var probeRuns = Malformed.unwrap(spills.finish(probes));
             for (var p = buildRuns.size() - 1; p >= 0; p--) {
                 tasks.push(new Partition(buildRuns.get(p), probeRuns.get(p), 0));
             }
@@ -1379,7 +1288,7 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
          * loop.
          */
         private Probe probe(final Batch build, final Codec.Reader stream, final boolean pads, final Set<Object> seen,
-                            final Map<Integer, boolean[]> bits) {
+                final Map<Integer, boolean[]> bits) {
             final var stage = type.semi() && plan.residual() == null ? Stage.MEMBERS
                     : plan.residual() != null ? Stage.RESIDUAL : Stage.PROBE;
             return new Probe(stage, build, null, stream, pads, seen, bits);
@@ -1400,11 +1309,8 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
          * {@code references} read, so routing and matching key alike.
          */
         private Result<Void, ErrorDetails> route(final Batch batch, final List<Spill> partitions,
-                                                 final List<Reference> references, final Integer[] scales, final int salt) {
-            final var columns = columns(batch, references);
-            if (!(columns instanceof Ok<List<Column>, ErrorDetails>(var values))) {
-                return columns.cast();
-            }
+                final List<Reference> references, final Integer[] scales, final int salt) {
+            final var values = Malformed.unwrap(columns(batch, references));
             return Spill.route(batch, partitions, row -> Objects.requireNonNullElse(key(values, scales, row), NULL),
                     salt, Batch.schema(batch.columns(), batch.schema()));
         }
@@ -1417,7 +1323,7 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
          * output reaches the output cap.
          */
         private Result<Void, ErrorDetails> settle(final Batch batch, final List<Column> others, final Pairs pairs,
-                                                  final boolean[] hits, final boolean[] marks) {
+                final boolean[] hits, final boolean[] marks) {
             if (pairs.size() == 0) {
                 return Result.ok(null);
             }
@@ -1428,17 +1334,11 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
                         + "condition (maxJoinPairs): add an equality between the inputs to the ON clause, or raise "
                         + "maxJoinPairs");
             }
-            final var checked = Deadline.check();
-            if (!checked.ok()) {
-                return checked;
-            }
+            Malformed.unwrap(Deadline.check());
             final var l = pairs.lefts();
             final var r = pairs.rights();
             pairs.clear();
-            final var passing = passing(batch.columns(), l, others, r);
-            if (!(passing instanceof Ok<BoolMask, ErrorDetails>(var mask))) {
-                return passing.cast();
-            }
+            final var mask = Malformed.unwrap(passing(batch.columns(), l, others, r));
             final var kept = new Pairs();
             for (var k = 0; k < l.length; k++) {
                 if (!mask.isTrue(k)) {
@@ -1458,7 +1358,7 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
          * mask over a batch of only the columns it reads: TRUE keeps a pair, NULL and FALSE do not.
          */
         private Result<BoolMask, ErrorDetails> passing(final List<Column> a, final int[] l, final List<Column> b,
-                                                       final int[] r) {
+                final int[] r) {
             final var width = a.size();
             final var columns = new ArrayList<Column>(reads.size());
             final var fields = new ArrayList<Field>(reads.size());
@@ -1500,19 +1400,16 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
          * left).
          */
         private Result<Void, ErrorDetails> emit(final List<Column> a, final List<Column> b, final Pairs pairs,
-                                                final boolean swapped) {
+                final boolean swapped) {
             if (pairs.size() == 0) {
                 return Result.ok(null);
             }
             final var l = pairs.lefts();
             final var r = pairs.rights();
             pairs.clear();
-            final var counted = count(swapped ? r : l);
-            if (!counted.ok()) {
-                return counted;
-            }
+            Malformed.unwrap(count(swapped ? r : l));
             return assemble(a, b, l, r).map(batch -> {
-                queue.add(batch);
+                tasks.add(batch);
                 return null;
             });
         }
@@ -1521,7 +1418,7 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
          * Rows {@code indices} of the left {@code batch}, as a semi or anti join emits them.
          */
         private Result<Void, ErrorDetails> only(final Batch batch, final int[] indices) {
-            queue.add(new Batch(batch.gather(indices).columns(), schema, indices.length));
+            tasks.add(new Batch(batch.gather(indices).columns(), schema, indices.length));
             return Result.ok(null);
         }
 
@@ -1553,7 +1450,7 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
          * for RIGHT, the two coalesced for FULL, in their common type.
          */
         private Result<Batch, ErrorDetails> assemble(final List<Column> a, final List<Column> b, final int[] l,
-                                                     final int[] r) {
+                final int[] r) {
             final var out = new ArrayList<Column>(schema.size());
             for (final int i : order) {
                 final var gathered = Kernels.gather(a.get(i), l);
@@ -1562,11 +1459,8 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
                     out.add(gathered);
                     continue;
                 }
-                final var key = key(gathered, Kernels.gather(b.get(twin), r), left.schema().get(i),
-                        right.schema().get(twin), schema.get(out.size()));
-                if (!(key instanceof Ok<Column, ErrorDetails>(var column))) {
-                    return key.cast();
-                }
+                final var column = Malformed.unwrap(key(gathered, Kernels.gather(b.get(twin), r), left.schema().get(i),
+                        right.schema().get(twin), schema.get(out.size())));
                 out.add(column);
             }
             for (var j = 0; j < b.size(); j++) {
@@ -1588,19 +1482,13 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
          * else the right for FULL.
          */
         private Result<Column, ErrorDetails> key(final Column first, final Column second, final Field from,
-                                                 final Field other, final Field to) {
+                final Field other, final Field to) {
             final var same = from.type() == to.type() && Objects.equals(from.scale(), to.scale());
             if (same && type != LogicalPlan.Join.Type.RIGHT && type != LogicalPlan.Join.Type.FULL) {
                 return Result.ok(first);
             }
-            final var aligned = PhysicalUnion.align(first, from, to);
-            if (!(aligned instanceof Ok<Column, ErrorDetails>(var a))) {
-                return aligned;
-            }
-            final var realigned = PhysicalUnion.align(second, other, to);
-            if (!(realigned instanceof Ok<Column, ErrorDetails>(var b))) {
-                return realigned;
-            }
+            final var a = Malformed.unwrap(PhysicalUnion.align(first, from, to));
+            final var b = Malformed.unwrap(PhysicalUnion.align(second, other, to));
             final var values = new ArrayList<Object>(a.size());
             for (var k = 0; k < a.size(); k++) {
                 values.add(switch (type) {
@@ -1624,41 +1512,14 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
 
         @Override
         public void close() {
-            final var steps = new ArrayList<Supplier<Result<Void, ErrorDetails>>>();
-            for (final var task : List.copyOf(tasks)) {
-                steps.add(() -> {
-                    task.close();
-                    return Result.ok(null);
-                });
-            }
-            steps.add(() -> {
-                left.close();
-                return Result.ok(null);
-            });
-            steps.add(() -> {
-                right.close();
-                return Result.ok(null);
-            });
-            steps.add(() -> {
-                reservation.release();
-                keys.release();
-                return Result.ok(null);
-            });
-            steps.add(spills::release);
-            final var released = Operator.release(steps);
-            if (!released.ok()) {
-                LOGGER.warn("Failed to remove a join's spill files: {}", released.error().message());
-            }
-            tasks.clear();
-            queue.clear();
-            done = true;
+            tasks.close("a join", left, right, spills, reservation, keys);
         }
 
         /**
          * The probe of one built side by a stream of the other. Each step reads one streamed batch; at the
          * end, a RIGHT or FULL join emits the build rows no pair matched.
          */
-        private final class Probe implements Task {
+        private final class Probe implements Tasks.Task {
 
             private final Stage stage;
             // The built side's rows: the right side's, or the left side's for SWAPPED.
@@ -1683,7 +1544,7 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
             private int ordinal;
 
             Probe(final Stage stage, final Batch build, final Set<Object> members, final Codec.Reader stream,
-                  final boolean pads, final Set<Object> seen, final Map<Integer, boolean[]> bits) {
+                    final boolean pads, final Set<Object> seen, final Map<Integer, boolean[]> bits) {
                 this.stage = stage;
                 this.build = build;
                 this.members = members;
@@ -1697,15 +1558,9 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
             public Result<Boolean, ErrorDetails> step() {
                 if (!ready) {
                     ready = true;
-                    final var prepared = prepare();
-                    if (!prepared.ok()) {
-                        return prepared.cast();
-                    }
+                    Malformed.unwrap(prepare());
                 }
-                final var pulled = stream.next();
-                if (!(pulled instanceof Ok<Optional<Batch>, ErrorDetails>(var next))) {
-                    return pulled.cast();
-                }
+                final var next = Malformed.unwrap(stream.next());
                 if (next.isEmpty()) {
                     return matched == null ? Result.ok(true) : unmatched().map(ignored -> true);
                 }
@@ -1752,10 +1607,7 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
                     Choice.note("join", false, boxed);
                     return hash(references, scales);
                 }
-                final var columns = columns(build, references);
-                if (!(columns instanceof Ok<List<Column>, ErrorDetails>(var values))) {
-                    return columns.cast();
-                }
+                final var values = Malformed.unwrap(columns(build, references));
                 for (final var column : values) {
                     if (!KeyTable.joins(column.type(), null)) {
                         Choice.note("join", false, "a " + column.type() + " key has no lane");
@@ -1794,17 +1646,11 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
              * Hash the build's rows by key into {@link #table}; a row with a null key part is not indexed.
              */
             private Result<Void, ErrorDetails> hash(final List<Reference> references, final Integer[] scales) {
-                final var columns = columns(build, references);
-                if (!(columns instanceof Ok<List<Column>, ErrorDetails>(var values))) {
-                    return columns.cast();
-                }
+                final var values = Malformed.unwrap(columns(build, references));
                 table = new HashMap<>();
                 for (var j = 0; j < build.rows(); j++) {
                     // One loop over the whole build side.
-                    final var checked = Deadline.check(j);
-                    if (!checked.ok()) {
-                        return checked;
-                    }
+                    Malformed.unwrap(Deadline.check(j));
                     final var key = key(values, scales, j);
                     if (key != null) {
                         table.computeIfAbsent(key, ignored -> new ArrayList<>()).add(j);
@@ -1825,10 +1671,7 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
                     Choice.note("semi", false, reason);
                     return gather();
                 }
-                final var columns = columns(build, rightKeys);
-                if (!(columns instanceof Ok<List<Column>, ErrorDetails>(var values))) {
-                    return columns.cast();
-                }
+                final var values = Malformed.unwrap(columns(build, rightKeys));
                 final var view = Members.view(values.getFirst());
                 if (view == null) {
                     Choice.note("semi", false, "the build has no integer form");
@@ -1843,10 +1686,7 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
              * The build's distinct keys into {@link #members}; a null key matches nothing.
              */
             private Result<Void, ErrorDetails> gather() {
-                final var columns = columns(build, rightKeys);
-                if (!(columns instanceof Ok<List<Column>, ErrorDetails>(var values))) {
-                    return columns.cast();
-                }
+                final var values = Malformed.unwrap(columns(build, rightKeys));
                 members = new HashSet<>();
                 for (var j = 0; j < build.rows(); j++) {
                     final var key = key(values, rights, j);
@@ -1862,14 +1702,8 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
              * batch's unmatched left rows null-padded when {@link #pads}, after the matched ones.
              */
             private Result<Void, ErrorDetails> probe(final Batch batch) {
-                final var columns = columns(batch, leftKeys);
-                if (!(columns instanceof Ok<List<Column>, ErrorDetails>(var values))) {
-                    return columns.cast();
-                }
-                final var typed = typed(values);
-                if (!(typed instanceof Ok<ChainProbe, ErrorDetails>(var chained))) {
-                    return typed.cast();
-                }
+                final var values = Malformed.unwrap(columns(batch, leftKeys));
+                final var chained = Malformed.unwrap(typed(values));
                 if (chained != null) {
                     return probe(batch, chained);
                 }
@@ -1891,10 +1725,7 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
                         }
                         // Flush inside the match loop: one hot key can make many batches of pairs.
                         if (pairs.size() >= SIZE) {
-                            final var flushed = emit(batch.columns(), build.columns(), pairs);
-                            if (!flushed.ok()) {
-                                return flushed;
-                            }
+                            Malformed.unwrap(emit(batch.columns(), build.columns(), pairs));
                         }
                     }
                 }
@@ -1912,10 +1743,7 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
                 while (!chained.done()) {
                     if (pairs.fill(chained, false, SIZE)) {
                         pairs.mark(hits, matched);
-                        final var flushed = emit(batch.columns(), build.columns(), pairs);
-                        if (!flushed.ok()) {
-                            return flushed;
-                        }
+                        Malformed.unwrap(emit(batch.columns(), build.columns(), pairs));
                     }
                 }
                 pairs.mark(hits, matched);
@@ -1937,22 +1765,13 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
              * row counts as matched only through a kept pair.
              */
             private Result<Void, ErrorDetails> residual(final Batch batch) {
-                final var columns = columns(batch, leftKeys);
-                if (!(columns instanceof Ok<List<Column>, ErrorDetails>(var values))) {
-                    return columns.cast();
-                }
-                final var typed = typed(values);
-                if (!(typed instanceof Ok<ChainProbe, ErrorDetails>(var chained))) {
-                    return typed.cast();
-                }
+                final var values = Malformed.unwrap(columns(batch, leftKeys));
+                final var chained = Malformed.unwrap(typed(values));
                 final var hits = new boolean[batch.rows()];
                 final var pairs = new Pairs();
                 while (chained != null && !chained.done()) {
                     if (pairs.fill(chained, false, SIZE)) {
-                        final var settled = settle(batch, build.columns(), pairs, hits, matched);
-                        if (!settled.ok()) {
-                            return settled;
-                        }
+                        Malformed.unwrap(settle(batch, build.columns(), pairs, hits, matched));
                     }
                 }
                 for (var i = 0; chained == null && i < batch.rows(); i++) {
@@ -1964,17 +1783,11 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
                     for (final var j : rows) {
                         pairs.add(i, j);
                         if (pairs.size() >= SIZE) {
-                            final var settled = settle(batch, build.columns(), pairs, hits, matched);
-                            if (!settled.ok()) {
-                                return settled;
-                            }
+                            Malformed.unwrap(settle(batch, build.columns(), pairs, hits, matched));
                         }
                     }
                 }
-                final var settled = settle(batch, build.columns(), pairs, hits, matched);
-                if (!settled.ok()) {
-                    return settled;
-                }
+                Malformed.unwrap(settle(batch, build.columns(), pairs, hits, matched));
                 if (bits != null) {
                     bits.merge(ordinal++, hits, (into, more) -> {
                         for (var i = 0; i < into.length; i++) {
@@ -1993,10 +1806,7 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
              * included; and {@code NOT IN} one whose key is not null and not a member, a null key being UNKNOWN.
              */
             private Result<Void, ErrorDetails> members(final Batch batch) {
-                final var columns = columns(batch, leftKeys);
-                if (!(columns instanceof Ok<List<Column>, ErrorDetails>(var values))) {
-                    return columns.cast();
-                }
+                final var values = Malformed.unwrap(columns(batch, leftKeys));
                 if (integers != null) {
                     // A batch of the build's form in one loop over its integers.
                     final var view = Members.view(values.getFirst());
@@ -2008,10 +1818,7 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
                     }
                     Choice.note("semi", false, "a probe batch of another form");
                     if (members == null) {
-                        final var gathered = gather();
-                        if (!gathered.ok()) {
-                            return gathered;
-                        }
+                        Malformed.unwrap(gather());
                     }
                 }
                 final var rows = new Pairs();
@@ -2037,7 +1844,7 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
                 if (batch.rows() == 0) {
                     return Result.ok(null);
                 }
-                queue.add(new Batch(batch.columns(), schema, batch.rows()));
+                tasks.add(new Batch(batch.columns(), schema, batch.rows()));
                 return Result.ok(null);
             }
 
@@ -2045,21 +1852,12 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
              * An inner join built on the left: each right row with its key's left rows.
              */
             private Result<Void, ErrorDetails> swapped(final Batch batch) {
-                final var columns = columns(batch, rightKeys);
-                if (!(columns instanceof Ok<List<Column>, ErrorDetails>(var values))) {
-                    return columns.cast();
-                }
-                final var typed = typed(values);
-                if (!(typed instanceof Ok<ChainProbe, ErrorDetails>(var chained))) {
-                    return typed.cast();
-                }
+                final var values = Malformed.unwrap(columns(batch, rightKeys));
+                final var chained = Malformed.unwrap(typed(values));
                 final var pairs = new Pairs();
                 while (chained != null && !chained.done()) {
                     if (pairs.fill(chained, true, SIZE)) {
-                        final var flushed = emit(build.columns(), batch.columns(), pairs, true);
-                        if (!flushed.ok()) {
-                            return flushed;
-                        }
+                        Malformed.unwrap(emit(build.columns(), batch.columns(), pairs, true));
                     }
                 }
                 for (var i = 0; chained == null && i < batch.rows(); i++) {
@@ -2071,10 +1869,7 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
                     for (final var j : rows) {
                         pairs.add(j, i);
                         if (pairs.size() >= SIZE) {
-                            final var flushed = emit(build.columns(), batch.columns(), pairs, true);
-                            if (!flushed.ok()) {
-                                return flushed;
-                            }
+                            Malformed.unwrap(emit(build.columns(), batch.columns(), pairs, true));
                         }
                     }
                 }
@@ -2090,10 +1885,7 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
                     if (!matched[j]) {
                         pairs.add(-1, j);
                         if (pairs.size() >= SIZE) {
-                            final var flushed = emit(leftEmpty, build.columns(), pairs);
-                            if (!flushed.ok()) {
-                                return flushed;
-                            }
+                            Malformed.unwrap(emit(leftEmpty, build.columns(), pairs));
                         }
                     }
                 }
@@ -2107,13 +1899,13 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
         }
 
         /**
-         * One pair of grace partitions. A build partition that fits the threshold (at least {@link #FLOOR}) is probed
+         * One pair of grace partitions. A build partition that fits {@link EngineOptions#partition} is probed
          * by its probe partition; one that does not is partitioned again, both sides with one salted hash so matching
          * keys stay together, and at the recursion cap is joined by a block nested loop. A semi or anti join with no
          * residual builds the partition's distinct keys, metered by their bytes, and fails at the cap. Once its probe
          * is done the partition's runs are deleted.
          */
-        private final class Partition implements Task {
+        private final class Partition implements Tasks.Task {
 
             private final Run builds;
             private final Run probes;
@@ -2133,14 +1925,11 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
                     return spills.delete(builds).then(ignored -> spills.delete(probes)).map(ignored -> true);
                 }
                 waiting = true;
-                final var budget = Math.max(plan.options().threshold(), FLOOR);
-                final var deeper = depth < DEPTH;
+                final var budget = plan.options().partition();
+                final var deeper = depth < Tasks.DEPTH;
                 if (type.semi() && plan.residual() == null) {
                     final var members = new HashSet<Object>();
-                    final var gathered = gather(members, budget);
-                    if (!(gathered instanceof Ok<Boolean, ErrorDetails>(var fits))) {
-                        return gathered;
-                    }
+                    final var fits = Malformed.unwrap(gather(members, budget));
                     if (fits) {
                         // The partition keeps the boxed key set it metered (a KeySet), never the integer members.
                         Choice.note("semi", false, "a spilled partition's key set");
@@ -2198,10 +1987,7 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
             private Result<Boolean, ErrorDetails> gather(final Set<Object> members, final long budget) {
                 final var bytes = new long[1];
                 return scan(builds, batch -> {
-                    final var columns = columns(batch, rightKeys);
-                    if (!(columns instanceof Ok<List<Column>, ErrorDetails>(var values))) {
-                        return columns.cast();
-                    }
+                    final var values = Malformed.unwrap(columns(batch, rightKeys));
                     for (var j = 0; j < batch.rows(); j++) {
                         final var key = key(values, rights, j);
                         if (key == null || !members.add(key)) {
@@ -2221,32 +2007,9 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
              * Partition both runs again by a hash salted with the next depth, and push the children's joins.
              */
             private Result<Boolean, ErrorDetails> repartition() {
-                final var salt = depth + 1;
-                final var builders = spills.open(FANOUT, builds.schema());
-                final var routed = scan(builds, batch -> route(batch, builders, rightKeys, rights, salt)
-                        .map(ignored -> true));
-                if (!routed.ok()) {
-                    return routed;
-                }
-                final var probers = spills.open(FANOUT, probes.schema());
-                final var probed = scan(probes, batch -> route(batch, probers, leftKeys, lefts, salt)
-                        .map(ignored -> true));
-                if (!probed.ok()) {
-                    return probed;
-                }
-                final var built = spills.finish(builders);
-                if (!(built instanceof Ok<List<Run>, ErrorDetails>(var buildRuns))) {
-                    return built.cast();
-                }
-                final var finished = spills.finish(probers);
-                if (!(finished instanceof Ok<List<Run>, ErrorDetails>(var probeRuns))) {
-                    return finished.cast();
-                }
-                for (var p = FANOUT - 1; p >= 0; p--) {
-                    tasks.push(new Partition(buildRuns.get(p), probeRuns.get(p), salt));
-                }
-                // The children hold every row now, so this partition's runs go at once.
-                return spills.delete(builds).then(ignored -> spills.delete(probes)).map(ignored -> true);
+                return tasks.repartition(spills, builds, (batch, parts, salt) -> route(batch, parts, rightKeys, rights,
+                        salt), probes, (batch, parts, salt) -> route(batch, parts, leftKeys, lefts, salt), depth + 1,
+                        (build, probe) -> new Partition(build, probe, depth + 1));
             }
 
             @Override
@@ -2261,7 +2024,7 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
          * semi, anti) depends on every block, so it is settled in one more pass ({@link Pass}): by the build's distinct
          * keys without a residual, by each probe row's matched bit, merged across the blocks, with one.
          */
-        private final class Loop implements Task {
+        private final class Loop implements Tasks.Task {
 
             private final Run builds;
             private final Run probes;
@@ -2287,10 +2050,7 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
                     return Result.ok(true);
                 }
                 if (reader == null) {
-                    final var opened = builds.read();
-                    if (!(opened instanceof Ok<Codec.Reader, ErrorDetails>(var value))) {
-                        return opened.cast();
-                    }
+                    final var value = Malformed.unwrap(builds.read());
                     reader = value;
                 }
                 // The block being probed is reserved from the shared pool, in the partition's share, while it is.
@@ -2306,10 +2066,7 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
                     pending = null;
                 }
                 while (true) {
-                    final var pulled = reader.next();
-                    if (!(pulled instanceof Ok<Optional<Batch>, ErrorDetails>(var next))) {
-                        return pulled.cast();
-                    }
+                    final var next = Malformed.unwrap(reader.next());
                     if (next.isEmpty()) {
                         break;
                     }
@@ -2351,7 +2108,7 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
          * The last pass of a block nested loop over the probe run: each left row whose key is null or no block held
          * (LEFT, FULL), or, with a residual, each left row its merged matched bits settle.
          */
-        private final class Pass implements Task {
+        private final class Pass implements Tasks.Task {
 
             private final Codec.Reader reader;
             private final Set<Object> seen;
@@ -2366,10 +2123,7 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
 
             @Override
             public Result<Boolean, ErrorDetails> step() {
-                final var pulled = reader.next();
-                if (!(pulled instanceof Ok<Optional<Batch>, ErrorDetails>(var next))) {
-                    return pulled.cast();
-                }
+                final var next = Malformed.unwrap(reader.next());
                 if (next.isEmpty()) {
                     return Result.ok(true);
                 }
@@ -2378,10 +2132,7 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
                     final var hits = bits.getOrDefault(ordinal++, new boolean[batch.rows()]);
                     return rest(batch, hits).map(ignored -> false);
                 }
-                final var columns = columns(batch, leftKeys);
-                if (!(columns instanceof Ok<List<Column>, ErrorDetails>(var values))) {
-                    return columns.cast();
-                }
+                final var values = Malformed.unwrap(columns(batch, leftKeys));
                 final var rows = new Pairs();
                 for (var i = 0; i < batch.rows(); i++) {
                     final var key = key(values, lefts, i);
@@ -2405,7 +2156,7 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
          * read through, and a RIGHT or FULL join's unmatched right rows, by each right batch's matched bits, after the
          * last left batch. Comparing more than {@link EngineOptions#pairs} pairs is {@link Kind#LIMIT}.
          */
-        private final class Cross implements Task {
+        private final class Cross implements Tasks.Task {
 
             private final Side side;
             private final boolean loop;
@@ -2426,10 +2177,7 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
             @Override
             public Result<Boolean, ErrorDetails> step() {
                 if (reader == null) {
-                    final var pulled = left.next();
-                    if (!(pulled instanceof Ok<Optional<Batch>, ErrorDetails>(var next))) {
-                        return pulled.cast();
-                    }
+                    final var next = Malformed.unwrap(left.next());
                     if (next.isEmpty()) {
                         if (bits == null) {
                             return Result.ok(true);
@@ -2445,10 +2193,7 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
                         return false;
                     });
                 }
-                final var pulled = reader.next();
-                if (!(pulled instanceof Ok<Optional<Batch>, ErrorDetails>(var next))) {
-                    return pulled.cast();
-                }
+                final var next = Malformed.unwrap(reader.next());
                 if (next.isEmpty()) {
                     close();
                     if (ending) {
@@ -2481,10 +2226,7 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
                     for (var j = 0; j < batch.rows(); j++) {
                         pairs.add(i, j);
                         if (pairs.size() >= SIZE) {
-                            final var flushed = emit(current.columns(), batch.columns(), pairs);
-                            if (!flushed.ok()) {
-                                return flushed;
-                            }
+                            Malformed.unwrap(emit(current.columns(), batch.columns(), pairs));
                         }
                     }
                 }
@@ -2500,16 +2242,10 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
                     for (var j = 0; j < batch.rows(); j++) {
                         pairs.add(i, j);
                         if (pairs.size() >= SIZE) {
-                            final var settled = settle(current, batch.columns(), pairs, hits, marks);
-                            if (!settled.ok()) {
-                                return settled;
-                            }
+                            Malformed.unwrap(settle(current, batch.columns(), pairs, hits, marks));
                         }
                     }
-                    final var checked = Deadline.check();
-                    if (!checked.ok()) {
-                        return checked;
-                    }
+                    Malformed.unwrap(Deadline.check());
                 }
                 return settle(current, batch.columns(), pairs, hits, marks);
             }

@@ -1,21 +1,34 @@
 package com.libdbm.bigdata.format.avro;
 
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
 import com.libdbm.bigdata.core.Decimal;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.internal.Malformed;
-import com.libdbm.bigdata.format.avro.internal.*;
+import com.libdbm.bigdata.format.avro.internal.Cursor;
+import com.libdbm.bigdata.format.avro.internal.Decoder;
+import com.libdbm.bigdata.format.avro.internal.Definition;
+import com.libdbm.bigdata.format.avro.internal.Parser;
+import com.libdbm.bigdata.format.avro.internal.Sink;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
 
 import java.math.BigInteger;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import java.util.function.Consumer;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The decoder: each type, logical type and guard.

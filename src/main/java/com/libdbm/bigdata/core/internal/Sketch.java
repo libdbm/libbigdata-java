@@ -6,8 +6,8 @@ import java.nio.charset.StandardCharsets;
 
 /**
  * A HyperLogLog sketch of how many distinct values a stream holds (Flajolet et al. 2007, with linear counting for small
- * counts): 4,096 one-byte registers, a standard error of about 1.6%. The kernel a join's cost
- * and {@code APPROX_COUNT_DISTINCT} share. Not thread-safe.
+ * counts): 4,096 one-byte registers, a standard error of about 1.6%. A join's cost estimate and a column's
+ * profile use it. Not thread-safe.
  */
 public final class Sketch {
 
@@ -49,6 +49,7 @@ public final class Sketch {
             case Integer number -> hashed(mix(number.longValue()));
             case Short number -> hashed(mix(number.longValue()));
             case Byte number -> hashed(mix(number.longValue()));
+            case Float number -> add(number.doubleValue());
             case Double number -> hashed(number == Math.rint(number) && Math.abs(number) < 0x1p63
                     ? mix((long) (double) number) : mix(Double.doubleToLongBits(number)));
             case String text -> {

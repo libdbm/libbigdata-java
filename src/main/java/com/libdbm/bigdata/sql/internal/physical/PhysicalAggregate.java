@@ -1,19 +1,48 @@
 package com.libdbm.bigdata.sql.internal.physical;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
 import com.libdbm.bigdata.core.internal.Key;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.sql.EngineOptions;
-import com.libdbm.bigdata.sql.internal.*;
+import com.libdbm.bigdata.sql.internal.Batch;
+import com.libdbm.bigdata.sql.internal.BoolMask;
+import com.libdbm.bigdata.sql.internal.Deadline;
+import com.libdbm.bigdata.sql.internal.Kernels;
+import com.libdbm.bigdata.sql.internal.MemoryManager;
+import com.libdbm.bigdata.sql.internal.Operator;
+import com.libdbm.bigdata.sql.internal.PhysicalPlan;
 import com.libdbm.bigdata.sql.internal.Runner.Scope;
 import com.libdbm.bigdata.sql.internal.expression.Functions;
 import com.libdbm.bigdata.sql.internal.expression.PhysicalAggregateExpression;
 import com.libdbm.bigdata.sql.internal.expression.PhysicalColumnExpression;
 import com.libdbm.bigdata.sql.internal.expression.PhysicalExpression;
-import com.libdbm.bigdata.sql.internal.spill.*;
+import com.libdbm.bigdata.sql.internal.spill.Codec;
+import com.libdbm.bigdata.sql.internal.spill.Run;
+import com.libdbm.bigdata.sql.internal.spill.Session;
+import com.libdbm.bigdata.sql.internal.spill.Spill;
+import com.libdbm.bigdata.sql.internal.spill.Spills;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.*;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.function.Supplier;
 
 /**
@@ -39,9 +68,9 @@ import java.util.function.Supplier;
  * @param options    the engine's settings, for the spill threshold and the output row cap
  */
 public record PhysicalAggregate(PhysicalPlan input, List<PhysicalExpression> groups,
-                                List<PhysicalAggregateExpression> aggregates, List<String> aliases,
-                                List<List<Integer>> sets,
-                                EngineOptions options) implements PhysicalPlan {
+        List<PhysicalAggregateExpression> aggregates, List<String> aliases,
+        List<List<Integer>> sets,
+        EngineOptions options) implements PhysicalPlan {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(PhysicalAggregate.class);
 
@@ -76,8 +105,8 @@ public record PhysicalAggregate(PhysicalPlan input, List<PhysicalExpression> gro
      * @param options    the engine's settings
      */
     public PhysicalAggregate(final PhysicalPlan input, final List<PhysicalExpression> groups,
-                             final List<PhysicalAggregateExpression> aggregates, final List<String> aliases,
-                             final EngineOptions options) {
+            final List<PhysicalAggregateExpression> aggregates, final List<String> aliases,
+            final EngineOptions options) {
         this(input, groups, aggregates, aliases, null, options);
     }
 
@@ -104,7 +133,7 @@ public record PhysicalAggregate(PhysicalPlan input, List<PhysicalExpression> gro
      * @return the fields, keys first
      */
     public static List<Field> fields(final List<PhysicalExpression> groups,
-                                     final List<PhysicalAggregateExpression> aggregates, final List<String> aliases) {
+            final List<PhysicalAggregateExpression> aggregates, final List<String> aliases) {
         if (aggregates.size() != aliases.size()) {
             throw new IllegalArgumentException("One alias per aggregate");
         }
@@ -153,7 +182,7 @@ public record PhysicalAggregate(PhysicalPlan input, List<PhysicalExpression> gro
      * @param schema     the schema its groups come out in
      */
     private record Shape(int set, List<PhysicalExpression> keys, List<PhysicalAggregateExpression> aggregates,
-                         List<String> aliases, Schema schema) {
+            List<String> aliases, Schema schema) {
 
         /**
          * The estimated bytes of one group's accumulators, beside its key's bytes.
@@ -288,10 +317,7 @@ public record PhysicalAggregate(PhysicalPlan input, List<PhysicalExpression> gro
             }
             if (!started) {
                 started = true;
-                final var built = build();
-                if (!built.ok()) {
-                    return built.cast();
-                }
+                Malformed.unwrap(build());
             }
             // A table's reservations are held while its batch is out, and freed only when the next batch is
             // asked for.
@@ -310,10 +336,7 @@ public record PhysicalAggregate(PhysicalPlan input, List<PhysicalExpression> gro
                 groups.free();
             }
             while (!parts.isEmpty()) {
-                final var deadline = Deadline.check();
-                if (!deadline.ok()) {
-                    return deadline.cast();
-                }
+                Malformed.unwrap(Deadline.check());
                 final var drained = drain(parts.pollFirst());
                 if (!(drained instanceof Ok<Optional<Batch>, ErrorDetails>(var batch))
                         || batch.isPresent() && batch.get().rows() > 0) {
@@ -351,10 +374,7 @@ public record PhysicalAggregate(PhysicalPlan input, List<PhysicalExpression> gro
                 }
             }
             while (true) {
-                final var pulled = input.next();
-                if (!(pulled instanceof Ok<Optional<Batch>, ErrorDetails>(var next))) {
-                    return pulled.cast();
-                }
+                final var next = Malformed.unwrap(input.next());
                 if (next.isEmpty()) {
                     break;
                 }
@@ -367,10 +387,7 @@ public record PhysicalAggregate(PhysicalPlan input, List<PhysicalExpression> gro
                     return subset.cast();
                 }
                 for (final var shape : shapes) {
-                    final var folded = tables.get(shape.set()).fold(batch, caps[shape.set()]);
-                    if (!(folded instanceof Ok<int[], ErrorDetails>(var rest))) {
-                        return folded.cast();
-                    }
+                    final var rest = Malformed.unwrap(tables.get(shape.set()).fold(batch, caps[shape.set()]));
                     if (rest.length > 0 && plan.sets() != null) {
                         if (shared == null) {
                             layout = Batch.schema(batch.columns(), batch.schema());
@@ -378,55 +395,34 @@ public record PhysicalAggregate(PhysicalPlan input, List<PhysicalExpression> gro
                             fields.add(Field.of(TAG, DataType.INT32, false));
                             shared = spills.open(1, new Schema(fields)).getFirst();
                         }
-                        final var added = shared.add(tagged(batch.gather(rest), shape.set(), shared.schema()));
-                        if (!added.ok()) {
-                            return added.cast();
-                        }
+                        Malformed.unwrap(shared.add(tagged(batch.gather(rest), shape.set(), shared.schema())));
                         overflowed[shape.set()] = true;
                     } else if (rest.length > 0) {
                         if (partitions.get(shape.set()) == null) {
                             partitions.set(shape.set(), spills.open(FANOUT, Batch.schema(batch.columns(),
                                     batch.schema())));
                         }
-                        final var routed = route(batch.gather(rest), partitions.get(shape.set()), 0, shape);
-                        if (!routed.ok()) {
-                            return routed.cast();
-                        }
+                        Malformed.unwrap(route(batch.gather(rest), partitions.get(shape.set()), 0, shape));
                     }
                 }
-                final var deadline = Deadline.check();
-                if (!deadline.ok()) {
-                    return deadline.cast();
-                }
+                Malformed.unwrap(Deadline.check());
             }
             if (shared != null) {
-                final var finished = spills.finish(List.of(shared));
-                if (!(finished instanceof Ok<List<Run>, ErrorDetails>(var made))) {
-                    return finished.cast();
-                }
+                final var made = Malformed.unwrap(spills.finish(List.of(shared)));
                 final var run = made.getFirst();
                 for (final var shape : shapes) {
                     if (overflowed[shape.set()]) {
-                        final var split = split(run, layout, shape);
-                        if (!split.ok()) {
-                            return split;
-                        }
+                        Malformed.unwrap(split(run, layout, shape));
                     }
                 }
-                final var deleted = spills.delete(run);
-                if (!deleted.ok()) {
-                    return deleted;
-                }
+                Malformed.unwrap(spills.delete(run));
             }
             for (final var shape : shapes) {
                 final var open = partitions.get(shape.set());
                 if (open == null) {
                     continue;
                 }
-                final var finished = spills.finish(open);
-                if (!(finished instanceof Ok<List<Run>, ErrorDetails>(var children))) {
-                    return finished.cast();
-                }
+                final var children = Malformed.unwrap(spills.finish(open));
                 for (final var child : children) {
                     parts.addLast(new Part(child, 0, shape));
                 }
@@ -439,18 +435,12 @@ public record PhysicalAggregate(PhysicalPlan input, List<PhysicalExpression> gro
          * of {@code layout}, finished before the next set's, and add them to the partitions to aggregate.
          */
         private Result<Void, ErrorDetails> split(final Run run, final Schema layout, final Shape shape) {
-            final var read = run.read();
-            if (!(read instanceof Ok<Codec.Reader, ErrorDetails>(var opened))) {
-                return read.cast();
-            }
+            final var opened = Malformed.unwrap(run.read());
             reader = opened;
             final var children = spills.open(FANOUT, layout);
             final var width = layout.size();
             while (true) {
-                final var pulled = reader.next();
-                if (!(pulled instanceof Ok<Optional<Batch>, ErrorDetails>(var next))) {
-                    return pulled.cast();
-                }
+                final var next = Malformed.unwrap(reader.next());
                 if (next.isEmpty()) {
                     break;
                 }
@@ -468,17 +458,11 @@ public record PhysicalAggregate(PhysicalPlan input, List<PhysicalExpression> gro
                 }
                 final var rows = new Batch(batch.columns().subList(0, width), layout, batch.rows())
                         .gather(Arrays.copyOf(kept, count));
-                final var routed = route(rows, children, 0, shape);
-                if (!routed.ok()) {
-                    return routed;
-                }
+                Malformed.unwrap(route(rows, children, 0, shape));
             }
             reader.close();
             reader = null;
-            final var finished = spills.finish(children);
-            if (!(finished instanceof Ok<List<Run>, ErrorDetails>(var made))) {
-                return finished.cast();
-            }
+            final var made = Malformed.unwrap(spills.finish(children));
             for (final var child : made) {
                 parts.addLast(new Part(child, 0, shape));
             }
@@ -504,10 +488,8 @@ public record PhysicalAggregate(PhysicalPlan input, List<PhysicalExpression> gro
                     columns.add(batch.columns().get(at).withName(name));
                     continue;
                 }
-                final var nulls = Kernels.values(name, plan.groups().get(k).type(), Collections.nCopies(rows, null));
-                if (!(nulls instanceof Ok<Column, ErrorDetails>(var column))) {
-                    return nulls.cast();
-                }
+                final var column = Malformed
+                        .unwrap(Kernels.values(name, plan.groups().get(k).type(), Collections.nCopies(rows, null)));
                 columns.add(column);
             }
             var at = set.size();
@@ -516,11 +498,8 @@ public record PhysicalAggregate(PhysicalPlan input, List<PhysicalExpression> gro
                     columns.add(batch.columns().get(at++));
                     continue;
                 }
-                final var numbers = Kernels.values(plan.aliases().get(j), DataType.INT64,
-                        Collections.nCopies(rows, (long) shape.set()));
-                if (!(numbers instanceof Ok<Column, ErrorDetails>(var column))) {
-                    return numbers.cast();
-                }
+                final var column = Malformed.unwrap(Kernels.values(plan.aliases().get(j), DataType.INT64,
+                        Collections.nCopies(rows, (long) shape.set())));
                 columns.add(column);
             }
             return Result.ok(new Batch(columns, schema, rows));
@@ -534,10 +513,7 @@ public record PhysicalAggregate(PhysicalPlan input, List<PhysicalExpression> gro
             // An attempt that gives up discards its accumulators, so its DISTINCT charges must not count twice when
             // the children aggregate the same rows.
             final var mark = budget.mark();
-            final var aggregated = aggregate(part.run(), part.shape());
-            if (!(aggregated instanceof Ok<Optional<Batch>, ErrorDetails>(var batch))) {
-                return aggregated;
-            }
+            final var batch = Malformed.unwrap(aggregate(part.run(), part.shape()));
             if (batch.isPresent()) {
                 final var deleted = spills.delete(part.run());
                 return deleted.ok() ? widened(part.shape(), batch.get()).map(Optional::of) : deleted.cast();
@@ -548,27 +524,18 @@ public record PhysicalAggregate(PhysicalPlan input, List<PhysicalExpression> gro
                         + "distinct keys after " + part.depth() + " re-partitions (raise spillThresholdBytes)");
             }
             // Partitioned again with a salt, so keys that shared the parent spread out.
-            final var read = part.run().read();
-            if (!(read instanceof Ok<Codec.Reader, ErrorDetails>(var opened))) {
-                return read.cast();
-            }
+            final var opened = Malformed.unwrap(part.run().read());
             reader = opened;
             List<Spill> children = null;
             while (true) {
-                final var pulled = reader.next();
-                if (!(pulled instanceof Ok<Optional<Batch>, ErrorDetails>(var next))) {
-                    return pulled;
-                }
+                final var next = Malformed.unwrap(reader.next());
                 if (next.isEmpty()) {
                     break;
                 }
                 if (children == null) {
                     children = spills.open(FANOUT, next.get().schema());
                 }
-                final var routed = route(next.get(), children, part.depth() + 1, part.shape());
-                if (!routed.ok()) {
-                    return routed.cast();
-                }
+                Malformed.unwrap(route(next.get(), children, part.depth() + 1, part.shape()));
             }
             reader.close();
             reader = null;
@@ -576,10 +543,7 @@ public record PhysicalAggregate(PhysicalPlan input, List<PhysicalExpression> gro
             if (!deleted.ok() || children == null) {
                 return deleted.ok() ? Result.ok(Optional.empty()) : deleted.cast();
             }
-            final var finished = spills.finish(children);
-            if (!(finished instanceof Ok<List<Run>, ErrorDetails>(var made))) {
-                return finished.cast();
-            }
+            final var made = Malformed.unwrap(spills.finish(children));
             for (final var child : made.reversed()) {
                 parts.addFirst(new Part(child, part.depth() + 1, part.shape()));
             }
@@ -591,25 +555,16 @@ public record PhysicalAggregate(PhysicalPlan input, List<PhysicalExpression> gro
          * groups are held, so a key shared by many rows stays bounded.
          */
         private Result<Optional<Batch>, ErrorDetails> aggregate(final Run run, final Shape shape) {
-            final var read = run.read();
-            if (!(read instanceof Ok<Codec.Reader, ErrorDetails>(var opened))) {
-                return read.cast();
-            }
+            final var opened = Malformed.unwrap(run.read());
             reader = opened;
             final var groups = table = scope.run(() -> new Groups(shape, options.partition()));
             try {
                 while (true) {
-                    final var pulled = reader.next();
-                    if (!(pulled instanceof Ok<Optional<Batch>, ErrorDetails>(var next))) {
-                        return pulled;
-                    }
+                    final var next = Malformed.unwrap(reader.next());
                     if (next.isEmpty()) {
                         break;
                     }
-                    final var folded = groups.fold(next.get(), groups(shape));
-                    if (!(folded instanceof Ok<int[], ErrorDetails>(var rest))) {
-                        return folded.cast();
-                    }
+                    final var rest = Malformed.unwrap(groups.fold(next.get(), groups(shape)));
                     if (rest.length > 0) {
                         return Result.ok(Optional.empty());
                     }
@@ -635,13 +590,10 @@ public record PhysicalAggregate(PhysicalPlan input, List<PhysicalExpression> gro
          * Route the rows of {@code batch} to {@code partitions} by the hash of their group key of {@code shape}.
          */
         private Result<Void, ErrorDetails> route(final Batch batch, final List<Spill> partitions, final int salt,
-                                                 final Shape shape) {
+                final Shape shape) {
             final var keys = new ArrayList<Column>(shape.keys().size());
             for (final var group : shape.keys()) {
-                final var evaluated = group.column(batch);
-                if (!(evaluated instanceof Ok<Column, ErrorDetails>(var column))) {
-                    return evaluated.cast();
-                }
+                final var column = Malformed.unwrap(group.column(batch));
                 keys.add(column);
             }
             return Spill.route(batch, partitions, row -> Key.of(keys, row), salt,
@@ -766,10 +718,7 @@ public record PhysicalAggregate(PhysicalPlan input, List<PhysicalExpression> gro
             Result<int[], ErrorDetails> fold(final Batch batch, final long cap) {
                 final var columns = new ArrayList<Column>(shape.keys().size());
                 for (final var group : shape.keys()) {
-                    final var evaluated = group.column(batch);
-                    if (!(evaluated instanceof Ok<Column, ErrorDetails>(var column))) {
-                        return evaluated.cast();
-                    }
+                    final var column = Malformed.unwrap(group.column(batch));
                     columns.add(column);
                 }
                 final var arguments = new Column[states.length];
@@ -778,10 +727,7 @@ public record PhysicalAggregate(PhysicalPlan input, List<PhysicalExpression> gro
                 for (var j = 0; j < states.length; j++) {
                     final var aggregate = shape.aggregates().get(j);
                     if (aggregate.argument() != null) {
-                        final var evaluated = aggregate.argument().column(batch);
-                        if (!(evaluated instanceof Ok<Column, ErrorDetails>(var column))) {
-                            return evaluated.cast();
-                        }
+                        final var column = Malformed.unwrap(aggregate.argument().column(batch));
                         arguments[j] = column;
                     }
                     // The extras, then the ORDER BY keys.
@@ -790,18 +736,12 @@ public record PhysicalAggregate(PhysicalPlan input, List<PhysicalExpression> gro
                     if (!parts.isEmpty()) {
                         extras[j] = new Column[parts.size()];
                         for (var k = 0; k < extras[j].length; k++) {
-                            final var evaluated = parts.get(k).column(batch);
-                            if (!(evaluated instanceof Ok<Column, ErrorDetails>(var column))) {
-                                return evaluated.cast();
-                            }
+                            final var column = Malformed.unwrap(parts.get(k).column(batch));
                             extras[j][k] = column;
                         }
                     }
                     if (aggregate.filter() != null) {
-                        final var masked = aggregate.filter().mask(batch);
-                        if (!(masked instanceof Ok<BoolMask, ErrorDetails>(var mask))) {
-                            return masked.cast();
-                        }
+                        final var mask = Malformed.unwrap(aggregate.filter().mask(batch));
                         masks[j] = mask;
                     }
                 }
@@ -917,20 +857,15 @@ public record PhysicalAggregate(PhysicalPlan input, List<PhysicalExpression> gro
                         columns.add(table.column(g, field.name(), count));
                         continue;
                     }
-                    final var column = Kernels.values(field.name(), field.type(), keys.get(g));
-                    if (!(column instanceof Ok<Column, ErrorDetails>(var value))) {
-                        return column.cast();
-                    }
+                    final var value = Malformed.unwrap(Kernels.values(field.name(), field.type(), keys.get(g)));
                     columns.add(value);
                 }
                 for (var j = 0; j < states.length; j++) {
                     // A global aggregate's one group has state though no batch came.
                     states[j].grow(count);
-                    final var column = states[j].column(shape.aliases().get(j), shape.aggregates().get(j).type(),
-                            count);
-                    if (!(column instanceof Ok<Column, ErrorDetails>(var value))) {
-                        return column.cast();
-                    }
+                    final var value = Malformed
+                            .unwrap(states[j].column(shape.aliases().get(j), shape.aggregates().get(j).type(),
+                                    count));
                     columns.add(value);
                 }
                 return Result.ok(new Batch(columns, shape.schema(), count));

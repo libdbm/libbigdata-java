@@ -1,5 +1,19 @@
 package com.libdbm.bigdata.format.iceberg;
 
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.scan.ScanOptions;
+import com.libdbm.bigdata.sql.EngineOptions;
+import com.libdbm.bigdata.sql.SQLEngine;
+import com.libdbm.bigdata.storage.LocalStorage;
+import com.libdbm.bigdata.storage.Location;
+import com.libdbm.bigdata.storage.Mount;
+import com.libdbm.bigdata.storage.Storage;
+import com.libdbm.bigdata.storage.Stores;
+import com.libdbm.bigdata.util.JSON;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -8,12 +22,6 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.scan.ScanOptions;
-import com.libdbm.bigdata.sql.EngineOptions;
-import com.libdbm.bigdata.sql.SQLEngine;
-import com.libdbm.bigdata.storage.*;
-import com.libdbm.bigdata.util.JSON;
 import org.slf4j.LoggerFactory;
 
 import java.io.File;
@@ -25,13 +33,17 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.*;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static com.libdbm.bigdata.format.iceberg.Handmade.table;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Writers committing at once, through threads and separate processes: concurrent claims of a version, racing appends
@@ -103,7 +115,7 @@ class ConcurrencyTests {
      * Appends of {@code ids} each through the default writer, raced.
      */
     private static List<Result<Long, ErrorDetails>> appends(final Storage storage, final Location root,
-                                                            final List<Long> ids) throws Exception {
+            final List<Long> ids) throws Exception {
         final var tasks = new ArrayList<Callable<Result<Long, ErrorDetails>>>();
         for (final var id : ids) {
             tasks.add(() -> new IcebergWriter(IcebergOptions.defaults()).write(storage, root, ids(id)));

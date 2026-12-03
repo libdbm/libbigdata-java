@@ -1,9 +1,5 @@
 package com.libdbm.bigdata.format.iceberg;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
 import com.libdbm.bigdata.core.ErrorDetails;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Result;
@@ -15,6 +11,10 @@ import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.MemoryStorage;
 import com.libdbm.bigdata.util.JSON;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -23,13 +23,20 @@ import java.math.BigInteger;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.zip.GZIPOutputStream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link Listing}, {@link Metadata}, {@link IcebergMetadata} and {@link IcebergCatalog#filesystem}, over hand-built
@@ -57,7 +64,8 @@ class MetadataTests {
     }
 
     private static Map<String, Object> json(final String text) {
-        @SuppressWarnings("unchecked") final var json = (Map<String, Object>) JSON.parse(text, true).value();
+        @SuppressWarnings("unchecked")
+        final var json = (Map<String, Object>) JSON.parse(text, true).value();
         return json;
     }
 
@@ -383,8 +391,9 @@ class MetadataTests {
         void testADanglingCurrentSnapshotIdIsCorrupt() {
             final var json = json("{\"current-snapshot-id\":3,\"snapshots\":[{\"snapshot-id\":1}]}");
             assertEquals("Iceberg metadata references current-snapshot-id 3 but no snapshot has that id (corrupt "
-                    + "metadata) in mem://test/t", fails(() -> Metadata.snapshot(json, TABLE), Kind.CORRUPT)
-                    .message());
+                    + "metadata) in mem://test/t",
+                    fails(() -> Metadata.snapshot(json, TABLE), Kind.CORRUPT)
+                            .message());
             fails(() -> Metadata.snapshot(json("{\"snapshots\":[[]]}"), TABLE), Kind.CORRUPT);
         }
     }

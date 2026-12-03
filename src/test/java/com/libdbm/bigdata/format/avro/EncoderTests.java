@@ -1,20 +1,35 @@
 package com.libdbm.bigdata.format.avro;
 
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
 import com.libdbm.bigdata.core.Decimal;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.internal.Malformed;
-import com.libdbm.bigdata.format.avro.internal.*;
+import com.libdbm.bigdata.format.avro.internal.Cursor;
+import com.libdbm.bigdata.format.avro.internal.Decoder;
+import com.libdbm.bigdata.format.avro.internal.Definition;
+import com.libdbm.bigdata.format.avro.internal.Encoder;
+import com.libdbm.bigdata.format.avro.internal.Parser;
+import com.libdbm.bigdata.format.avro.internal.Sink;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
 
 import java.math.BigInteger;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
  * The encoder: each type and logical type encoded and decoded back, the widenings and the invalid values. Expected
@@ -374,7 +389,7 @@ class EncoderTests {
         @Test
         void testADecimalTooWideForItsFixedIsInvalid() {
             invalid("{\"type\":\"fixed\",\"name\":\"f\",\"size\":2,\"logicalType\":\"decimal\",\"precision\":9,"
-                            + "\"scale\":2}", BigInteger.valueOf(123456),
+                    + "\"scale\":2}", BigInteger.valueOf(123456),
                     "Value 123456 does not fit in a 2-byte two's-complement integer");
         }
 

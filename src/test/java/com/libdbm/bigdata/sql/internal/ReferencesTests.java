@@ -1,16 +1,16 @@
 package com.libdbm.bigdata.sql.internal;
 
-import org.junit.jupiter.api.Test;
 import com.libdbm.bigdata.sql.parser.Expression;
 import com.libdbm.bigdata.sql.parser.SQLParser;
 import com.libdbm.bigdata.sql.parser.Statement;
+import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Set;
 
+import static com.libdbm.bigdata.sql.Results.ok;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.fail;
-import static com.libdbm.bigdata.sql.Results.ok;
 
 /**
  * The walk for the files and tables a statement names.

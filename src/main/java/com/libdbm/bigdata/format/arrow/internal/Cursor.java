@@ -9,7 +9,10 @@ import com.libdbm.bigdata.storage.Input;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
-import java.util.*;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * Walks the messages of an Arrow IPC stream: each message behind its continuation marker and metadata length, the
@@ -57,18 +60,6 @@ public final class Cursor {
     }
 
     /**
-     * The stream held in {@code bytes}, its Schema message read.
-     *
-     * @param bytes the stream
-     * @return the cursor, at the first message after the Schema
-     * @throws Malformed as {@link #open}
-     */
-    public static Cursor of(final byte[] bytes) {
-        return new Cursor((offset, count) -> Arrays.copyOfRange(bytes, (int) offset, (int) offset + count),
-                bytes.length);
-    }
-
-    /**
      * The fields of the stream's schema.
      *
      * @return the fields, in order
@@ -90,7 +81,7 @@ public final class Cursor {
      *                   for a batch over {@code cap} or over what a byte array holds
      */
     public List<Column> next(final Set<String> keep, final Long cap) {
-        for (; ; ) {
+        for (;;) {
             final var framed = frame();
             if (framed == null) {
                 return null;
@@ -100,7 +91,8 @@ public final class Cursor {
             final var block = 8L + framed.size() + body;
             if (cap != null && block > cap) {
                 throw new Malformed(new ErrorDetails(Kind.LIMIT, "Arrow record batch is " + block + " bytes, exceeds "
-                        + "maxBytes=" + cap + "; pass maxBytes: null to allow it"));
+                        + "maxBytes=" + cap + "; pass ScanOptions.builder().maxBytes(null), or an ArrowScan's "
+                        + "block(null), to allow it"));
             }
             Bodies.range(framed.position(), block, length, "stream record batch");
             if (block > LONGEST) {

@@ -1,15 +1,15 @@
 package com.libdbm.bigdata.storage;
 
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.storage.internal.StorageInternals;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.OS;
-import com.libdbm.bigdata.core.ErrorDetails;
-import com.libdbm.bigdata.core.Kind;
-import com.libdbm.bigdata.core.Result;
-import com.libdbm.bigdata.storage.internal.StorageInternals;
 import org.slf4j.Logger;
 
 import java.io.File;
@@ -38,7 +38,7 @@ class LocksTests {
     private Path directory;
 
     private static <T> Result<T, ErrorDetails> hold(final Path path, final Duration timeout,
-                                                    final Supplier<Result<T, ErrorDetails>> body) {
+            final Supplier<Result<T, ErrorDetails>> body) {
         return StorageInternals.access().lock(Location.file(path.toString()), timeout, body);
     }
 

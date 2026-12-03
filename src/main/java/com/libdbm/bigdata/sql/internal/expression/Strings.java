@@ -7,7 +7,11 @@ import com.libdbm.bigdata.core.Result;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Locale;
 import java.util.stream.Collectors;
 
 /**
@@ -60,7 +64,7 @@ final class Strings {
      * @return the text, or NULL when an argument is NULL
      */
     static Object strip(final PhysicalFunctionExpression call, final List<Object> values, final boolean left,
-                        final boolean right) {
+            final boolean right) {
         if (values.contains(null)) {
             return null;
         }
@@ -122,7 +126,7 @@ final class Strings {
      * @return the text, NULL when an argument is NULL, LIMIT past {@link #LONGEST} or INVALID for empty padding
      */
     static Result<Object, ErrorDetails> pad(final PhysicalFunctionExpression call, final List<Object> values,
-                                            final boolean left) {
+            final boolean left) {
         if (values.contains(null)) {
             return Result.ok(null);
         }

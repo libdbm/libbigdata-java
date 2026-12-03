@@ -1,16 +1,35 @@
 package com.libdbm.bigdata.format.iceberg;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Columns;
 import com.libdbm.bigdata.core.internal.Counters;
 import com.libdbm.bigdata.core.internal.Limits;
 import com.libdbm.bigdata.core.internal.Malformed;
-import com.libdbm.bigdata.format.iceberg.internal.*;
+import com.libdbm.bigdata.format.iceberg.internal.Backends;
+import com.libdbm.bigdata.format.iceberg.internal.Cache;
+import com.libdbm.bigdata.format.iceberg.internal.Deletes;
+import com.libdbm.bigdata.format.iceberg.internal.Files;
+import com.libdbm.bigdata.format.iceberg.internal.Metadata;
+import com.libdbm.bigdata.format.iceberg.internal.Planner;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Storage;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
+import java.util.NoSuchElementException;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalLong;
+import java.util.Spliterator;
+import java.util.Spliterators;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 
@@ -173,7 +192,7 @@ public final class IcebergReader {
             // A whole row group per batch.
             try (var live = Files.live(storage, opened.plan(), deletes, file, scan.projection(), opened.filter(),
                     options.parquet(), Integer.MAX_VALUE)) {
-                for (final var iterator = live.iterator(); iterator.hasNext(); ) {
+                for (final var iterator = live.iterator(); iterator.hasNext();) {
                     final var batch = iterator.next().rows();
                     rows += batch.size();
                     // Sizing a nested batch walks every value, so it is skipped with no cap.
@@ -210,15 +229,15 @@ public final class IcebergReader {
      * an unknown projected column or filter column (INVALID), or a failure of the plan is its only element
      */
     public Stream<Result<Table, ErrorDetails>> batches(final Storage storage, final Location root, final int size,
-                                                       final ScanOptions scan) {
+            final ScanOptions scan) {
         Objects.requireNonNull(scan, "scan");
         final var checked = options.check();
         if (!checked.ok()) {
             return Stream.of(checked.cast());
         }
-        if (size < 1) {
-            // Bad caller input is an Err, never thrown.
-            return Stream.of(Result.fail(Kind.INVALID, "The batch size must be at least 1: " + size));
+        final var sized = Limits.batch(size);
+        if (!sized.ok()) {
+            return Stream.of(sized.cast());
         }
         final var opened = Malformed.capture(() -> open(storage, root, scan));
         if (!(opened instanceof Ok<Opened, ErrorDetails>(var found))) {

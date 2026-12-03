@@ -1,5 +1,19 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Decimal;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.StringColumn;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.core.internal.Malformed;
+import com.libdbm.bigdata.sql.internal.Catalog;
+import com.libdbm.bigdata.sql.internal.References;
+import com.libdbm.bigdata.sql.internal.planner.QueryPlanner;
+import com.libdbm.bigdata.sql.parser.SQLParser;
+import com.libdbm.bigdata.sql.parser.Statement;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -7,20 +21,24 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.sql.internal.Catalog;
-import com.libdbm.bigdata.sql.internal.References;
-import com.libdbm.bigdata.sql.internal.planner.QueryPlanner;
-import com.libdbm.bigdata.sql.parser.SQLParser;
-import com.libdbm.bigdata.sql.parser.Statement;
 
 import java.math.BigInteger;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * GROUP BY and HAVING: the planner's GROUP BY, ordinal positions (with ORDER BY positions in or out of range), GROUP
@@ -48,12 +66,12 @@ class GroupByTests {
     void setup() {
         engine = ok(SQLEngine.open(EngineOptions.defaults()));
         ok(engine.register("t", ok(Table.of("t", List.of(
-                        ok(IntegerColumn.of("k", DataType.INT64, List.of(1L, 2L, 3L, 4L, 5L, 6L), false)),
-                        ok(IntegerColumn.of("v", DataType.INT64, List.of(10L, 20L, 30L, 40L, 50L, 60L), false))),
+                ok(IntegerColumn.of("k", DataType.INT64, List.of(1L, 2L, 3L, 4L, 5L, 6L), false)),
+                ok(IntegerColumn.of("v", DataType.INT64, List.of(10L, 20L, 30L, 40L, 50L, 60L), false))),
                 new Schema(List.of(Field.of("k", DataType.INT64, false), Field.of("v", DataType.INT64, false)))))));
         ok(engine.register("o", ok(Table.of("o", List.of(
-                        ok(StringColumn.of("k", List.of("a", "b", "a", "c"), false)),
-                        ok(IntegerColumn.of("v", DataType.INT64, List.of(3L, 1L, 4L, 2L), false))),
+                ok(StringColumn.of("k", List.of("a", "b", "a", "c"), false)),
+                ok(IntegerColumn.of("v", DataType.INT64, List.of(3L, 1L, 4L, 2L), false))),
                 new Schema(List.of(Field.of("k", DataType.STRING), Field.of("v", DataType.INT64, false)))))));
     }
 
@@ -349,7 +367,9 @@ class GroupByTests {
         void testARepeatedGROUPBYItemIsOneKey() {
             for (final var sql : List.of("SELECT dept FROM t GROUP BY dept, dept ORDER BY dept",
                     "SELECT dept FROM t GROUP BY t.dept, dept ORDER BY dept")) {
-                assertEquals(List.of(List.of("Eng"), List.of("HR"), List.of("Sales"), Collections.singletonList((Object) null)),
+                assertEquals(
+                        List.of(List.of("Eng"), List.of("HR"), List.of("Sales"),
+                                Collections.singletonList((Object) null)),
                         JoinTests.values(fixture, sql), sql);
             }
         }
@@ -415,9 +435,10 @@ class GroupByTests {
                             + " b ON a.id = b.id GROUP BY a.ts ORDER BY a.ts"));
             // Keys from two tables: the plain aggregate, with the same answer.
             assertEquals(List.of(List.of(10L, 1L, 1L, 1L, 1L), List.of(20L, 2L, 1L, 1L, 1L), List.of(20L, 3L, 1L, 1L,
-                    1L)), JoinTests.values(fixture, "SELECT a.ts, b.id, COUNT(DISTINCT b.ts) AS d, "
-                    + "COUNT(DISTINCT a.id) AS e, COUNT(*) AS c FROM " + A + " a JOIN " + A
-                    + " b ON a.id = b.id GROUP BY a.ts, b.id ORDER BY a.ts, b.id"));
+                    1L)), JoinTests.values(fixture,
+                            "SELECT a.ts, b.id, COUNT(DISTINCT b.ts) AS d, "
+                                    + "COUNT(DISTINCT a.id) AS e, COUNT(*) AS c FROM " + A + " a JOIN " + A
+                                    + " b ON a.id = b.id GROUP BY a.ts, b.id ORDER BY a.ts, b.id"));
         }
     }
 
@@ -482,10 +503,12 @@ class GroupByTests {
             // projected.
             assertEquals(List.of(List.of(1L), List.of(3L)), JoinTests.values(fixture,
                     "SELECT id FROM t WHERE id IN (SELECT tid FROM u WHERE (" + nesting.replace("X", "age")
-                            + ") IS NOT NULL) ORDER BY id"), name);
+                            + ") IS NOT NULL) ORDER BY id"),
+                    name);
             assertEquals(List.of(List.of(1L), List.of(3L)), JoinTests.values(fixture,
                     "SELECT id FROM t WHERE id IN (SELECT tid FROM u WHERE (" + nesting.replace("X", "u.amount")
-                            + ") IS NOT NULL OR t.age < 0) ORDER BY id"), name);
+                            + ") IS NOT NULL OR t.age < 0) ORDER BY id"),
+                    name);
             // An outer qualifier outside the WHERE is refused.
             failsWith(fixture.execute("SELECT id FROM t WHERE id IN (SELECT " + nesting.replace("X", "t.age")
                     + " FROM u)"), Kind.UNSUPPORTED, "t is referenced elsewhere");
@@ -507,8 +530,9 @@ class GroupByTests {
         void testAnAggregateIsFoundAndHoisted(final String name, final String nesting) {
             // The row-expression compiler returns an Err for an aggregate in a row expression.
             final var planner = new QueryPlanner(new Catalog(), EngineOptions.defaults());
-            failsWith(planner.compileScalar(ok(new SQLParser().expression(nesting.replace("X", "SUM(age)"))),
-                            new Schema(List.of(Field.of("age", DataType.INT32)))), Kind.INVALID,
+            final var parsed = ok(new SQLParser().expression(nesting.replace("X", "SUM(age)")));
+            failsWith(Malformed.caught(() -> planner.compileScalar(parsed, new Schema(List.of(Field.of("age",
+                    DataType.INT32))))), Kind.INVALID,
                     "An aggregate function is not allowed in a row expression: SUM");
             assertEquals(1, JoinTests.values(fixture, "SELECT " + nesting.replace("X", "SUM(age)") + " AS x FROM t")
                     .size());
@@ -580,8 +604,9 @@ class GroupByTests {
             assertEquals(List.of(Arrays.asList(null, "Sales"), List.of("Eng", "Eng"), List.of("Sales", "Eng")),
                     JoinTests.values(fixture, "SELECT a.dept, b.dept " + join + " ORDER BY b.dept DESC, a.dept"));
             assertEquals(List.of(Arrays.asList(null, "Sales", 1L), List.of("Eng", "Eng", 1L), List.of("Sales", "Eng",
-                    1L)), JoinTests.values(fixture, "SELECT a.dept, b.dept, COUNT(*) " + join
-                    + " ORDER BY b.dept DESC, a.dept"));
+                    1L)), JoinTests.values(fixture,
+                            "SELECT a.dept, b.dept, COUNT(*) " + join
+                                    + " ORDER BY b.dept DESC, a.dept"));
         }
 
         @Test

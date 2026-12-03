@@ -5,7 +5,15 @@ import com.libdbm.bigdata.core.internal.Key;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Predicate;
 
 /**
@@ -19,7 +27,7 @@ public final class Table {
     private final Map<String, Object> metadata;
 
     private Table(final String name, final List<Column> columns, final Schema schema,
-                  final Map<String, Object> metadata) {
+            final Map<String, Object> metadata) {
         this.name = name;
         this.columns = columns;
         this.schema = schema;
@@ -50,7 +58,7 @@ public final class Table {
      * @return the table, or an Err of kind INVALID when the columns and schema disagree
      */
     public static Result<Table, ErrorDetails> of(final String name, final List<Column> columns, final Schema schema,
-                                                 final Map<String, Object> metadata) {
+            final Map<String, Object> metadata) {
         final var copy = List.copyOf(columns);
         final var valid = Columns.validate(copy, schema);
         if (!valid.ok()) {
@@ -81,7 +89,8 @@ public final class Table {
      * @return the table, or an Err of kind INVALID when a value cannot be stored under the inferred schema
      */
     public static Result<Table, ErrorDetails> rows(final String name, final List<? extends Map<String, ?>> rows) {
-        @SuppressWarnings("unchecked") final var records = (List<Map<String, Object>>) rows;
+        @SuppressWarnings("unchecked")
+        final var records = (List<Map<String, Object>>) rows;
         return rows(name, rows, Schema.infer(records, true, rows.size()), false);
     }
 
@@ -95,7 +104,7 @@ public final class Table {
      * @return the table, or an Err of kind INVALID for an unknown key or a contradicting value
      */
     public static Result<Table, ErrorDetails> rows(final String name, final List<? extends Map<String, ?>> rows,
-                                                   final Schema schema) {
+            final Schema schema) {
         return rows(name, rows, schema, true);
     }
 
@@ -111,7 +120,7 @@ public final class Table {
      * @return the table, an empty one for no rows, or an Err of kind INVALID when a value does not fit its field
      */
     public static Result<Table, ErrorDetails> rows(final String name, final List<? extends Map<String, ?>> rows,
-                                                   final Schema schema, final boolean strict) {
+            final Schema schema, final boolean strict) {
         if (rows.isEmpty()) {
             return Result.ok(empty(name, schema));
         }

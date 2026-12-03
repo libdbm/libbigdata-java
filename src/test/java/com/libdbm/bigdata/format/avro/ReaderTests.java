@@ -1,9 +1,5 @@
 package com.libdbm.bigdata.format.avro;
 
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import com.libdbm.bigdata.core.Decimal;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.format.avro.internal.Blocks;
@@ -13,6 +9,10 @@ import com.libdbm.bigdata.format.avro.internal.Sink;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.MemoryStorage;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -21,11 +21,19 @@ import java.io.UncheckedIOException;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The OCF reader over bytes: the header, block, codec and cap guards. The files come from the writer, or, where a
@@ -33,11 +41,9 @@ import static com.libdbm.bigdata.sql.Results.ok;
  */
 class ReaderTests {
 
-    private static final String LONGS =
-            "{\"type\":\"record\",\"name\":\"r\",\"fields\":[{\"name\":\"a\",\"type\":\"long\"}]}";
+    private static final String LONGS = "{\"type\":\"record\",\"name\":\"r\",\"fields\":[{\"name\":\"a\",\"type\":\"long\"}]}";
 
-    private static final String STRINGS =
-            "{\"type\":\"record\",\"name\":\"r\",\"fields\":[{\"name\":\"s\",\"type\":\"string\"}]}";
+    private static final String STRINGS = "{\"type\":\"record\",\"name\":\"r\",\"fields\":[{\"name\":\"s\",\"type\":\"string\"}]}";
 
     private static final byte[] SYNC = "0123456789abcdef".getBytes(StandardCharsets.US_ASCII);
 
@@ -79,7 +85,7 @@ class ReaderTests {
 
     // An OCF of records under codec, in one block, from the writer.
     private static byte[] write(final String schema, final AvroCodec codec,
-                                final List<? extends Map<String, ?>> records) {
+            final List<? extends Map<String, ?>> records) {
         return ok(new AvroWriter(AvroOptions.builder().codec(codec).build()).bytes(schema, records));
     }
 
@@ -146,7 +152,7 @@ class ReaderTests {
         void testReaderCapsTotalRecordsNullOptsOut() {
             final var bytes = write(LONGS, AvroCodec.NULL, longs(10));
             failsWith(reader(AvroOptions.builder().records(5L)).read(bytes), Kind.LIMIT,
-                    "Avro OCF exceeds maxRecords=5; pass maxRecords: null to allow it");
+                    "Avro OCF exceeds records=5; pass AvroOptions.builder().records(null) to allow it");
             assertEquals(10, ok(reader(AvroOptions.builder().records(null)).read(bytes)).size());
         }
 
@@ -273,7 +279,7 @@ class ReaderTests {
                 sink.writeFixed(SYNC);
             }
             assertEquals(longs(6), ok(READER.read(sink.bytes())));
-            failsWith(reader(AvroOptions.builder().records(4L)).read(sink.bytes()), Kind.LIMIT, "maxRecords=4");
+            failsWith(reader(AvroOptions.builder().records(4L)).read(sink.bytes()), Kind.LIMIT, "records=4");
         }
 
         @Test

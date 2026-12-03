@@ -47,7 +47,8 @@ public final class Profiles {
                 continue;
             }
             sketch.add(value);
-            if (!ordered) {
+            // A NaN sorts above every number, so as a bound it would stand for no range: it is counted, not bounded.
+            if (!ordered || value instanceof Double number && number.isNaN()) {
                 continue;
             }
             if (!(value instanceof Long || value instanceof Double || value instanceof String)
@@ -55,7 +56,8 @@ public final class Profiles {
                 ordered = false;
                 continue;
             }
-            @SuppressWarnings("unchecked") final var comparable = (Comparable<Object>) value;
+            @SuppressWarnings("unchecked")
+            final var comparable = (Comparable<Object>) value;
             if (low == null || comparable.compareTo(low) < 0) {
                 low = comparable;
             }

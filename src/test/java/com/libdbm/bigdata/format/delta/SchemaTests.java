@@ -1,7 +1,5 @@
 package com.libdbm.bigdata.format.delta;
 
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
 import com.libdbm.bigdata.core.DataType;
 import com.libdbm.bigdata.core.Field;
 import com.libdbm.bigdata.core.Kind;
@@ -15,17 +13,26 @@ import com.libdbm.bigdata.format.parquet.ParquetReader;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.TreeMap;
 import java.util.stream.Collectors;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link Schemas}: field metadata surviving a schema round trip, the decimal schema mapping, every type both ways
@@ -87,11 +94,11 @@ class SchemaTests {
         fields.add(Field.decimal("d", 12, 4));
         fields.add(Field.of("dd", DataType.DECIMAL));
         fields.add(Field.nested("s", DataType.STRUCT, List.of(Field.of("a", DataType.INT32, false),
-                        Field.nested("l", DataType.LIST, List.of(Field.of("element", DataType.STRING, false)))))
+                Field.nested("l", DataType.LIST, List.of(Field.of("element", DataType.STRING, false)))))
                 .withMetadata(metadata));
         fields.add(Field.nested("m", DataType.MAP, List.of(Field.nested("key_value", DataType.STRUCT, List.of(
-                        Field.of("key", DataType.STRING, false),
-                        Field.nested("value", DataType.LIST, List.of(Field.decimal("element", 5, 2)))))
+                Field.of("key", DataType.STRING, false),
+                Field.nested("value", DataType.LIST, List.of(Field.decimal("element", 5, 2)))))
                 .withNullable(false))).withNullable(false));
         return new Schema(fields);
     }
@@ -183,7 +190,7 @@ class SchemaTests {
             for (var i = 0; i < 20; i++) {
                 type = i % 3 == 0 ? "{\"type\":\"array\",\"elementType\":" + type + ",\"containsNull\":false}"
                         : i % 3 == 1 ? "{\"type\":\"map\",\"keyType\":\"string\",\"valueType\":" + type + "}"
-                        : "{\"type\":\"struct\",\"fields\":[{\"name\":\"f\",\"type\":" + type + "}]}";
+                                : "{\"type\":\"struct\",\"fields\":[{\"name\":\"f\",\"type\":" + type + "}]}";
             }
             final var text = single(type);
             final var schema = parse(text);
@@ -228,8 +235,8 @@ class SchemaTests {
         @Test
         void testCarry() {
             assertEquals("{\"type\":\"struct\",\"fields\":[{\"name\":\"id\",\"type\":\"long\",\"nullable\":true,"
-                            + "\"metadata\":{\"comment\":\"k\"}},{\"name\":\"v\",\"type\":\"string\",\"nullable\":true,"
-                            + "\"metadata\":{}},{\"name\":\"w\",\"type\":\"integer\",\"nullable\":true,\"metadata\":{}}]}",
+                    + "\"metadata\":{\"comment\":\"k\"}},{\"name\":\"v\",\"type\":\"string\",\"nullable\":true,"
+                    + "\"metadata\":{}},{\"name\":\"w\",\"type\":\"integer\",\"nullable\":true,\"metadata\":{}}]}",
                     Schemas.carry(A, B));
             // A changed column keeps its own (absent) metadata, and a column with its own keeps it.
             assertEquals(C, Schemas.carry(A, C));
@@ -318,8 +325,8 @@ class SchemaTests {
                     final var name = log.getFileName().toString();
                     if (name.matches("\\d{20}\\.json")) {
                         for (final var line : Files.readAllLines(log)) {
-                            if (ok(Malformed.capture(() -> Actions.parse(line))).orElse(null)
-                                    instanceof Metadata metadata) {
+                            if (ok(Malformed.capture(() -> Actions.parse(line)))
+                                    .orElse(null) instanceof Metadata metadata) {
                                 schemas.add(metadata.schema());
                             }
                         }

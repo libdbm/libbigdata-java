@@ -1,8 +1,15 @@
 package com.libdbm.bigdata.sql.internal.planner;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.StringColumn;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.sql.EngineOptions;
 import com.libdbm.bigdata.sql.internal.BinaryOperator;
 import com.libdbm.bigdata.sql.internal.Catalog;
@@ -10,8 +17,19 @@ import com.libdbm.bigdata.sql.internal.PhysicalPlan;
 import com.libdbm.bigdata.sql.internal.expression.PhysicalAggregateExpression;
 import com.libdbm.bigdata.sql.internal.logical.LogicalExpression;
 import com.libdbm.bigdata.sql.internal.logical.LogicalPlan;
-import com.libdbm.bigdata.sql.internal.physical.*;
+import com.libdbm.bigdata.sql.internal.physical.PhysicalAggregate;
+import com.libdbm.bigdata.sql.internal.physical.PhysicalAlias;
+import com.libdbm.bigdata.sql.internal.physical.PhysicalArrange;
+import com.libdbm.bigdata.sql.internal.physical.PhysicalFilter;
+import com.libdbm.bigdata.sql.internal.physical.PhysicalHashJoin;
+import com.libdbm.bigdata.sql.internal.physical.PhysicalLimit;
+import com.libdbm.bigdata.sql.internal.physical.PhysicalProjection;
+import com.libdbm.bigdata.sql.internal.physical.PhysicalSort;
+import com.libdbm.bigdata.sql.internal.physical.PhysicalTableScan;
+import com.libdbm.bigdata.sql.internal.physical.PhysicalTopN;
 import com.libdbm.bigdata.sql.parser.SQLParser;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -19,9 +37,12 @@ import java.util.OptionalLong;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The query planner, against the internals: the lowering of a logical plan, the plan shapes of a scan, a projection,
@@ -40,10 +61,11 @@ class QueryPlannerTests {
 
     private static Table nums(final String name) {
         return Table.of(name, List.of(IntegerColumn.of("id", DataType.INT64, List.of(1L, 2L, 3L), false).value(),
-                        IntegerColumn.of("v", DataType.INT64, List.of(10L, 20L, 30L), false).value(),
-                        StringColumn.of("k", List.of("a", "b", "a"), false).value()),
+                IntegerColumn.of("v", DataType.INT64, List.of(10L, 20L, 30L), false).value(),
+                StringColumn.of("k", List.of("a", "b", "a"), false).value()),
                 new Schema(List.of(Field.of("id", DataType.INT64, false), Field.of("v", DataType.INT64, false),
-                        Field.of("k", DataType.STRING, false)))).value();
+                        Field.of("k", DataType.STRING, false))))
+                .value();
     }
 
     private static List<PhysicalPlan> children(final PhysicalPlan plan) {
@@ -120,15 +142,16 @@ class QueryPlannerTests {
 
     private static String render(final LogicalExpression expression) {
         return switch (expression) {
-            case LogicalExpression.Column(var name, var table, var _, var _) ->
-                    table == null ? name : table + "." + name;
-            case LogicalExpression.Literal(var value, var type) ->
-                    value instanceof String ? "'" + value + "':" + type : value + ":" + type;
-            case LogicalExpression.Binary(var left, var operator, var right) ->
-                    "(" + render(left) + " " + operator(operator) + " " + render(right) + ")";
+            case LogicalExpression.Column(var name, var table, var _, var _) -> table == null ? name
+                    : table + "." + name;
+            case LogicalExpression.Literal(var value, var type) -> value instanceof String ? "'" + value + "':" + type
+                    : value + ":" + type;
+            case LogicalExpression.Binary(var left, var operator, var right) -> "(" + render(left) + " "
+                    + operator(operator) + " " + render(right) + ")";
             case LogicalExpression.In(var value, var list, var negated) -> "(" + render(value) + " "
                     + (negated ? "notIn" : "in") + " [" + list.stream().map(QueryPlannerTests::render)
-                    .collect(Collectors.joining(", ")) + "])";
+                            .collect(Collectors.joining(", "))
+                    + "])";
             case LogicalExpression.Call(var name, var arguments, var _) -> name + "("
                     + arguments.stream().map(QueryPlannerTests::render).collect(Collectors.joining(", ")) + ")";
             case LogicalExpression.Case(var whens, var otherwise) -> "case(" + whens.stream()
@@ -137,7 +160,8 @@ class QueryPlannerTests {
                     + ")";
             case LogicalExpression.Cast(var operand, var type, var precision, var scale, var _) -> "cast("
                     + render(operand) + " as " + type + (precision == null ? ""
-                    : "(" + precision + (scale == null ? "" : "," + scale) + ")") + ")";
+                            : "(" + precision + (scale == null ? "" : "," + scale) + ")")
+                    + ")";
             case LogicalExpression.Aggregate aggregate -> throw new IllegalStateException("unexpected " + aggregate);
             case LogicalExpression.Marked marked -> throw new IllegalStateException("unexpected " + marked);
         };
@@ -258,8 +282,8 @@ class QueryPlannerTests {
     @Test
     void testAnAggregateInORDERBYUnderDISTINCTIsRejectedAtPlanTime() {
         // The carry is unavailable under DISTINCT (an extra column changes which rows are distinct).
-        failsWith(planner.plan(ok(parser.parse("SELECT DISTINCT k FROM t GROUP BY k ORDER BY SUM(v)"))),
-                Kind.UNSUPPORTED);
+        failsWith(Malformed.caught(() -> planner.plan(ok(parser.parse(
+                "SELECT DISTINCT k FROM t GROUP BY k ORDER BY SUM(v)")))), Kind.UNSUPPORTED);
     }
 
     @Test
@@ -343,9 +367,10 @@ class QueryPlannerTests {
 
     // Lowers a projection of text over an empty input with input's schema, the path a SELECT item takes.
     private Result<PhysicalPlan, ErrorDetails> bind(final String text, final Schema input) {
-        return convert(text).then(expression -> new PhysicalPlanBuilder(catalog, EngineOptions.defaults()).build(
-                new LogicalPlan.Projection(new LogicalPlan.Values(List.of(), input), List.of(expression),
-                        List.of("x"))));
+        return Malformed.caught(() -> convert(text).then(expression -> new PhysicalPlanBuilder(catalog,
+                EngineOptions.defaults()).build(
+                        new LogicalPlan.Projection(new LogicalPlan.Values(List.of(), input),
+                                List.of(expression), List.of("x")))));
     }
 
     @Test

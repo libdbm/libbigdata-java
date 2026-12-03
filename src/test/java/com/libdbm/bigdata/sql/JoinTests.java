@@ -1,5 +1,15 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Decimal;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FloatColumn;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.StringColumn;
+import com.libdbm.bigdata.core.Table;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -9,17 +19,27 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import com.libdbm.bigdata.core.*;
 
 import java.io.IOException;
 import java.math.BigInteger;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Joins over registered tables: multi-key joins, decimal join keys, mixed int/decimal reconciliation (with its UNION
@@ -54,7 +74,7 @@ class JoinTests {
 
     private static Table decimals(final String name, final List<Long> unscaled, final int scale) {
         return ok(Table.of(name, List.of(ok(ListColumn.of("d", DataType.DECIMAL,
-                        unscaled.stream().map(BigInteger::valueOf).toList(), false))),
+                unscaled.stream().map(BigInteger::valueOf).toList(), false))),
                 new Schema(List.of(decimal("d", 10, scale)))));
     }
 
@@ -81,14 +101,16 @@ class JoinTests {
         final var engine = ok(SQLEngine.open(options));
         ok(engine.register("t", table("t", List.of(Field.of("id", DataType.INT32), Field.of("name", DataType.STRING),
                 Field.of("age", DataType.INT32), Field.of("salary", DataType.FLOAT64),
-                Field.of("dept", DataType.STRING)), List.of(Arrays.asList(1L, "Alice", 30L, 70000.0, "Eng"),
-                Arrays.asList(2L, "Bob", 9L, 80000.0, "Eng"), Arrays.asList(3L, "Carol", 100L, 600.5, "Sales"),
-                Arrays.asList(4L, null, null, null, null), Arrays.asList(10L, "Eve", 29L, 65000.0, "HR")))));
+                Field.of("dept", DataType.STRING)),
+                List.of(Arrays.asList(1L, "Alice", 30L, 70000.0, "Eng"),
+                        Arrays.asList(2L, "Bob", 9L, 80000.0, "Eng"), Arrays.asList(3L, "Carol", 100L, 600.5, "Sales"),
+                        Arrays.asList(4L, null, null, null, null), Arrays.asList(10L, "Eve", 29L, 65000.0, "HR")))));
         ok(engine.register("u", table("u", List.of(Field.of("id", DataType.INT64), Field.of("tid", DataType.INT32),
-                Field.of("amount", DataType.FLOAT64), Field.of("tag", DataType.STRING)), List.of(
-                Arrays.asList(100L, 1L, 5.0, "x"), Arrays.asList(101L, 1L, 7.0, "y"),
-                Arrays.asList(102L, 3L, 1.0, null), Arrays.asList(103L, null, 2.0, "x"),
-                Arrays.asList(104L, 99L, null, "z")))));
+                Field.of("amount", DataType.FLOAT64), Field.of("tag", DataType.STRING)),
+                List.of(
+                        Arrays.asList(100L, 1L, 5.0, "x"), Arrays.asList(101L, 1L, 7.0, "y"),
+                        Arrays.asList(102L, 3L, 1.0, null), Arrays.asList(103L, null, 2.0, "x"),
+                        Arrays.asList(104L, 99L, null, "z")))));
         return engine;
     }
 
@@ -116,7 +138,7 @@ class JoinTests {
      */
     static List<Arguments> grouped() {
         return List.of(Arguments.of("SELECT a, COUNT(*) AS n FROM x FULL JOIN y USING (a) GROUP BY a ORDER BY a",
-                        List.of(row("a", 1L, "n", 1L), row("a", 2L, "n", 1L), row("a", 3L, "n", 1L))),
+                List.of(row("a", 1L, "n", 1L), row("a", 2L, "n", 1L), row("a", 3L, "n", 1L))),
                 Arguments.of("SELECT a, b, COUNT(*) AS n FROM x FULL JOIN y USING (a, b) GROUP BY a, b ORDER BY a",
                         List.of(row("a", 1L, "b", 1L, "n", 1L), row("a", 2L, "b", 2L, "n", 1L), row("a", 3L, "b", 3L,
                                 "n", 1L))),
@@ -131,7 +153,7 @@ class JoinTests {
                 Arguments.of("SELECT (x1.A IS NULL) AS k, COUNT(*) AS n FROM x AS x1 GROUP BY (X1.\"a\" IS NULL)",
                         List.of(row("k", false, "n", 2L))),
                 Arguments.of("SELECT x1.a AS k, COUNT(*) AS n FROM x AS X1 GROUP BY x1.A "
-                                + "HAVING COUNT(DISTINCT x1.\"a\") IS NOT NULL ORDER BY k",
+                        + "HAVING COUNT(DISTINCT x1.\"a\") IS NOT NULL ORDER BY k",
                         List.of(row("k", 1L, "n", 1L), row("k", 2L, "n", 1L))));
     }
 
@@ -222,8 +244,8 @@ class JoinTests {
     void testDecimalColumnVsIntColumnComparesExactlyAbove2To53() {
         final var big = new BigInteger("9007199254740993"); // 2^53 + 1
         ok(engine.register("w", ok(Table.of("w", List.of(
-                        ok(ListColumn.of("d", DataType.DECIMAL, List.of(big, big.add(BigInteger.ONE)), false)),
-                        ok(IntegerColumn.of("i", DataType.INT64, List.of(big.longValue(), big.longValue()), false))),
+                ok(ListColumn.of("d", DataType.DECIMAL, List.of(big, big.add(BigInteger.ONE)), false)),
+                ok(IntegerColumn.of("i", DataType.INT64, List.of(big.longValue(), big.longValue()), false))),
                 new Schema(List.of(decimal("d", 20, 0), Field.of("i", DataType.INT64, false)))))));
         // Only row 0 (d == i) matches; a lossy double path rounds 2^53 + 1 to 2^53 and matches neither.
         assertEquals(List.of(big), query("SELECT d FROM w WHERE d = i").column("d").value().orElseThrow().values());
@@ -321,10 +343,11 @@ class JoinTests {
     // Each join type over t and u, its rows in order and its output names.
 
     private void required(final String name, final String column, final List<Long> keys,
-                          final List<String> values) {
+            final List<String> values) {
         ok(engine.register(name, ok(Table.of(name, List.of(ok(IntegerColumn.of("k", DataType.INT64, keys, false)),
-                ok(StringColumn.of(column, values, false))), new Schema(List.of(Field.of("k", DataType.INT64, false),
-                Field.of(column, DataType.STRING, false)))))));
+                ok(StringColumn.of(column, values, false))),
+                new Schema(List.of(Field.of("k", DataType.INT64, false),
+                        Field.of(column, DataType.STRING, false)))))));
     }
 
     @Test
@@ -390,15 +413,15 @@ class JoinTests {
                 values(inner));
         // The padded rows of a batch follow its matched ones.
         assertEquals(List.of(List.of(2L, 20L, "y", 2L, 200L, "y"), Arrays.asList(3L, null, "z", 3L, 300L, "q"),
-                        Arrays.asList(1L, 10L, "x", null, null, null)),
+                Arrays.asList(1L, 10L, "x", null, null, null)),
                 values(query("SELECT * FROM t LEFT JOIN u ON t.id = u.id")));
         // A NULL key matches nothing, so u's NULL row is padded.
         assertEquals(List.of(List.of(2L, 20L, "y", 2L, 200L, "y"), Arrays.asList(3L, null, "z", 3L, 300L, "q"),
-                        Arrays.asList(null, null, null, 4L, 400L, "w"), Arrays.asList(null, null, null, null, 500L, "n")),
+                Arrays.asList(null, null, null, 4L, 400L, "w"), Arrays.asList(null, null, null, null, 500L, "n")),
                 values(query("SELECT * FROM t RIGHT JOIN u ON t.id = u.id")));
         assertEquals(List.of(List.of(2L, 20L, "y", 2L, 200L, "y"), Arrays.asList(3L, null, "z", 3L, 300L, "q"),
-                        Arrays.asList(1L, 10L, "x", null, null, null), Arrays.asList(null, null, null, 4L, 400L, "w"),
-                        Arrays.asList(null, null, null, null, 500L, "n")),
+                Arrays.asList(1L, 10L, "x", null, null, null), Arrays.asList(null, null, null, 4L, 400L, "w"),
+                Arrays.asList(null, null, null, null, 500L, "n")),
                 values(query("SELECT * FROM t FULL JOIN u ON t.id = u.id")));
         assertEquals(12, query("SELECT * FROM t CROSS JOIN u").size());
     }
@@ -438,7 +461,7 @@ class JoinTests {
         assertEquals(List.of(List.of(2L, 2L), List.of(3L, 3L)),
                 values(query("SELECT t.id, u.id FROM t JOIN u USING (id)")));
         assertEquals(List.of(List.of(2L, 2L, 2L), List.of(3L, 3L, 3L), Arrays.asList(4L, null, 4L),
-                        Arrays.asList(null, null, null)),
+                Arrays.asList(null, null, null)),
                 values(query("SELECT id, t.id, u.id FROM t RIGHT JOIN u USING (id)")));
     }
 
@@ -460,7 +483,7 @@ class JoinTests {
         pair();
         // The matched pairs of each left batch come first, then its unmatched rows.
         assertEquals(List.of(Arrays.asList(3L, null, "z", 3L, 300L, "q"), Arrays.asList(1L, 10L, "x", null, null, null),
-                        Arrays.asList(2L, 20L, "y", null, null, null)),
+                Arrays.asList(2L, 20L, "y", null, null, null)),
                 values(query("SELECT * FROM t LEFT JOIN u ON t.id = u.id AND u.b > 250")));
         assertEquals(List.of(List.of(2L, 20L, "y", 2L, 200L, "y")),
                 values(query("SELECT * FROM t JOIN u ON t.id = u.id AND t.a < u.b")));
@@ -472,9 +495,9 @@ class JoinTests {
     void testAJoinWithNoEqualityComparesEveryPair() {
         pair();
         assertEquals(List.of(Arrays.asList(1L, 10L, "x", 2L, 200L, "y"), Arrays.asList(1L, 10L, "x", 3L, 300L, "q"),
-                        Arrays.asList(1L, 10L, "x", 4L, 400L, "w"), Arrays.asList(2L, 20L, "y", 3L, 300L, "q"),
-                        Arrays.asList(2L, 20L, "y", 4L, 400L, "w"), Arrays.asList(3L, null, "z", 4L, 400L, "w"),
-                        Arrays.asList(null, null, null, null, 500L, "n")),
+                Arrays.asList(1L, 10L, "x", 4L, 400L, "w"), Arrays.asList(2L, 20L, "y", 3L, 300L, "q"),
+                Arrays.asList(2L, 20L, "y", 4L, 400L, "w"), Arrays.asList(3L, null, "z", 4L, 400L, "w"),
+                Arrays.asList(null, null, null, null, 500L, "n")),
                 values(query("SELECT * FROM t RIGHT JOIN u ON t.id < u.id")));
         assertEquals(4, query("SELECT * FROM t JOIN u ON t.id = 2").size());
     }
@@ -659,14 +682,14 @@ class JoinTests {
         void testAQualifiedKeyKeepsItsOwnSide(final long threshold) {
             try (var fixture = fixture(threshold)) {
                 assertEquals(List.of(List.of(1L, 1L, 1L), List.of(1L, 1L, 1L), Arrays.asList(2L, 2L, null),
-                                List.of(3L, 3L, 3L), Arrays.asList(4L, 4L, null), Arrays.asList(10L, 10L, null),
-                                Arrays.asList(99L, null, 99L), Arrays.asList(null, null, null)),
+                        List.of(3L, 3L, 3L), Arrays.asList(4L, 4L, null), Arrays.asList(10L, 10L, null),
+                        Arrays.asList(99L, null, 99L), Arrays.asList(null, null, null)),
                         values(fixture, "SELECT id, t.id, v.id FROM t FULL JOIN " + V + " USING (id) ORDER BY id"));
                 assertEquals(List.of(List.of(1L), List.of(1L), List.of(3L), Collections.singletonList((Object) null),
-                                Collections.singletonList((Object) null)),
+                        Collections.singletonList((Object) null)),
                         values(fixture, "SELECT t.id AS a FROM t RIGHT JOIN " + V + " USING (id) ORDER BY a"));
                 assertEquals(List.of(List.of(1L, 1L), List.of(2L, 2L), List.of(3L, 3L), List.of(4L, 4L),
-                                List.of(10L, 10L)),
+                        List.of(10L, 10L)),
                         values(fixture, "SELECT a.id, b.id FROM t a LEFT JOIN t b USING (id) ORDER BY a.id"));
             }
         }
@@ -682,14 +705,15 @@ class JoinTests {
             try (var fixture = fixture(threshold)) {
                 final var v = " RIGHT JOIN " + V + " USING (id) ";
                 assertEquals(List.of(List.of(1L, 100L), List.of(1L, 100L), List.of(1L, 101L), List.of(1L, 101L),
-                        List.of(3L, 102L)), values(fixture, "SELECT t.id, w.id FROM t" + v
-                        + "JOIN u w ON t.id = w.tid ORDER BY w.id"));
+                        List.of(3L, 102L)),
+                        values(fixture, "SELECT t.id, w.id FROM t" + v
+                                + "JOIN u w ON t.id = w.tid ORDER BY w.id"));
                 assertEquals(List.of(List.of(99L), Collections.singletonList((Object) null)),
                         values(fixture, "SELECT id FROM t" + v + "WHERE t.id IS NULL ORDER BY id"));
                 assertEquals(List.of(List.of(1L, 2L), List.of(3L, 1L), Arrays.asList(null, 2L)),
                         values(fixture, "SELECT t.id, COUNT(*) AS n FROM t" + v + "GROUP BY t.id ORDER BY t.id"));
                 assertEquals(List.of(List.of(1L, "Alice"), List.of(1L, "Alice"), List.of(3L, "Carol"),
-                                Arrays.asList(null, null), Arrays.asList(null, null)),
+                        Arrays.asList(null, null), Arrays.asList(null, null)),
                         values(fixture, "SELECT id, name FROM (SELECT t.* FROM t" + v + ") x ORDER BY id"));
                 final var chained = "FROM (SELECT 1 AS id, 'a' AS x) a JOIN (SELECT 1 AS id, 'b' AS y) b USING (id) "
                         + "JOIN (SELECT 1 AS id, 'c' AS z) c USING (id)";
@@ -699,8 +723,9 @@ class JoinTests {
                 assertEquals(List.of(List.of(1L, 1L, 1L)), values(fixture, "SELECT a.id, b.id, c.id " + chained));
                 assertEquals(List.of(Arrays.asList(1L, 1L), Arrays.asList(1L, 1L), Arrays.asList(3L, 3L),
                         Arrays.asList(null, 99L), Arrays.asList(2L, null), Arrays.asList(4L, null),
-                        Arrays.asList(10L, null), Arrays.asList(null, null)), values(fixture, "SELECT t.id, v.id "
-                        + "FROM t NATURAL FULL JOIN (SELECT tid AS id FROM u) v ORDER BY v.id, t.id"));
+                        Arrays.asList(10L, null), Arrays.asList(null, null)),
+                        values(fixture, "SELECT t.id, v.id "
+                                + "FROM t NATURAL FULL JOIN (SELECT tid AS id FROM u) v ORDER BY v.id, t.id"));
                 final var decimal = ok(fixture.execute("SELECT id, t.id FROM t RIGHT JOIN (SELECT 1.5 AS id) d "
                         + "USING (id)"));
                 assertEquals(List.of(Arrays.asList(new Decimal(BigInteger.valueOf(15), 1), null)), values(decimal));

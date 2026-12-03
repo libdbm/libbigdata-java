@@ -1,34 +1,55 @@
 package com.libdbm.bigdata.format.iceberg;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.RegisterExtension;
-import org.junit.jupiter.api.io.TempDir;
 import com.libdbm.bigdata.Measured;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Counters;
 import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.format.avro.AvroOptions;
-import com.libdbm.bigdata.format.iceberg.internal.*;
+import com.libdbm.bigdata.format.iceberg.internal.Deletes;
+import com.libdbm.bigdata.format.iceberg.internal.Files;
+import com.libdbm.bigdata.format.iceberg.internal.Manifests;
+import com.libdbm.bigdata.format.iceberg.internal.Plan;
 import com.libdbm.bigdata.format.iceberg.internal.Plan.Entry;
+import com.libdbm.bigdata.format.iceberg.internal.Planner;
 import com.libdbm.bigdata.format.parquet.ParquetOptions;
 import com.libdbm.bigdata.format.parquet.ParquetReader;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.MemoryStorage;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.math.BigInteger;
 import java.net.URISyntaxException;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static com.libdbm.bigdata.format.iceberg.Handmade.*;
+import static com.libdbm.bigdata.format.iceberg.Handmade.field;
+import static com.libdbm.bigdata.format.iceberg.Handmade.file;
+import static com.libdbm.bigdata.format.iceberg.Handmade.table;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link IcebergReader}'s {@code read}, {@code schema} and {@code metadata}, {@link Planner#plan} and {@link Files}:
@@ -317,8 +338,9 @@ class ReaderTests {
                     ScanOptions.defaults()));
             final var error = failsWith(new IcebergReader(DEFAULTS.toBuilder().entries(1L).build()).read(storage,
                     root, ScanOptions.defaults()), Kind.LIMIT);
-            assertEquals("Iceberg scan plan exceeds maxPlanEntries=1 manifest/data/delete records across the "
-                            + "snapshot; the table needs compaction (or pass maxPlanEntries: null to allow it) in " + root,
+            assertEquals("Iceberg scan plan exceeds entries=1 manifest/data/delete records across the "
+                    + "snapshot; the table needs compaction (or pass IcebergOptions.builder().entries(null) to "
+                    + "allow it) in " + root,
                     error.message());
             ok(new IcebergReader(DEFAULTS.toBuilder().entries(null).build()).read(storage, root,
                     ScanOptions.defaults()));
@@ -565,8 +587,9 @@ class ReaderTests {
          */
         private static void write(final Location root) {
             final var fields = List.of(Field.of("id", DataType.INT64), Field.nested("tags", DataType.LIST,
-                    List.of(Field.of("item", DataType.INT64))), Field.nested("s", DataType.STRUCT, List.of(
-                    Field.of("a", DataType.INT64), Field.of("b", DataType.STRING))));
+                    List.of(Field.of("item", DataType.INT64))),
+                    Field.nested("s", DataType.STRUCT, List.of(
+                            Field.of("a", DataType.INT64), Field.of("b", DataType.STRING))));
             final var struct = new LinkedHashMap<String, Object>();
             struct.put("a", 1L);
             struct.put("b", "x");

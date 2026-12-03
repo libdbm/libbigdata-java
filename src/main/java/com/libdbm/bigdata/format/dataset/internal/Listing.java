@@ -14,7 +14,12 @@ import com.libdbm.bigdata.util.Parallel;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import java.util.function.Predicate;
 
 /**
@@ -89,7 +94,7 @@ public record Listing(Location root, List<Location> files, List<Long> lengths, b
      * malformed partition directory, or the storage's failure to look
      */
     public static Result<Listing, ErrorDetails> of(final Storage storage, final Location location,
-                                                   final Formats formats) {
+            final Formats formats) {
         return listed(storage, location, formats).then(listing -> listing.table() ? Result.ok(listing)
                 : Hive.check(listing.root(), listing.files()).map(ignored -> listing));
     }
@@ -98,7 +103,7 @@ public record Listing(Location root, List<Location> files, List<Long> lengths, b
      * The listing of {@code location}, as {@link #of} gives it before its partitions are checked.
      */
     private static Result<Listing, ErrorDetails> listed(final Storage storage, final Location location,
-                                                        final Formats formats) {
+            final Formats formats) {
         final var stat = storage.stat(location);
         if (!(stat instanceof Ok(var entry))) {
             return stat.cast();
@@ -166,7 +171,7 @@ public record Listing(Location root, List<Location> files, List<Long> lengths, b
      * @return whether the root's listing held any entry
      */
     private static Result<Boolean, ErrorDetails> walk(final Storage storage, final Location root,
-                                                      final List<String> names, final Formats formats, final Found found) {
+            final List<String> names, final Formats formats, final Found found) {
         var level = List.of(root);
         var any = false;
         final var marked = new ArrayList<Location>();
@@ -212,13 +217,13 @@ public record Listing(Location root, List<Location> files, List<Long> lengths, b
      * entry.
      */
     private static Result<Level, ErrorDetails> level(final Storage storage, final Location directory,
-                                                     final Glob name, final boolean last, final Formats formats) {
+            final Glob name, final boolean last, final Formats formats) {
         final var files = new ArrayList<Entry>();
         final var below = new ArrayList<Location>();
         var marked = false;
         var any = false;
         try (var entries = storage.list(directory, false)) {
-            for (final var iterator = entries.iterator(); iterator.hasNext(); ) {
+            for (final var iterator = entries.iterator(); iterator.hasNext();) {
                 final var listed = iterator.next();
                 if (!(listed instanceof Ok<Entry, ErrorDetails>(var entry))) {
                     return listed.cast();
@@ -251,10 +256,10 @@ public record Listing(Location root, List<Location> files, List<Long> lengths, b
      * each table below {@code directory} that no hidden name hides; whether the listing held any entry.
      */
     private static Result<Boolean, ErrorDetails> list(final Storage storage, final Location directory,
-                                                      final Formats formats, final Predicate<Location> match, final Found found) {
+            final Formats formats, final Predicate<Location> match, final Found found) {
         var any = false;
         try (var entries = storage.list(directory, true)) {
-            for (final var iterator = entries.iterator(); iterator.hasNext(); ) {
+            for (final var iterator = entries.iterator(); iterator.hasNext();) {
                 final var listed = iterator.next();
                 if (!(listed instanceof Ok<Entry, ErrorDetails>(var entry))) {
                     return listed.cast();
@@ -334,7 +339,7 @@ public record Listing(Location root, List<Location> files, List<Long> lengths, b
      * @return the scan, or the failure to open it
      */
     public Result<Scan, ErrorDetails> open(final Formats formats, final Storage storage, final Location file,
-                                           final Context context) {
+            final Context context) {
         return table ? formats.open(storage, file, context) : formats.file(storage, file, context);
     }
 
@@ -373,8 +378,9 @@ public record Listing(Location root, List<Location> files, List<Long> lengths, b
                     .sorted(Comparator.comparing(Location::path))
                     .forEach(file -> skipped.putIfAbsent(extension(file), file));
             skipped.forEach((extension, file) -> LOGGER.warn("Dataset {} holds {}, {} no format of the registry reads;"
-                    + " files of it are not read", source, file, extension.isEmpty() ? "of no extension, which"
-                    : "of the extension ." + extension + ", which"));
+                    + " files of it are not read", source, file,
+                    extension.isEmpty() ? "of no extension, which"
+                            : "of the extension ." + extension + ", which"));
             return Result.ok(kept);
         }
     }

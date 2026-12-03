@@ -25,7 +25,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
@@ -178,7 +182,7 @@ public final class LiveStores {
     }
 
     private static S3Storage storage(final URI endpoint, final String region, final Credentials credentials,
-                                     final boolean path) {
+            final boolean path) {
         return new S3Storage(S3Options.builder().region(region).credentials(credentials).endpoint(endpoint).path(path)
                 .build());
     }
@@ -200,7 +204,8 @@ public final class LiveStores {
         }
         final var command = new ArrayList<>(List.of("run", "-d", "--rm", "--name", name, "--label", LABEL + "=" + pid,
                 "-p", "127.0.0.1::" + port));
-        @SuppressWarnings("unchecked") final var files = (Map<String, Object>) config.get("files");
+        @SuppressWarnings("unchecked")
+        final var files = (Map<String, Object>) config.get("files");
         for (final var file : files.entrySet()) {
             final var local = directory.resolve(file.getKey().substring(file.getKey().lastIndexOf('/') + 1));
             try {
@@ -210,10 +215,12 @@ public final class LiveStores {
             }
             command.addAll(List.of("-v", local + ":" + file.getKey() + ":ro"));
         }
-        @SuppressWarnings("unchecked") final var variables = (Map<String, Object>) config.get("env");
+        @SuppressWarnings("unchecked")
+        final var variables = (Map<String, Object>) config.get("env");
         variables.forEach((key, value) -> command.addAll(List.of("-e", key + "=" + value)));
         command.add((String) config.get("image"));
-        @SuppressWarnings("unchecked") final var arguments = (List<Object>) config.get("args");
+        @SuppressWarnings("unchecked")
+        final var arguments = (List<Object>) config.get("args");
         arguments.forEach(argument -> command.add((String) argument));
         if (docker(command.toArray(String[]::new)).isEmpty()) {
             throw new IllegalStateException("S3 store " + name + " did not start");
@@ -276,7 +283,7 @@ public final class LiveStores {
     private static void bucket(final Live store) {
         final var transport = new HTTPTransport();
         final var authority = store.endpoint().getRawAuthority();
-        for (var attempt = 0; ; attempt++) {
+        for (var attempt = 0;; attempt++) {
             final var headers = new HashMap<>(new Signer(store.credentials(), store.region()).sign("PUT",
                     "/" + store.bucket(), Map.of(), Map.of("host", authority), Signer.hash(new byte[0], 0, 0),
                     Instant.now()));
@@ -401,7 +408,7 @@ public final class LiveStores {
      * @param storage     the storage reaching it, shared by every test
      */
     public record Live(String name, URI endpoint, String region, Credentials credentials, String bucket, boolean path,
-                       S3Storage storage) {
+            S3Storage storage) {
 
         /**
          * A fresh, empty prefix in the bucket: {@code s3://<bucket>/<token>/root}.

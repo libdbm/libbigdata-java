@@ -5,7 +5,14 @@ import com.libdbm.bigdata.core.internal.Encodings;
 import java.math.BigInteger;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 
 /**
  * A column of boxed values held in an unmodifiable list: decimal (unscaled {@link BigInteger}), binary
@@ -41,7 +48,7 @@ public final class ListColumn implements Column {
      * @return the nullable column, or an Err of kind INVALID as {@link #of(String, DataType, List, boolean)} fails
      */
     public static Result<ListColumn, ErrorDetails> of(final String name, final DataType type,
-                                                      final List<?> values) {
+            final List<?> values) {
         return of(name, type, values, true);
     }
 
@@ -59,7 +66,7 @@ public final class ListColumn implements Column {
      * surrogate in a string column
      */
     public static Result<ListColumn, ErrorDetails> of(final String name, final DataType type, final List<?> values,
-                                                      final boolean nullable) {
+            final boolean nullable) {
         final var copy = Collections.unmodifiableList(new ArrayList<Object>(values));
         if (!nullable && copy.contains(null)) {
             return Result.fail(Kind.INVALID, "Column \"" + name + "\" is non-nullable but contains a null value");

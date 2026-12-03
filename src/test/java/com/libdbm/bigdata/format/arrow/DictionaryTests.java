@@ -1,8 +1,5 @@
 package com.libdbm.bigdata.format.arrow;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
 import com.libdbm.bigdata.core.DataType;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Table;
@@ -11,6 +8,9 @@ import com.libdbm.bigdata.format.arrow.internal.Messages.Block;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.net.URISyntaxException;
@@ -18,12 +18,16 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Dictionary-encoded columns read as their values, from a stream's dictionary batches and a file's footer
@@ -125,14 +129,16 @@ class DictionaryTests {
 
     @Test
     void testACompressedDictionaryReads() {
-        assertEquals(Arrays.asList("a", "b", null), read("compressed.arrow").column("s").value().orElseThrow().values());
+        assertEquals(Arrays.asList("a", "b", null),
+                read("compressed.arrow").column("s").value().orElseThrow().values());
     }
 
     @Test
     void testUnsignedIndicesAndNestedDictionariesRead() {
         for (final var name : List.of("types.arrow", "types.arrows")) {
             final var table = read(name);
-            assertEquals(Arrays.asList("199", "0", null, "150"), table.column("u").value().orElseThrow().values(), name);
+            assertEquals(Arrays.asList("199", "0", null, "150"), table.column("u").value().orElseThrow().values(),
+                    name);
             assertEquals(List.of(20L, 10L, 20L, 20L), table.column("n").value().orElseThrow().values(), name);
             assertEquals(DataType.INT64, table.schema().field("n").orElseThrow().type(), name);
             final var structs = table.column("st").value().orElseThrow().values();

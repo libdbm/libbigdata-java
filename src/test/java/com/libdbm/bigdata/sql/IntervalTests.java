@@ -1,11 +1,10 @@
 package com.libdbm.bigdata.sql;
 
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Interval;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.format.arrow.ArrowOptions;
 import com.libdbm.bigdata.format.arrow.ArrowReader;
 import com.libdbm.bigdata.format.arrow.ArrowWriter;
@@ -15,6 +14,11 @@ import com.libdbm.bigdata.format.parquet.ParquetWriter;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -23,12 +27,16 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * INTERVAL as a value, each answer as DuckDB gives it: literals, arithmetic and its typing, AGE, range checks,
@@ -89,7 +97,7 @@ class IntervalTests {
     @Test
     void testIntervalsAreWrittenAsDuckDBWritesThem() {
         assertEquals(List.of(List.of("3 days", "1 day 02:30:00", "1 day 12:00:00", "1 year 2 months", "-01:30:00",
-                        "00:00:00", "25:00:00", "1 year 2 months 3 days 04:05:06.789", "00:00:00.000001")),
+                "00:00:00", "25:00:00", "1 year 2 months 3 days 04:05:06.789", "00:00:00.000001")),
                 rows("SELECT INTERVAL 3 DAY, INTERVAL '1 day 02:30:00', INTERVAL '1.5 days', "
                         + "INTERVAL '14 months', INTERVAL '-90 minutes', INTERVAL '0 days', "
                         + "INTERVAL '25 hours', INTERVAL '1 year 2 months 3 days 04:05:06.789', "
@@ -106,7 +114,7 @@ class IntervalTests {
                         + "TIMESTAMP '2024-01-01' - TIMESTAMP '2024-03-01 00:00:01', "
                         + "DATE '2024-03-01' - DATE '2024-01-30'"));
         assertEquals(List.of(List.of("1 year 1 month 2 days 01:30:00", "1 year 1 month 2 days", "-1 month -1 day",
-                        "1 month 2 days", "1 month 12:00:00")),
+                "1 month 2 days", "1 month 12:00:00")),
                 rows("SELECT AGE(TIMESTAMP '2024-03-01 10:00:00', TIMESTAMP '2023-01-30 08:30:00'), "
                         + "AGE(DATE '2024-03-01', DATE '2023-01-30'), "
                         + "AGE(TIMESTAMP '2024-01-31', TIMESTAMP '2024-03-01'), "
@@ -126,7 +134,7 @@ class IntervalTests {
     @Test
     void testArithmeticOnIntervals() {
         assertEquals(List.of(List.of("1 day 02:00:00", "1 day -25:00:00", "3 days", "06:00:00", "-1 day",
-                        "2024-01-30 00:00:00.000Z")),
+                "2024-01-30 00:00:00.000Z")),
                 rows("SELECT INTERVAL '1 day' + INTERVAL '2 hours', "
                         + "INTERVAL '1 day' - INTERVAL '25 hours', INTERVAL '1 day' * 3, "
                         + "2 * INTERVAL '3 hours', -INTERVAL '1 day', "
@@ -136,7 +144,7 @@ class IntervalTests {
     @Test
     void testAFractionCarriesDownToTheFieldBelowRoundedHalfToEven() {
         assertEquals(List.of(List.of("1 month 15 days", "1 day", "08:00:00", "15 days", "15 days 12:00:00",
-                        "1 day 04:48:00", "00:00:00", "00:00:00.000002", "-1 month -15 days", "null")),
+                "1 day 04:48:00", "00:00:00", "00:00:00.000002", "-1 month -15 days", "null")),
                 rows("SELECT INTERVAL '1 month' * 1.5, INTERVAL '2 days' * 0.5, "
                         + "INTERVAL '1 day' / 3, INTERVAL '1 month' / 2, "
                         + "INTERVAL '1 month 1 day' * 0.5, INTERVAL '3 days' / 2.5, "
@@ -183,12 +191,13 @@ class IntervalTests {
         assertEquals(List.of(DataType.INTERVAL, DataType.TIMESTAMP, DataType.TIME, DataType.TIME, DataType.TIMESTAMP,
                 DataType.INTERVAL), result.schema().fields().stream().map(field -> field.type()).toList());
         assertEquals(List.of(List.of("null", "2024-02-29 00:00:00.000Z", "PT1H", "PT1H",
-                "2024-01-02 00:00:00.000Z", "1 day 12:00:00")), rows("SELECT NULL + INTERVAL 1 DAY a, "
-                + "DATE '2024-01-31' + (INTERVAL '1 month' * 1) b, TIME '23:00' + INTERVAL '2 hours' * 1 c, "
-                + "INTERVAL '2 hours' * 1 + TIME '23:00' d, (INTERVAL '1 day' * 1) + DATE '2024-01-01' e, "
-                + "INTERVAL '1 day' * 1.5e0 f"));
+                "2024-01-02 00:00:00.000Z", "1 day 12:00:00")), rows(
+                        "SELECT NULL + INTERVAL 1 DAY a, "
+                                + "DATE '2024-01-31' + (INTERVAL '1 month' * 1) b, TIME '23:00' + INTERVAL '2 hours' * 1 c, "
+                                + "INTERVAL '2 hours' * 1 + TIME '23:00' d, (INTERVAL '1 day' * 1) + DATE '2024-01-01' e, "
+                                + "INTERVAL '1 day' * 1.5e0 f"));
         for (final var each : List.of(List.of("INTERVAL '1 day' / INTERVAL '1 day'", "Cannot apply / to interval and "
-                        + "interval"), List.of("INTERVAL '1 day' % 2", "Cannot apply % to interval and int32"),
+                + "interval"), List.of("INTERVAL '1 day' % 2", "Cannot apply % to interval and int32"),
                 List.of("1 - INTERVAL '1 day'", "Cannot apply - to int32 and interval"),
                 List.of("2 / INTERVAL '1 day'", "Cannot apply / to int32 and interval"),
                 List.of("'a' + INTERVAL '1 day' * 1", "Cannot apply + to string and interval"))) {

@@ -1,6 +1,13 @@
 package com.libdbm.bigdata.scan;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Copies;
 import com.libdbm.bigdata.core.internal.Limits;
 
@@ -93,7 +100,7 @@ public interface Scan {
         var bytes = 0L;
         final var limit = options.limit();
         try (var batches = batches(BATCH, options.projection(), options.filter())) {
-            for (final var iterator = batches.iterator(); (limit == null || rows < limit) && iterator.hasNext(); ) {
+            for (final var iterator = batches.iterator(); (limit == null || rows < limit) && iterator.hasNext();) {
                 final var batch = iterator.next();
                 if (!(batch instanceof Ok<Table, ErrorDetails>(var whole))) {
                     return batch;

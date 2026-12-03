@@ -11,7 +11,11 @@ import com.libdbm.bigdata.format.parquet.internal.thrift.RowGroup;
 import com.libdbm.bigdata.format.parquet.internal.thrift.SchemaElement;
 import com.libdbm.bigdata.storage.Input;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * Reads one row group, page by page through a lockstep cursor over its columns
@@ -99,13 +103,15 @@ public final class Groups {
      * @return the leaves by path, in schema order
      */
     static Map<String, Feed> feeds(final Input input, final List<SchemaElement> schema, final RowGroup group,
-                                   final Layout layout, final Set<String> selected, final ParquetOptions options, final Budget budget) {
+            final Layout layout, final Set<String> selected, final ParquetOptions options, final Budget budget) {
         final var out = new LinkedHashMap<String, Feed>();
-        for (final var column : columns(schema, group, layout)) {
-            if (selected.contains(column.name())) {
-                out.put(column.name(), new Feed(new Columns(input, column.chunk().metadata(), column.element(),
-                        levels(layout, column.index()), Tree.name(column.name()), options, budget)));
-            }
+        final var columns = columns(schema, group, layout).stream()
+                .filter(column -> selected.contains(column.name())).toList();
+        final var source = Blocks.of(input, columns.stream().map(column -> column.chunk().metadata()).toList(),
+                options, budget);
+        for (final var column : columns) {
+            out.put(column.name(), new Feed(new Columns(source, column.chunk().metadata(), column.element(),
+                    levels(layout, column.index()), Tree.name(column.name()), options, budget)));
         }
         return out;
     }
@@ -123,7 +129,7 @@ public final class Groups {
      * @return the cursor, before its first row
      */
     public static Rows cursor(final Input input, final List<SchemaElement> schema, final RowGroup group,
-                              final Layout layout, final List<String> selected, final ParquetOptions options, final Budget budget) {
+            final Layout layout, final List<String> selected, final ParquetOptions options, final Budget budget) {
         return cursor(input, schema, group, layout, selected, options, budget, null);
     }
 
@@ -143,18 +149,19 @@ public final class Groups {
      * @return the cursor, before its first row
      */
     static Rows cursor(final Input input, final List<SchemaElement> schema, final RowGroup group,
-                       final Layout layout, final List<String> selected, final ParquetOptions options, final Budget budget,
-                       final Pruned pruned) {
+            final Layout layout, final List<String> selected, final ParquetOptions options, final Budget budget,
+            final Pruned pruned) {
         final var cursors = new ArrayList<Cursor>();
-        for (final var column : columns(schema, group, layout)) {
-            if (selected != null && !selected.contains(column.name())) {
-                continue;
-            }
+        final var kept = columns(schema, group, layout).stream()
+                .filter(column -> selected == null || selected.contains(column.name())).toList();
+        final var source = Blocks.of(input, kept.stream().map(column -> column.chunk().metadata()).toList(),
+                options, budget);
+        for (final var column : kept) {
             final var name = column.name();
-            final var columns = pruned == null ? new Columns(input, column.chunk().metadata(), column.element(),
+            final var columns = pruned == null ? new Columns(source, column.chunk().metadata(), column.element(),
                     levels(layout, column.index()), Tree.name(name), options, budget)
-                    : new Columns(input, column.chunk().metadata(), column.element(), levels(layout, column.index()),
-                    Tree.name(name), options, budget, pruned.skipped().get(name));
+                    : new Columns(source, column.chunk().metadata(), column.element(), levels(layout, column.index()),
+                            Tree.name(name), options, budget, pruned.skipped().get(name));
             cursors.add(pruned == null ? new Cursor(columns)
                     : new Cursor(columns, pruned.kept(), pruned.pages().get(name)));
         }

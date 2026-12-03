@@ -47,7 +47,7 @@ final class Locks {
      * IO when the lock file cannot be opened or locked
      */
     static <T> Result<T, ErrorDetails> lock(final Location location, final Duration timeout,
-                                            final Supplier<Result<T, ErrorDetails>> body) {
+            final Supplier<Result<T, ErrorDetails>> body) {
         if (!location.scheme().equals("file")) {
             return Result.fail(Kind.INVALID, "Location " + location + " is not served by file storage");
         }
@@ -100,12 +100,12 @@ final class Locks {
      * deadline, so a hung or orphaned holder (a crashed pod on NFS) fails loud instead of stranding the caller.
      */
     private static Result<FileLock, ErrorDetails> acquire(final FileChannel channel, final Location location,
-                                                          final Duration timeout, final long deadline) throws IOException {
+            final Duration timeout, final long deadline) throws IOException {
         if (timeout == null) {
             return Result.ok(channel.lock());
         }
         final var random = new Random();
-        for (var attempt = 0; ; attempt++) {
+        for (var attempt = 0;; attempt++) {
             final var held = channel.tryLock();
             if (held != null) {
                 return Result.ok(held);

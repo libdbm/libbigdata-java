@@ -171,7 +171,7 @@ public final class REPL {
      * Run the command {@code keyword}, its words {@code parts} (the third the rest of the line); the new settings.
      */
     private static Settings command(final Shell shell, final String keyword, final List<String> parts,
-                                    final Settings settings) {
+            final Settings settings) {
         final var output = shell.output();
         final var engine = shell.engine();
         switch (keyword) {

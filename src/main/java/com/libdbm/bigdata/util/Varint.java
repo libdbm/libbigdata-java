@@ -32,7 +32,7 @@ public final class Varint {
      * ends inside or one longer than {@code max} bytes (ten for 64 bits).
      */
     public static Result<Read, ErrorDetails> read(final byte[] bytes, final int position, final int max,
-                                                  final String label) {
+            final String label) {
         return read(bytes, position, bytes.length, max, label);
     }
 
@@ -42,7 +42,7 @@ public final class Varint {
      * to {@code end} or is longer than {@code max} bytes.
      */
     public static Result<Read, ErrorDetails> read(final byte[] bytes, final int position, final int end,
-                                                  final int max, final String label) {
+            final int max, final String label) {
         var value = 0L;
         var shift = 0;
         for (var at = position; at < position + max; at++) {

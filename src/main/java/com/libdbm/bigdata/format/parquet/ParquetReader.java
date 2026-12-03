@@ -61,7 +61,7 @@ public final class ParquetReader {
      * @return the schema, or the failure
      */
     public Result<Schema, ErrorDetails> schema(final Storage storage, final Location location,
-                                               final ScanOptions options) {
+            final ScanOptions options) {
         return Reader.schema(storage, location, null, this.options, options);
     }
 
@@ -77,7 +77,7 @@ public final class ParquetReader {
      * @return the table, or the failure
      */
     public Result<Table, ErrorDetails> read(final Storage storage, final Location location,
-                                            final ScanOptions options) {
+            final ScanOptions options) {
         return Reader.read(storage, location, null, this.options, options, budget);
     }
 
@@ -96,7 +96,7 @@ public final class ParquetReader {
      * that fail {@link ParquetOptions#check} or a size below 1 (INVALID) are its only element
      */
     public Stream<Result<Table, ErrorDetails>> batches(final Storage storage, final Location location,
-                                                       final int size, final ScanOptions options) {
+            final int size, final ScanOptions options) {
         return Reader.batches(storage, location, null, this.options, size, options, budget);
     }
 }

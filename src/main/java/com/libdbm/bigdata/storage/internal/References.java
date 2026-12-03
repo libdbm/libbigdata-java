@@ -112,7 +112,7 @@ public final class References {
      * percent-encoding
      */
     public static Result<Optional<String>, ErrorDetails> filePath(final String reference, final boolean encoded,
-                                                                  final Paths paths) {
+            final Paths paths) {
         var rest = reference.substring(reference.indexOf(':') + 1);
         if (rest.startsWith("//")) {
             final var slash = rest.indexOf('/', 2);

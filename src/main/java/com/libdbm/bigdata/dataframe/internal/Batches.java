@@ -5,7 +5,13 @@ import com.libdbm.bigdata.core.Ok;
 import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.sql.EngineOptions;
-import com.libdbm.bigdata.sql.internal.*;
+import com.libdbm.bigdata.sql.internal.Batch;
+import com.libdbm.bigdata.sql.internal.Cleanup;
+import com.libdbm.bigdata.sql.internal.Cursor;
+import com.libdbm.bigdata.sql.internal.Kernels;
+import com.libdbm.bigdata.sql.internal.PhysicalPlan;
+import com.libdbm.bigdata.sql.internal.Runner;
+import com.libdbm.bigdata.sql.internal.Worker;
 
 import java.lang.ref.Cleaner;
 import java.util.Objects;
@@ -53,7 +59,7 @@ public final class Batches extends Spliterators.AbstractSpliterator<Result<Table
      * @param planner builds the plan, on the stream's thread
      */
     public Batches(final String name, final EngineOptions options,
-                   final Supplier<Result<PhysicalPlan, ErrorDetails>> planner) {
+            final Supplier<Result<PhysicalPlan, ErrorDetails>> planner) {
         super(Long.MAX_VALUE, Spliterator.ORDERED | Spliterator.NONNULL);
         this.name = Objects.requireNonNull(name, "name");
         this.options = Objects.requireNonNull(options, "options");

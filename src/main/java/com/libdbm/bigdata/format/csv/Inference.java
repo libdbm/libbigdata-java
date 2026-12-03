@@ -41,7 +41,7 @@ final class Inference {
      * @return one field per selected column
      */
     static List<Field> fields(final List<String> names, final int[] indices, final List<List<String>> rows,
-                              final CSVOptions options) {
+            final CSVOptions options) {
         final var fields = new ArrayList<Field>(indices.length);
         for (var i = 0; i < indices.length; i++) {
             final var index = indices[i];

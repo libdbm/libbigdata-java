@@ -1,17 +1,23 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Err;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.format.delta.DeltaOptions;
+import com.libdbm.bigdata.format.delta.DeltaWriter;
+import com.libdbm.bigdata.storage.LocalStorage;
+import com.libdbm.bigdata.storage.Location;
+import com.libdbm.bigdata.util.JSON;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.format.delta.DeltaOptions;
-import com.libdbm.bigdata.format.delta.DeltaWriter;
-import com.libdbm.bigdata.storage.LocalStorage;
-import com.libdbm.bigdata.storage.Location;
-import com.libdbm.bigdata.util.JSON;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -25,13 +31,22 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The SQL corpora {@code sql/parser/sql_corpus.sql} and {@code sql/parser/compliance.sql}, run on the correctness
@@ -144,7 +159,7 @@ class AnswerTests {
     static Map<String, Answer> answers(final String resource) throws IOException {
         final var out = new HashMap<String, Answer>();
         try (var stream = AnswerTests.class.getResourceAsStream("parser/" + resource);
-             var reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+                var reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
             for (var line = reader.readLine(); line != null; line = reader.readLine()) {
                 if (line.isBlank()) {
                     continue;
@@ -165,8 +180,8 @@ class AnswerTests {
         return switch (value) {
             case null -> null;
             case Boolean flag -> flag;
-            case BigInteger unscaled when field.type() == DataType.DECIMAL ->
-                    number(new BigDecimal(unscaled, field.scale() == null ? 0 : field.scale()).toPlainString());
+            case BigInteger unscaled when field.type() == DataType.DECIMAL -> number(
+                    new BigDecimal(unscaled, field.scale() == null ? 0 : field.scale()).toPlainString());
             case Double number -> real(number);
             case Long number -> number.toString();
             case Instant time when field.type() == DataType.DATE -> STAMP.format(time).substring(0, 10);

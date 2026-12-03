@@ -24,7 +24,7 @@ final class ChainTable {
     private final int[] next;
 
     private ChainTable(final Lanes lanes, final boolean[] skips, final long[][] values, final byte[][] nulls,
-                       final long[] hashes, final int[] heads, final int[] next) {
+            final long[] hashes, final int[] heads, final int[] next) {
         this.lanes = lanes;
         this.skips = skips;
         this.values = values;

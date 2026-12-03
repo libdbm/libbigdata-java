@@ -43,7 +43,7 @@ public record Layout(List<String> paths, Map<Integer, Levels> levels) {
     }
 
     private static void walk(final Node node, final List<String> prefix, final int definition, final int repetition,
-                             final List<String> paths, final Map<Integer, Levels> levels) {
+            final List<String> paths, final Map<Integer, Levels> levels) {
         for (final var child : node.children()) {
             final var path = Tree.segments(prefix, child);
             final var repeated = child.element().repetition() == Repetition.REPEATED;

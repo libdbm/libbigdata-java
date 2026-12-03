@@ -1,7 +1,5 @@
 package com.libdbm.bigdata.format.iceberg;
 
-import org.junit.jupiter.api.*;
-import org.junit.jupiter.api.io.TempDir;
 import com.libdbm.bigdata.core.DataType;
 import com.libdbm.bigdata.core.FilterOp;
 import com.libdbm.bigdata.core.Kind;
@@ -17,6 +15,12 @@ import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.MemoryStorage;
 import com.libdbm.bigdata.util.JSON;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -30,17 +34,26 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.zip.CRC32;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static com.libdbm.bigdata.format.iceberg.Handmade.field;
 import static com.libdbm.bigdata.format.iceberg.Handmade.table;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * Version 3 reads: Puffin deletion vectors ({@code Puffin}) applied through the delete index, row lineage fields read,
@@ -137,7 +150,7 @@ class V3Tests {
      * A manifest entry's {@code data_file} record.
      */
     private static Map<String, Object> file(final int content, final Location path, final String format,
-                                            final long records) {
+            final long records) {
         final var file = new LinkedHashMap<String, Object>();
         file.put("content", content);
         file.put("file_path", path.toString());
@@ -163,7 +176,7 @@ class V3Tests {
      * A deletion vector's {@code data_file} record: its blob at offset 4 of {@code puffin}, for {@code target}.
      */
     private static Map<String, Object> vector(final Location puffin, final Location target, final long records,
-                                              final long length) {
+            final long length) {
         final var file = file(Plan.POSITION, puffin, "PUFFIN", records);
         file.put("referenced_data_file", target.toString());
         file.put("content_offset", 4L);
@@ -239,7 +252,7 @@ class V3Tests {
      * metadata's JSON and {@code row} to the snapshot's.
      */
     private void commit(final String fields, final String lineage, final String row,
-                        final Plan.Manifest... manifests) {
+            final Plan.Manifest... manifests) {
         commit(3, fields, lineage, row, manifests);
     }
 
@@ -248,7 +261,7 @@ class V3Tests {
     }
 
     private void commit(final int version, final String fields, final String lineage, final String row,
-                        final Plan.Manifest... manifests) {
+            final Plan.Manifest... manifests) {
         // A test may commit again: the earlier metadata and list are replaced.
         storage.delete(made.at("metadata/v1.metadata.json"));
         storage.delete(made.at("metadata/snap-1.avro"));
@@ -302,7 +315,7 @@ class V3Tests {
             final var data = data(List.of(0L, 1L, 2L, 3L));
             final var positions = made.data("p.parquet", table(List.of(field("file_path", DataType.STRING,
                     2147483546), field("pos", DataType.INT64, 2147483545)), List.of(List.of(data.toString()),
-                    List.of(0L))));
+                            List.of(0L))));
             final var blob = blob(2);
             final var puffin = bytes("v.puffin", puffin(blob));
             commit(FIELDS, "", manifest(Plan.DATA, List.of(entry(1, file(Plan.DATA, data, "PARQUET", 4)))),
@@ -322,7 +335,7 @@ class V3Tests {
             final var one = bytes("v1.puffin", puffin(blob));
             final var other = bytes("v2.puffin", puffin(blob));
             commit(FIELDS, "", manifest(Plan.DATA, List.of(entry(1, bounded(file(Plan.DATA, first, "PARQUET", 3), 0,
-                            2)), entry(1, bounded(file(Plan.DATA, second, "PARQUET", 3), 10, 12)))),
+                    2)), entry(1, bounded(file(Plan.DATA, second, "PARQUET", 3), 10, 12)))),
                     manifest(1, List.of(entry(2, vector(one, first, 1, blob.length)), entry(2, vector(other, second,
                             1, blob.length)))));
             assertEquals(List.of(0L, 2L, 10L, 12L), ids());
@@ -543,8 +556,8 @@ class V3Tests {
                     .toURI());
             final var data = bytes("nanos.parquet", Files.readAllBytes(fixture));
             commit("{\"id\":1,\"name\":\"id\",\"required\":false,\"type\":\"long\"},{\"id\":2,\"name\":\"at\","
-                            + "\"required\":false,\"type\":\"timestamptz_ns\"},{\"id\":3,\"name\":\"local\","
-                            + "\"required\":false,\"type\":\"timestamp_ns\"}", ",\"next-row-id\":4",
+                    + "\"required\":false,\"type\":\"timestamptz_ns\"},{\"id\":3,\"name\":\"local\","
+                    + "\"required\":false,\"type\":\"timestamp_ns\"}", ",\"next-row-id\":4",
                     manifest(Plan.DATA, List.of(entry(1, file(Plan.DATA, data, "PARQUET", 4)))));
             final var table = ok(new IcebergReader(DEFAULTS).read(storage, root, ScanOptions.defaults()));
             assertEquals(DataType.TIMESTAMP, table.schema().get(1).type());
@@ -579,7 +592,7 @@ class V3Tests {
         void testANestedInitialDefaultIsUnsupportedNamingTheColumn() {
             final var data = data(List.of(0L));
             commit(FIELDS + ",{\"id\":2,\"name\":\"s\",\"required\":false,\"type\":{\"type\":\"struct\",\"fields\":"
-                            + "[{\"id\":3,\"name\":\"x\",\"required\":false,\"type\":\"string\",\"initial-default\":\"a\"}]}}",
+                    + "[{\"id\":3,\"name\":\"x\",\"required\":false,\"type\":\"string\",\"initial-default\":\"a\"}]}}",
                     "", manifest(Plan.DATA, List.of(entry(1, file(Plan.DATA, data, "PARQUET", 1)))));
             assertEquals("Unsupported Iceberg initial-default for column \"s.x\": default values are not read",
                     fails(Kind.UNSUPPORTED));
@@ -589,8 +602,9 @@ class V3Tests {
         void testANullInitialDefaultOrAWriteDefaultAloneReads() {
             final var data = data(List.of(0L));
             commit(FIELDS + ",{\"id\":2,\"name\":\"n\",\"required\":false,\"type\":\"int\",\"initial-default\":null,"
-                    + "\"write-default\":7}", "", manifest(Plan.DATA, List.of(entry(1, file(Plan.DATA, data,
-                    "PARQUET", 1)))));
+                    + "\"write-default\":7}", "",
+                    manifest(Plan.DATA, List.of(entry(1, file(Plan.DATA, data,
+                            "PARQUET", 1)))));
             final var table = ok(new IcebergReader(DEFAULTS).read(storage, root, ScanOptions.defaults()));
             assertEquals(List.of(0L), table.column("id").value().orElseThrow().values());
             assertEquals(Collections.singletonList((Object) null), table.column("n").value().orElseThrow().values());

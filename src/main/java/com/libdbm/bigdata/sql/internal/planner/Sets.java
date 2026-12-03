@@ -1,11 +1,21 @@
 package com.libdbm.bigdata.sql.internal.planner;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.sql.internal.logical.LogicalExpression;
 import com.libdbm.bigdata.sql.internal.logical.LogicalPlan;
 import com.libdbm.bigdata.sql.parser.Statement;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 /**
  * Set operations: folding a chain of UNION, INTERSECT and EXCEPT and binding each operation's inputs. Types are not
@@ -31,14 +41,8 @@ final class Sets {
      * aligns them. A name twice in one operand is INVALID.
      */
     private static Result<List<LogicalPlan>, ErrorDetails> named(final LogicalPlan left, final LogicalPlan right) {
-        final var a = fields(left);
-        if (!(a instanceof Ok<Map<String, Field>, ErrorDetails>(var first))) {
-            return a.cast();
-        }
-        final var b = fields(right);
-        if (!(b instanceof Ok<Map<String, Field>, ErrorDetails>(var second))) {
-            return b.cast();
-        }
+        final var first = Malformed.unwrap(fields(left));
+        final var second = Malformed.unwrap(fields(right));
         final var names = new LinkedHashMap<String, String>();
         first.forEach((key, field) -> names.put(key, field.name()));
         second.forEach((key, field) -> names.putIfAbsent(key, field.name()));
@@ -63,7 +67,7 @@ final class Sets {
      * {@code plan} projected onto {@code names}, each its column of {@code fields} or NULL where it has none.
      */
     private static LogicalPlan aligned(final LogicalPlan plan, final Map<String, Field> fields,
-                                       final Map<String, String> names) {
+            final Map<String, String> names) {
         final var expressions = new ArrayList<LogicalExpression>(names.size());
         for (final var key : names.keySet()) {
             final var field = fields.get(key);
@@ -102,10 +106,7 @@ final class Sets {
         final var inputs = new ArrayList<LogicalPlan>(branches.size());
         inputs.add(branches.getFirst());
         for (final var branch : branches.subList(1, branches.size())) {
-            final var renamed = renamed(fields, branch);
-            if (!(renamed instanceof Ok<LogicalPlan, ErrorDetails>(var value))) {
-                return renamed;
-            }
+            final var value = Malformed.unwrap(renamed(fields, branch));
             inputs.add(value);
         }
         return Result.ok(new LogicalPlan.Union(inputs));
@@ -115,7 +116,7 @@ final class Sets {
      * INTERSECT or EXCEPT of {@code left} and {@code right}, with ALL when {@code all}.
      */
     private static Result<LogicalPlan, ErrorDetails> bind(final LogicalPlan left, final LogicalPlan right,
-                                                          final LogicalPlan.Operation.Type type, final boolean all) {
+            final LogicalPlan.Operation.Type type, final boolean all) {
         return renamed(LogicalPlanBuilder.fields(left), right)
                 .map(value -> new LogicalPlan.Operation(left, value, type, all));
     }
@@ -169,33 +170,22 @@ final class Sets {
             index++;
         }
         if (index < operations.size()) {
-            final var folded = fold(base, operations.subList(0, index));
-            if (!(folded instanceof Ok<LogicalPlan, ErrorDetails>(var left))) {
-                return folded;
-            }
-            final var built = builder.select(operations.get(index).select());
-            if (!(built instanceof Ok<LogicalPlan, ErrorDetails>(var first))) {
-                return built;
-            }
+            final var left = Malformed.unwrap(fold(base, operations.subList(0, index)));
+            final var first = Malformed.unwrap(builder.select(operations.get(index).select()));
             var right = first;
             var end = index + 1;
             while (end < operations.size() && !operations.get(end).byName()
                     && (operations.get(end).type() == Statement.Operation.Type.INTERSECT
-                    || operations.get(end).type() == Statement.Operation.Type.INTERSECT_ALL)) {
+                            || operations.get(end).type() == Statement.Operation.Type.INTERSECT_ALL)) {
                 final var all = operations.get(end).type() == Statement.Operation.Type.INTERSECT_ALL;
                 final var term = right;
-                final var bound = builder.select(operations.get(end).select()).then(other -> bind(term, other,
-                        LogicalPlan.Operation.Type.INTERSECT, all));
-                if (!(bound instanceof Ok<LogicalPlan, ErrorDetails>(var value))) {
-                    return bound;
-                }
+                final var value = Malformed
+                        .unwrap(builder.select(operations.get(end).select()).then(other -> bind(term, other,
+                                LogicalPlan.Operation.Type.INTERSECT, all)));
                 right = value;
                 end++;
             }
-            final var aligned = named(left, right);
-            if (!(aligned instanceof Ok<List<LogicalPlan>, ErrorDetails>(var branches))) {
-                return aligned.cast();
-            }
+            final var branches = Malformed.unwrap(named(left, right));
             final var union = new LogicalPlan.Union(branches);
             return fold(operations.get(index).type() == Statement.Operation.Type.UNION_ALL ? union
                     : new LogicalPlan.Distinct(union), operations.subList(end, operations.size()));
@@ -204,17 +194,11 @@ final class Sets {
         final var terms = new ArrayList<LogicalPlan>();
         final var kinds = new ArrayList<Statement.Operation.Type>();
         for (final var operation : operations) {
-            final var built = builder.select(operation.select());
-            if (!(built instanceof Ok<LogicalPlan, ErrorDetails>(var right))) {
-                return built;
-            }
+            final var right = Malformed.unwrap(builder.select(operation.select()));
             final var type = operation.type();
             if (type == Statement.Operation.Type.INTERSECT || type == Statement.Operation.Type.INTERSECT_ALL) {
-                final var bound = bind(term, right, LogicalPlan.Operation.Type.INTERSECT,
-                        type == Statement.Operation.Type.INTERSECT_ALL);
-                if (!(bound instanceof Ok<LogicalPlan, ErrorDetails>(var value))) {
-                    return bound;
-                }
+                final var value = Malformed.unwrap(bind(term, right, LogicalPlan.Operation.Type.INTERSECT,
+                        type == Statement.Operation.Type.INTERSECT_ALL));
                 term = value;
             } else {
                 terms.add(term);
@@ -236,11 +220,8 @@ final class Sets {
             }
             final var right = terms.get(i + 1);
             final var all = kind == Statement.Operation.Type.EXCEPT_ALL;
-            final var bound = collapse(run, last)
-                    .then(left -> bind(left, right, LogicalPlan.Operation.Type.EXCEPT, all));
-            if (!(bound instanceof Ok<LogicalPlan, ErrorDetails>(var value))) {
-                return bound;
-            }
+            final var value = Malformed.unwrap(collapse(run, last)
+                    .then(left -> bind(left, right, LogicalPlan.Operation.Type.EXCEPT, all)));
             run = new ArrayList<>(List.of(value));
             last = -1;
         }

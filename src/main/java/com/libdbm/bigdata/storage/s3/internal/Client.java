@@ -1,6 +1,10 @@
 package com.libdbm.bigdata.storage.s3.internal;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Err;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.core.internal.Backoff;
 import com.libdbm.bigdata.core.internal.Durations;
 import com.libdbm.bigdata.storage.s3.Credentials;
@@ -105,7 +109,7 @@ public final class Client {
      * at most a day, past any request's deadline, so a huge one cannot overflow.
      */
     private static Duration pause(final int attempt, final Result<Reply, ErrorDetails> sent,
-                                  final boolean throttled) {
+            final boolean throttled) {
         final var backoff = backoff(attempt, throttled, ThreadLocalRandom.current());
         final var header = sent instanceof Ok<Reply, ErrorDetails>(var reply) ? reply.header("retry-after") : null;
         try {
@@ -156,9 +160,9 @@ public final class Client {
         final var reason = error.kind() == Kind.TIMEOUT ? "timed out" : error.message();
         return call.safe()
                 ? new ErrorDetails(Kind.IO, "S3 " + call.operation() + " of " + call.location() + " failed: " + reason,
-                error.cause())
+                        error.cause())
                 : new ErrorDetails(Kind.INDETERMINATE, "S3 " + call.operation() + " of " + call.location()
-                + " may or may not have taken effect: " + reason, error.cause());
+                        + " may or may not have taken effect: " + reason, error.cause());
     }
 
     /**
@@ -208,7 +212,7 @@ public final class Client {
         }
         final var deadline = System.nanoTime() + Durations.nanos(timeout);
         var corrected = false;
-        for (var attempt = 0; ; attempt++) {
+        for (var attempt = 0;; attempt++) {
             final var keys = keys(call);
             if (!(keys instanceof Ok<Credentials, ErrorDetails>(var credential))) {
                 return keys.cast();
@@ -221,7 +225,7 @@ public final class Client {
             // a read's body is never decoded.
             final var code = sent instanceof Ok<Reply, ErrorDetails>(var reply)
                     && (reply.status() >= 300 || "POST".equals(call.method())) ? Errors.details(reply.text()).code()
-                    : null;
+                            : null;
             if (!corrected && sent instanceof Ok<Reply, ErrorDetails>(var reply) && skewed(reply, code)) {
                 corrected = true;
                 offset = Duration.between(Instant.now(), reply.date("date")).toMillis();
@@ -249,7 +253,7 @@ public final class Client {
             final var pause = pause(attempt, sent, throttled);
             final var cost = throttled ? Budget.THROTTLED
                     : sent instanceof Err<Reply, ErrorDetails>(var error) && error.kind() == Kind.TIMEOUT
-                    ? Budget.TIMEOUT : Budget.COST;
+                            ? Budget.TIMEOUT : Budget.COST;
             // By difference, so a wrap of nanoTime cannot flip it.
             if (pause.toNanos() >= deadline - System.nanoTime() || !budget.take(cost)) {
                 return failed(call, sent);

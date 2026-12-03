@@ -1,15 +1,19 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import com.libdbm.bigdata.core.*;
 
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * Arithmetic associativity and precedence, and integer literals beyond int64.
@@ -135,8 +139,9 @@ class ArithmeticTests {
             assertEquals(List.of(39, 39, 39), table.schema().fields().stream().map(Field::precision).toList());
             final var row = table.row(0);
             assertEquals(List.of("123456789012345678901234567890123456789", "340282366920938463463374607431768211455",
-                    "-170141183460469231731687303715884105728"), List.of(String.valueOf(row.get("a")),
-                    String.valueOf(row.get("b")), String.valueOf(row.get("c"))));
+                    "-170141183460469231731687303715884105728"),
+                    List.of(String.valueOf(row.get("a")),
+                            String.valueOf(row.get("b")), String.valueOf(row.get("c"))));
             assertEquals(List.of(List.of(true)), JoinTests.values(engine,
                     "SELECT 123456789012345678901234567890123456789 > 12345678901234567890123456789012345678"));
             assertEquals(List.of(DataType.FLOAT64, DataType.FLOAT64, DataType.FLOAT64),

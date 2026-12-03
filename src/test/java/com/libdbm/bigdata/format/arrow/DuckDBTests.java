@@ -1,5 +1,9 @@
 package com.libdbm.bigdata.format.arrow;
 
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.storage.LocalStorage;
+import com.libdbm.bigdata.storage.Location;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
@@ -7,10 +11,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import com.libdbm.bigdata.core.Field;
-import com.libdbm.bigdata.core.Table;
-import com.libdbm.bigdata.storage.LocalStorage;
-import com.libdbm.bigdata.storage.Location;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -26,9 +26,9 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import static com.libdbm.bigdata.sql.Results.ok;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
-import static com.libdbm.bigdata.sql.Results.ok;
 
 /**
  * DuckDB's {@code read_arrow} (its community {@code nanoarrow} extension, through the {@code duckdb} command) against
@@ -171,13 +171,13 @@ class DuckDBTests {
         loaded();
         final var path = written(every(), stream, compression);
         assertEquals(List.of(
-                        "NULL\ttrue\t-128\t-32768\t-2147483648\t-9223372036854775808\t1.5\t3.141592653589793\t"
-                                + "héllo \"q\"\t\\x00\\x01\\xFF\t2024-02-29\t2024-02-29 12:34:56.789012\t01:01:01.000005\t"
-                                + "123.45\t[1, NULL]\t{'a': 1, 'z': x}\t{k=1, j=NULL}\t[{'k': 1, 'v': [a, NULL]}]",
-                        String.join("\t", Collections.nCopies(18, "NULL")),
-                        "NULL\tfalse\t127\t32767\t2147483647\t9223372036854775807\t-0.25\t-1e+300\t\t\t1969-12-31\t"
-                                + "1969-12-31 23:59:59.999999\t00:00:00\t-0.01\t[]\t{'a': NULL, 'z': y}\t{}\t"
-                                + "[{'k': NULL, 'v': NULL}]"),
+                "NULL\ttrue\t-128\t-32768\t-2147483648\t-9223372036854775808\t1.5\t3.141592653589793\t"
+                        + "héllo \"q\"\t\\x00\\x01\\xFF\t2024-02-29\t2024-02-29 12:34:56.789012\t01:01:01.000005\t"
+                        + "123.45\t[1, NULL]\t{'a': 1, 'z': x}\t{k=1, j=NULL}\t[{'k': 1, 'v': [a, NULL]}]",
+                String.join("\t", Collections.nCopies(18, "NULL")),
+                "NULL\tfalse\t127\t32767\t2147483647\t9223372036854775807\t-0.25\t-1e+300\t\t\t1969-12-31\t"
+                        + "1969-12-31 23:59:59.999999\t00:00:00\t-0.01\t[]\t{'a': NULL, 'z': y}\t{}\t"
+                        + "[{'k': NULL, 'v': NULL}]"),
                 duckdb("SELECT * FROM read_arrow('" + path + "')"));
     }
 

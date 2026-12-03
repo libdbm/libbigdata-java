@@ -17,7 +17,13 @@ import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Storage;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * A scan's delete indexes. The position deletes are one {@link Roaring} bitmap per data file and
@@ -109,7 +115,7 @@ public final class Deletes {
      * Each position delete file's bitmaps by the data file they name.
      */
     private static Map<Location, List<Position>> positions(final Storage storage, final Paths.Home home,
-                                                           final List<File> files, final IcebergOptions options, final Budget budget) {
+            final List<File> files, final IcebergOptions options, final Budget budget) {
         final var out = new HashMap<Location, List<Position>>();
         // Resolution is cached by recorded path: a delete file holds a row per deleted row, naming few data files.
         final var resolved = new HashMap<String, Location>();
@@ -130,7 +136,7 @@ public final class Deletes {
             final var bitmaps = new LinkedHashMap<Location, Roaring>();
             try (var batches = Reader.batches(storage, home.opened(file.path()), null, options.parquet(),
                     Integer.MAX_VALUE, WHOLE)) {
-                for (final var iterator = batches.iterator(); iterator.hasNext(); ) {
+                for (final var iterator = batches.iterator(); iterator.hasNext();) {
                     final var batch = Malformed.unwrap(iterator.next());
                     final var paths = Malformed.unwrap(batch.column("file_path")).orElse(null);
                     final var offsets = Malformed.unwrap(batch.column("pos")).orElse(null);
@@ -164,7 +170,7 @@ public final class Deletes {
      * {@code content_size_in_bytes}, holding {@code record_count} positions of its {@code referenced_data_file}.
      */
     private static Vector vector(final Storage storage, final Paths.Home home, final File file,
-                                 final Map<String, Location> resolved) {
+            final Map<String, Location> resolved) {
         final var entry = file.entry().file();
         if (entry.referenced() == null || entry.offset() == null || entry.length() == null) {
             throw Malformed.corrupt("Iceberg deletion vector " + file.path() + " lacks its referenced_data_file, "
@@ -187,8 +193,8 @@ public final class Deletes {
      * Each equality delete file's key set.
      */
     private static List<Keys> equalities(final Storage storage, final Paths.Home home, final List<Equality> files,
-                                         final Map<String, Integer> mapping, final Set<Integer> uuids, final IcebergOptions options,
-                                         final Budget budget) {
+            final Map<String, Integer> mapping, final Set<Integer> uuids, final IcebergOptions options,
+            final Budget budget) {
         final var out = new ArrayList<Keys>(files.size());
         // The cap bounds the keys resident across every delete file, since every set stays live for the scan.
         var total = 0L;
@@ -198,7 +204,7 @@ public final class Deletes {
             final var keys = new HashSet<Key>();
             try (var batches = Reader.batches(storage, home.opened(file.path()), null, options.parquet(),
                     Integer.MAX_VALUE, WHOLE)) {
-                for (final var iterator = batches.iterator(); iterator.hasNext(); ) {
+                for (final var iterator = batches.iterator(); iterator.hasNext();) {
                     final var batch = Files.mapped(Malformed.unwrap(iterator.next()), mapping);
                     // A delete file written before a rename carries the old name, so its columns resolve by field
                     // id; one lacking a declared column is corrupt, since a NULL key would match NULL rows.
@@ -218,8 +224,8 @@ public final class Deletes {
                         }
                         if (cap != null && total > cap) {
                             throw new Malformed(new ErrorDetails(Kind.LIMIT, "Iceberg equality-delete key set "
-                                    + "exceeds maxPlanEntries=" + cap + " keys across all delete files; pass "
-                                    + "maxPlanEntries: null to allow it or compact the table"));
+                                    + "exceeds entries=" + cap + " keys across all delete files; pass "
+                                    + "IcebergOptions.builder().entries(null) to allow it or compact the table"));
                         }
                     }
                 }
@@ -289,7 +295,7 @@ public final class Deletes {
      * One equality delete file's keys, with what scopes them.
      */
     private record Keys(List<Integer> ids, List<String> columns, List<Boolean> uuids, Set<Key> keys, long sequence,
-                        Key part) {
+            Key part) {
     }
 
     /**

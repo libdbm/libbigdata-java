@@ -1,6 +1,15 @@
 package com.libdbm.bigdata.format.delta.internal;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.Err;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Columns;
 import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.core.internal.Roaring;
@@ -16,6 +25,7 @@ import com.libdbm.bigdata.scan.Invariant;
 import com.libdbm.bigdata.scan.Mutations;
 import com.libdbm.bigdata.scan.Reads;
 import com.libdbm.bigdata.scan.ScanOptions;
+import com.libdbm.bigdata.scan.internal.Changes;
 import com.libdbm.bigdata.scan.internal.Rows;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
@@ -25,7 +35,14 @@ import com.libdbm.bigdata.util.JSON;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Stream;
 
@@ -76,24 +93,6 @@ public record Commits(Storage storage, Location root, DeltaOptions options) {
     private static Table chunk(final Table batch, final Map<String, String> values, final Schema schema) {
         final var unified = Files.unify("delta", List.of(Files.withPartitions(batch, values, schema)), schema);
         return Times.decode(unified, schema);
-    }
-
-    /**
-     * {@code where} over {@code rows}, which must answer each row.
-     *
-     * @param where the predicate
-     * @param rows  the rows
-     * @return one answer per row
-     * @throws Malformed the predicate's own failure, or what it throws as {@link Rows#guard} gives it
-     * @throws Malformed INVALID for a different number of answers than rows
-     */
-    public static BoolColumn matches(final Mutations.Where where, final Table rows) {
-        final var matched = Malformed.unwrap(Rows.guard(() -> where.apply(rows)));
-        if (matched.size() != rows.size()) {
-            throw new Malformed(new ErrorDetails(Kind.INVALID, "A Where gave " + matched.size() + " answers for "
-                    + rows.size() + " rows"));
-        }
-        return matched;
     }
 
     /**
@@ -266,26 +265,8 @@ public record Commits(Storage storage, Location root, DeltaOptions options) {
     public void nulls(final Snapshot snapshot, final Table table) {
         // A non-nullable column takes rows declared nullable (Schemas.sameStructure), so its nulls are refused here,
         // as Delta Spark and delta-rs refuse them.
-        for (final var field : Schemas.fromJSON(snapshot.metadata().schema()).fields()) {
-            final var column = Malformed.unwrap(table.column(field.name()));
-            if (column.isEmpty() || field.nullable() && field.children().isEmpty()
-                    || field.children().isEmpty() && !column.get().nulls()) {
-                continue;
-            }
-            final var holes = new LinkedHashMap<String, Long>();
-            for (final var value : column.get().values()) {
-                final var hole = Schemas.hole(field, value, field.name());
-                if (hole != null) {
-                    holes.merge(hole, 1L, Long::sum);
-                }
-            }
-            if (!holes.isEmpty()) {
-                final var first = holes.entrySet().iterator().next();
-                throw new Malformed(new ErrorDetails(Kind.INVALID, "Delta NOT NULL constraint violated on " + root
-                        + ": " + first.getValue() + " row(s) hold a null in non-nullable column \"" + first.getKey()
-                        + "\": no data was committed"));
-            }
-        }
+        Rows.nulls("Delta", root.toString(), Schemas.fromJSON(snapshot.metadata().schema()).fields(), table,
+                "non-nullable");
     }
 
     /**
@@ -315,7 +296,7 @@ public record Commits(Storage storage, Location root, DeltaOptions options) {
      * @return {@code outcome}
      */
     public Result<Long, ErrorDetails> settle(final DeltaLog log, final Result<Long, ErrorDetails> outcome,
-                                             final List<String> files) {
+            final List<String> files) {
         switch (outcome) {
             case Ok<Long, ErrorDetails>(var version) -> checkpoint(log, version);
             case Err<Long, ErrorDetails>(var error) when error.kind() != Kind.INDETERMINATE -> cleanup(files);
@@ -420,28 +401,24 @@ public record Commits(Storage storage, Location root, DeltaOptions options) {
      * @return the decision
      * @throws Malformed CORRUPT for a partition value that does not decode, and the predicate's own failure
      */
-    public Skip skip(final Add add, final Mutations.Where where, final Reads reads, final RowFilter filter,
-                     final Snapshot snapshot, final Schema schema) {
+    public Changes.Decision skip(final Add add, final Mutations.Where where, final Reads reads,
+            final RowFilter filter, final Snapshot snapshot, final Schema schema) {
         if (filter != null && !Files.mayMatch(add, filter, schema)) {
-            return Skip.PASS;
+            return Changes.Decision.PASS;
         }
         final var partitions = new HashSet<>(snapshot.metadata().partitions());
-        if (reads == null || !partitions.containsAll(reads.columns())) {
-            return Skip.READ;
-        }
-        // Every other column is NULL in this row; the predicate does not read it.
-        final var open = new Schema(schema.fields().stream().map(field -> field.withNullable(true)).toList());
-        final var columns = new ArrayList<Column>();
-        final var fields = new ArrayList<Field>();
-        for (final var field : open.fields()) {
-            if (!partitions.contains(field.name())) {
-                columns.add(Malformed.unwrap(Columns.of(field, Collections.singletonList(null))));
-                fields.add(field);
+        return Changes.decide(where, reads, partitions, schema, open -> {
+            // Every other column is NULL in this row; the predicate does not read it.
+            final var columns = new ArrayList<Column>();
+            final var fields = new ArrayList<Field>();
+            for (final var field : open.fields()) {
+                if (!partitions.contains(field.name())) {
+                    columns.add(Malformed.unwrap(Columns.of(field, Collections.singletonList(null))));
+                    fields.add(field);
+                }
             }
-        }
-        final var row = Malformed.unwrap(Table.of("delta", columns, new Schema(fields)));
-        final var answer = matches(where, chunk(row, add.partitions(), open)).value(0);
-        return Boolean.TRUE.equals(answer) ? Skip.ALL : Skip.PASS;
+            return chunk(Malformed.unwrap(Table.of("delta", columns, new Schema(fields))), add.partitions(), open);
+        });
     }
 
     /**
@@ -512,8 +489,8 @@ public record Commits(Storage storage, Location root, DeltaOptions options) {
      * @throws Malformed for a failure to write the pack
      */
     public Result<Long, ErrorDetails> mutate(final DeltaLog log, final List<Action> actions,
-                                             final List<String> written, final Vectors.Pack pack, final Snapshot base, final RowFilter read,
-                                             final Schema schema) {
+            final List<String> written, final Vectors.Pack pack, final Snapshot base, final RowFilter read,
+            final Schema schema) {
         // Staged before the commit names it, and removed with the others if the commit fails.
         pack.write();
         final var keys = new HashSet<String>();
@@ -545,23 +522,5 @@ public record Commits(Storage storage, Location root, DeltaOptions options) {
             return actions;
         });
         return settle(log, coordinator().commit(log, build, "mutation"), written);
-    }
-
-    /**
-     * What {@link #skip} decides of a file.
-     */
-    public enum Skip {
-        /**
-         * No row of the file can match: it is passed over, unread.
-         */
-        PASS,
-        /**
-         * Every row of the file matches: it is decided whole, unread.
-         */
-        ALL,
-        /**
-         * The file must be read.
-         */
-        READ
     }
 }

@@ -1,9 +1,5 @@
 package com.libdbm.bigdata.format.parquet;
 
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.function.Executable;
 import com.libdbm.bigdata.core.ErrorDetails;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.internal.Malformed;
@@ -12,19 +8,43 @@ import com.libdbm.bigdata.format.parquet.internal.encoding.Decoder;
 import com.libdbm.bigdata.format.parquet.internal.reader.Budget;
 import com.libdbm.bigdata.format.parquet.internal.reader.Footer;
 import com.libdbm.bigdata.format.parquet.internal.reader.Pages;
-import com.libdbm.bigdata.format.parquet.internal.thrift.*;
+import com.libdbm.bigdata.format.parquet.internal.thrift.CompressionCodec;
+import com.libdbm.bigdata.format.parquet.internal.thrift.DataPageHeader;
+import com.libdbm.bigdata.format.parquet.internal.thrift.DataPageHeaderV2;
+import com.libdbm.bigdata.format.parquet.internal.thrift.DictionaryPageHeader;
+import com.libdbm.bigdata.format.parquet.internal.thrift.Encoding;
+import com.libdbm.bigdata.format.parquet.internal.thrift.PageHeader;
+import com.libdbm.bigdata.format.parquet.internal.thrift.PageType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.ParquetType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.Statistics;
 import com.libdbm.bigdata.storage.Input;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.MemoryStorage;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.function.Executable;
 
-import java.util.*;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.zip.CRC32;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static com.libdbm.bigdata.format.parquet.Chunks.*;
+import static com.libdbm.bigdata.format.parquet.Chunks.concat;
+import static com.libdbm.bigdata.format.parquet.Chunks.int32s;
+import static com.libdbm.bigdata.format.parquet.Chunks.serialize;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Pages, their headers, codecs and checksums, and the page decoder ({@link Pages}, {@link Decoder},
@@ -226,7 +246,7 @@ class PageTests {
             final var truncated = Arrays.copyOf(full, full.length - 800);
             try (var input = input(truncated)) {
                 assertEquals("Parquet page header at offset 0 is corrupt or truncated (read " + truncated.length
-                                + " of " + truncated.length + " bytes remaining, header cap 8388608)",
+                        + " of " + truncated.length + " bytes remaining, header cap 8388608)",
                         corrupt(() -> pages(input, truncated.length).header()));
             }
         }
@@ -495,8 +515,9 @@ class PageTests {
             final var chunk = page(payload, 100, null);
             try (var input = input(chunk)) {
                 assertEquals("Codec self-declared output 1000 exceeds the declared page size 100 (decompression"
-                        + " bomb)", corrupt(() -> new Pages(input, 0, chunk.length, CompressionCodec.SNAPPY, false,
-                        MAX).next()));
+                        + " bomb)",
+                        corrupt(() -> new Pages(input, 0, chunk.length, CompressionCodec.SNAPPY, false,
+                                MAX).next()));
             }
         }
 

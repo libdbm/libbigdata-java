@@ -15,7 +15,9 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The CLI as a process on the streams a shell gives it: stdout UTF-8 whatever the locale, a pipe closed by its
@@ -69,7 +71,7 @@ class ProcessTests {
                 .collect(Collectors.joining("\n", "n\n", "\n")));
         final var processes = ProcessBuilder.startPipeline(List.of(builder(LaunchTests.command("--root",
                 directory.toString(), "-o", "csv", "-e", "SELECT n FROM 'rows.csv'")), new ProcessBuilder("head",
-                "-1")));
+                        "-1")));
         final var cli = processes.getFirst();
         final var head = processes.getLast();
         assertEquals("n\n", new String(head.getInputStream().readAllBytes(), StandardCharsets.UTF_8));

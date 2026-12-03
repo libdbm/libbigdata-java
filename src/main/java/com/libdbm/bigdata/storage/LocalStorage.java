@@ -5,6 +5,8 @@ import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.core.internal.Ids;
 import com.libdbm.bigdata.storage.internal.Checks;
+import com.libdbm.bigdata.storage.internal.Handles;
+import com.libdbm.bigdata.storage.internal.Handles.Handle;
 import com.libdbm.bigdata.storage.internal.Paths;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -13,10 +15,32 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
-import java.nio.file.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AccessDeniedException;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.DirectoryIteratorException;
+import java.nio.file.DirectoryStream;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.FileSystemException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
-import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.HexFormat;
+import java.util.Iterator;
+import java.util.NoSuchElementException;
+import java.util.Optional;
+import java.util.Set;
+import java.util.Spliterator;
+import java.util.Spliterators;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
@@ -46,9 +70,21 @@ import java.util.stream.StreamSupport;
  * filesystem that does not support it) the step is skipped and logged once a directory. Without {@code durable}
  * nothing is forced; atomicity and exclusivity are the same.
  *
- * <p>Stateless, so one instance can be shared by every thread.
+ * <p>An open {@link Input} holds a file channel. Under a handle cap ({@link #HANDLES} unless
+ * {@link #LocalStorage(boolean, int)} names another) at most that many channels stay open, besides those a read holds: past it, the least recently used idle channel is closed, and
+ * its input opens the file again at its next read. A file opened again must be the one first opened: one renamed
+ * over since is {@link Kind#CONFLICT}, and a deleted one {@link Kind#MISSING}. With no cap (0) an input keeps its
+ * channel until it is closed, so it reads a file that was deleted or renamed over since. Either way, a channel closed
+ * by an interrupted read is opened again at the next read.
+ *
+ * <p>One instance can be shared by every thread.
  */
 public final class LocalStorage implements Storage {
+
+    /**
+     * The handle cap of a storage that names none: the most file channels it keeps open besides those a read holds.
+     */
+    public static final int HANDLES = 256;
 
     private static final int CHUNK = 64 * 1024;
 
@@ -56,6 +92,48 @@ public final class LocalStorage implements Storage {
      * Temp files written by {@link #create} and {@link #publish}, in a form reserved for them; never listed.
      */
     private static final Pattern TEMP = Pattern.compile("\\.libbigdata-[0-9a-f]{12}\\.tmp$");
+
+    /**
+     * The longest file name, in UTF-8 bytes, most file systems take (NAME_MAX).
+     */
+    private static final int LONGEST = 255;
+
+    /**
+     * The length of a temp file's suffix, {@code .libbigdata-<12 hex>.tmp}.
+     */
+    private static final int SUFFIX = 28;
+
+    /**
+     * The name of a temp file for the target named {@code name}: {@code <stem>.libbigdata-<token>.tmp}.
+     *
+     * @param name  the target's file name
+     * @param token 12 hex digits
+     * @return the temp file's name
+     */
+    static String temp(final String name, final String token) {
+        return stem(name) + ".libbigdata-" + token + ".tmp";
+    }
+
+    /**
+     * The stem of {@code name}'s temp files: the name itself, or, where the name and the suffix would pass
+     * {@link #LONGEST} bytes, the name cut to fit and marked with a hash of it whole, so two long names sharing a
+     * start keep apart.
+     */
+    private static String stem(final String name) {
+        if (bytes(name) + SUFFIX <= LONGEST) {
+            return name;
+        }
+        final var mark = "~" + HexFormat.of().toHexDigits(name.hashCode());
+        var end = name.length();
+        while (end > 0 && bytes(name.substring(0, end)) + mark.length() + SUFFIX > LONGEST) {
+            end = name.offsetByCodePoints(end, -1);
+        }
+        return name.substring(0, end) + mark;
+    }
+
+    private static int bytes(final String text) {
+        return text.getBytes(StandardCharsets.UTF_8).length;
+    }
 
     /**
      * The temp files an earlier version wrote ({@code x.0123456789ab.tmp}), which {@link #recover} removes for its
@@ -77,9 +155,10 @@ public final class LocalStorage implements Storage {
             "Too many links");
 
     /**
-     * Directories whose force the platform refused, logged once each.
+     * Whether a directory's refused force has been logged: once a process, as a platform that refuses one refuses
+     * them all.
      */
-    private static final Set<Path> UNSYNCED = ConcurrentHashMap.newKeySet();
+    private static final AtomicBoolean UNSYNCED = new AtomicBoolean();
 
     /**
      * Called at each named step, with the location involved, so a test can fail or stop a writer there.
@@ -97,6 +176,11 @@ public final class LocalStorage implements Storage {
     private final Consumer<Path> sync;
 
     /**
+     * The channels of the open inputs.
+     */
+    private final Handles handles;
+
+    /**
      * The local filesystem, durable.
      */
     public LocalStorage() {
@@ -110,7 +194,19 @@ public final class LocalStorage implements Storage {
      * @param durable whether a publish or commit returns only once its content and name survive power loss
      */
     public LocalStorage(final boolean durable) {
-        this(null, durable, LocalStorage::fsync);
+        this(durable, HANDLES);
+    }
+
+    /**
+     * The local filesystem, durable or not, holding at most {@code handles} file channels open besides those a read
+     * holds.
+     *
+     * @param durable whether a publish or commit returns only once its content and name survive power loss
+     * @param handles the most channels kept open, at least 1, or 0 for no cap
+     * @throws IllegalArgumentException for a negative cap
+     */
+    public LocalStorage(final boolean durable, final int handles) {
+        this(null, durable, LocalStorage::fsync, handles);
     }
 
     /**
@@ -119,7 +215,7 @@ public final class LocalStorage implements Storage {
      * {@link UncheckedIOException} to fail that step.
      */
     LocalStorage(final BiConsumer<String, Location> pause) {
-        this(pause, true, LocalStorage::fsync);
+        this(pause, true, LocalStorage::fsync, HANDLES);
     }
 
     /**
@@ -127,9 +223,22 @@ public final class LocalStorage implements Storage {
      * force; it may throw an {@link UncheckedIOException} to fail it.
      */
     LocalStorage(final BiConsumer<String, Location> pause, final boolean durable, final Consumer<Path> sync) {
+        this(pause, durable, sync, HANDLES);
+    }
+
+    private LocalStorage(final BiConsumer<String, Location> pause, final boolean durable, final Consumer<Path> sync,
+            final int handles) {
         this.pause = pause;
         this.durable = durable;
         this.sync = sync;
+        this.handles = new Handles(handles);
+    }
+
+    /**
+     * For tests: the channels of the open inputs.
+     */
+    Handles handles() {
+        return handles;
     }
 
     private static Path path(final Location location) {
@@ -211,8 +320,9 @@ public final class LocalStorage implements Storage {
     }
 
     private static void unsynced(final Path directory, final Throwable reason) {
-        if (UNSYNCED.add(directory)) {
-            LOGGER.warn("Cannot fsync the directory {} ({})", directory, reason.toString());
+        if (UNSYNCED.compareAndSet(false, true)) {
+            LOGGER.warn("Cannot fsync the directory {} ({}); no further directory is logged", directory,
+                    reason.toString());
         }
     }
 
@@ -258,13 +368,7 @@ public final class LocalStorage implements Storage {
             if (Files.isDirectory(path(location))) {
                 return Result.fail(Kind.IO, "I/O failure: " + location + " (Is a directory)");
             }
-            final var channel = FileChannel.open(path(location), StandardOpenOption.READ);
-            try {
-                return Result.ok(new LocalInput(location, channel, channel.size()));
-            } catch (final IOException error) {
-                channel.close();
-                throw error;
-            }
+            return Result.ok(new LocalInput(location, handles, handles.open(path(location))));
         } catch (final IOException error) {
             return Result.err(map(error, location));
         }
@@ -277,7 +381,7 @@ public final class LocalStorage implements Storage {
             return invalid;
         }
         final var target = path(location);
-        final var temp = Path.of(location.path() + ".libbigdata-" + Ids.token() + ".tmp");
+        final var temp = target.resolveSibling(temp(target.getFileName().toString(), Ids.token()));
         try {
             final var made = directories(target);
             if (made != null) {
@@ -310,7 +414,7 @@ public final class LocalStorage implements Storage {
             return invalid;
         }
         final var target = path(location);
-        final var temp = Path.of(location.path() + ".libbigdata-" + Ids.token() + ".tmp");
+        final var temp = target.resolveSibling(temp(target.getFileName().toString(), Ids.token()));
         try {
             final var made = directories(target);
             if (made != null) {
@@ -422,17 +526,19 @@ public final class LocalStorage implements Storage {
             return Result.ok(null);
         }
         final var prefix = target.getFileName() + ".";
+        final var stem = stem(target.getFileName().toString()) + ".libbigdata-";
         try (var siblings = Files.newDirectoryStream(parent)) {
             if (last && Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS) && Files.size(target) == 0) {
                 Files.delete(target);
             }
             for (final var sibling : siblings) {
                 final var name = sibling.getFileName().toString();
-                final var temp = TEMP.matcher(name).find() && name.length() == prefix.length() + 27
-                        || OLDER.matcher(name).find() && name.length() == prefix.length() + 16;
+                final var temp = TEMP.matcher(name).find() && name.startsWith(stem)
+                        && name.length() == stem.length() + 16;
+                final var older = OLDER.matcher(name).find() && name.startsWith(prefix)
+                        && name.length() == prefix.length() + 16;
                 final var marker = name.equals("." + target.getFileName() + ".claim");
-                if ((marker || name.startsWith(prefix) && temp)
-                        && Files.isRegularFile(sibling, LinkOption.NOFOLLOW_LINKS)) {
+                if ((marker || temp || older) && Files.isRegularFile(sibling, LinkOption.NOFOLLOW_LINKS)) {
                     Files.delete(sibling);
                 }
             }
@@ -773,21 +879,33 @@ public final class LocalStorage implements Storage {
     }
 
     /**
-     * A read handle over a file channel. {@link #read} uses positional reads, which are safe from several threads;
-     * {@link #stream} reads sequentially under a lock, seeking only when it must, so it also drains a file that
-     * cannot seek (a named pipe).
+     * A read handle over a file's channel, leased from the storage's pool for each read. {@link #read} uses
+     * positional reads, which are safe from several threads; {@link #stream} reads sequentially under a lock, seeking
+     * only when it must (and after its channel was opened again), so it also drains a file that cannot seek (a named
+     * pipe, whose channel the pool never closes).
      */
     private static final class LocalInput implements Input {
 
         private final Location location;
-        private final FileChannel channel;
+        private final Handles handles;
+        private final Handle handle;
         private final long length;
         private long cursor;
 
-        LocalInput(final Location location, final FileChannel channel, final long length) {
+        // The channel the cursor is a position of: another, opened again, starts at 0.
+        private FileChannel positioned;
+
+        LocalInput(final Location location, final Handles handles, final Handle handle) {
             this.location = location;
-            this.channel = channel;
-            this.length = length;
+            this.handles = handles;
+            this.handle = handle;
+            this.length = handle.length();
+        }
+
+        private ErrorDetails failure(final IOException error) {
+            return error instanceof Handles.Changed changed
+                    ? new ErrorDetails(Kind.CONFLICT, changed.getMessage() + ": " + location, error)
+                    : map(error, location);
         }
 
         @Override
@@ -803,13 +921,18 @@ public final class LocalStorage implements Storage {
             }
             final var buffer = ByteBuffer.allocate((int) Math.min(count, length - offset));
             try {
-                while (buffer.hasRemaining()) {
-                    if (channel.read(buffer, offset + buffer.position()) < 0) {
-                        break;
+                final var channel = handles.lease(handle);
+                try {
+                    while (buffer.hasRemaining()) {
+                        if (channel.read(buffer, offset + buffer.position()) < 0) {
+                            break;
+                        }
                     }
+                } finally {
+                    handles.release(handle);
                 }
             } catch (final IOException error) {
-                return Result.err(map(error, location));
+                return Result.err(failure(error));
             }
             return Result.ok(buffer.position() == buffer.capacity() ? buffer.array()
                     : Arrays.copyOf(buffer.array(), buffer.position()));
@@ -820,15 +943,21 @@ public final class LocalStorage implements Storage {
          */
         private synchronized Result<byte[], ErrorDetails> chunk(final long position) {
             try {
-                if (cursor != position) {
-                    channel.position(position);
+                final var channel = handles.lease(handle);
+                try {
+                    if (cursor != position || (positioned != null && channel != positioned)) {
+                        channel.position(position);
+                    }
+                    positioned = channel;
+                    final var buffer = ByteBuffer.allocate(CHUNK);
+                    final var read = channel.read(buffer);
+                    cursor = position + Math.max(0, read);
+                    return Result.ok(read <= 0 ? new byte[0] : Arrays.copyOf(buffer.array(), read));
+                } finally {
+                    handles.release(handle);
                 }
-                final var buffer = ByteBuffer.allocate(CHUNK);
-                final var read = channel.read(buffer);
-                cursor = position + Math.max(0, read);
-                return Result.ok(read <= 0 ? new byte[0] : Arrays.copyOf(buffer.array(), read));
             } catch (final IOException error) {
-                return Result.err(map(error, location));
+                return Result.err(failure(error));
             }
         }
 
@@ -879,11 +1008,7 @@ public final class LocalStorage implements Storage {
 
         @Override
         public void close() {
-            try {
-                channel.close();
-            } catch (final IOException ignored) {
-                // Nothing more is read through it.
-            }
+            handles.close(handle);
         }
     }
 

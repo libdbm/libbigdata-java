@@ -1,24 +1,37 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Decimal;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Interval;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.scan.ScanOptions;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.scan.ScanOptions;
 
 import java.math.BigInteger;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.stream.IntStream;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static com.libdbm.bigdata.sql.DeltaSQLTests.*;
+import static com.libdbm.bigdata.sql.DeltaSQLTests.row;
+import static com.libdbm.bigdata.sql.DeltaSQLTests.table;
+import static com.libdbm.bigdata.sql.DeltaSQLTests.writable;
+import static com.libdbm.bigdata.sql.DeltaSQLTests.write;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * Statement parameters, {@code $1} and {@code ?}, bound to typed values that never take part in parsing; then the
@@ -49,8 +62,9 @@ class ParametersTests {
         third.put("id", 3L);
         third.put("name", null);
         ok(engine.register("t", ok(Table.rows("t", List.of(Map.of("id", 1L, "name", "a"), Map.of("id", 2L,
-                "name", "b'; DROP TABLE t; --"), third), new Schema(List.of(Field.of("id", DataType.INT64, true),
-                Field.of("name", DataType.STRING, true)))))));
+                "name", "b'; DROP TABLE t; --"), third), new Schema(
+                        List.of(Field.of("id", DataType.INT64, true),
+                                Field.of("name", DataType.STRING, true)))))));
     }
 
     @AfterEach
@@ -96,7 +110,7 @@ class ParametersTests {
         final var result = run("SELECT ? a, ? b, ? c, ? d, ? e, ? f, ? g, ? h", 7, 1.5, "x", true, at,
                 new Decimal(BigInteger.valueOf(12345), 2), new Interval(0, 2, 0), null);
         assertEquals(List.of(DataType.INT32, DataType.FLOAT64, DataType.STRING, DataType.BOOLEAN, DataType.TIMESTAMP,
-                        DataType.DECIMAL, DataType.INTERVAL, DataType.NULL),
+                DataType.DECIMAL, DataType.INTERVAL, DataType.NULL),
                 result.schema().fields().stream().map(Field::type).toList());
         assertEquals(2, result.schema().fields().get(5).scale());
         final var row = result.row(0);
@@ -187,9 +201,10 @@ class ParametersTests {
                 "SELECT $00", List.of(1), ScanOptions.defaults(), null), Kind.INVALID).message());
         // A number past int64 names the range a parameter is numbered in.
         assertEquals("SQL Parse Error: A parameter is numbered from $1 to $9223372036854775807, not "
-                + "$99999999999999999999999", failsWith(engine.execute(
-                "SELECT $99999999999999999999999", List.of(1), ScanOptions.defaults(), null), Kind.INVALID)
-                .message());
+                + "$99999999999999999999999",
+                failsWith(engine.execute(
+                        "SELECT $99999999999999999999999", List.of(1), ScanOptions.defaults(), null), Kind.INVALID)
+                        .message());
         // `$n` counts to its highest number, so `$2` alone takes two.
         assertEquals(List.of(List.of(2L)), rows("SELECT $2", 1, 2));
         assertEquals("The statement takes 1 parameter, not 2", failsWith(engine.execute("SELECT $1",

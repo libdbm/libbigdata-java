@@ -1,14 +1,23 @@
 package com.libdbm.bigdata.sql.internal.expression;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.StringColumn;
 import com.libdbm.bigdata.core.internal.Internals;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.sql.internal.Batch;
 import com.libdbm.bigdata.sql.internal.BinaryOperator;
 import com.libdbm.bigdata.sql.internal.BoolMask;
 import com.libdbm.bigdata.sql.internal.Kernels;
 
 import java.math.BigInteger;
-import java.util.*;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 
 /**
  * {@code left OP right}. Comparisons, AND and OR, IS [NOT] NULL, IS [NOT] DISTINCT FROM, LIKE and NOT LIKE give
@@ -23,7 +32,7 @@ import java.util.*;
  * @param type     the result type the planner computed
  */
 public record PhysicalBinaryExpression(PhysicalExpression left, BinaryOperator operator, PhysicalExpression right,
-                                       DataType type) implements PhysicalExpression {
+        DataType type) implements PhysicalExpression {
 
     /**
      * Checks the components.
@@ -52,7 +61,7 @@ public record PhysicalBinaryExpression(PhysicalExpression left, BinaryOperator o
      * @return the result type
      */
     public static DataType type(final BinaryOperator operator, final PhysicalExpression left,
-                                final PhysicalExpression right) {
+            final PhysicalExpression right) {
         if (!operator.arithmetic()) {
             return DataType.BOOLEAN;
         }
@@ -305,10 +314,7 @@ public record PhysicalBinaryExpression(PhysicalExpression left, BinaryOperator o
      * column's UTF-8 bytes, no value decoded where its shape allows.
      */
     private Result<BoolMask, ErrorDetails> likes(final Batch batch) {
-        final var values = left.column(batch);
-        if (!(values instanceof Ok<Column, ErrorDetails>(var text))) {
-            return values.cast();
-        }
+        final var text = Malformed.unwrap(left.column(batch));
         final var negated = operator != BinaryOperator.LIKE;
         final var mask = new BoolMask(batch.rows());
         if (right instanceof PhysicalLiteralExpression literal && literal.value() instanceof String pattern
@@ -326,10 +332,7 @@ public record PhysicalBinaryExpression(PhysicalExpression left, BinaryOperator o
             }
             return Result.ok(mask);
         }
-        final var patterns = right.column(batch);
-        if (!(patterns instanceof Ok<Column, ErrorDetails>(var glob))) {
-            return patterns.cast();
-        }
+        final var glob = Malformed.unwrap(right.column(batch));
         String last = null;
         Wildcard compiled = null;
         for (var i = 0; i < batch.rows(); i++) {

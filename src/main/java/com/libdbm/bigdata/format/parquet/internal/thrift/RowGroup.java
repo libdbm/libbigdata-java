@@ -14,7 +14,7 @@ import java.util.List;
  * @param ordinal    the row group's position in the file, or null
  */
 public record RowGroup(List<ColumnChunk> columns, long bytes, long rows, List<SortingColumn> sorting, Long offset,
-                       Long compressed, Integer ordinal) implements Struct {
+        Long compressed, Integer ordinal) implements Struct {
 
     /**
      * Read the struct; one without columns, total_byte_size or num_rows is {@code Malformed} (CORRUPT).

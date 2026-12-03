@@ -1,24 +1,37 @@
 package com.libdbm.bigdata.format.avro;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.RegisterExtension;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
 import com.libdbm.bigdata.core.ErrorDetails;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.format.avro.internal.Header;
 import com.libdbm.bigdata.format.avro.internal.Sink;
-import com.libdbm.bigdata.storage.*;
+import com.libdbm.bigdata.storage.Entry;
+import com.libdbm.bigdata.storage.Fault;
+import com.libdbm.bigdata.storage.Input;
+import com.libdbm.bigdata.storage.Location;
+import com.libdbm.bigdata.storage.MemoryStorage;
+import com.libdbm.bigdata.storage.Output;
+import com.libdbm.bigdata.storage.Storage;
+import com.libdbm.bigdata.storage.Stores;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * OCF files through storage, over every store {@link Stores} gives (memory, local, any S3), and the input closed on
@@ -29,8 +42,7 @@ class StorageTests {
     private static final String SCHEMA = "{\"type\":\"record\",\"name\":\"r\",\"fields\":["
             + "{\"name\":\"id\",\"type\":\"long\"},{\"name\":\"path\",\"type\":\"string\"}]}";
 
-    private static final String LONGS =
-            "{\"type\":\"record\",\"name\":\"r\",\"fields\":[{\"name\":\"a\",\"type\":\"long\"}]}";
+    private static final String LONGS = "{\"type\":\"record\",\"name\":\"r\",\"fields\":[{\"name\":\"a\",\"type\":\"long\"}]}";
 
     private static final List<Map<String, Object>> RECORDS = records(20_000);
 
@@ -155,9 +167,10 @@ class StorageTests {
         final var location = stage(storage, at("memory", "one.avro"), bytes);
         // The one block holds one byte.
         failsWith(reader(AvroOptions.builder().compressed(0L)).read(storage, location), Kind.LIMIT,
-                "Avro OCF exceeds maxCompressedBytes=0 (compressed input); pass maxCompressedBytes: null to allow it");
+                "Avro OCF exceeds compressed=0 (compressed input); pass AvroOptions.builder().compressed(null) "
+                        + "to allow it");
         failsWith(drain(reader(AvroOptions.builder().compressed(0L)).records(storage, location)).getFirst(),
-                Kind.LIMIT, "maxCompressedBytes=0");
+                Kind.LIMIT, "compressed=0");
         assertEquals(1, ok(reader(AvroOptions.builder().compressed(1L)).read(storage, location)).size());
         assertEquals(1, ok(reader(AvroOptions.builder().compressed(null)).read(storage, location)).size());
         // A read of bytes already in memory does not apply it.
@@ -179,7 +192,7 @@ class StorageTests {
         final var location = stage(storage, at("memory", "three.avro"), sink.bytes());
         assertEquals(3, ok(reader(AvroOptions.builder().compressed(3L)).read(storage, location)).size());
         failsWith(reader(AvroOptions.builder().compressed(2L)).read(storage, location), Kind.LIMIT,
-                "maxCompressedBytes=2");
+                "compressed=2");
     }
 
     @Test
@@ -253,7 +266,7 @@ class StorageTests {
                 records(10))));
         final var capped = reader(AvroOptions.builder().records(5L));
         failsWith(capped.read(storage, location), Kind.LIMIT,
-                "Avro OCF exceeds maxRecords=5; pass maxRecords: null to allow it");
+                "Avro OCF exceeds records=5; pass AvroOptions.builder().records(null) to allow it");
         assertEquals(10, drain(capped.records(storage, location)).stream().map(record -> ok(record)).count());
     }
 

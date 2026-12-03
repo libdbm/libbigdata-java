@@ -156,7 +156,7 @@ final class Orders {
      * The join of two parts' trees, the larger probing and the smaller building.
      */
     private static Tree pair(final int part, final int rest, final Map<Integer, Tree> best, final long[] rows,
-                             final List<Edge> edges, final double[] factors) {
+            final List<Edge> edges, final double[] factors) {
         return size(part, rows, edges, factors) >= size(rest, rows, edges, factors)
                 ? new Pair(best.get(part), best.get(rest)) : new Pair(best.get(rest), best.get(part));
     }

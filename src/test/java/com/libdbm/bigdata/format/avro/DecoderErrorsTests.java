@@ -1,23 +1,27 @@
 package com.libdbm.bigdata.format.avro;
 
-import org.junit.jupiter.api.Test;
 import com.libdbm.bigdata.core.DataType;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.internal.Malformed;
-import com.libdbm.bigdata.format.avro.internal.*;
+import com.libdbm.bigdata.format.avro.internal.Cursor;
+import com.libdbm.bigdata.format.avro.internal.Decoder;
+import com.libdbm.bigdata.format.avro.internal.Encoder;
+import com.libdbm.bigdata.format.avro.internal.Parser;
+import com.libdbm.bigdata.format.avro.internal.Sink;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.MemoryStorage;
+import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * Decoder errors: a logical type on a physical type it does not annotate is ignored and the physical value read, as

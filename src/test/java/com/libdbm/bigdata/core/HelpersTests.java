@@ -1,17 +1,21 @@
 package com.libdbm.bigdata.core;
 
-import org.junit.jupiter.api.Test;
 import com.libdbm.bigdata.core.internal.Backoff;
 import com.libdbm.bigdata.core.internal.Encodings;
 import com.libdbm.bigdata.core.internal.Ids;
 import com.libdbm.bigdata.core.internal.Limits;
+import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Tests the text encodings, UTF-8 validation and backoff.
@@ -135,8 +139,8 @@ class HelpersTests {
         assertTrue(Limits.enforce(10, 10, 10L, 20L, "t").ok());
         final var rows = Limits.enforce(11, 0, 10L, null, "Parquet result");
         assertEquals(Kind.LIMIT, rows.error().kind());
-        assertEquals("Parquet result exceeds maxRows=10; pass maxRows: null to allow it, or use a streaming/batched "
-                + "API (readBatches / executeStream) for bounded memory", rows.error().message());
+        assertEquals("Parquet result exceeds maxRows=10; pass ScanOptions.builder().maxRows(null) to allow it, or read "
+                + "in batches (a reader's batches, SQLEngine.stream) for bounded memory", rows.error().message());
         // The overhead factor doubles the raw bytes at the comparison.
         assertEquals(Kind.LIMIT, Limits.enforce(0, 11, null, 20L, "t").error().kind());
         assertTrue(Limits.enforce(0, 10, null, 20L, "t").ok());

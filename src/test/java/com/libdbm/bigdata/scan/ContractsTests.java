@@ -1,16 +1,18 @@
 package com.libdbm.bigdata.scan;
 
-import org.junit.jupiter.api.Test;
 import com.libdbm.bigdata.core.BoolColumn;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.core.RowFilter;
+import org.junit.jupiter.api.Test;
 
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * Tests the records of the mutation and invariant contracts, and that the contracts compose.

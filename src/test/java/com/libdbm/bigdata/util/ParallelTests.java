@@ -1,22 +1,27 @@
 package com.libdbm.bigdata.util;
 
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import com.libdbm.bigdata.core.ErrorDetails;
-import com.libdbm.bigdata.core.Kind;
-import com.libdbm.bigdata.core.Result;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Tests {@link Parallel#map}: its order and concurrency, that a throwing task stops the other workers and that an
@@ -43,7 +48,7 @@ class ParallelTests {
      * Streams of {@code count} elements an item, counting into {@code made} each element made, by item.
      */
     private static Stream<Result<Integer, ErrorDetails>> counted(final int item, final int count,
-                                                                 final ConcurrentHashMap<Integer, AtomicInteger> made) {
+            final ConcurrentHashMap<Integer, AtomicInteger> made) {
         return IntStream.range(0, count).mapToObj(element -> {
             made.computeIfAbsent(item, key -> new AtomicInteger()).incrementAndGet();
             return Result.ok(item * count + element);
@@ -123,13 +128,13 @@ class ParallelTests {
         final var ran = new AtomicInteger();
         final var thrown = assertThrows(IllegalStateException.class, () -> Parallel.map(IntStream.range(0, 200)
                 .boxed().toList(), item -> {
-            ran.incrementAndGet();
-            if (item == 0) {
-                throw new IllegalStateException("bug in item 0");
-            }
-            sleep(5);
-            return Result.ok(item);
-        }, 4, null));
+                    ran.incrementAndGet();
+                    if (item == 0) {
+                        throw new IllegalStateException("bug in item 0");
+                    }
+                    sleep(5);
+                    return Result.ok(item);
+                }, 4, null));
         assertEquals("bug in item 0", thrown.getMessage());
         assertTrue(ran.get() < 50, "ran " + ran.get());
     }
@@ -185,11 +190,11 @@ class ParallelTests {
         final var latch = new CountDownLatch(1);
         final List<Integer> items = List.of(0, 1);
         try (var stream = Parallel.ahead(items, item -> item == 0 ? IntStream.range(0, 2).mapToObj(element -> {
-                    if (element == 1) {
-                        awaitQuietly(latch);
-                    }
-                    return Result.ok(element);
-                }) : counted(item, 100, made).map(result -> result.map(value -> value - 98)), 2, BYTES,
+            if (element == 1) {
+                awaitQuietly(latch);
+            }
+            return Result.ok(element);
+        }) : counted(item, 100, made).map(result -> result.map(value -> value - 98)), 2, BYTES,
                 element -> BYTES / 4)) {
             final var iterator = stream.iterator();
             assertEquals(0, iterator.next().value());
@@ -277,5 +282,55 @@ class ParallelTests {
             assertEquals("Interrupted while waiting for a parallel task", all.getFirst().error().message());
         }
         assertEquals(opened.get(), closed.get());
+    }
+
+    /**
+     * Whether {@code done} holds within 100 collections, 50 ms apart.
+     */
+    private static boolean collected(final BooleanSupplier done) {
+        for (var round = 0; round < 100 && !done.getAsBoolean(); round++) {
+            System.gc();
+            sleep(50);
+        }
+        return done.getAsBoolean();
+    }
+
+    /**
+     * Starts a read-ahead of two items through {@code task}, takes its first element and drops it, unclosed.
+     */
+    private static void abandon(final Function<Integer, Stream<Result<Integer, ErrorDetails>>> task) {
+        final var stream = Parallel.ahead(List.of(0, 1), task, 2, BYTES, element -> 1L);
+        assertTrue(stream.iterator().next().ok());
+    }
+
+    @Test
+    void testAStalledReadAheadHoldsUpNoOtherCleanup() {
+        // The first read-ahead's items ignore their interrupt: its cleanup waits for them until they are let go.
+        final var free = new AtomicBoolean();
+        final var stalled = new AtomicBoolean();
+        abandon(item -> Stream.iterate(0, element -> element + 1).map(element -> {
+            while (element > 0 && !free.get()) {
+                if (Thread.currentThread().isInterrupted()) {
+                    stalled.set(true);
+                }
+                Thread.onSpinWait();
+            }
+            return Result.<Integer, ErrorDetails>ok(element);
+        }));
+        try {
+            assertTrue(collected(stalled::get), "the first read-ahead was not cleaned");
+            // The second, dropped while the first's cleanup waits, has its item streams closed all the same: each
+            // waits at its second element until its cleanup interrupts it.
+            final var closed = new AtomicInteger();
+            abandon(item -> Stream.of(0, 1).map(element -> {
+                if (element > 0) {
+                    sleep(60_000);
+                }
+                return Result.<Integer, ErrorDetails>ok(element);
+            }).onClose(closed::incrementAndGet));
+            assertTrue(collected(() -> closed.get() == 2), closed.get() + " item streams closed");
+        } finally {
+            free.set(true);
+        }
     }
 }

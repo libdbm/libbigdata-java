@@ -1,17 +1,33 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.dataframe.DataFrame;
+import com.libdbm.bigdata.format.parquet.ParquetOptions;
+import com.libdbm.bigdata.format.parquet.ParquetWriter;
+import com.libdbm.bigdata.storage.Fault;
+import com.libdbm.bigdata.storage.Location;
+import com.libdbm.bigdata.storage.MemoryStorage;
+import com.libdbm.bigdata.storage.Mount;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.dataframe.DataFrame;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
 import java.util.stream.IntStream;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * CREATE TABLE AS, CREATE TABLE with columns, DROP TABLE and CREATE TEMP VIEW on an engine's registered tables; then
@@ -28,8 +44,9 @@ class CreateTableTests {
         third.put("id", 3L);
         third.put("name", null);
         ok(engine.register("t", ok(Table.rows("t", List.of(Map.of("id", 1L, "name", "a"), Map.of("id", 2L,
-                "name", "b"), third), new Schema(List.of(Field.of("id", DataType.INT64, true), Field.of("name",
-                DataType.STRING, true)))))));
+                "name", "b"), third), new Schema(
+                        List.of(Field.of("id", DataType.INT64, true), Field.of("name",
+                                DataType.STRING, true)))))));
     }
 
     @AfterEach
@@ -207,6 +224,27 @@ class CreateTableTests {
                     failsWith(reader.execute("CREATE TABLE e(a INTEGER)"), Kind.DENIED).message());
             assertEquals("Access denied: DropTableStatement on a read-only engine",
                     failsWith(reader.execute("DROP TABLE IF EXISTS t"), Kind.DENIED).message());
+        }
+    }
+
+    @Test
+    void testCreateTableWhoseWorkerIsInterruptedRegistersTheTable() {
+        // A storage whose reads interrupt the reading thread: the interrupt lands after the statement took the engine
+        // lock and before it registers its table, so it answers as the catalog stands.
+        final Fault fault = (operation, location) -> {
+            if (operation == Fault.Operation.READ) {
+                Thread.currentThread().interrupt();
+            }
+            return Optional.empty();
+        };
+        final var memory = new MemoryStorage(fault);
+        final var lake = ok(Location.parse("mem://lake"));
+        ok(new ParquetWriter(ParquetOptions.defaults()).write(memory, ok(lake.child("f.parquet")), ok(Table.rows("f",
+                List.of(Map.of("id", 1L), Map.of("id", 2L))))));
+        try (var mounted = ok(SQLEngine.open(EngineOptions.builder().mounts(List.of(new Mount(memory, lake)))
+                .readOnly(false).build()))) {
+            ok(mounted.execute("CREATE TABLE c AS SELECT * FROM 'f.parquet'"));
+            assertEquals(2, ok(mounted.execute("SELECT * FROM c")).size());
         }
     }
 }

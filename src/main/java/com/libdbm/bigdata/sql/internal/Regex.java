@@ -70,7 +70,7 @@ public final class Regex {
      * @return the regex, or an INVALID Err saying why the pattern is bad, as RE2's errors do
      */
     public static Result<Regex, ErrorDetails> compile(final String pattern, final boolean ignoreCase,
-                                                      final boolean dotAll) {
+            final boolean dotAll) {
         final var runes = pattern.codePoints().toArray();
         if (runes.length > MAX_PATTERN) {
             return Result.fail(Kind.INVALID, "A regular expression is limited to " + MAX_PATTERN + " characters");
@@ -158,7 +158,19 @@ public final class Regex {
      * @return whether the regex matches somewhere in it
      */
     public boolean matches(final int[] text) {
-        return find(text, 0) != null;
+        return matches(text, false);
+    }
+
+    /**
+     * Whether {@code text} has a match, starting at its first position when {@code anchored}: as
+     * {@link #find(int[], int, boolean, int)}, without recording where the match and its groups are.
+     *
+     * @param text     the text's code points, not null
+     * @param anchored whether only a match starting at the text's start counts
+     * @return whether the regex matches
+     */
+    public boolean matches(final int[] text, final boolean anchored) {
+        return run(text, 0, anchored, -1, false) != null;
     }
 
     /**
@@ -182,18 +194,39 @@ public final class Regex {
      * @param start    the first position a match may start at
      * @param anchored whether only a match starting at {@code start} counts
      * @param empty    the position at which an empty match does not count, or -1 for none
-     * @return the match's {@code 2 * (groups() + 1)} slots, or null when there is none
+     * @return the match's {@code 2 * (groups() + 1)} slots, or null when there is none; past the query's deadline it
+     * ends as {@link Deadline#step} ends a loop, so a caller under a deadline runs it in {@link Deadline#bounded}
      */
     public int[] find(final int[] text, final int start, final boolean anchored, final int empty) {
+        return run(text, start, anchored, empty, true);
+    }
+
+    /**
+     * As {@link #find(int[], int, boolean, int)}; without {@code track}, every thread shares one array of captures
+     * that no instruction writes, so the answer says only whether there is a match.
+     */
+    private int[] run(final int[] text, final int start, final boolean anchored, final int empty,
+            final boolean track) {
         final var slots = 2 * (groups + 1);
+        // Pushed at most twice for each instruction an add reaches: an add's stack, shared by every add of this run.
+        final var stack = new Stack(2 * program.size() + 1);
+        final var untracked = track ? null : new int[slots];
+        if (untracked != null) {
+            Arrays.fill(untracked, -1);
+        }
+        // A long text against a large program runs a long time in this one call: its steps check the deadline.
+        var steps = 0L;
         var current = new Threads(program.size());
         var next = new Threads(program.size());
         int[] matched = null;
         for (var at = start; at <= text.length; at++) {
             if (matched == null && (!anchored || at == start)) {
-                final var fresh = new int[slots];
-                Arrays.fill(fresh, -1);
-                add(current, 0, fresh, text, at);
+                var fresh = untracked;
+                if (fresh == null) {
+                    fresh = new int[slots];
+                    Arrays.fill(fresh, -1);
+                }
+                add(current, 0, fresh, text, at, stack, track);
             }
             if (current.size() == 0) {
                 // No thread left: done once matched or anchored, else the next position starts one.
@@ -205,6 +238,7 @@ public final class Regex {
             }
             final var character = at < text.length ? text[at] : -1;
             for (var thread = 0; thread < current.size(); thread++) {
+                Deadline.step(++steps);
                 final var counter = current.counters[thread];
                 final var captures = current.captures[thread];
                 switch (program.get(counter)) {
@@ -218,7 +252,7 @@ public final class Regex {
                     }
                     case Consume consume -> {
                         if (character >= 0 && consume.accepts(character)) {
-                            add(next, counter + 1, captures, text, at + 1);
+                            add(next, counter + 1, captures, text, at + 1, stack, track);
                         }
                     }
                     default -> throw new IllegalStateException("unreachable: an unconsumed instruction");
@@ -236,39 +270,35 @@ public final class Regex {
      * Add the thread at {@code start}, following every instruction that consumes no character, to {@code list} for
      * position {@code at}; one already there is not added again, which is what keeps a match linear.
      */
-    private void add(final Threads list, final int start, final int[] initial, final int[] text, final int at) {
-        final var counters = new ArrayList<Integer>();
-        final var stack = new ArrayList<int[]>();
-        counters.add(start);
-        stack.add(initial);
-        while (!counters.isEmpty()) {
-            final int counter = counters.removeLast();
-            final var captures = stack.removeLast();
+    private void add(final Threads list, final int start, final int[] initial, final int[] text, final int at,
+            final Stack stack, final boolean track) {
+        stack.push(start, initial);
+        while (stack.size > 0) {
+            stack.size--;
+            final var counter = stack.counters[stack.size];
+            final var captures = stack.captures[stack.size];
             if (!list.mark(counter)) {
                 continue;
             }
             switch (program.get(counter)) {
-                case Jump jump -> {
-                    counters.add(jump.to());
-                    stack.add(captures);
-                }
+                case Jump jump -> stack.push(jump.to(), captures);
                 case Split split -> {
                     // The second is pushed first so the first is followed first.
-                    counters.add(split.second());
-                    stack.add(captures);
-                    counters.add(split.first());
-                    stack.add(captures);
+                    stack.push(split.second(), captures);
+                    stack.push(split.first(), captures);
                 }
                 case Save save -> {
-                    final var copy = captures.clone();
-                    copy[save.slot()] = at;
-                    counters.add(counter + 1);
-                    stack.add(copy);
+                    if (track) {
+                        final var copy = captures.clone();
+                        copy[save.slot()] = at;
+                        stack.push(counter + 1, copy);
+                    } else {
+                        stack.push(counter + 1, captures);
+                    }
                 }
                 case Assert assertion -> {
                     if (assertion.kind().holds(text, at)) {
-                        counters.add(counter + 1);
-                        stack.add(captures);
+                        stack.push(counter + 1, captures);
                     }
                 }
                 default -> list.add(counter, captures);
@@ -310,6 +340,25 @@ public final class Regex {
      * A parsed pattern.
      */
     private sealed interface Node permits Empty, Set, Anchored, Group, Sequence, Choice, Repeat {
+    }
+
+    /**
+     * The instructions an add has still to follow, each with its captures.
+     */
+    private static final class Stack {
+        private final int[] counters;
+        private final int[][] captures;
+        private int size;
+
+        Stack(final int length) {
+            counters = new int[length];
+            captures = new int[length][];
+        }
+
+        void push(final int counter, final int[] capture) {
+            counters[size] = counter;
+            captures[size++] = capture;
+        }
     }
 
     /**
@@ -756,21 +805,21 @@ public final class Regex {
          */
         private int escaped(final int c) {
             switch (c) {
-                case 0x6E:
+                case 0x6E :
                     return 0x0A;
-                case 0x74:
+                case 0x74 :
                     return 0x09;
-                case 0x72:
+                case 0x72 :
                     return 0x0D;
-                case 0x66:
+                case 0x66 :
                     return 0x0C;
-                case 0x76:
+                case 0x76 :
                     return 0x0B;
-                case 0x61:
+                case 0x61 :
                     return 0x07;
-                case 0x78:
+                case 0x78 :
                     return hex();
-                default:
+                default :
                     break;
             }
             // A digit (a backreference) and a letter with no meaning are errors; punctuation stands for itself.

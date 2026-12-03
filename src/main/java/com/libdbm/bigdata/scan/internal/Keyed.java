@@ -1,11 +1,22 @@
 package com.libdbm.bigdata.scan.internal;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Key;
 import com.libdbm.bigdata.core.internal.Limits;
 import com.libdbm.bigdata.scan.Mutations;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.stream.IntStream;
 
 /**
@@ -31,7 +42,7 @@ public final class Keyed {
     private final Set<Key> found = new HashSet<>();
 
     private Keyed(final String format, final Table rows, final List<String> on, final Schema schema,
-                  final boolean mutates, final Mutations.Pair condition, final Mutations.Inserting inserting) {
+            final boolean mutates, final Mutations.Pair condition, final Mutations.Inserting inserting) {
         this.format = format;
         this.rows = rows;
         this.on = List.copyOf(on);
@@ -69,9 +80,9 @@ public final class Keyed {
      * source over a cap
      */
     public static Result<Keyed, ErrorDetails> of(final String format, final Table source, final List<String> on,
-                                                 final Schema schema, final String table, final Set<String> updates, final boolean mutates,
-                                                 final Long maxRows, final Long maxBytes, final Mutations.Pair condition,
-                                                 final Mutations.Inserting inserting) {
+            final Schema schema, final String table, final Set<String> updates, final boolean mutates,
+            final Long maxRows, final Long maxBytes, final Mutations.Pair condition,
+            final Mutations.Inserting inserting) {
         // A key missing from the source would read as null, classing every source row as unmatched.
         if (on.isEmpty()) {
             return Result.fail(Kind.INVALID, format + " merge requires at least one join key (on)");

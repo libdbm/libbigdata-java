@@ -39,7 +39,7 @@ import java.util.function.Supplier;
  *                    end, within its {@code timeout}
  */
 public record S3Options(String region, Supplier<Credentials> credentials, URI endpoint, boolean path, int part,
-                        int retries, Duration timeout, Duration idle, int connections) {
+        int retries, Duration timeout, Duration idle, int connections) {
 
     /**
      * The smallest part S3 accepts, but for the last: 5 MiB.

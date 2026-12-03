@@ -9,10 +9,13 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.concurrent.TimeUnit;
 
+import static com.libdbm.bigdata.sql.Results.ok;
+import static com.libdbm.bigdata.sql.SortSpillTests.data;
+import static com.libdbm.bigdata.sql.SortSpillTests.engine;
+import static com.libdbm.bigdata.sql.SortSpillTests.files;
+import static com.libdbm.bigdata.sql.SortSpillTests.rows;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static com.libdbm.bigdata.sql.Results.ok;
-import static com.libdbm.bigdata.sql.SortSpillTests.*;
 
 /**
  * A stream of {@link SQLEngine} reads each batch and closes its operators under the spill session and memory budget
@@ -40,7 +43,7 @@ class StreamScopeTests {
         try (var engine = engine(2048, directory)) {
             ok(engine.register("t", data(ROWS)));
             try (var batches = engine.stream(sql)) {
-                for (final var iterator = batches.iterator(); iterator.hasNext(); ) {
+                for (final var iterator = batches.iterator(); iterator.hasNext();) {
                     ok(iterator.next()).rows().forEach(row -> streamed.add(row.toString()));
                     spilled |= files(directory) > 0;
                 }

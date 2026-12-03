@@ -1,10 +1,24 @@
 package com.libdbm.bigdata.sql.internal.physical;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Profile;
-import com.libdbm.bigdata.sql.internal.*;
+import com.libdbm.bigdata.sql.internal.Batch;
+import com.libdbm.bigdata.sql.internal.Deadline;
+import com.libdbm.bigdata.sql.internal.Operator;
+import com.libdbm.bigdata.sql.internal.PhysicalPlan;
+import com.libdbm.bigdata.sql.internal.Profiles;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalLong;
 
 /**
  * Read a registered table in slices. Its columns are qualified by {@code alias}.
@@ -16,7 +30,8 @@ import java.util.*;
  * @param size       the rows per batch
  */
 public record PhysicalTableScan(String name, Table table, List<String> projection, String alias, int size)
-        implements PhysicalPlan {
+        implements
+            PhysicalPlan {
 
     /**
      * The rows per batch.

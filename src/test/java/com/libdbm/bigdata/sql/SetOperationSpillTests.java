@@ -1,8 +1,15 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.StringColumn;
+import com.libdbm.bigdata.core.Table;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
 
 import java.io.IOException;
 import java.math.BigInteger;
@@ -13,10 +20,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.LongStream;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Set operations' partitioned spill: each operation spilled, a decimal scale reconciliation that survives a spill,
@@ -55,7 +62,7 @@ class SetOperationSpillTests {
 
     private static Table table(final String name, final List<Long> a, final List<String> b, final List<Long> c) {
         return ok(Table.of(name, List.of(ok(IntegerColumn.of("a", DataType.INT64, a, false)),
-                        ok(StringColumn.of("b", b, false)), ok(IntegerColumn.of("c", DataType.INT64, c, true))),
+                ok(StringColumn.of("b", b, false)), ok(IntegerColumn.of("c", DataType.INT64, c, true))),
                 new Schema(List.of(Field.of("a", DataType.INT64, false), Field.of("b", DataType.STRING, false),
                         Field.of("c", DataType.INT64, true)))));
     }
@@ -82,7 +89,7 @@ class SetOperationSpillTests {
     private static Table numbers(final String name, final int mod) {
         return ok(Table.of(name, List.of(ok(IntegerColumn.of("v", DataType.INT64, LongStream.range(0, 3000)
                 .map(i -> i % mod).boxed().toList(), false))), new Schema(List.of(Field.of("v", DataType.INT64,
-                false)))));
+                        false)))));
     }
 
     // set operations / spill
@@ -95,7 +102,7 @@ class SetOperationSpillTests {
 
     private static Table decimals(final String name, final List<Long> unscaled, final int scale) {
         return ok(Table.of(name, List.of(ok(ListColumn.of("d", DataType.DECIMAL,
-                        unscaled.stream().map(BigInteger::valueOf).toList(), false))),
+                unscaled.stream().map(BigInteger::valueOf).toList(), false))),
                 new Schema(List.of(Field.decimal("d", 10, scale).withNullable(false)))));
     }
 

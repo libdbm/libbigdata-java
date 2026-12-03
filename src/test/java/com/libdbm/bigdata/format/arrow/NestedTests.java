@@ -1,22 +1,41 @@
 package com.libdbm.bigdata.format.arrow;
 
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.StringColumn;
 import com.libdbm.bigdata.core.internal.Malformed;
-import com.libdbm.bigdata.format.arrow.internal.*;
+import com.libdbm.bigdata.format.arrow.internal.Declared;
+import com.libdbm.bigdata.format.arrow.internal.Decoder;
+import com.libdbm.bigdata.format.arrow.internal.Encoder;
 import com.libdbm.bigdata.format.arrow.internal.Encoder.Encoded;
+import com.libdbm.bigdata.format.arrow.internal.Flat;
+import com.libdbm.bigdata.format.arrow.internal.Messages;
 import com.libdbm.bigdata.format.arrow.internal.Messages.Node;
 import com.libdbm.bigdata.format.arrow.internal.Messages.Slice;
+import com.libdbm.bigdata.format.arrow.internal.Position;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayOutputStream;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static com.libdbm.bigdata.format.arrow.DecoderTests.*;
+import static com.libdbm.bigdata.format.arrow.DecoderTests.declared;
+import static com.libdbm.bigdata.format.arrow.DecoderTests.little;
+import static com.libdbm.bigdata.format.arrow.DecoderTests.slices;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * Nested columns through {@link Encoder} and {@link Decoder#tree}: LIST, STRUCT and MAP walked depth first with nulls
@@ -172,9 +191,10 @@ class NestedTests {
         @Test
         void testASkippedNestedFieldKeepsLaterColumnsAligned() {
             final var fields = List.of(Field.of("a", DataType.INT64), Field.nested("s", DataType.STRUCT,
-                            List.of(list("l", Field.of("element", DataType.STRING)), Field.of("x", DataType.BOOLEAN))),
+                    List.of(list("l", Field.of("element", DataType.STRING)), Field.of("x", DataType.BOOLEAN))),
                     Field.of("z", DataType.NULL), map("m", Field.of("key", DataType.STRING, false),
-                            Field.of("value", DataType.FLOAT64)), Field.of("c", DataType.STRING));
+                            Field.of("value", DataType.FLOAT64)),
+                    Field.of("c", DataType.STRING));
             final var columns = List.of(ok(IntegerColumn.of("a", DataType.INT64, List.of(1L, 2L), true)),
                     column("s", DataType.STRUCT, map("l", List.of("p", "q"), "x", true), null),
                     column("z", DataType.NULL, null, null),
@@ -209,7 +229,7 @@ class NestedTests {
                 final int code = form.getFirst();
                 final var children = code == Declared.STRUCT ? List.of(element, element)
                         : code == Declared.LIST || code == Declared.LARGE_LIST || code == Declared.FIXED_LIST
-                        || code == Declared.MAP ? List.of(element) : List.<Declared>of();
+                                || code == Declared.MAP ? List.of(element) : List.<Declared>of();
                 final var position = new Position();
                 Decoder.skip(new Declared(Field.of("f", DataType.INT32), code, 0, -1, true, children), position);
                 assertEquals((int) form.get(1), position.node(), "nodes of " + code);
@@ -358,7 +378,7 @@ class NestedTests {
             failsWith(encode(column("l", DataType.LIST, "x"), list("l", Field.of("element", DataType.INT64))),
                     Kind.INVALID, "Arrow column \"l\": a list value must be of class List, not String");
             failsWith(encode(column("s", DataType.STRUCT, List.of()), Field.nested("s", DataType.STRUCT,
-                            List.of(Field.of("a", DataType.INT64)))), Kind.INVALID,
+                    List.of(Field.of("a", DataType.INT64)))), Kind.INVALID,
                     "Arrow column \"s\": a struct value must be of class Map, not ");
             failsWith(encode(column("l", DataType.LIST, List.of("x")), list("l", Field.of("element",
                     DataType.INT64))), Kind.INVALID, "Arrow column \"element\": a int64 value must be of class Number");

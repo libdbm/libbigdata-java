@@ -85,7 +85,7 @@ public final class Memo<K, V> {
      * @return the value, or the load's failure
      */
     public Result<V, ErrorDetails> get(final K key, final Supplier<Result<V, ErrorDetails>> load,
-                                       final ToLongFunction<V> charge) {
+            final ToLongFunction<V> charge) {
         final var flight = new CompletableFuture<Result<V, ErrorDetails>>();
         final CompletableFuture<Result<V, ErrorDetails>> other;
         synchronized (this) {
@@ -132,7 +132,7 @@ public final class Memo<K, V> {
         }
         final var prior = entries.put(key, new Kept<>(value, bytes));
         size += bytes - (prior == null ? 0 : prior.size());
-        for (final var iterator = entries.values().iterator(); size > capacity; ) {
+        for (final var iterator = entries.values().iterator(); size > capacity;) {
             size -= iterator.next().size();
             iterator.remove();
         }

@@ -1,16 +1,16 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.Kind;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import com.libdbm.bigdata.core.Kind;
 
 import java.util.Arrays;
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * ORDER BY ALL sorts by every output column, GROUP BY ALL groups by every item that reads a column, HAVING can name
@@ -50,8 +50,9 @@ class OrderAllTests {
     void testGROUPBYALLSkipsConstantItems() {
         assertEquals(List.of(List.of(2L, 5L)), SelectFormsTests.rows(engine, "SELECT 2, count(*) FROM t GROUP BY ALL"));
         assertEquals(List.of(Arrays.asList(1L, "Eng", 2L), Arrays.asList(1L, "HR", 1L), Arrays.asList(1L, "Sales", 1L),
-                Arrays.asList(1L, null, 1L)), SelectFormsTests.rows(engine, "SELECT 1 AS one, dept, count(*) FROM t "
-                + "GROUP BY ALL ORDER BY dept NULLS LAST"));
+                Arrays.asList(1L, null, 1L)),
+                SelectFormsTests.rows(engine, "SELECT 1 AS one, dept, count(*) FROM t "
+                        + "GROUP BY ALL ORDER BY dept NULLS LAST"));
     }
 
     /**
@@ -62,19 +63,23 @@ class OrderAllTests {
     @Test
     void testALLReadsTheProjectionsNamesAndStandsAlone() {
         assertEquals(List.of(Arrays.asList(null, null), List.of("Sales", "Sales"), List.of("HR", "HR"),
-                List.of("Eng", "Eng"), List.of("Eng", "Eng")), SelectFormsTests.rows(engine, "SELECT dept, dept FROM t "
-                + "ORDER BY ALL DESC NULLS FIRST"));
+                List.of("Eng", "Eng"), List.of("Eng", "Eng")),
+                SelectFormsTests.rows(engine, "SELECT dept, dept FROM t "
+                        + "ORDER BY ALL DESC NULLS FIRST"));
         assertEquals(List.of(List.of("Eng", "Eng"), List.of("Eng", "Eng"), List.of("Eng", "HR"),
-                List.of("Eng", "Sales"), Arrays.asList("Eng", null)), SelectFormsTests.rows(engine,
-                "SELECT a.dept, b.dept FROM t a, t b WHERE a.id = 1 ORDER BY ALL"));
+                List.of("Eng", "Sales"), Arrays.asList("Eng", null)),
+                SelectFormsTests.rows(engine,
+                        "SELECT a.dept, b.dept FROM t a, t b WHERE a.id = 1 ORDER BY ALL"));
         final var result = ok(engine.execute("SELECT dept, upper(dept), upper(dept) FROM t ORDER BY ALL"));
         assertEquals(List.of("dept", "upper", "upper_3"), result.schema().names());
         assertEquals(List.of(List.of("Eng", 1L), List.of("Eng", 2L), List.of("HR", 10L), List.of("Sales", 3L),
-                Arrays.asList(null, 4L)), SelectFormsTests.rows(engine, "SELECT a.dept, b.id FROM t a JOIN t b "
-                + "ON a.id = b.id ORDER BY ALL"));
+                Arrays.asList(null, 4L)),
+                SelectFormsTests.rows(engine, "SELECT a.dept, b.id FROM t a JOIN t b "
+                        + "ON a.id = b.id ORDER BY ALL"));
         assertEquals(List.of(List.of(1L, "Eng", 30L, 1L), List.of(2L, "Eng", 9L, 1L), List.of(3L, "Sales", 100L, 1L),
-                Arrays.asList(4L, null, null, 1L), List.of(10L, "HR", 41L, 1L)), SelectFormsTests.rows(engine,
-                "SELECT *, count(*) c FROM t GROUP BY ALL ORDER BY ALL"));
+                Arrays.asList(4L, null, null, 1L), List.of(10L, "HR", 41L, 1L)),
+                SelectFormsTests.rows(engine,
+                        "SELECT *, count(*) c FROM t GROUP BY ALL ORDER BY ALL"));
         assertEquals(List.of(List.of("Eng", 1L), List.of("HR", 1L), List.of("Sales", 1L), Arrays.asList(null, 1L)),
                 SelectFormsTests.rows(engine, "SELECT dept, (SELECT 1) s FROM t GROUP BY ALL ORDER BY ALL"));
         failsWith(engine.execute("SELECT dept, id FROM t ORDER BY ALL, id"), Kind.UNSUPPORTED,

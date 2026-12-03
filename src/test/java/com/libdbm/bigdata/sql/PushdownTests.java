@@ -1,13 +1,19 @@
 package com.libdbm.bigdata.sql;
 
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.RegisterExtension;
-import org.junit.jupiter.api.io.TempDir;
 import com.libdbm.bigdata.Measured;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.ColumnBounds;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Decimal;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FilterOp;
+import com.libdbm.bigdata.core.FloatColumn;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.StringColumn;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Counters;
 import com.libdbm.bigdata.dataframe.DataFrame;
 import com.libdbm.bigdata.format.csv.CSVOptions;
@@ -27,27 +33,48 @@ import com.libdbm.bigdata.sql.internal.physical.PhysicalFilter;
 import com.libdbm.bigdata.sql.internal.physical.PhysicalHashJoin;
 import com.libdbm.bigdata.sql.internal.physical.PhysicalProjection;
 import com.libdbm.bigdata.sql.internal.physical.PhysicalTableScan;
-import com.libdbm.bigdata.sql.internal.planner.*;
+import com.libdbm.bigdata.sql.internal.planner.Converter;
+import com.libdbm.bigdata.sql.internal.planner.LogicalPlanBuilder;
+import com.libdbm.bigdata.sql.internal.planner.PhysicalPlanBuilder;
+import com.libdbm.bigdata.sql.internal.planner.Pushdown;
+import com.libdbm.bigdata.sql.internal.planner.QueryPlanner;
 import com.libdbm.bigdata.sql.parser.SQLParser;
 import com.libdbm.bigdata.sql.parser.Statement;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.math.BigInteger;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.IntPredicate;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.CTETests.row;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Filter and projection pushdown: pushdown is scoped to its scan and keeps results exact, over CSV (which prunes
@@ -164,10 +191,10 @@ class PushdownTests {
     void testINAndISNULLConvertAndTheRestIsLeftToThePlan() {
         assertEquals(RowFilter.or(List.of(RowFilter.compare("id", FilterOp.EQ, 1L),
                 RowFilter.compare("id", FilterOp.EQ, 3L))), pushed("SELECT * FROM l WHERE id IN (1, 3)").getFirst()
-                .filter());
+                        .filter());
         assertEquals(RowFilter.and(List.of(RowFilter.compare("id", FilterOp.NE, 1L),
                 RowFilter.compare("id", FilterOp.NE, 3L))), pushed("SELECT * FROM l WHERE id NOT IN (1, 3)")
-                .getFirst().filter());
+                        .getFirst().filter());
         assertEquals(RowFilter.nulls("v", false), pushed("SELECT * FROM l WHERE v IS NOT NULL").getFirst().filter());
         // An OR is pushed only when both sides convert; an AND keeps the side that does.
         assertNull(pushed("SELECT * FROM l WHERE v > 1 OR v + 1 > 2").getFirst().filter());
@@ -306,7 +333,7 @@ class PushdownTests {
 
         @Override
         public Stream<Result<Table, ErrorDetails>> batches(final int size, final List<String> projection,
-                                                           final RowFilter filter) {
+                final RowFilter filter) {
             filters.add(filter);
             projections.add(projection);
             final var kept = table.rows().stream().filter(row -> filter == null || filter.matches(row)).toList();
@@ -340,9 +367,10 @@ class PushdownTests {
             final var parents = IntStream.range(0, 4000).mapToObj(i -> (long) ((i * 7L + 3000) % 4000)).toList();
             final var table = ok(Table.of("f", List.of(ok(IntegerColumn.of("id", DataType.INT64, ids, false)),
                     ok(IntegerColumn.of("a", DataType.INT64, ids, false)),
-                    ok(IntegerColumn.of("parent", DataType.INT64, parents, false))), new Schema(List.of(
-                    Field.of("id", DataType.INT64, false), Field.of("a", DataType.INT64, false),
-                    Field.of("parent", DataType.INT64, false)))));
+                    ok(IntegerColumn.of("parent", DataType.INT64, parents, false))),
+                    new Schema(List.of(
+                            Field.of("id", DataType.INT64, false), Field.of("a", DataType.INT64, false),
+                            Field.of("parent", DataType.INT64, false)))));
             parquet = directory.resolve("f.parquet").toString();
             ok(new ParquetWriter(ParquetOptions.builder().rows(500).build()).write(new LocalStorage(),
                     Location.file(parquet), table));
@@ -401,8 +429,9 @@ class PushdownTests {
             final var ids = IntStream.range(0, 1000).mapToObj(i -> (long) i).toList();
             final var names = IntStream.range(0, 1000).mapToObj(i -> "n" + i).toList();
             final var table = ok(Table.of("t", List.of(ok(IntegerColumn.of("id", DataType.INT32, ids, false)),
-                    ok(StringColumn.of("name", names, false))), new Schema(List.of(
-                    Field.of("id", DataType.INT32, false), Field.of("name", DataType.STRING, false)))));
+                    ok(StringColumn.of("name", names, false))),
+                    new Schema(List.of(
+                            Field.of("id", DataType.INT32, false), Field.of("name", DataType.STRING, false)))));
             path = directory.resolve("d.parquet").toString();
             ok(new ParquetWriter(ParquetOptions.builder().rows(100).build()).write(new LocalStorage(),
                     Location.file(path), table));
@@ -464,8 +493,9 @@ class PushdownTests {
             final var ids = IntStream.range(0, 1000).mapToObj(i -> (long) i).toList();
             final var values = IntStream.range(0, 1000).mapToObj(i -> nulls.test(i) ? null : i * 2L).toList();
             return ok(Table.of("t", List.of(ok(IntegerColumn.of("id", DataType.INT64, ids, false)),
-                    ok(IntegerColumn.of(name, DataType.INT64, values, true))), new Schema(List.of(
-                    Field.of("id", DataType.INT64, false), Field.of(name, DataType.INT64, true)))));
+                    ok(IntegerColumn.of(name, DataType.INT64, values, true))),
+                    new Schema(List.of(
+                            Field.of("id", DataType.INT64, false), Field.of(name, DataType.INT64, true)))));
         }
 
         @BeforeEach
@@ -771,7 +801,8 @@ class PushdownTests {
             final var path = Files.writeString(directory.resolve("zeros.csv"), "f\n-0.0\n1.5\n");
             final var table = ok(ok(DataFrame.read(new LocalStorage(), Location.file(path.toString()),
                     CSVOptions.defaults(), ScanOptions.builder().filter(RowFilter.compare("f", FilterOp.EQ, 0L))
-                            .build())).execute());
+                            .build()))
+                    .execute());
             assertEquals(List.of(-0.0), table.column("f").value().orElseThrow().values());
         }
 
@@ -850,7 +881,8 @@ class PushdownTests {
             for (final var nesting : nestings().entrySet()) {
                 final var plan = new LogicalPlan.Projection(new LogicalPlan.Scan("l", null, schema),
                         List.of(nesting.getValue().apply(new LogicalExpression.Column("v", null, DataType.INT64,
-                                true))), List.of("x"));
+                                true))),
+                        List.of("x"));
                 assertEquals(List.of("v"), scans(Pushdown.projection(plan)).getFirst().projection(),
                         nesting.getKey());
             }

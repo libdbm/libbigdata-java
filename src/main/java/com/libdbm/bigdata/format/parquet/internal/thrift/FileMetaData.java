@@ -17,7 +17,7 @@ import java.util.List;
  * @param orders   the column orders, one per leaf, or null
  */
 public record FileMetaData(int version, List<SchemaElement> schema, long rows, List<RowGroup> groups,
-                           List<KeyValue> metadata, String creator, List<ColumnOrder> orders) implements Struct {
+        List<KeyValue> metadata, String creator, List<ColumnOrder> orders) implements Struct {
 
     /**
      * Read the struct; a footer without one of its required fields is {@link Malformed} (CORRUPT).

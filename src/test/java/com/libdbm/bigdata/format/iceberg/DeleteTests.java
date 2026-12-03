@@ -1,25 +1,36 @@
 package com.libdbm.bigdata.format.iceberg;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.BoolColumn;
+import com.libdbm.bigdata.core.Conversions;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Backoff;
 import com.libdbm.bigdata.core.internal.Columns;
 import com.libdbm.bigdata.format.avro.AvroOptions;
 import com.libdbm.bigdata.format.avro.AvroReader;
 import com.libdbm.bigdata.format.avro.AvroWriter;
-import com.libdbm.bigdata.format.iceberg.internal.*;
+import com.libdbm.bigdata.format.iceberg.internal.Deletes;
+import com.libdbm.bigdata.format.iceberg.internal.Manifests;
+import com.libdbm.bigdata.format.iceberg.internal.Plan;
 import com.libdbm.bigdata.format.iceberg.internal.Plan.Entry;
 import com.libdbm.bigdata.format.iceberg.internal.Plan.Manifest;
+import com.libdbm.bigdata.format.iceberg.internal.Planner;
+import com.libdbm.bigdata.format.iceberg.internal.Transform;
 import com.libdbm.bigdata.scan.Mutations;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Storage;
 import com.libdbm.bigdata.util.JSON;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -27,17 +38,32 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalLong;
+import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiFunction;
 import java.util.function.LongFunction;
 import java.util.stream.LongStream;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.format.iceberg.Handmade.table;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link IcebergMutations#delete}, both strategies: merge-on-read, copy-on-write, and copy-on-write over a file of
@@ -61,8 +87,9 @@ class DeleteTests {
     static Table rows(final long... ids) {
         final var values = LongStream.of(ids).boxed().toList();
         return table(List.of(Field.of("id", DataType.INT64, false), Field.of("name", DataType.STRING, true),
-                Field.of("p", DataType.INT64, false)), List.of(values, values.stream().map(id -> "n" + id).toList(),
-                values.stream().map(id -> id % 3).toList()));
+                Field.of("p", DataType.INT64, false)),
+                List.of(values, values.stream().map(id -> "n" + id).toList(),
+                        values.stream().map(id -> id % 3).toList()));
     }
 
     /**
@@ -260,13 +287,13 @@ class DeleteTests {
         return new IcebergBackend() {
             @Override
             public Result<Optional<IcebergMetadata>, ErrorDetails> current(final Storage storage,
-                                                                           final Location root, final boolean oversized) {
+                    final Location root, final boolean oversized) {
                 return inner.current(storage, root, oversized);
             }
 
             @Override
             public Result<Long, ErrorDetails> commit(final Storage storage, final Location root,
-                                                     final IcebergBackend.Build build, final boolean oversized) {
+                    final IcebergBackend.Build build, final boolean oversized) {
                 if (calls.getAndIncrement() < races) {
                     race.run();
                 }
@@ -427,8 +454,10 @@ class DeleteTests {
                 List.of(LongStream.range(0, uuids.size()).boxed().toList(), uuids)));
         // As another engine declares it: a uuid column, bucketed.
         Tables.patch(path, metadata -> {
-            @SuppressWarnings("unchecked") final var schemas = (List<Map<String, Object>>) metadata.get("schemas");
-            @SuppressWarnings("unchecked") final var fields = (List<Map<String, Object>>) schemas.getFirst().get("fields");
+            @SuppressWarnings("unchecked")
+            final var schemas = (List<Map<String, Object>>) metadata.get("schemas");
+            @SuppressWarnings("unchecked")
+            final var fields = (List<Map<String, Object>>) schemas.getFirst().get("fields");
             fields.get(1).put("type", "uuid");
         });
         Tables.respec(path, List.of(List.of("u", "bucket[4]", "u_bucket")));

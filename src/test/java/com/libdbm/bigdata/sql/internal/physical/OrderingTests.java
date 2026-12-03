@@ -1,25 +1,38 @@
 package com.libdbm.bigdata.sql.internal.physical;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Internals;
 import com.libdbm.bigdata.sql.EngineOptions;
 import com.libdbm.bigdata.sql.SQLEngine;
 import com.libdbm.bigdata.sql.internal.Kernels;
 import com.libdbm.bigdata.sql.internal.expression.PhysicalColumnExpression;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The path the sort keys take. A key column of integers of any width,
@@ -98,7 +111,7 @@ class OrderingTests {
      * The choices {@code operator} notes while {@code sql} runs on {@code engine}, and its result.
      */
     private static List<Choice> choices(final SQLEngine engine, final String sql, final String operator,
-                                        final List<Table> out) {
+            final List<Table> out) {
         return Choice.watch(() -> out.add(ok(engine.execute(sql)))).stream()
                 .filter(choice -> choice.operator().equals(operator)).toList();
     }
@@ -114,7 +127,7 @@ class OrderingTests {
      * The boxed order of row {@code a} of {@code x} and row {@code b} of {@code y} under {@code key}.
      */
     private static int reference(final PhysicalSort.Key key, final Column x, final int a, final Column y,
-                                 final int b) {
+            final int b) {
         final var l = x.value(a);
         final var r = y.value(b);
         if (l == null || r == null) {
@@ -129,7 +142,7 @@ class OrderingTests {
         for (final var type : TYPES) {
             final var table = typed(type);
             try (var fast = ok(SQLEngine.open(EngineOptions.unbounded()));
-                 var slow = ok(SQLEngine.open(EngineOptions.unbounded()))) {
+                    var slow = ok(SQLEngine.open(EngineOptions.unbounded()))) {
                 ok(fast.register("t", table));
                 ok(slow.register("t", boxed(table)));
                 for (final var order : List.of("k ASC NULLS LAST, rn DESC", "k DESC NULLS FIRST, rn",
@@ -342,7 +355,8 @@ class OrderingTests {
         final var access = Internals.access();
         final var random = new Random(223);
         final var stems = List.of("", "a", "abcdefgh", "abcdefghi", "abcdefgh\0", "abcdefg\0x", "/usr/local/lib/x",
-                "/usr/local/lib/y", "/usr/local/lib/xx", "é", "😀", "aé😀", "z", "abcdefghabcdefgh1", "abcdefghabcdefgh2");
+                "/usr/local/lib/y", "/usr/local/lib/xx", "é", "😀", "aé😀", "z", "abcdefghabcdefgh1",
+                "abcdefghabcdefgh2");
         final var expression = new PhysicalColumnExpression("k", DataType.INT64, null, null, null, null);
         for (final var n : new int[]{2, 63, 64, 65, 500, 5000}) {
             for (final var common : List.of("", "/data/2026/")) {
@@ -398,7 +412,7 @@ class OrderingTests {
         for (final var type : TYPES) {
             final var table = typed(type);
             try (var fast = ok(SQLEngine.open(EngineOptions.unbounded()));
-                 var slow = ok(SQLEngine.open(EngineOptions.unbounded()))) {
+                    var slow = ok(SQLEngine.open(EngineOptions.unbounded()))) {
                 ok(fast.register("t", table));
                 ok(slow.register("t", boxed(table)));
                 final var sql = "SELECT rn FROM t ORDER BY k DESC NULLS LAST, rn LIMIT 37";
@@ -418,7 +432,7 @@ class OrderingTests {
             final var table = typed(type);
             try (var fast = ok(SQLEngine.open(EngineOptions.builder().threshold(4096).directory(directory)
                     .build()));
-                 var slow = ok(SQLEngine.open(EngineOptions.unbounded()))) {
+                    var slow = ok(SQLEngine.open(EngineOptions.unbounded()))) {
                 ok(fast.register("t", table));
                 ok(slow.register("t", boxed(table)));
                 final var sql = "SELECT rn FROM t ORDER BY k ASC NULLS FIRST, rn DESC";
@@ -456,7 +470,7 @@ class OrderingTests {
             final var sql = "SELECT rn FROM t ORDER BY " + order;
             try (var spilled = ok(SQLEngine.open(EngineOptions.builder().threshold(4096).directory(directory)
                     .build()));
-                 var memory = ok(SQLEngine.open(EngineOptions.unbounded()))) {
+                    var memory = ok(SQLEngine.open(EngineOptions.unbounded()))) {
                 ok(spilled.register("t", table));
                 ok(memory.register("t", table));
                 final var out = new ArrayList<Table>();
@@ -474,7 +488,7 @@ class OrderingTests {
         for (final var type : TYPES) {
             final var table = typed(type);
             try (var fast = ok(SQLEngine.open(EngineOptions.unbounded()));
-                 var slow = ok(SQLEngine.open(EngineOptions.unbounded()))) {
+                    var slow = ok(SQLEngine.open(EngineOptions.unbounded()))) {
                 ok(fast.register("t", table));
                 ok(slow.register("t", boxed(table)));
                 final var sql = "SELECT rn, RANK() OVER (PARTITION BY k ORDER BY k) AS r, "

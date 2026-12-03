@@ -48,8 +48,8 @@ public record ErrorDetails(Kind kind, String message, Object cause) {
             case FileAlreadyExistsException exists -> new ErrorDetails(Kind.IO, describe(exists), cause);
             case IOException io -> new ErrorDetails(Kind.IO, describe(io), cause);
             case TimeoutException timeout -> new ErrorDetails(Kind.TIMEOUT, describe(timeout), cause);
-            case UnsupportedOperationException unsupported ->
-                    new ErrorDetails(Kind.UNSUPPORTED, describe(unsupported), cause);
+            case UnsupportedOperationException unsupported -> new ErrorDetails(Kind.UNSUPPORTED, describe(unsupported),
+                    cause);
             default -> new ErrorDetails(fallback, describe(cause), cause);
         };
     }

@@ -202,7 +202,7 @@ final class Feed {
      * Appends the next window of {@code page}, at least {@link #LEAST} values.
      */
     private void window(final Window page, final int want, final List<Object> window, final Ints levels,
-                        final Ints depths) {
+            final Ints depths) {
         final var size = (int) Math.min(page.left, Math.max(want, LEAST));
         if (defined.length < size) {
             defined = new int[size];

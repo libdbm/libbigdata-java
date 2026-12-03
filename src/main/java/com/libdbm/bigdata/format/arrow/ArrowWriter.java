@@ -1,9 +1,12 @@
 package com.libdbm.bigdata.format.arrow;
 
-import com.libdbm.compress.lz4.LZ4Codec;
-import com.libdbm.compress.zstd.ZSTDCodec;
-import com.libdbm.compress.zstd.ZSTDOptions;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Encodings;
 import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.format.arrow.internal.Encoder;
@@ -15,6 +18,9 @@ import com.libdbm.bigdata.format.arrow.internal.Messages.Slice;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Output;
 import com.libdbm.bigdata.storage.Storage;
+import com.libdbm.compress.lz4.LZ4Codec;
+import com.libdbm.compress.zstd.ZSTDCodec;
+import com.libdbm.compress.zstd.ZSTDOptions;
 
 import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
@@ -72,7 +78,7 @@ public final class ArrowWriter {
     // One RecordBatch message written to out, which starts at offset in the file, its buffers compressed with
     // compression. Returns its footer block.
     private static Block batch(final ByteArrayOutputStream out, final long offset, final List<Field> fields,
-                               final Table batch, final ArrowCompression compression) {
+            final Table batch, final ArrowCompression compression) {
         Malformed.unwrap(Encodings.paired(batch));
         final var codec = switch (compression) {
             case NONE -> null;
@@ -128,7 +134,7 @@ public final class ArrowWriter {
      * also for no tables and no schema, or a table whose schema differs
      */
     public Result<Void, ErrorDetails> write(final Storage storage, final Location location, final Schema schema,
-                                            final Stream<Result<Table, ErrorDetails>> batches) {
+            final Stream<Result<Table, ErrorDetails>> batches) {
         Objects.requireNonNull(storage, "storage");
         Objects.requireNonNull(location, "location");
         Objects.requireNonNull(batches, "batches");
@@ -138,7 +144,7 @@ public final class ArrowWriter {
             if (!checked.ok()) {
                 return checked;
             }
-            for (final var iterator = batches.iterator(); iterator.hasNext(); ) {
+            for (final var iterator = batches.iterator(); iterator.hasNext();) {
                 final var batch = iterator.next();
                 if (!(batch instanceof Ok<Table, ErrorDetails>(var table))) {
                     if (sink[0] != null) {
@@ -298,7 +304,7 @@ public final class ArrowWriter {
         private boolean failed;
 
         Open(final Storage storage, final Location location, final Schema schema, final byte[] head,
-             final ArrowOptions options) {
+                final ArrowOptions options) {
             this.storage = storage;
             this.location = location;
             this.schema = schema;

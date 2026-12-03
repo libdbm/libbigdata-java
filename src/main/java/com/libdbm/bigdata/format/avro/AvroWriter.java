@@ -1,6 +1,11 @@
 package com.libdbm.bigdata.format.avro;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.format.avro.internal.Blocks;
 import com.libdbm.bigdata.format.avro.internal.Encoder;
@@ -63,7 +68,7 @@ public final class AvroWriter {
      * @return Ok once the file is visible and durable, or the failure
      */
     public Result<Void, ErrorDetails> write(final Storage storage, final Location location, final String schema,
-                                            final List<? extends Map<String, ?>> records) {
+            final List<? extends Map<String, ?>> records) {
         Objects.requireNonNull(storage, "storage");
         Objects.requireNonNull(location, "location");
         final var made = bytes(schema, records);
@@ -114,7 +119,7 @@ public final class AvroWriter {
      * also for no tables and no schema, or a table whose schema differs
      */
     public Result<Void, ErrorDetails> write(final Storage storage, final Location location, final Schema schema,
-                                            final Stream<Result<Table, ErrorDetails>> batches) {
+            final Stream<Result<Table, ErrorDetails>> batches) {
         Objects.requireNonNull(storage, "storage");
         Objects.requireNonNull(location, "location");
         Objects.requireNonNull(batches, "batches");
@@ -124,7 +129,7 @@ public final class AvroWriter {
             if (!checked.ok()) {
                 return checked;
             }
-            for (final var iterator = batches.iterator(); iterator.hasNext(); ) {
+            for (final var iterator = batches.iterator(); iterator.hasNext();) {
                 final var batch = iterator.next();
                 if (!(batch instanceof Ok<Table, ErrorDetails>(var table))) {
                     if (sink[0] != null) {
@@ -300,7 +305,7 @@ public final class AvroWriter {
         private boolean abandoned;
 
         Open(final Storage storage, final Location location, final Schema schema, final byte[] head,
-             final Encoder encoder, final byte[] sync, final AvroOptions options) {
+                final Encoder encoder, final byte[] sync, final AvroOptions options) {
             this.storage = storage;
             this.location = location;
             this.schema = schema;

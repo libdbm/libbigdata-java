@@ -112,10 +112,10 @@ public sealed interface Statement {
      *                   for none
      */
     record Select(boolean distinct, List<Item> items, List<Relation> from, Expression where, List<Expression> groups,
-                  Expression having, List<Order> orders, Expression limit, Expression offset, boolean percent,
-                  List<Operation> operations, List<CTE> ctes, Map<String, Expression.Window> windows,
-                  Expression qualify,
-                  List<Expression> distinctOn) implements Statement {
+            Expression having, List<Order> orders, Expression limit, Expression offset, boolean percent,
+            List<Operation> operations, List<CTE> ctes, Map<String, Expression.Window> windows,
+            Expression qualify,
+            List<Expression> distinctOn) implements Statement {
 
         /**
          * Copies the lists.
@@ -166,10 +166,10 @@ public sealed interface Statement {
          * @param qualify    the QUALIFY condition; null for none
          */
         public Select(final boolean distinct, final List<Item> items, final List<Relation> from,
-                      final Expression where, final List<Expression> groups, final Expression having,
-                      final List<Order> orders, final Expression limit, final Expression offset, final boolean percent,
-                      final List<Operation> operations, final List<CTE> ctes, final Map<String, Expression.Window> windows,
-                      final Expression qualify) {
+                final Expression where, final List<Expression> groups, final Expression having,
+                final List<Order> orders, final Expression limit, final Expression offset, final boolean percent,
+                final List<Operation> operations, final List<CTE> ctes, final Map<String, Expression.Window> windows,
+                final Expression qualify) {
             this(distinct, items, from, where, groups, having, orders, limit, offset, percent, operations, ctes,
                     windows, qualify, List.of());
         }
@@ -299,7 +299,7 @@ public sealed interface Statement {
      * @param query      the query whose rows are inserted, a {@link Select} or {@link Query}; null for VALUES
      */
     record Insert(String target, boolean registered, List<String> columns, List<List<Expression>> rows,
-                  Statement query) implements Statement {
+            Statement query) implements Statement {
 
         /**
          * Checks the target and copies the lists.
@@ -328,7 +328,7 @@ public sealed interface Statement {
      * @param where       the condition; null for every row
      */
     record Update(String target, boolean registered, String alias, List<Assignment> assignments,
-                  List<Relation> from, Expression where) implements Statement {
+            List<Relation> from, Expression where) implements Statement {
 
         /**
          * Checks the target and copies the lists.
@@ -415,10 +415,10 @@ public sealed interface Statement {
      *                    table's name; null for a subquery without an alias
      */
     record Merge(String target, boolean registered, String source, Select query, List<String> keys,
-                 List<String> sourceKeys, boolean updateAll, boolean delete, boolean insert,
-                 List<Assignment> assignments,
-                 Expression condition, List<String> columns, List<Expression> values, String targetName,
-                 String sourceName) implements Statement {
+            List<String> sourceKeys, boolean updateAll, boolean delete, boolean insert,
+            List<Assignment> assignments,
+            Expression condition, List<String> columns, List<Expression> values, String targetName,
+            String sourceName) implements Statement {
 
         /**
          * Checks the target and names, and copies the lists.
@@ -461,7 +461,7 @@ public sealed interface Statement {
      * @param ifNotExists whether {@code IF NOT EXISTS}
      */
     record CreateView(String name, List<String> columns, List<CTE> ctes, Select select, boolean orReplace,
-                      boolean ifNotExists) implements Statement {
+            boolean ifNotExists) implements Statement {
 
         /**
          * Checks the name and query, and copies the lists.
@@ -511,7 +511,7 @@ public sealed interface Statement {
      * @param ifNotExists whether {@code IF NOT EXISTS}
      */
     record CreateTable(String name, Statement query, List<Definition> columns, boolean orReplace,
-                       boolean ifNotExists) implements Statement {
+            boolean ifNotExists) implements Statement {
 
         /**
          * Checks the name and copies the columns.

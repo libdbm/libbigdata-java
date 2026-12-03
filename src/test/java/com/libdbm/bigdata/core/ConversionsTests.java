@@ -8,7 +8,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Tests {@link Conversions}, against expected values captured from a reference implementation's conversions.
@@ -95,7 +99,8 @@ class ConversionsTests {
             }
         }
         assertEquals(Kind.INVALID, Conversions.bytes(BigInteger.valueOf(32768), 2, false).error().kind());
-        assertArrayEquals(new byte[]{(byte) 0xff, (byte) 0xfe}, Conversions.bytes(BigInteger.valueOf(-2), 2, false).value());
+        assertArrayEquals(new byte[]{(byte) 0xff, (byte) 0xfe},
+                Conversions.bytes(BigInteger.valueOf(-2), 2, false).value());
     }
 
     @Test

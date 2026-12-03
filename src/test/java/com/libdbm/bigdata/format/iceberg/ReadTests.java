@@ -1,30 +1,44 @@
 package com.libdbm.bigdata.format.iceberg;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FilterOp;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.format.iceberg.internal.Paths;
 import com.libdbm.bigdata.format.iceberg.internal.Plan;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.LongStream;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static com.libdbm.bigdata.format.iceberg.Handmade.table;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The reader's paths over tables written here: spec conformance, a scan exceeding its plan entries cap, nested reads
@@ -276,7 +290,8 @@ class ReadTests {
             final var next = Tables.next(path);
             final var text = read(Tables.latest(path));
             write(next, text.replace("\"format-version\":2", "\"format-version\":3"));
-            assertEquals(List.of(1L), ok(READER.read(STORAGE, root, WHOLE)).column("id").value().orElseThrow().values());
+            assertEquals(List.of(1L),
+                    ok(READER.read(STORAGE, root, WHOLE)).column("id").value().orElseThrow().values());
             write(Tables.next(path), text.replace("\"format-version\":2", "\"format-version\":4"));
             final var error = failsWith(READER.read(STORAGE, root, WHOLE), Kind.UNSUPPORTED);
             assertTrue(error.message().contains("format-version 4"), error.message());

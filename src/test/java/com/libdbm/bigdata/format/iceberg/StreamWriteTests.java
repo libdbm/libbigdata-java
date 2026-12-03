@@ -1,31 +1,52 @@
 package com.libdbm.bigdata.format.iceberg;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.format.avro.AvroOptions;
 import com.libdbm.bigdata.format.iceberg.internal.Manifests;
 import com.libdbm.bigdata.format.iceberg.internal.Plan.DataFile;
 import com.libdbm.bigdata.format.iceberg.internal.Plan.Summary;
 import com.libdbm.bigdata.format.parquet.ParquetOptions;
 import com.libdbm.bigdata.scan.ScanOptions;
-import com.libdbm.bigdata.storage.*;
+import com.libdbm.bigdata.storage.Fault;
+import com.libdbm.bigdata.storage.LocalStorage;
+import com.libdbm.bigdata.storage.Location;
+import com.libdbm.bigdata.storage.MemoryStorage;
+import com.libdbm.bigdata.storage.Storage;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.format.iceberg.Handmade.table;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The streamed write, {@code IcebergWriter.write(storage, root, schema, batches)}: a stream equal to the whole-table
@@ -258,8 +279,8 @@ class StreamWriteTests {
         final var stats = new AtomicInteger();
         final Fault fault = (operation, location) -> operation == Fault.Operation.STAT
                 && location.name().endsWith(".parquet") && stats.incrementAndGet() == 2
-                ? Optional.of(new Fault.Injection(new ErrorDetails(Kind.IO, "injected"), false))
-                : Optional.empty();
+                        ? Optional.of(new Fault.Injection(new ErrorDetails(Kind.IO, "injected"), false))
+                        : Optional.empty();
         storage = new MemoryStorage(fault);
         failsWith(writer(List.of("zone")).write(storage, root, ZONED, batches(zoned(0, 8), 3)), Kind.IO,
                 "injected");
@@ -288,7 +309,7 @@ class StreamWriteTests {
         final var other = table(List.of(Field.of("id", DataType.INT64, false)), List.of(List.of(9L)));
         failsWith(writer(List.of()).write(storage, root, ZONED, Stream.concat(batches(zoned(0, 4), 2),
                 Stream.of(Result.ok(other)))), Kind.SCHEMA, "An Iceberg write batch's schema does not match the "
-                + "schema of the write");
+                        + "schema of the write");
         assertEquals(0, parquets());
     }
 
@@ -299,9 +320,9 @@ class StreamWriteTests {
         final var schema = new Schema(List.of(Field.of("id", DataType.INT64, false)));
         failsWith(writer(List.of()).write(storage, root, schema, Stream.of(table(schema.fields(), List.of(List.of(
                 1L)))).map(batch -> {
-            read.set(true);
-            return Result.ok(batch);
-        })), Kind.SCHEMA, "Iceberg append schema mismatch on " + root);
+                    read.set(true);
+                    return Result.ok(batch);
+                })), Kind.SCHEMA, "Iceberg append schema mismatch on " + root);
         assertFalse(read.get());
     }
 
@@ -312,7 +333,7 @@ class StreamWriteTests {
                 List.of(List.of(1L, 2L)))));
         failsWith(new IcebergWriter(DEFAULTS).write(storage, root, NULLABLE, Stream.of(only(3L, 4L), only(5L),
                 only(6L, null, 7L))), Kind.INVALID, "Iceberg NOT NULL constraint violated on " + root + ": 1 row(s) "
-                + "hold a null in required column \"id\": no data was committed");
+                        + "hold a null in required column \"id\": no data was committed");
         assertEquals(1, parquets());
         assertEquals(1L, ok(new IcebergWriter(DEFAULTS).write(storage, root, NULLABLE, Stream.of(only(3L, 4L),
                 only(5L)))));
@@ -328,7 +349,7 @@ class StreamWriteTests {
         // the nullable column may hold a NULL.
         failsWith(new IcebergWriter(DEFAULTS).write(storage, root, NULLABLE, racing(() -> ok(overwrite.write(storage,
                 root, required)))), Kind.CONFLICT, "Iceberg write aborted on " + root + ": a concurrent commit "
-                + "changed the table's required columns since this write checked its rows (retry the write)");
+                        + "changed the table's required columns since this write checked its rows (retry the write)");
         assertEquals(1L, ok(READER.metadata(storage, root)).version());
         assertEquals(2, parquets());
         // A concurrent commit leaving the required columns as they were does not abort the write.

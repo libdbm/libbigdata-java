@@ -1,8 +1,14 @@
 package com.libdbm.bigdata.format.arrow;
 
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Err;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Limits;
 import com.libdbm.bigdata.format.arrow.internal.Encoder;
 import com.libdbm.bigdata.format.arrow.internal.Flat;
@@ -11,6 +17,9 @@ import com.libdbm.bigdata.format.arrow.internal.Messages;
 import com.libdbm.bigdata.format.arrow.internal.Messages.Block;
 import com.libdbm.bigdata.format.arrow.internal.Messages.Node;
 import com.libdbm.bigdata.format.arrow.internal.Messages.Slice;
+import com.libdbm.bigdata.scan.ScanOptions;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayOutputStream;
 import java.math.BigInteger;
@@ -24,9 +33,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.LongStream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 /**
  * The file format in memory: {@link ArrowWriter#bytes} and {@link ArrowReader#read(byte[])}, with the handling of
@@ -52,7 +65,7 @@ class FileTests {
 
     // A file of one batch whose columns are the given nodes and buffers over body, written as the writer frames it.
     private static byte[] crafted(final List<Field> fields, final long rows, final List<Node> nodes,
-                                  final List<Slice> slices, final byte[] body) {
+            final List<Slice> slices, final byte[] body) {
         final var out = new ByteArrayOutputStream();
         out.writeBytes(Frames.head());
         Frames.message(out, Messages.schema(fields), new byte[0]);
@@ -92,7 +105,7 @@ class FileTests {
                 Field.nested("st", DataType.STRUCT, List.of(Field.of("a", DataType.INT64, true),
                         Field.of("z", DataType.STRING, true))),
                 Field.nested("m", DataType.MAP, List.of(Field.nested("key_value", DataType.STRUCT,
-                                List.of(Field.of("key", DataType.STRING, false), Field.of("value", DataType.INT64, true)))
+                        List.of(Field.of("key", DataType.STRING, false), Field.of("value", DataType.INT64, true)))
                         .withNullable(false))));
         final var columns = List.of(column("n", DataType.NULL, null, null, null),
                 column("b", DataType.BOOLEAN, true, null, false), column("i8", DataType.INT8, -128L, null, 127L),
@@ -219,7 +232,20 @@ class FileTests {
         out.writeBytes(Frames.head());
         final var metadata = Frames.message(out, Messages.schema(fields), new byte[0]);
         out.writeBytes(Frames.tail(Messages.footer(fields, List.of(new Block(8, metadata, 0)))));
-        failsWith(READER.read(out.toByteArray()), Kind.CORRUPT, "Expected a RecordBatch message at block offset 8");
+        failsWith(READER.read(out.toByteArray()), Kind.CORRUPT,
+                "Expected a RecordBatch message in a record batch block");
+    }
+
+    @Test
+    void testABlockPastTheDefaultCapIsLimit() {
+        // A footer block declaring a 1.5 GB body: the default cap refuses it before its bytes are read.
+        final var fields = List.of(Field.of("a", DataType.INT64, true));
+        final var out = new ByteArrayOutputStream();
+        out.writeBytes(Frames.head());
+        out.writeBytes(Frames.tail(Messages.footer(fields, List.of(new Block(8, 8, 1_500_000_000L)))));
+        failsWith(READER.read(out.toByteArray()), Kind.LIMIT, "exceeds maxBytes=" + (1L << 30));
+        failsWith(READER.read(out.toByteArray(), ScanOptions.builder().maxRows(null).maxBytes(null).build()),
+                Kind.CORRUPT, "exceed the");
     }
 
     @Test
@@ -317,8 +343,10 @@ class FileTests {
                     final var at = i;
                     try {
                         if (READER.read(corrupt) instanceof Err<Table, ErrorDetails>(var error)) {
-                            // A flipped type code can name a real but unsupported type.
-                            assertTrue(error.kind() == Kind.CORRUPT || error.kind() == Kind.UNSUPPORTED,
+                            // A flipped type code can name a real but unsupported type, and a flipped length a
+                            // block past the default cap.
+                            assertTrue(error.kind() == Kind.CORRUPT || error.kind() == Kind.UNSUPPORTED
+                                    || error.kind() == Kind.LIMIT,
                                     () -> "byte " + at + " set to " + value + ": " + error);
                         }
                     } catch (final RuntimeException error) {

@@ -1,6 +1,10 @@
 package com.libdbm.bigdata.format.iceberg;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.format.iceberg.internal.Backends;
 import com.libdbm.bigdata.format.iceberg.internal.Cache;
 import com.libdbm.bigdata.scan.Scan;
@@ -8,7 +12,11 @@ import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Storage;
 
-import java.util.*;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.stream.Stream;
 
 /**
@@ -164,7 +172,7 @@ public final class IcebergScan implements Scan {
      */
     @Override
     public Stream<Result<Table, ErrorDetails>> batches(final int size, final List<String> projection,
-                                                       final RowFilter filter) {
+            final RowFilter filter) {
         final RowFilter both;
         if (this.filter == null) {
             both = filter;

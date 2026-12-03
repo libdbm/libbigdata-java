@@ -1,10 +1,25 @@
 package com.libdbm.bigdata.sql.internal.physical;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.scan.Scan;
-import com.libdbm.bigdata.sql.internal.*;
+import com.libdbm.bigdata.sql.internal.Batch;
+import com.libdbm.bigdata.sql.internal.Catalog;
+import com.libdbm.bigdata.sql.internal.Deadline;
+import com.libdbm.bigdata.sql.internal.Operator;
+import com.libdbm.bigdata.sql.internal.PhysicalPlan;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalLong;
 
 /**
  * {@code COUNT(*)} over a file source with no filter, from the source's metadata ({@link Scan#count}), reading no
@@ -87,10 +102,7 @@ public record PhysicalCount(Catalog.Source source, PhysicalPlan fallback) implem
                 return Result.ok(Optional.empty());
             }
             done = true;
-            final var counted = plan.count();
-            if (!(counted instanceof Ok<OptionalLong, ErrorDetails>(var rows))) {
-                return counted.cast();
-            }
+            final var rows = Malformed.unwrap(plan.count());
             if (rows.isEmpty()) {
                 fallback = plan.fallback().execute();
                 return fallback.next();
@@ -98,11 +110,9 @@ public record PhysicalCount(Catalog.Source source, PhysicalPlan fallback) implem
             final var schema = schema();
             final var columns = new ArrayList<Column>(schema.size());
             for (final var field : schema.fields()) {
-                final var column = IntegerColumn.of(field.name(), DataType.INT64, List.of(rows.getAsLong()),
-                        field.nullable());
-                if (!(column instanceof Ok<IntegerColumn, ErrorDetails>(var value))) {
-                    return column.cast();
-                }
+                final var value = Malformed
+                        .unwrap(IntegerColumn.of(field.name(), DataType.INT64, List.of(rows.getAsLong()),
+                                field.nullable()));
                 columns.add(value);
             }
             return Result.ok(Optional.of(new Batch(columns, schema, 1)));

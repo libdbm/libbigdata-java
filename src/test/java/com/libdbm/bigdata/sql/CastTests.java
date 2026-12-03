@@ -1,19 +1,30 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.StringColumn;
+import com.libdbm.bigdata.core.Table;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import com.libdbm.bigdata.core.*;
 
 import java.math.BigInteger;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * CAST: casts and ROUND match DuckDB, the CAST target types, and the cast rules and messages.
@@ -29,9 +40,9 @@ class CastTests {
                 List.of(IntegerColumn.of("n", DataType.INT64, List.of(1L), false).value()),
                 new Schema(List.of(Field.of("n", DataType.INT64, false)))).value()));
         ok(engine.register("u", Table.of("u", List.of(
-                                IntegerColumn.of("a", DataType.INT64, List.of(1L, 2L, 3L, 4L), false).value(),
-                                StringColumn.of("s", List.of("x", "y", "z", "w"), false).value()),
-                        new Schema(List.of(Field.of("a", DataType.INT64, false), Field.of("s", DataType.STRING, false))))
+                IntegerColumn.of("a", DataType.INT64, List.of(1L, 2L, 3L, 4L), false).value(),
+                StringColumn.of("s", List.of("x", "y", "z", "w"), false).value()),
+                new Schema(List.of(Field.of("a", DataType.INT64, false), Field.of("s", DataType.STRING, false))))
                 .value()));
     }
 
@@ -123,8 +134,10 @@ class CastTests {
         assertEquals(2, s.schema().fields().getFirst().scale());
         assertEquals(10, s.schema().fields().getFirst().precision());
         assertEquals(BigInteger.valueOf(12345), s.column("v").value().orElseThrow().value(0));
-        assertEquals(BigInteger.valueOf(150), one("CAST(1.5 AS DECIMAL(10,2))").column("v").value().orElseThrow().value(0));
-        assertEquals(BigInteger.valueOf(700), one("CAST(7 AS DECIMAL(10,2))").column("v").value().orElseThrow().value(0));
+        assertEquals(BigInteger.valueOf(150),
+                one("CAST(1.5 AS DECIMAL(10,2))").column("v").value().orElseThrow().value(0));
+        assertEquals(BigInteger.valueOf(700),
+                one("CAST(7 AS DECIMAL(10,2))").column("v").value().orElseThrow().value(0));
     }
 
     @Test
@@ -285,12 +298,14 @@ class CastTests {
                 DataType.STRING), r.schema().fields().stream().map(Field::type).toList());
         // A timestamp's text is its shortest form.
         assertEquals(Arrays.asList(Instant.parse("2024-01-02T00:00:00Z"), Instant.parse("2024-01-02T10:11:12Z"),
-                        Duration.ofHours(10).plusMinutes(11), "10:11:00", "2024-01-02 10:11:12", "2024-01-02"),
+                Duration.ofHours(10).plusMinutes(11), "10:11:00", "2024-01-02 10:11:12", "2024-01-02"),
                 new ArrayList<>(r.row(0).values()));
         assertEquals(Arrays.asList(Duration.ofHours(10).plusMinutes(11).plusSeconds(12),
-                Instant.parse("2024-01-02T00:00:00Z"), null), new ArrayList<>(row("SELECT "
-                + "CAST(CAST('2024-01-02 10:11:12' AS TIMESTAMP) AS TIME), "
-                + "CAST(CAST('2024-01-02 10:11:12' AS TIMESTAMP) AS DATE), CAST(NULL AS DATE) FROM t").values()));
+                Instant.parse("2024-01-02T00:00:00Z"), null),
+                new ArrayList<>(row("SELECT "
+                        + "CAST(CAST('2024-01-02 10:11:12' AS TIMESTAMP) AS TIME), "
+                        + "CAST(CAST('2024-01-02 10:11:12' AS TIMESTAMP) AS DATE), CAST(NULL AS DATE) FROM t")
+                        .values()));
     }
 
     @Test
@@ -348,9 +363,9 @@ class CastTests {
         void testADateOrTimestampCastToText() {
             assertEquals(List.of(List.of("2024-01-15", "2024-01-15 10:30:00", "2024-01-15 10:30:00.5",
                     "0099-03-04 01:02:03.000123")), JoinTests.values(fixture,
-                    "SELECT CAST(DATE '2024-01-15' AS VARCHAR), CAST(TIMESTAMP '2024-01-15 10:30:00' AS VARCHAR), "
-                            + "CAST(TIMESTAMP '2024-01-15 10:30:00.5' AS VARCHAR), "
-                            + "CAST(TIMESTAMP '0099-03-04 01:02:03.000123' AS VARCHAR)"));
+                            "SELECT CAST(DATE '2024-01-15' AS VARCHAR), CAST(TIMESTAMP '2024-01-15 10:30:00' AS VARCHAR), "
+                                    + "CAST(TIMESTAMP '2024-01-15 10:30:00.5' AS VARCHAR), "
+                                    + "CAST(TIMESTAMP '0099-03-04 01:02:03.000123' AS VARCHAR)"));
         }
 
         @Test
@@ -367,7 +382,7 @@ class CastTests {
         @Test
         void testBinaryAndATimeCastToText() {
             ok(fixture.register("b", ok(Table.of("b", List.of(ok(ListColumn.of("x", DataType.BINARY,
-                            List.of(new byte[]{1, 'a', (byte) 0xff, '\\', '\''}), false))),
+                    List.of(new byte[]{1, 'a', (byte) 0xff, '\\', '\''}), false))),
                     new Schema(List.of(Field.of("x", DataType.BINARY, false)))))));
             assertEquals(List.of(List.of("\\x01a\\xFF\\x5C\\x27", "\\x01a\\xFF\\x5C\\x27b", "10:30:00.000123")),
                     JoinTests.values(fixture, "SELECT CAST(x AS VARCHAR), CONCAT(x, 'b'), "
@@ -434,11 +449,12 @@ class CastTests {
         @Test
         void testATimestampIsWrittenInItsShortestForm() {
             assertEquals(List.of("2024-01-15 10:30:00.5", "2024-01-15 10:30:00", "2024-01-15 10:30:00.5",
-                    "2024-01-15 00:00:00", "2024-01-15 10:30:00.123456"), texts("SELECT CAST(TIMESTAMP "
-                    + "'2024-01-15 10:30:00.50' AS VARCHAR), CAST(TIMESTAMP '2024-01-15 10:30:00' AS VARCHAR), "
-                    + "CAST(CAST('2024-01-15 10:30:00.5' AS TIMESTAMP) AS VARCHAR), "
-                    + "CAST(CAST(DATE '2024-01-15' AS TIMESTAMP) AS VARCHAR), "
-                    + "CAST(TIMESTAMP '2024-01-15 10:30:00.123456' AS VARCHAR)"));
+                    "2024-01-15 00:00:00", "2024-01-15 10:30:00.123456"),
+                    texts("SELECT CAST(TIMESTAMP "
+                            + "'2024-01-15 10:30:00.50' AS VARCHAR), CAST(TIMESTAMP '2024-01-15 10:30:00' AS VARCHAR), "
+                            + "CAST(CAST('2024-01-15 10:30:00.5' AS TIMESTAMP) AS VARCHAR), "
+                            + "CAST(CAST(DATE '2024-01-15' AS TIMESTAMP) AS VARCHAR), "
+                            + "CAST(TIMESTAMP '2024-01-15 10:30:00.123456' AS VARCHAR)"));
             final var schema = ok(engine.execute("SELECT TIMESTAMP '2024-01-15 10:30:00.50' AS a, "
                     + "CAST('2024-01-15' AS TIMESTAMP) AS b, CAST('2024-01-15' AS TIMESTAMP(3)) AS c")).schema();
             assertEquals(Arrays.asList(null, null, null), schema.fields().stream().map(Field::precision).toList());
@@ -448,11 +464,12 @@ class CastTests {
         void testACASTToANamedPrecisionRoundsHalfAwayFromZero() {
             // Rounded, as DuckDB and PostgreSQL round.
             assertEquals(List.of("2024-01-15 10:30:00.5", "2024-01-15 10:30:00.124", "2024-01-15 10:30:01",
-                    "1969-12-31 23:59:59.999"), texts("SELECT "
-                    + "CAST(CAST(TIMESTAMP '2024-01-15 10:30:00.5' AS TIMESTAMP(3)) AS VARCHAR), "
-                    + "CAST(CAST(TIMESTAMP '2024-01-15 10:30:00.1235' AS TIMESTAMP(3)) AS VARCHAR), "
-                    + "CAST(CAST(TIMESTAMP '2024-01-15 10:30:00.5' AS TIMESTAMP(0)) AS VARCHAR), "
-                    + "CAST(CAST(TIMESTAMP '1969-12-31 23:59:59.9994' AS TIMESTAMP(3)) AS VARCHAR)"));
+                    "1969-12-31 23:59:59.999"),
+                    texts("SELECT "
+                            + "CAST(CAST(TIMESTAMP '2024-01-15 10:30:00.5' AS TIMESTAMP(3)) AS VARCHAR), "
+                            + "CAST(CAST(TIMESTAMP '2024-01-15 10:30:00.1235' AS TIMESTAMP(3)) AS VARCHAR), "
+                            + "CAST(CAST(TIMESTAMP '2024-01-15 10:30:00.5' AS TIMESTAMP(0)) AS VARCHAR), "
+                            + "CAST(CAST(TIMESTAMP '1969-12-31 23:59:59.9994' AS TIMESTAMP(3)) AS VARCHAR)"));
             assertEquals(List.of(Instant.parse("2024-01-15T10:30:01Z")),
                     texts("SELECT CAST(TIMESTAMP '2024-01-15 10:30:00.5' AS TIMESTAMP(0))"));
         }
@@ -470,7 +487,7 @@ class CastTests {
         @Test
         void testAColumnIsWrittenInTheShortestFormWhateverItsField() {
             ok(engine.register("ts", ok(Table.of("ts", List.of(ok(ListColumn.of("x", DataType.TIMESTAMP,
-                            List.of(Instant.parse("2024-01-15T10:30:00.500Z")), false))),
+                    List.of(Instant.parse("2024-01-15T10:30:00.500Z")), false))),
                     new Schema(List.of(Field.of("x", DataType.TIMESTAMP, false)))))));
             assertEquals(List.of("2024-01-15 10:30:00.5"), texts("SELECT CAST(x AS VARCHAR) FROM ts"));
         }

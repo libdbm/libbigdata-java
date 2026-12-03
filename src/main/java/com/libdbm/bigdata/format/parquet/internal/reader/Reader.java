@@ -1,23 +1,65 @@
 package com.libdbm.bigdata.format.parquet.internal.reader;
 
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.core.internal.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.ColumnBounds;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Err;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FilterOp;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.core.internal.Bloom;
+import com.libdbm.bigdata.core.internal.Counters;
+import com.libdbm.bigdata.core.internal.Ending;
+import com.libdbm.bigdata.core.internal.Limits;
+import com.libdbm.bigdata.core.internal.Malformed;
+import com.libdbm.bigdata.core.internal.Profile;
 import com.libdbm.bigdata.format.parquet.ParquetOptions;
 import com.libdbm.bigdata.format.parquet.internal.Bounds;
 import com.libdbm.bigdata.format.parquet.internal.schema.Converter;
 import com.libdbm.bigdata.format.parquet.internal.schema.Layout;
 import com.libdbm.bigdata.format.parquet.internal.schema.Leaf;
 import com.libdbm.bigdata.format.parquet.internal.schema.Tree;
-import com.libdbm.bigdata.format.parquet.internal.thrift.*;
+import com.libdbm.bigdata.format.parquet.internal.thrift.ColumnIndex;
+import com.libdbm.bigdata.format.parquet.internal.thrift.CompactReader;
+import com.libdbm.bigdata.format.parquet.internal.thrift.FileMetaData;
+import com.libdbm.bigdata.format.parquet.internal.thrift.OffsetIndex;
+import com.libdbm.bigdata.format.parquet.internal.thrift.Repetition;
+import com.libdbm.bigdata.format.parquet.internal.thrift.RowGroup;
+import com.libdbm.bigdata.format.parquet.internal.thrift.SchemaElement;
+import com.libdbm.bigdata.format.parquet.internal.thrift.Statistics;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.Input;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Storage;
 
-import java.util.*;
-import java.util.concurrent.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalLong;
+import java.util.Set;
+import java.util.Spliterator;
+import java.util.Spliterators;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.function.BiFunction;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 
@@ -120,7 +162,7 @@ public final class Reader {
      * tail, which serves them the same way. A null {@code budget} is one of this read alone.
      */
     private Reader(final Input input, final Parsed parsed, final ParquetOptions options,
-                   final ScanOptions scan, final Budget budget) {
+            final ScanOptions scan, final Budget budget) {
         this(input, parsed, options, scan, budget, null);
     }
 
@@ -128,7 +170,7 @@ public final class Reader {
      * As the other constructor, a read of the rows {@code chosen} keeps of a group, or of every row for null.
      */
     private Reader(final Input input, final Parsed parsed, final ParquetOptions options,
-                   final ScanOptions scan, final Budget budget, final Ranges chosen) {
+            final ScanOptions scan, final Budget budget, final Ranges chosen) {
         this.chosen = chosen;
         this.input = input == null ? null : parsed != null ? parsed.tail().on(input) : Tail.of(input);
         this.footer = parsed != null ? parsed.footer() : parse(this.input);
@@ -228,7 +270,7 @@ public final class Reader {
      * it is malformed
      */
     public static <T> Result<T, ErrorDetails> opened(final Storage storage, final Location location,
-                                                     final BiFunction<Input, Parsed, T> plan) {
+            final BiFunction<Input, Parsed, T> plan) {
         final var opened = storage.open(location);
         if (!(opened instanceof Ok<Input, ErrorDetails>(var input))) {
             return opened.cast();
@@ -264,7 +306,7 @@ public final class Reader {
      * reassembled fields its reads carry
      */
     public static Result<Schema, ErrorDetails> schema(final Storage storage, final Location location,
-                                                      final Parsed parsed, final ParquetOptions options, final ScanOptions scan) {
+            final Parsed parsed, final ParquetOptions options, final ScanOptions scan) {
         final var checked = options.check();
         if (!checked.ok()) {
             return checked.cast();
@@ -294,7 +336,7 @@ public final class Reader {
      * @return the table, or the failure
      */
     public static Result<Table, ErrorDetails> read(final Storage storage, final Location location,
-                                                   final Parsed parsed, final ParquetOptions options, final ScanOptions scan) {
+            final Parsed parsed, final ParquetOptions options, final ScanOptions scan) {
         return read(storage, location, parsed, options, scan, null);
     }
 
@@ -311,7 +353,7 @@ public final class Reader {
      * @return the table, or an Err: LIMIT past a cap, and as {@link #schema} fails, or CORRUPT for malformed data
      */
     public static Result<Table, ErrorDetails> read(final Storage storage, final Location location,
-                                                   final Parsed parsed, final ParquetOptions options, final ScanOptions scan, final Budget budget) {
+            final Parsed parsed, final ParquetOptions options, final ScanOptions scan, final Budget budget) {
         final var checked = options.check();
         if (!checked.ok()) {
             return checked.cast();
@@ -337,7 +379,7 @@ public final class Reader {
      * @return the table, or the failure, as the other {@code read} reports it
      */
     public static Result<Table, ErrorDetails> read(final Input input, final Parsed parsed,
-                                                   final ParquetOptions options, final ScanOptions scan, final Budget budget) {
+            final ParquetOptions options, final ScanOptions scan, final Budget budget) {
         try (input) {
             final var checked = options.check();
             if (!checked.ok()) {
@@ -372,7 +414,7 @@ public final class Reader {
             final var unsigned = Converter.unsigned(element);
             out.put(info.name(), !typed ? new ColumnBounds(null, null, null, null, group.rows(), false)
                     : Bounds.of(metadata == null ? null : metadata.statistics(), Converter.type(element),
-                    group.rows(), unsigned == null ? null : unsigned.bits(), element));
+                            group.rows(), unsigned == null ? null : unsigned.bits(), element));
         }
         return out;
     }
@@ -390,7 +432,7 @@ public final class Reader {
      * @return the kept indexes, ascending
      */
     public static List<Integer> kept(final Input input, final Parsed parsed, final ParquetOptions options,
-                                     final RowFilter filter, final Budget budget) {
+            final RowFilter filter, final Budget budget) {
         final var reader = new Reader(input, parsed, options, ScanOptions.builder().filter(filter).build(), budget);
         reader.known();
         final var out = new ArrayList<Integer>();
@@ -419,7 +461,7 @@ public final class Reader {
      * @return the rows
      */
     public static Table group(final Input input, final Parsed parsed, final ParquetOptions options,
-                              final List<String> columns, final int index, final int[] rows, final Budget budget) {
+            final List<String> columns, final int index, final int[] rows, final Budget budget) {
         final var chosen = rows == null ? null : ranges(rows);
         final var reader = new Reader(input, parsed, options, ScanOptions.builder().projection(columns).build(),
                 budget, chosen);
@@ -499,8 +541,10 @@ public final class Reader {
                 bounded = false;
                 continue;
             }
-            @SuppressWarnings("unchecked") final var min = (Comparable<Object>) bounds.min();
-            @SuppressWarnings("unchecked") final var max = (Comparable<Object>) bounds.max();
+            @SuppressWarnings("unchecked")
+            final var min = (Comparable<Object>) bounds.min();
+            @SuppressWarnings("unchecked")
+            final var max = (Comparable<Object>) bounds.max();
             if (low == null || min.compareTo(low) < 0) {
                 low = min;
             }
@@ -528,7 +572,7 @@ public final class Reader {
      * {@code read} reports it
      */
     public static Result<List<Span>, ErrorDetails> spans(final Input input, final Parsed parsed,
-                                                         final ParquetOptions options, final ScanOptions scan, final Budget budget) {
+            final ParquetOptions options, final ScanOptions scan, final Budget budget) {
         try (input) {
             final var checked = options.check();
             if (!checked.ok()) {
@@ -573,7 +617,7 @@ public final class Reader {
      * @return the batches, or the failure
      */
     public static Stream<Result<Table, ErrorDetails>> batches(final Storage storage, final Location location,
-                                                              final Parsed parsed, final ParquetOptions options, final int size, final ScanOptions scan) {
+            final Parsed parsed, final ParquetOptions options, final int size, final ScanOptions scan) {
         return batches(storage, location, parsed, options, size, scan, null);
     }
 
@@ -594,15 +638,15 @@ public final class Reader {
      * the stream with an Err, and options out of range or a size below 1 (INVALID) are its only element
      */
     public static Stream<Result<Table, ErrorDetails>> batches(final Storage storage, final Location location,
-                                                              final Parsed parsed, final ParquetOptions options, final int size, final ScanOptions scan,
-                                                              final Budget budget) {
+            final Parsed parsed, final ParquetOptions options, final int size, final ScanOptions scan,
+            final Budget budget) {
         final var checked = options.check();
         if (!checked.ok()) {
             return Stream.of(checked.cast());
         }
-        if (size < 1) {
-            // Bad caller input is an Err, never thrown.
-            return Stream.of(Result.fail(Kind.INVALID, "The batch size must be at least 1: " + size));
+        final var sized = Limits.batch(size);
+        if (!sized.ok()) {
+            return Stream.of(sized.cast());
         }
         final var opened = storage.open(location);
         if (!(opened instanceof Ok<Input, ErrorDetails>(var input))) {
@@ -627,7 +671,7 @@ public final class Reader {
      * @return the batches, or the failure, as the other {@code batches} reports it
      */
     public static Stream<Result<Table, ErrorDetails>> batches(final Input input, final Parsed parsed,
-                                                              final ParquetOptions options, final int size, final ScanOptions scan, final Budget budget) {
+            final ParquetOptions options, final int size, final ScanOptions scan, final Budget budget) {
         return spans(input, parsed, options, size, scan, budget).map(Reader::rows);
     }
 
@@ -655,15 +699,16 @@ public final class Reader {
      * @return the batches, or the failure, as {@code batches} reports it
      */
     public static Stream<Result<Span, ErrorDetails>> spans(final Input input, final Parsed parsed,
-                                                           final ParquetOptions options, final int size, final ScanOptions scan, final Budget budget) {
+            final ParquetOptions options, final int size, final ScanOptions scan, final Budget budget) {
         final var checked = options.check();
         if (!checked.ok()) {
             input.close();
             return Stream.of(checked.cast());
         }
-        if (size < 1) {
+        final var sized = Limits.batch(size);
+        if (!sized.ok()) {
             input.close();
-            return Stream.of(Result.fail(Kind.INVALID, "The batch size must be at least 1: " + size));
+            return Stream.of(sized.cast());
         }
         final var reader = Malformed.capture(() -> {
             final var made = new Reader(input, parsed, options, scan, budget);
@@ -674,9 +719,10 @@ public final class Reader {
             input.close();
             return Stream.of(reader.cast());
         }
-        final var batches = opener.new Batches(size);
+        final var parts = opener.new Batches(size);
+        final var batches = Ending.of(parts, parts::close);
         return StreamSupport.stream(Spliterators.spliteratorUnknownSize(batches, Spliterator.ORDERED), false)
-                .onClose(batches::close);
+                .onClose(batches::release);
     }
 
     /**
@@ -882,7 +928,7 @@ public final class Reader {
      * Each chunk's filter is read once a group, into {@code filters}.
      */
     private boolean absent(final RowFilter part, final List<Groups.Info> columns, final Map<String, Integer> positions,
-                           final Map<Integer, Optional<Bloom>> filters) {
+            final Map<Integer, Optional<Bloom>> filters) {
         return switch (part) {
             case RowFilter.Compare(var column, var operation, var value) when operation == FilterOp.EQ -> {
                 final var index = positions.get(key(column));
@@ -945,19 +991,19 @@ public final class Reader {
         for (final var entry : offsets.entrySet()) {
             final var pages = entry.getValue().pages();
             final var passed = new HashMap<Long, Integer>();
-            var reads = new Ranges(new long[0], new long[0]);
+            final var reads = new Ranges.Builder();
+            final var firsts = pages.stream().mapToLong(page -> page.first()).toArray();
+            final var held = kept.pages(firsts, group.rows());
             for (var i = 0; i < pages.size(); i++) {
-                final var from = pages.get(i).first();
-                final var to = i + 1 < pages.size() ? pages.get(i + 1).first() : group.rows();
-                if (kept.overlaps(from, to)) {
-                    reads = reads.or(new Ranges(new long[]{from}, new long[]{to}));
+                if (held[i]) {
+                    reads.add(firsts[i], i + 1 < pages.size() ? firsts[i + 1] : group.rows());
                 } else {
                     passed.put(pages.get(i).offset(), pages.get(i).size());
                 }
             }
             final var name = columns.get(entry.getKey()).name();
             skipped.put(name, passed);
-            read.put(name, reads);
+            read.put(name, reads.build());
         }
         return new Pruned(kept, skipped, read);
     }
@@ -967,7 +1013,7 @@ public final class Reader {
      * an AND the rows every part may, an OR those any part may.
      */
     private Ranges ranges(final RowFilter part, final List<Groups.Info> columns, final Map<String, Integer> positions,
-                          final Map<Integer, OffsetIndex> offsets, final long rows) {
+            final Map<Integer, OffsetIndex> offsets, final long rows) {
         return switch (part) {
             case RowFilter.And(var parts) -> {
                 var out = Ranges.all(rows);
@@ -993,7 +1039,7 @@ public final class Reader {
      * The rows whose pages of {@code name} may match {@code part}, a comparison or NULL test on that column.
      */
     private Ranges column(final RowFilter part, final String name, final List<Groups.Info> columns,
-                          final Map<String, Integer> positions, final Map<Integer, OffsetIndex> offsets, final long rows) {
+            final Map<String, Integer> positions, final Map<Integer, OffsetIndex> offsets, final long rows) {
         final var index = positions.get(key(name));
         final var orders = footer.orders();
         if (index == null || orders != null && index < orders.size() && !orders.get(index).typed()) {
@@ -1022,7 +1068,7 @@ public final class Reader {
         final var type = types == null ? Converter.type(info.element())
                 : types.getOrDefault(name, Converter.type(info.element()));
         final var unsigned = Converter.unsigned(info.element());
-        var out = new Ranges(new long[0], new long[0]);
+        final var out = new Ranges.Builder();
         for (var i = 0; i < pages.size(); i++) {
             final var from = pages.get(i).first();
             final var to = i + 1 < pages.size() ? pages.get(i + 1).first() : rows;
@@ -1034,10 +1080,10 @@ public final class Reader {
             final var bounds = Bounds.of(stats, type, to - from, unsigned == null ? null : unsigned.bits(),
                     info.element());
             if (part.keep(Map.of(name, bounds))) {
-                out = out.or(new Ranges(new long[]{from}, new long[]{to}));
+                out.add(from, to);
             }
         }
-        return out;
+        return out.build();
     }
 
     /**
@@ -1439,77 +1485,47 @@ public final class Reader {
      * about one page of each column, never a whole row group; a group's declared {@code total_byte_size} decides
      * nothing.
      */
-    private final class Batches implements Iterator<Result<Span, ErrorDetails>> {
+    private final class Batches implements Supplier<Span> {
 
         private final int size;
         private int from;
         private Part part;
-        private Result<Span, ErrorDetails> next;
-        private boolean done;
-        private boolean closed;
 
         Batches(final int size) {
             this.size = size;
         }
 
-        @Override
-        public boolean hasNext() {
-            if (next == null && !done) {
-                next = advance();
-                if (next == null || !next.ok()) {
-                    done = true;
-                    close();
-                }
-            }
-            return next != null;
-        }
-
-        @Override
-        public Result<Span, ErrorDetails> next() {
-            if (!hasNext()) {
-                throw new NoSuchElementException();
-            }
-            final var out = next;
-            next = null;
-            return out;
-        }
-
         /**
-         * The next batch, a failure, or null at the end.
+         * The next batch, or null at the end.
          */
-        private Result<Span, ErrorDetails> advance() {
-            final var result = Malformed.capture(() -> {
-                while (true) {
-                    if (part == null) {
-                        final var group = kept(from);
-                        if (group < 0) {
-                            return null;
-                        }
-                        from = group + 1;
-                        part = new Part(group, size);
+        @Override
+        public Span get() {
+            while (true) {
+                if (part == null) {
+                    final var group = kept(from);
+                    if (group < 0) {
+                        return null;
                     }
-                    final var table = part.next();
-                    if (table != null) {
-                        return table;
-                    }
-                    part = null;
+                    from = group + 1;
+                    part = new Part(group, size);
                 }
-            });
-            return result.ok() && result.value() == null ? null : result;
+                final var table = part.next();
+                if (table != null) {
+                    return table;
+                }
+                part = null;
+            }
         }
 
         /**
-         * Gives back the open group's buffers and closes the file, once.
+         * Gives back the open group's buffers and closes the file; {@link Ending} runs it once.
          */
         void close() {
-            if (!closed) {
-                closed = true;
-                if (part != null) {
-                    part.close();
-                    part = null;
-                }
-                input.close();
+            if (part != null) {
+                part.close();
+                part = null;
             }
+            input.close();
         }
     }
 }

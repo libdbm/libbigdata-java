@@ -1,6 +1,10 @@
 package com.libdbm.bigdata.format.parquet.internal.reader;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Err;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.core.internal.Checksums;
 import com.libdbm.bigdata.core.internal.Counters;
 import com.libdbm.bigdata.core.internal.Malformed;
@@ -86,6 +90,11 @@ public final class Pages {
     private boolean taken;
 
     /**
+     * Whether the chunk's use of its merged block has ended.
+     */
+    private boolean released;
+
+    /**
      * The pages of the chunk of {@code size} bytes at {@code offset}.
      *
      * @param input  the file
@@ -96,7 +105,7 @@ public final class Pages {
      * @param cap    the most bytes a page may hold, compressed and decompressed
      */
     public Pages(final Input input, final long offset, final long size, final CompressionCodec codec,
-                 final boolean verify, final long cap) {
+            final boolean verify, final long cap) {
         this(input, offset, size, codec, verify, cap, new Budget(cap));
     }
 
@@ -113,7 +122,7 @@ public final class Pages {
      * @param budget the bytes the whole-chunk buffers of the read may hold at once
      */
     Pages(final Input input, final long offset, final long size, final CompressionCodec codec, final boolean verify,
-          final long cap, final Budget budget) {
+            final long cap, final Budget budget) {
         this(input, offset, size, codec, verify, cap, budget, Map.of());
     }
 
@@ -132,7 +141,7 @@ public final class Pages {
      *                states them, by its file offset
      */
     public Pages(final Input input, final long offset, final long size, final CompressionCodec codec,
-                 final boolean verify, final long cap, final Budget budget, final Map<Long, Integer> skipped) {
+            final boolean verify, final long cap, final Budget budget, final Map<Long, Integer> skipped) {
         this.skipped = skipped;
         this.input = input;
         this.offset = offset;
@@ -175,6 +184,14 @@ public final class Pages {
             return;
         }
         loaded = true;
+        if (input instanceof Blocks blocks) {
+            final var slice = blocks.slice(offset, size);
+            if (slice != null) {
+                chunk = slice.bytes();
+                base = slice.base();
+                return;
+            }
+        }
         if (input instanceof Tail tail && tail.holds(offset, size)) {
             chunk = tail.bytes();
             base = tail.index(offset);
@@ -194,13 +211,17 @@ public final class Pages {
     }
 
     /**
-     * Drops the chunk's buffer and gives its bytes back to the budget, once.
+     * Drops the chunk's buffer and gives its bytes back to the budget, once, and ends its use of its merged block.
      */
     public void close() {
         chunk = null;
         if (taken) {
             taken = false;
             budget.give(size);
+        }
+        if (!released && input instanceof Blocks blocks) {
+            released = true;
+            blocks.release(offset);
         }
     }
 

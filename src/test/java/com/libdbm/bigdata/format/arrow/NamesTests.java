@@ -1,10 +1,10 @@
 package com.libdbm.bigdata.format.arrow;
 
-import org.junit.jupiter.api.Test;
 import com.libdbm.bigdata.core.Field;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
+import org.junit.jupiter.api.Test;
 
 import java.net.URISyntaxException;
 import java.nio.file.Path;
@@ -12,8 +12,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * An Arrow schema that repeats a top-level name reads it renamed as DuckDB renames it, compared ignoring case

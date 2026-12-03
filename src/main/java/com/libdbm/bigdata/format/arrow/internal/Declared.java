@@ -19,7 +19,7 @@ import java.util.List;
  * @param encoding the field's dictionary encoding, or null when its batches hold its values
  */
 public record Declared(Field field, int code, int width, int unit, boolean signed, List<Declared> children,
-                       Encoding encoding) {
+        Encoding encoding) {
 
     /**
      * The {@code Null} type code.
@@ -149,7 +149,7 @@ public record Declared(Field field, int code, int width, int unit, boolean signe
      * @param children the parsed children, copied
      */
     public Declared(final Field field, final int code, final int width, final int unit, final boolean signed,
-                    final List<Declared> children) {
+            final List<Declared> children) {
         this(field, code, width, unit, signed, children, null);
     }
 

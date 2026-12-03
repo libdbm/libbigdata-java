@@ -101,7 +101,7 @@ public record LocalCatalog(Location registry) {
      * taken
      */
     public <T> Result<T, ErrorDetails> guarded(final String key,
-                                               final Function<CatalogTransaction, Result<T, ErrorDetails>> body) {
+            final Function<CatalogTransaction, Result<T, ErrorDetails>> body) {
         return Locks.lock(lock(key), null, () -> {
             // Heal a lost Windows swap first, so a missing file is not read as a fresh, empty registry.
             final var snapshot = Locks.lock(lock(), null, this::healed);

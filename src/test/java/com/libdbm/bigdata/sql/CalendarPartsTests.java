@@ -1,16 +1,16 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.Interval;
+import com.libdbm.bigdata.core.Kind;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import com.libdbm.bigdata.core.Interval;
-import com.libdbm.bigdata.core.Kind;
 
 import java.time.Instant;
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.Results.failsWith;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * Calendar parts: interval normalization, DuckDB's part names and aliases, decade to julian,
@@ -60,10 +60,11 @@ class CalendarPartsTests {
                         + "date_part('century', DATE '0100-01-01'), "
                         + "date_part('century', DATE '0101-01-01')"));
         assertEquals(List.of(List.of(Instant.parse("2020-01-01T00:00:00Z"), Instant.parse("2000-01-01T00:00:00Z"),
-                2L, 2L)), JoinTests.values(engine, "SELECT date_trunc('decade', DATE '2024-05-06'), "
-                + "date_trunc('century', DATE '2024-05-06'), "
-                + "date_diff('decade', DATE '2001-01-01', DATE '2024-05-06'), "
-                + "date_part('decade', INTERVAL '25 years')"));
+                2L, 2L)), JoinTests.values(engine,
+                        "SELECT date_trunc('decade', DATE '2024-05-06'), "
+                                + "date_trunc('century', DATE '2024-05-06'), "
+                                + "date_diff('decade', DATE '2001-01-01', DATE '2024-05-06'), "
+                                + "date_part('decade', INTERVAL '25 years')"));
     }
 
     @Test
@@ -88,10 +89,11 @@ class CalendarPartsTests {
     @Test
     void testTheNewPartsBeforeYearOneOnIntervalsAndWhereTheyDoNotApply() {
         assertEquals(List.of(List.of(-2L, -1L, -1L, Instant.parse("0000-01-01T00:00:00Z"),
-                Instant.parse("-0010-01-01T00:00:00Z"))), JoinTests.values(engine, "SELECT date_part('millennium', "
-                + "DATE '-1001-05-06'), date_part('century', DATE '-0001-05-06'), date_part('decade', "
-                + "DATE '-0015-05-06'), date_trunc('millennium', DATE '-0015-05-06'), date_trunc('decade', "
-                + "DATE '-0015-05-06')"));
+                Instant.parse("-0010-01-01T00:00:00Z"))), JoinTests.values(engine,
+                        "SELECT date_part('millennium', "
+                                + "DATE '-1001-05-06'), date_part('century', DATE '-0001-05-06'), date_part('decade', "
+                                + "DATE '-0015-05-06'), date_trunc('millennium', DATE '-0015-05-06'), date_trunc('decade', "
+                                + "DATE '-0015-05-06')"));
         assertEquals(List.of(List.of(2L, 1L, 2440587.75, 202053L)), JoinTests.values(engine, "SELECT "
                 + "date_diff('millennium', DATE '-0001-01-01', DATE '2024-05-06'), date_diff('century', "
                 + "DATE '1999-01-01', DATE '2024-05-06'), date_part('julian', TIMESTAMP '1969-12-31 18:00:00'), "
@@ -105,8 +107,9 @@ class CalendarPartsTests {
                 + "INTERVAL '-14 months'), date_part('quarter', INTERVAL '-7 months'), date_part('microsecond', "
                 + "INTERVAL '-90.5 seconds'), date_part('millennium', INTERVAL '25000 years')"));
         assertEquals(List.of(List.of(new Interval(14_760, 0, 5_002L), new Interval(0, 0, 60_000_000L),
-                new Interval(24_000, 0, 0))), JoinTests.values(engine, "SELECT CAST('2 centuries 1 millennium "
-                + "3 decs 5 ms 2 us' AS INTERVAL), INTERVAL '1 m', INTERVAL '2 mils'"));
+                new Interval(24_000, 0, 0))), JoinTests.values(engine,
+                        "SELECT CAST('2 centuries 1 millennium "
+                                + "3 decs 5 ms 2 us' AS INTERVAL), INTERVAL '1 m', INTERVAL '2 mils'"));
         failsWith(engine.execute("SELECT date_trunc('decade', INTERVAL '1 day')"), Kind.INVALID,
                 "DATE_TRUNC takes a DATE, TIMESTAMP or TIME, not interval");
         failsWith(engine.execute("SELECT date_part('week', INTERVAL '1 day')"), Kind.INVALID,

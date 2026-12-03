@@ -72,14 +72,24 @@ CONFLICT, INDETERMINATE, UNSUPPORTED); no public method declares a checked excep
 
 `ParquetFile` opens a Parquet file once and reads its row groups by index: each group's first row, row count and
 column bounds, the groups a `RowFilter` can match, and the named columns of a group, or of chosen rows of it through
-the page index. It is safe to read from many threads. `ParquetOptions.metadata` writes the caller's key/value pairs into the
+the page index. It is safe to read from many threads. Every Parquet read reads a row group's column chunks in merged ranges:
+chunks at most `ParquetOptions.gap` apart (64 KiB by default; -1 reads each by itself), and together at most
+`ParquetOptions.span` (64 MiB) and the page cap, are one storage read, so a row group of adjacent columns costs one
+request on object storage. `ParquetOptions.metadata` writes the caller's key/value pairs into the
 footer, after the writer's own; `ParquetFile.metadata()` reads them back.
 
 `IcebergWriter.append` registers Parquet files that already exist in an Iceberg table, where they are: each file's
 footer gives its manifest entry (rows, size, value and NULL counts, bounds). The files' columns must match the table's
 by name and type, and their field ids, when they carry them, must be the table's; a table given files with no ids
-keeps a name mapping. A partitioned table takes each file's identity partition values. `IcebergOptions.summary` adds
+keeps a name mapping. A partitioned table takes each file's identity partition values. `IcebergWriter.replace` is
+the commit of a compaction: it replaces live data files with Parquet files the caller wrote holding their rows, in one
+`replace` snapshot, dropping the position delete files that apply only to the removed files. It is decided against
+the snapshot the caller read the files at: built on a newer head when only appends landed since, CONFLICT otherwise,
+so a concurrent delete is never undone. Spark, pyiceberg and DuckDB read the result. `IcebergOptions.summary` adds
 the caller's properties, such as a watermark, to the summary of every snapshot the writer commits.
+`IcebergOptions.sort` records the table's sort order (identity transforms on top-level columns, each ascending or
+descending with its NULL order) as the default at every commit, reusing an equal order the table has; rows are written
+in the order given, not sorted.
 
 `DeltaLog.commit` commits `txn` actions (`DeltaLog.Transaction`), which an idempotent writer reads to skip a batch it
 already wrote, and `domainMetadata` actions (`DeltaLog.Domain`), which keep an application's state apart from the
@@ -107,6 +117,10 @@ Compression comes from libcompress: Snappy, ZSTD, GZIP, deflate and LZ4; Brotli 
 ## Storage
 
 - Local files, with commits made durable and a sandbox of mounts; in-memory storage for tests and staging.
+- A cap on the file channels local storage holds open, 256 unless `new LocalStorage(durable, handles)` names
+  another: past it, the least recently used idle channel is closed and its input opens the file again at its next
+  read, refusing a file renamed over since (CONFLICT) or deleted (MISSING). With no cap (0), an input keeps its
+  channel until closed.
 - S3 and compatible stores: SigV4 signing, virtual-hosted and path-style addressing, multipart uploads, retries under a
   budget and an overall deadline, and rotating credentials.
 

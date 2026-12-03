@@ -5,7 +5,11 @@ import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Ok;
 import com.libdbm.bigdata.core.Result;
 
-import java.util.*;
+import java.util.ArrayDeque;
+import java.util.Iterator;
+import java.util.NoSuchElementException;
+import java.util.Spliterator;
+import java.util.Spliterators;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 
@@ -24,7 +28,7 @@ public final class Lines {
      * Lazy: closing the returned stream closes {@code chunks}.
      */
     public static Stream<Result<Line, ErrorDetails>> split(final Stream<String> chunks, final int max,
-                                                           final String label) {
+            final String label) {
         final var splitter = new Splitter(chunks.iterator(), max, label);
         return StreamSupport.stream(Spliterators.spliteratorUnknownSize(splitter, Spliterator.ORDERED), false)
                 .onClose(chunks::close);
@@ -34,7 +38,7 @@ public final class Lines {
      * As {@link #split}, without the terminators.
      */
     public static Stream<Result<String, ErrorDetails>> capped(final Stream<String> chunks, final int max,
-                                                              final String label) {
+            final String label) {
         return split(chunks, max, label).map(line -> line instanceof Ok<Line, ErrorDetails>(var value)
                 ? Result.ok(value.text()) : line.cast());
     }

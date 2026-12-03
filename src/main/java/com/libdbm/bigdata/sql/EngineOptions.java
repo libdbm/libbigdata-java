@@ -51,11 +51,11 @@ import java.util.Objects;
  *                             backend that reads and commits a table through a catalog
  */
 public record EngineOptions(List<Mount> mounts, boolean external, boolean readOnly, Duration lock, long threshold,
-                            Path directory, Long maxOutputRows, Long memory, Long maxSpillBytes,
-                            Long maxMaterializedRows,
-                            Long maxMaterializedBytes, boolean uncapped, boolean strict, Duration timeout,
-                            Long maxJoinPairs,
-                            Long maxRecursion, Clock clock, Formats formats, Context context) {
+        Path directory, Long maxOutputRows, Long memory, Long maxSpillBytes,
+        Long maxMaterializedRows,
+        Long maxMaterializedBytes, boolean uncapped, boolean strict, Duration timeout,
+        Long maxJoinPairs,
+        Long maxRecursion, Clock clock, Formats formats, Context context) {
 
     /**
      * The default spill threshold, 256 MiB.

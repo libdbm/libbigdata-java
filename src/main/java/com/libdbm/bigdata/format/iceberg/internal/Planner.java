@@ -1,6 +1,11 @@
 package com.libdbm.bigdata.format.iceberg.internal;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Conversions;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
 import com.libdbm.bigdata.core.internal.Counters;
 import com.libdbm.bigdata.core.internal.Key;
 import com.libdbm.bigdata.core.internal.Limits;
@@ -16,7 +21,20 @@ import com.libdbm.bigdata.util.JSON;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.NavigableSet;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -58,7 +76,7 @@ public final class Planner {
      *                   {@link Schemas#defaults} fail
      */
     public static Selection bind(final Map<String, Object> json, final Long id, final Instant asOf,
-                                 final String table) {
+            final String table) {
         final var snapshot = select(json, id, asOf, table);
         final var definition = definition(json, snapshot.orElse(null), id != null || asOf != null, table);
         // A fixed[16] field the table property lists is an INTERVAL.
@@ -84,7 +102,7 @@ public final class Planner {
      *                   {@code snapshots} or {@code snapshot-log}, or as {@link Metadata#snapshot} fails
      */
     public static Optional<Map<String, Object>> select(final Map<String, Object> json, final Long id,
-                                                       final Instant asOf, final String table) {
+            final Instant asOf, final String table) {
         final var snapshots = Metadata.objects(json, "snapshots", table);
         if (snapshots.isEmpty()) {
             return Optional.empty();
@@ -93,8 +111,8 @@ public final class Planner {
             // An expired snapshot is the ordinary way to land here, so the message names the id and what is left.
             return Optional.of(find(snapshots, id).orElseThrow(() -> missing("Iceberg table " + table
                     + " has no snapshot " + id + " (it may have been expired); available: " + snapshots.stream()
-                    .map(snapshot -> String.valueOf(snapshot.get("snapshot-id")))
-                    .collect(Collectors.joining(", ")))));
+                            .map(snapshot -> String.valueOf(snapshot.get("snapshot-id")))
+                            .collect(Collectors.joining(", ")))));
         }
         if (asOf != null) {
             final var log = Metadata.objects(json, "snapshot-log", table);
@@ -145,7 +163,7 @@ public final class Planner {
      * @throws Malformed CORRUPT for a dangling {@code schema-id} or {@code current-schema-id}, or no schema
      */
     public static Map<String, Object> definition(final Map<String, Object> json, final Map<String, Object> snapshot,
-                                                 final boolean travel, final String table) {
+            final boolean travel, final String table) {
         final var own = Metadata.schema(json, snapshot, table);
         return travel ? own : Metadata.schema(json, table);
     }
@@ -270,7 +288,7 @@ public final class Planner {
      *                   {@link #bind}, {@link Paths.Home#place} and the manifest reads fail
      */
     public static Scan plan(final Storage storage, final Location root, final IcebergMetadata metadata,
-                            final IcebergOptions options, final RowFilter filter) {
+            final IcebergOptions options, final RowFilter filter) {
         return plan(storage, root, metadata, options, filter, Limits.BYTES);
     }
 
@@ -288,7 +306,7 @@ public final class Planner {
      * @throws Malformed LIMIT past {@code bytes}, or as the other {@code plan} fails
      */
     public static Scan plan(final Storage storage, final Location root, final IcebergMetadata metadata,
-                            final IcebergOptions options, final RowFilter filter, final long bytes) {
+            final IcebergOptions options, final RowFilter filter, final long bytes) {
         return plan(storage, root, metadata, options, filter, bytes, null);
     }
 
@@ -307,12 +325,12 @@ public final class Planner {
      * @throws Malformed as the other {@code plan} fails
      */
     public static Scan plan(final Storage storage, final Location root, final IcebergMetadata metadata,
-                            final IcebergOptions options, final RowFilter filter, final Cache cache) {
+            final IcebergOptions options, final RowFilter filter, final Cache cache) {
         return plan(storage, root, metadata, options, filter, Limits.BYTES, cache);
     }
 
     private static Scan plan(final Storage storage, final Location root, final IcebergMetadata metadata,
-                             final IcebergOptions options, final RowFilter filter, final long bytes, final Cache cache) {
+            final IcebergOptions options, final RowFilter filter, final long bytes, final Cache cache) {
         final var table = root.toString();
         final var json = metadata.json();
         final var version = Metadata.format(json, table);
@@ -353,7 +371,7 @@ public final class Planner {
             }
             final var list = home.place(path);
             try (var records = Manifests.list(storage, home.opened(list), options.avro())) {
-                for (final var iterator = records.iterator(); iterator.hasNext(); ) {
+                for (final var iterator = records.iterator(); iterator.hasNext();) {
                     final var manifest = iterator.next();
                     count.add();
                     if (filter != null && manifest.content() == Plan.DATA && !Pruning.summaries(
@@ -377,7 +395,7 @@ public final class Planner {
         for (final var listed : manifests) {
             final var spec = listed.manifest().spec();
             try (var entries = entries(storage, home, listed, options)) {
-                for (final var iterator = entries.iterator(); iterator.hasNext(); ) {
+                for (final var iterator = entries.iterator(); iterator.hasNext();) {
                     final var entry = uuid(iterator.next(), keyed.getOrDefault(spec, Set.of()), listed.location());
                     if (entry.status() == Plan.DELETED) {
                         continue;
@@ -489,7 +507,7 @@ public final class Planner {
      * read, as the manifests' {@code first_row_id} are, and not needed to read the rows.
      */
     private static void lineage(final Map<String, Object> json, final Map<String, Object> snapshot,
-                                final String table) {
+            final String table) {
         if (!counted(json.get("next-row-id"))) {
             throw Metadata.malformed("next-row-id", table);
         }
@@ -507,7 +525,7 @@ public final class Planner {
      * there, with a cache), each read counted ({@link Counters#manifest()}).
      */
     private static Stream<Entry> entries(final Storage storage, final Paths.Home home, final Listed listed,
-                                         final IcebergOptions options) {
+            final IcebergOptions options) {
         final Supplier<Stream<Entry>> read = () -> {
             Counters.manifest();
             return Manifests.entries(storage, home.opened(listed.location()), options.avro(),
@@ -528,7 +546,7 @@ public final class Planner {
      * every delete record, matching everything, so it is corrupt; so is an id the schema lacks.
      */
     private static Equality equality(final Location path, final List<Integer> ids, final Map<Integer, String> names,
-                                     final long sequence, final Key part) {
+            final long sequence, final Key part) {
         if (ids == null || ids.isEmpty()) {
             throw Malformed.corrupt("Iceberg equality-delete file " + path + " declares no equality_ids; it must "
                     + "name at least one field (corrupt delete file)");
@@ -583,7 +601,7 @@ public final class Planner {
      * partition values a manifest holds as the Iceberg spec's 16 bytes, or as the text older manifests hold.
      */
     private static Map<Integer, Set<String>> keyed(final Map<String, Object> json, final Set<Integer> uuids,
-                                                   final String table) {
+            final String table) {
         final var keyed = new HashMap<Integer, Set<String>>();
         for (final var spec : Specs.specs(json, table)) {
             final var names = spec.fields().stream().filter(field -> "identity".equals(field.transform())
@@ -749,8 +767,8 @@ public final class Planner {
      * @param home       where its paths were placed, and how a file of it is confined as it is opened
      */
     public record Scan(Schema schema, List<File> data, List<File> positions, List<Equality> equalities,
-                       Map<String, Integer> mapping, Map<Integer, List<Pruning.Part>> specs, IcebergMetadata metadata,
-                       Map<String, Object> snapshot, Set<Integer> uuids, Set<Integer> nanos, Paths.Home home) {
+            Map<String, Integer> mapping, Map<Integer, List<Pruning.Part>> specs, IcebergMetadata metadata,
+            Map<String, Object> snapshot, Set<Integer> uuids, Set<Integer> nanos, Paths.Home home) {
 
         /**
          * The scan, its lists and mapping copied.
@@ -804,9 +822,9 @@ public final class Planner {
 
         void add() {
             if (cap != null && ++total > cap) {
-                throw new Malformed(new ErrorDetails(Kind.LIMIT, "Iceberg scan plan exceeds maxPlanEntries=" + cap
+                throw new Malformed(new ErrorDetails(Kind.LIMIT, "Iceberg scan plan exceeds entries=" + cap
                         + " manifest/data/delete records across the snapshot; the table needs compaction (or pass "
-                        + "maxPlanEntries: null to allow it) in " + table));
+                        + "IcebergOptions.builder().entries(null) to allow it) in " + table));
             }
         }
 

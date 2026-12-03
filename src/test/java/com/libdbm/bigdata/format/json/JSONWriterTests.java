@@ -1,17 +1,28 @@
 package com.libdbm.bigdata.format.json;
 
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.core.internal.Columns;
+import com.libdbm.bigdata.format.csv.CSVOptions;
+import com.libdbm.bigdata.format.csv.CSVWriter;
+import com.libdbm.bigdata.scan.ScanOptions;
+import com.libdbm.bigdata.storage.LocalStorage;
+import com.libdbm.bigdata.storage.Location;
+import com.libdbm.bigdata.storage.MemoryStorage;
+import com.libdbm.bigdata.storage.Storage;
+import com.libdbm.bigdata.storage.Stores;
+import com.libdbm.bigdata.util.JSON;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
-import com.libdbm.bigdata.core.*;
-import com.libdbm.bigdata.core.internal.Columns;
-import com.libdbm.bigdata.format.csv.CSVOptions;
-import com.libdbm.bigdata.format.csv.CSVWriter;
-import com.libdbm.bigdata.scan.ScanOptions;
-import com.libdbm.bigdata.storage.*;
-import com.libdbm.bigdata.util.JSON;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -21,10 +32,17 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Tests {@link JSONWriter}: the decimal encoding, JSON values and shapes, bounded and streaming exports, crash-safe
@@ -137,7 +155,7 @@ class JSONWriterTests {
     @Test
     void testWritesBasicJSONArrayFile() throws IOException {
         write(JSONOptions.defaults(), rows(List.of(row("id", 1L, "name", "Alice", "age", 30L),
-                        row("id", 2L, "name", "Bob", "age", 25L), row("id", 3L, "name", "Charlie", "age", 35L))),
+                row("id", 2L, "name", "Bob", "age", 25L), row("id", 3L, "name", "Charlie", "age", 35L))),
                 "output.json");
         final var parsed = parse(Files.readString(directory.resolve("output.json")));
         assertEquals(3, parsed.size());
@@ -174,7 +192,7 @@ class JSONWriterTests {
     @Test
     void testHandlesNullValuesInOutput() throws IOException {
         write(JSONOptions.defaults(), rows(List.of(row("id", 1L, "name", "Alice", "value", 100L),
-                        row("id", 2L, "name", null, "value", 200L), row("id", 3L, "name", "Charlie", "value", null))),
+                row("id", 2L, "name", null, "value", 200L), row("id", 3L, "name", "Charlie", "value", null))),
                 "nulls.json");
         final var parsed = parse(Files.readString(directory.resolve("nulls.json")));
         assertNull(parsed.get(1).get("name"));
@@ -186,9 +204,11 @@ class JSONWriterTests {
         write(JSONOptions.defaults(), rows(List.of(
                 row("id", 1L, "nested", row("key", "value", "num", 42L), "array", List.of(1L, 2L, 3L), "bool", true),
                 row("id", 2L, "nested", row("key", "other", "num", 99L), "array", List.of(4L, 5L, 6L), "bool",
-                        false))), "complex.json");
+                        false))),
+                "complex.json");
         final var parsed = parse(Files.readString(directory.resolve("complex.json")));
-        @SuppressWarnings("unchecked") final var nested = (Map<String, Object>) parsed.getFirst().get("nested");
+        @SuppressWarnings("unchecked")
+        final var nested = (Map<String, Object>) parsed.getFirst().get("nested");
         assertEquals("value", nested.get("key"));
         assertEquals(List.of(1L, 2L, 3L), parsed.getFirst().get("array"));
         assertEquals(false, parsed.get(1).get("bool"));
@@ -396,8 +416,8 @@ class JSONWriterTests {
         final var ts = Field.of("ts", DataType.TIMESTAMP, false);
         final var decimal = Field.of("dec", DataType.DECIMAL, false).withDecimal(10, 2);
         final var table = Table.of("t", List.of(
-                        Columns.of(ts, List.of(Instant.parse("2021-03-15T10:30:15Z"))).value(),
-                        Columns.of(decimal, List.of(BigInteger.valueOf(12345))).value()), new Schema(List.of(ts, decimal)))
+                Columns.of(ts, List.of(Instant.parse("2021-03-15T10:30:15Z"))).value(),
+                Columns.of(decimal, List.of(BigInteger.valueOf(12345))).value()), new Schema(List.of(ts, decimal)))
                 .value();
         final var json = new JSONWriter(JSONOptions.ndjson()).text(table).value();
         // A decimal is an exact JSON number.

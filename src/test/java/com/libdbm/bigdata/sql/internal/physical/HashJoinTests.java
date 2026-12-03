@@ -1,23 +1,28 @@
 package com.libdbm.bigdata.sql.internal.physical;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.sql.EngineOptions;
 import com.libdbm.bigdata.sql.internal.BinaryOperator;
 import com.libdbm.bigdata.sql.internal.Catalog;
 import com.libdbm.bigdata.sql.internal.logical.LogicalExpression;
 import com.libdbm.bigdata.sql.internal.logical.LogicalPlan;
 import com.libdbm.bigdata.sql.internal.planner.QueryPlanner;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * The semi and anti joins of {@link PhysicalHashJoin}, which SQL reaches only through IN and EXISTS subqueries:
@@ -111,7 +116,7 @@ class HashJoinTests {
         final var residual = new LogicalExpression.Binary(equal("t", "u"), BinaryOperator.AND,
                 new LogicalExpression.Binary(column("t", "a"), BinaryOperator.LESS, column("u", "b")));
         failsWith(planner.lower(new LogicalPlan.Join(scan("t"), scan("u"), LogicalPlan.Join.Type.ANTI_NULL_AWARE,
-                        residual, null, null)), Kind.UNSUPPORTED,
+                residual, null, null)), Kind.UNSUPPORTED,
                 "NOT IN with a condition beyond its equality is not supported");
     }
 }

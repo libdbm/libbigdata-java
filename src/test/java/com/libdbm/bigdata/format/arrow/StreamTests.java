@@ -1,10 +1,16 @@
 package com.libdbm.bigdata.format.arrow;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FilterOp;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Limits;
 import com.libdbm.bigdata.format.arrow.internal.Builder;
 import com.libdbm.bigdata.format.arrow.internal.Frames;
@@ -12,6 +18,10 @@ import com.libdbm.bigdata.format.arrow.internal.Messages;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.MemoryStorage;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
@@ -23,9 +33,12 @@ import java.util.List;
 import java.util.stream.LongStream;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The IPC stream format, read and written, the format found by its magic in every entry point: the writer's stream,
@@ -48,8 +61,8 @@ class StreamTests {
         final var names = LongStream.range(0, count).mapToObj(i -> i % 3 == 0 ? null : "n" + i)
                 .map(Object.class::cast).toList();
         return ok(Table.of("t", List.of(ok(IntegerColumn.of("id", DataType.INT64,
-                                LongStream.range(0, count).boxed().toList(), false)),
-                        ok(ListColumn.of("name", DataType.STRING, names, true))),
+                LongStream.range(0, count).boxed().toList(), false)),
+                ok(ListColumn.of("name", DataType.STRING, names, true))),
                 new Schema(List.of(Field.of("id", DataType.INT64, false), Field.of("name", DataType.STRING, true)))));
     }
 
@@ -214,7 +227,8 @@ class StreamTests {
         failsWith(READER.read(storage, AT, ScanOptions.builder().maxRows(3L).build()), Kind.LIMIT, "Arrow stream");
         // A record batch over maxBytes, before it is read.
         final var small = ScanOptions.builder().maxRows(null).maxBytes(64L).build();
-        failsWith(READER.read(storage, AT, small), Kind.LIMIT, "exceeds maxBytes=64; pass maxBytes: null to allow it");
+        failsWith(READER.read(storage, AT, small), Kind.LIMIT,
+                "exceeds maxBytes=64; pass ScanOptions.builder().maxBytes(null)");
         failsWith(drain(READER.batches(storage, AT, 10, small)).getFirst(), Kind.LIMIT, "exceeds maxBytes=64");
         assertEquals(5, ok(READER.read(storage, AT, NONE)).size());
     }

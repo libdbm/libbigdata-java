@@ -4,7 +4,9 @@ import com.libdbm.bigdata.core.ErrorDetails;
 import com.libdbm.bigdata.core.Result;
 
 import java.util.Iterator;
+import java.util.NoSuchElementException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Supplier;
 
 /**
  * An iterator of results that releases what it reads from once it ends: when it has no next element, or has given an
@@ -35,6 +37,45 @@ public final class Ending<T> implements Iterator<Result<T, ErrorDetails>> {
      */
     public static <T> Ending<T> of(final Iterator<Result<T, ErrorDetails>> inner, final Runnable release) {
         return new Ending<>(inner, release);
+    }
+
+    /**
+     * The elements {@code source} gives, one a call, until it gives null or throws {@link Malformed}, whose failure
+     * is the last result; {@code release} runs once it ends.
+     *
+     * @param <T>     the element type
+     * @param source  the next element, or null at the end; it may throw {@code Malformed}
+     * @param release what to release; also run by {@link #release()}, at most once in all
+     * @return the iterator
+     */
+    public static <T> Ending<T> of(final Supplier<T> source, final Runnable release) {
+        return new Ending<>(new Iterator<>() {
+            private Result<T, ErrorDetails> next;
+            private boolean done;
+
+            @Override
+            public boolean hasNext() {
+                if (next == null && !done) {
+                    final var result = Malformed.capture(source);
+                    if (result.ok() && result.value() == null) {
+                        done = true;
+                    } else {
+                        next = result;
+                    }
+                }
+                return next != null;
+            }
+
+            @Override
+            public Result<T, ErrorDetails> next() {
+                if (!hasNext()) {
+                    throw new NoSuchElementException();
+                }
+                final var out = next;
+                next = null;
+                return out;
+            }
+        }, release);
     }
 
     @Override

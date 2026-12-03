@@ -1,12 +1,12 @@
 package com.libdbm.bigdata.format.iceberg;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 import com.libdbm.bigdata.scan.Context;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.util.JSON;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.net.URISyntaxException;
@@ -17,8 +17,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.OptionalLong;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * {@link IcebergScan#rows}, the estimate a join planner orders by: the current
@@ -49,11 +49,14 @@ class RowsTests {
         final var path = copy.resolve("metadata/v4.metadata.json");
         final var text = Files.readString(path);
         final var json = ok(JSON.parse(text));
-        @SuppressWarnings("unchecked") final var metadata = (Map<String, Object>) json;
+        @SuppressWarnings("unchecked")
+        final var metadata = (Map<String, Object>) json;
         for (final var item : (List<?>) metadata.get("snapshots")) {
-            @SuppressWarnings("unchecked") final var snapshot = (Map<String, Object>) item;
+            @SuppressWarnings("unchecked")
+            final var snapshot = (Map<String, Object>) item;
             if (Objects.equals(snapshot.get("snapshot-id"), metadata.get("current-snapshot-id"))) {
-                @SuppressWarnings("unchecked") final var entries = (Map<String, Object>) snapshot.get("summary");
+                @SuppressWarnings("unchecked")
+                final var entries = (Map<String, Object>) snapshot.get("summary");
                 if (value == null) {
                     entries.remove(key);
                 } else {

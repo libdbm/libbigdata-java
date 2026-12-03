@@ -1,9 +1,19 @@
 package com.libdbm.bigdata.sql;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.BoolColumn;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Err;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FloatColumn;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.StringColumn;
+import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.sql.internal.Catalog;
 import com.libdbm.bigdata.sql.internal.MemoryManager;
@@ -14,6 +24,9 @@ import com.libdbm.bigdata.sql.internal.spill.Session;
 import com.libdbm.bigdata.sql.internal.spill.Spill;
 import com.libdbm.bigdata.sql.internal.spill.SpillBudget;
 import com.libdbm.bigdata.sql.parser.SQLParser;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
 import java.io.IOException;
@@ -31,9 +44,11 @@ import java.util.stream.IntStream;
 import java.util.stream.LongStream;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The external sort: spilled ORDER BY (every column type survives the merge, cleanup, cancellation and the
@@ -92,9 +107,10 @@ class SortSpillTests {
         }
         return ok(Table.of("t", List.of(ok(IntegerColumn.of("id", DataType.INT64, id, false)),
                 ok(FloatColumn.of("amount", DataType.FLOAT64, amount, false)), ok(StringColumn.of("cat", cat, false)),
-                ok(FloatColumn.of("score", DataType.FLOAT64, score, true))), new Schema(List.of(
-                Field.of("id", DataType.INT64, false), Field.of("amount", DataType.FLOAT64, false),
-                Field.of("cat", DataType.STRING, false), Field.of("score", DataType.FLOAT64, true)))));
+                ok(FloatColumn.of("score", DataType.FLOAT64, score, true))),
+                new Schema(List.of(
+                        Field.of("id", DataType.INT64, false), Field.of("amount", DataType.FLOAT64, false),
+                        Field.of("cat", DataType.STRING, false), Field.of("score", DataType.FLOAT64, true)))));
     }
 
     /**
@@ -160,7 +176,7 @@ class SortSpillTests {
      */
     static Table budgeted(final int n) {
         return ok(Table.of("t", List.of(ok(IntegerColumn.of("id", DataType.INT64, LongStream.range(0, n)
-                        .map(i -> i * 2654435761L & 0x7fffffff).boxed().toList(), false)), ok(IntegerColumn.of("k",
+                .map(i -> i * 2654435761L & 0x7fffffff).boxed().toList(), false)), ok(IntegerColumn.of("k",
                         DataType.INT64, LongStream.range(0, n).map(i -> i % 50).boxed().toList(), false))),
                 new Schema(List.of(Field.of("id", DataType.INT64, false), Field.of("k", DataType.INT64, false)))));
     }
@@ -234,19 +250,19 @@ class SortSpillTests {
         final var day = Instant.parse("2020-01-01T00:00:00Z");
         final var second = Instant.parse("2021-01-01T00:00:00Z");
         final var table = ok(Table.of("w", List.of(
-                        ok(IntegerColumn.of("id", DataType.INT64, LongStream.range(0, n).boxed().toList(), false)),
-                        ok(IntegerColumn.of("k", DataType.INT64, LongStream.range(0, n).map(i -> i * 7 % 13).boxed()
-                                .toList(), false)),
-                        ok(BoolColumn.of("b", b, true)), ok(FloatColumn.of("f", DataType.FLOAT64, f, true)),
-                        ok(StringColumn.of("s", s, true)),
-                        ok(ListColumn.of("m", DataType.DECIMAL, IntStream.range(0, n)
-                                .mapToObj(i -> BigInteger.valueOf(i * 25L - 900)).toList(), false)),
-                        ok(ListColumn.of("dt", DataType.DATE, IntStream.range(0, n)
-                                .mapToObj(i -> day.plus(Duration.ofDays(i % 400))).toList(), false)),
-                        ok(ListColumn.of("ts", DataType.TIMESTAMP, IntStream.range(0, n)
-                                .mapToObj(i -> second.plusSeconds(i * 37L)).toList(), false)),
-                        ok(ListColumn.of("l", DataType.LIST, IntStream.range(0, n)
-                                .mapToObj(i -> List.of((long) i, (long) (i % 3))).toList(), true))),
+                ok(IntegerColumn.of("id", DataType.INT64, LongStream.range(0, n).boxed().toList(), false)),
+                ok(IntegerColumn.of("k", DataType.INT64, LongStream.range(0, n).map(i -> i * 7 % 13).boxed()
+                        .toList(), false)),
+                ok(BoolColumn.of("b", b, true)), ok(FloatColumn.of("f", DataType.FLOAT64, f, true)),
+                ok(StringColumn.of("s", s, true)),
+                ok(ListColumn.of("m", DataType.DECIMAL, IntStream.range(0, n)
+                        .mapToObj(i -> BigInteger.valueOf(i * 25L - 900)).toList(), false)),
+                ok(ListColumn.of("dt", DataType.DATE, IntStream.range(0, n)
+                        .mapToObj(i -> day.plus(Duration.ofDays(i % 400))).toList(), false)),
+                ok(ListColumn.of("ts", DataType.TIMESTAMP, IntStream.range(0, n)
+                        .mapToObj(i -> second.plusSeconds(i * 37L)).toList(), false)),
+                ok(ListColumn.of("l", DataType.LIST, IntStream.range(0, n)
+                        .mapToObj(i -> List.of((long) i, (long) (i % 3))).toList(), true))),
                 new Schema(List.of(Field.of("id", DataType.INT64, false), Field.of("k", DataType.INT64, false),
                         Field.of("b", DataType.BOOLEAN, true), Field.of("f", DataType.FLOAT64, true),
                         Field.of("s", DataType.STRING, true), Field.decimal("m", 10, 2).withNullable(false),
@@ -288,7 +304,7 @@ class SortSpillTests {
     void testASpilledSortsRunsHoldBatchesOfAtMost8192Rows() throws IOException {
         final var n = 300_000;
         final var table = ok(Table.of("t", List.of(ok(IntegerColumn.of("x", DataType.INT64,
-                        LongStream.range(0, n).map(i -> i * 7919 % n).boxed().toList(), false))),
+                LongStream.range(0, n).map(i -> i * 7919 % n).boxed().toList(), false))),
                 new Schema(List.of(Field.of("x", DataType.INT64, false)))));
         final var batches = new ArrayList<Integer>();
         final var schema = new Schema(List.of(Field.of("x", DataType.INT64, true)));
@@ -368,7 +384,7 @@ class SortSpillTests {
         try (var engine = ok(SQLEngine.open(EngineOptions.builder().directory(directory).unbounded(true)
                 .threshold(1 << 16).build()))) {
             ok(engine.register("b", ok(Table.of("b", List.of(ok(IntegerColumn.of("v", DataType.INT64,
-                            LongStream.range(0, 2_000_000).map(i -> i * 7919 % 2000003).boxed().toList(), false))),
+                    LongStream.range(0, 2_000_000).map(i -> i * 7919 % 2000003).boxed().toList(), false))),
                     new Schema(List.of(Field.of("v", DataType.INT64, true)))))));
             failsWith(engine.execute("SELECT v FROM b ORDER BY v", new ScanOptions(null, null, null, null, null),
                     Duration.ofMillis(300)), Kind.TIMEOUT);
@@ -408,7 +424,7 @@ class SortSpillTests {
             final var marker = marker(directory);
             Files.delete(marker); // as a prior sweep would
             ok(engine.register("t", ok(Table.of("t", List.of(ok(IntegerColumn.of("a", DataType.INT64,
-                            LongStream.range(0, 5000).map(i -> 5000 - i).boxed().toList(), false))),
+                    LongStream.range(0, 5000).map(i -> 5000 - i).boxed().toList(), false))),
                     new Schema(List.of(Field.of("a", DataType.INT64, false)))))));
             ok(engine.execute("SELECT a FROM t ORDER BY a"));
             assertTrue(Files.exists(marker));
@@ -422,8 +438,9 @@ class SortSpillTests {
         // 70 batches at a 1-byte threshold are 70 runs, past the 64 merged at once: a pass combines them first.
         final var n = 70 * 1024;
         final var table = ok(Table.of("t", List.of(ok(IntegerColumn.of("id", DataType.INT64,
-                        LongStream.range(0, n).boxed().toList(), false)), ok(IntegerColumn.of("k", DataType.INT64,
-                        LongStream.range(0, n).map(i -> i * 7919 % 101).boxed().toList(), false))),
+                LongStream.range(0, n).boxed().toList(), false)), ok(
+                        IntegerColumn.of("k", DataType.INT64,
+                                LongStream.range(0, n).map(i -> i * 7919 % 101).boxed().toList(), false))),
                 new Schema(List.of(Field.of("id", DataType.INT64, false), Field.of("k", DataType.INT64, false)))));
         final var sql = "SELECT k, id FROM t ORDER BY k DESC";
         assertEquals(rows(0, directory, table, sql), rows(1, directory, table, sql));
@@ -507,8 +524,8 @@ class SortSpillTests {
         final var times = IntStream.range(0, n).mapToObj(i -> i % 13 == 0 ? null
                 : Duration.ofNanos(i * 7919L % 86_400_000_000L * 1000)).toList();
         final var table = ok(Table.of("w", List.of(
-                        ok(IntegerColumn.of("id", DataType.INT64, LongStream.range(0, n).boxed().toList(), false)),
-                        ok(ListColumn.of("t", DataType.TIME, times, true))),
+                ok(IntegerColumn.of("id", DataType.INT64, LongStream.range(0, n).boxed().toList(), false)),
+                ok(ListColumn.of("t", DataType.TIME, times, true))),
                 new Schema(List.of(Field.of("id", DataType.INT64, false), Field.of("t", DataType.TIME, true)))));
         final var sql = "SELECT t FROM w ORDER BY t, id";
         assertEquals(rows(0, directory, table, sql), rows(4096, directory, table, sql));
@@ -522,7 +539,7 @@ class SortSpillTests {
         // About 293 sorted runs under a 128-descriptor limit: the merge must not open them all at once.
         final var java = ProcessHandle.current().info().command().orElseThrow();
         final var path = Stream.of(System.getProperty("java.class.path", ""),
-                        System.getProperty("jdk.module.path", ""))
+                System.getProperty("jdk.module.path", ""))
                 .flatMap(entries -> Arrays.stream(entries.split(File.pathSeparator)))
                 .filter(entry -> !entry.isEmpty()).collect(Collectors.joining(File.pathSeparator));
         final var outcome = directory.resolve("outcome.txt");
@@ -545,11 +562,14 @@ class SortSpillTests {
         final var manager = new MemoryManager(1L << 30, false);
         final var schema = Inputs.schema("k", false);
         final var plan = new PhysicalSort(Inputs.failing(schema, Inputs.batch(schema, LongStream.range(0, 5000)
-                .boxed().toList())), List.of(new PhysicalSort.Key(new PhysicalColumnExpression("k", DataType.INT64,
-                null), false, false)), EngineOptions.builder().threshold(20000).build());
+                .boxed().toList())), List.of(new PhysicalSort.Key(
+                        new PhysicalColumnExpression("k", DataType.INT64,
+                                null),
+                        false, false)),
+                EngineOptions.builder().threshold(20000).build());
         Inputs.run(directory, manager, () -> {
             final var operator = plan.execute();
-            failsWith(operator.next(), Kind.IO, Inputs.FAILED);
+            failsWith(Malformed.caught(operator::next), Kind.IO, Inputs.FAILED);
             assertTrue(Inputs.spilled(directory) > 0, "the sorted rows are a run");
             operator.close();
             assertEquals(0, manager.used());

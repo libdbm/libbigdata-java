@@ -4,7 +4,12 @@ import com.libdbm.bigdata.core.Column;
 import com.libdbm.bigdata.core.Decimal;
 
 import java.math.BigInteger;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 /**
  * A composite key with structural equality over its {@code parts}: the key for grouping, joins, DISTINCT, MERGE and

@@ -1,25 +1,25 @@
 package com.libdbm.bigdata.sql;
 
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Mount;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static com.libdbm.bigdata.sql.CTETests.row;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * Planner details, over an engine with a local mount: join conditions, HAVING and GROUP BY, unknown columns and
@@ -174,9 +174,10 @@ class PlannerDetailsTests {
         @Test
         void testGroupedWithTwoDISTINCTAggregatesOfDifferentTypes() {
             assertEquals(List.of(List.of("Eng", 2L, 2L, 80000.0), List.of("HR", 1L, 1L, 65000.0),
-                    List.of("Sales", 1L, 1L, 600.5), Arrays.asList(null, 0L, 0L, null)), JoinTests.values(fixture,
-                    "SELECT d, COUNT(DISTINCT a), COUNT(DISTINCT n), MAX(s) FROM (SELECT dept AS d, age AS a, "
-                            + "name AS n, salary AS s FROM t) q GROUP BY d ORDER BY d"));
+                    List.of("Sales", 1L, 1L, 600.5), Arrays.asList(null, 0L, 0L, null)),
+                    JoinTests.values(fixture,
+                            "SELECT d, COUNT(DISTINCT a), COUNT(DISTINCT n), MAX(s) FROM (SELECT dept AS d, age AS a, "
+                                    + "name AS n, salary AS s FROM t) q GROUP BY d ORDER BY d"));
         }
     }
 

@@ -55,7 +55,7 @@ public final class Decoder {
      *                   nulls, rather than CORRUPT
      */
     public Decoder(final ParquetType type, final SchemaElement schema, final int definition, final int repetition,
-                   final boolean tolerant) {
+            final boolean tolerant) {
         this.type = type;
         this.schema = schema;
         this.definition = definition;
@@ -444,7 +444,7 @@ public final class Decoder {
      * @return the values
      */
     public List<Object> decode(final byte[] data, final int offset, final int length, final int count,
-                               final Encoding encoding) {
+            final Encoding encoding) {
         final var indexed = encoding == Encoding.PLAIN_DICTIONARY || encoding == Encoding.RLE_DICTIONARY;
         if (indexed && dictionary != null) {
             return dictionary.decode(data, offset, length, count);
@@ -508,7 +508,7 @@ public final class Decoder {
      * @return false when the encoding has no typed decode here
      */
     public boolean typed(final byte[] data, final int offset, final int length, final int count,
-                         final Encoding encoding, final Object out, final int start) {
+            final Encoding encoding, final Object out, final int start) {
         if (type == ParquetType.BOOLEAN) {
             switch (encoding) {
                 case PLAIN -> Plain.booleans(data, offset, length, count, (byte[]) out, start);
@@ -585,7 +585,7 @@ public final class Decoder {
      * @param values      the number of slots, nulls included
      */
     public record Body(int[] definitions, int[] repetitions, byte[] data, int offset, int length, int present,
-                       Encoding encoding, int values) {
+            Encoding encoding, int values) {
     }
 
     /**
@@ -602,7 +602,7 @@ public final class Decoder {
      * @param repetition the repetition levels' section, or null when every one is 0
      */
     public record Open(byte[] data, int offset, int length, Encoding encoding, int values, int[] definition,
-                       int[] repetition) {
+            int[] repetition) {
 
         /**
          * The definition levels, as a stream held to the page's value count and one group of slack.

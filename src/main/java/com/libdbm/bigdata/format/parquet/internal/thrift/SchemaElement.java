@@ -16,8 +16,9 @@ package com.libdbm.bigdata.format.parquet.internal.thrift;
  * @param logical    the logical type, or null (also for a member this reader does not know)
  */
 public record SchemaElement(ParquetType type, Integer length, Repetition repetition, String name, Integer children,
-                            ConvertedType converted, Integer scale, Integer precision, Integer id, LogicalType logical)
-        implements Struct {
+        ConvertedType converted, Integer scale, Integer precision, Integer id, LogicalType logical)
+        implements
+            Struct {
 
     /**
      * A builder with every field null.

@@ -78,7 +78,7 @@ public final class Plain {
      * @return the values
      */
     public static List<Object> decode(final ParquetType type, final SchemaElement schema, final boolean tolerant,
-                                      final byte[] data, final int offset, final int length, final int count) {
+            final byte[] data, final int offset, final int length, final int count) {
         final var values = new ArrayList<Object>();
         final var view = ByteBuffer.wrap(data, offset, length).slice().order(ByteOrder.LITTLE_ENDIAN);
         if (type == ParquetType.BOOLEAN) {
@@ -174,7 +174,7 @@ public final class Plain {
      * @param start  the index in {@code out} of the first value
      */
     public static void ints(final byte[] data, final int offset, final int length, final int count, final int[] out,
-                            final int start) {
+            final int start) {
         view(data, offset, length, count, 4).asIntBuffer().get(out, start, count);
     }
 
@@ -189,7 +189,7 @@ public final class Plain {
      * @param start  the index in {@code out} of the first value
      */
     public static void longs(final byte[] data, final int offset, final int length, final int count,
-                             final long[] out, final int start) {
+            final long[] out, final int start) {
         view(data, offset, length, count, 8).asLongBuffer().get(out, start, count);
     }
 
@@ -204,7 +204,7 @@ public final class Plain {
      * @param start  the index in {@code out} of the first value
      */
     public static void floats(final byte[] data, final int offset, final int length, final int count,
-                              final float[] out, final int start) {
+            final float[] out, final int start) {
         view(data, offset, length, count, 4).asFloatBuffer().get(out, start, count);
     }
 
@@ -219,7 +219,7 @@ public final class Plain {
      * @param start  the index in {@code out} of the first value
      */
     public static void doubles(final byte[] data, final int offset, final int length, final int count,
-                               final double[] out, final int start) {
+            final double[] out, final int start) {
         view(data, offset, length, count, 8).asDoubleBuffer().get(out, start, count);
     }
 
@@ -234,7 +234,7 @@ public final class Plain {
      * @param start  the index in {@code out} of the first value
      */
     public static void booleans(final byte[] data, final int offset, final int length, final int count,
-                                final byte[] out, final int start) {
+            final byte[] out, final int start) {
         if (length * 8L < count) {
             throw Malformed.corrupt("Truncated PLAIN page: " + count + " booleans need " + ((count + 7L) >> 3)
                     + " bytes, have " + length);
@@ -337,7 +337,7 @@ public final class Plain {
      * The values of a typed decode, after checking the page holds {@code count} of {@code width} bytes.
      */
     private static ByteBuffer view(final byte[] data, final int offset, final int length, final int count,
-                                   final int width) {
+            final int width) {
         if (length < (long) count * width) {
             throw Malformed.corrupt("Truncated PLAIN page: " + count + " values need " + (long) count * width
                     + " bytes, have " + length);

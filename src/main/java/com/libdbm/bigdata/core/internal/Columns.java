@@ -1,12 +1,36 @@
 package com.libdbm.bigdata.core.internal;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.BoolColumn;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.Conversions;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Decimal;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FloatColumn;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Interval;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.StringColumn;
+import com.libdbm.bigdata.core.Table;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
 import java.util.function.Function;
 
 /**
@@ -153,7 +177,7 @@ public final class Columns {
      * @return the column, or empty when it stays boxed
      */
     public static Optional<Column> primitive(final String name, final DataType type, final List<?> values,
-                                             final boolean nullable, final Integer precision) {
+            final boolean nullable, final Integer precision) {
         if (type == DataType.DECIMAL) {
             if (precision != null && precision > 18) {
                 return Optional.empty();
@@ -170,7 +194,7 @@ public final class Columns {
      * {@code values} as a {@link #primitive} column when it may be one, else boxed.
      */
     private static Result<Column, ErrorDetails> boxed(final String name, final DataType type, final List<?> values,
-                                                      final boolean nullable, final Integer precision) {
+            final boolean nullable, final Integer precision) {
         final var primitive = primitive(name, type, values, nullable, precision);
         if (primitive.isPresent()) {
             return Result.ok(primitive.get());
@@ -251,7 +275,7 @@ public final class Columns {
      * {@link Kind#INVALID} rather than silently dropped or stringified.
      */
     public static Result<List<Column>, ErrorDetails> rows(final List<? extends Map<String, ?>> rows,
-                                                          final Schema schema, final boolean strict) {
+            final Schema schema, final boolean strict) {
         final var data = new LinkedHashMap<String, List<Object>>();
         for (final var field : schema.fields()) {
             data.put(field.name(), new ArrayList<>(rows.size()));
@@ -292,7 +316,7 @@ public final class Columns {
      * @return the columns, or an Err of kind INVALID when a value does not fit its field
      */
     public static Result<List<Column>, ErrorDetails> of(final Schema schema, final Map<String, ? extends List<?>> data,
-                                                        final int rows, final boolean strict) {
+            final int rows, final boolean strict) {
         if (strict) {
             for (var row = 0; row < rows; row++) {
                 for (final var field : schema.fields()) {
@@ -381,7 +405,7 @@ public final class Columns {
      * The {@code names} columns, in that order, found with {@code lookup}; {@link Kind#INVALID} for a missing one.
      */
     public static Result<List<Column>, ErrorDetails> select(final List<String> names,
-                                                            final Function<String, Optional<Column>> lookup) {
+            final Function<String, Optional<Column>> lookup) {
         final var out = new ArrayList<Column>(names.size());
         for (final var name : names) {
             final var found = lookup.apply(name);
@@ -614,7 +638,7 @@ public final class Columns {
      * building a table from rows.
      */
     public static Map<String, Object> row(final List<String> keys, final Schema schema, final List<Column> columns,
-                                          final int index) {
+            final int index) {
         final var out = new LinkedHashMap<String, Object>();
         for (var i = 0; i < columns.size(); i++) {
             final var field = schema.get(i);

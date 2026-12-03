@@ -10,7 +10,11 @@ import java.security.MessageDigest;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
-import java.util.*;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.regex.Pattern;
 
 /**
@@ -96,7 +100,7 @@ public final class Signer {
      * @return the headers, sorted by name, then {@code authorization}
      */
     public Map<String, String> sign(final String method, final String path, final Map<String, String> query,
-                                    final Map<String, String> headers, final String hash, final Instant time) {
+            final Map<String, String> headers, final String hash, final Instant time) {
         final var stamp = STAMP.format(time);
         final var day = stamp.substring(0, 8);
         final var all = new TreeMap<String, String>();

@@ -1,9 +1,9 @@
 package com.libdbm.bigdata.cli;
 
+import com.libdbm.bigdata.core.internal.Version;
 import com.libdbm.compress.snappy.SnappyCodec;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import com.libdbm.bigdata.core.internal.Version;
 import org.slf4j.Logger;
 import picocli.CommandLine;
 

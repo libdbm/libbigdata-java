@@ -60,7 +60,7 @@ public final class Encoder {
      * @return the pages, the dictionary first when there is one
      */
     public static List<Page> encode(final ParquetType type, final Encoding encoding, final List<Object> values,
-                                    final int[] repetitions, final int repeat, final int[] definitions, final int width) {
+            final int[] repetitions, final int repeat, final int[] definitions, final int width) {
         if (encoding == Encoding.RLE_DICTIONARY || encoding == Encoding.PLAIN_DICTIONARY) {
             return dictionary(type, values, repetitions, repeat, definitions, width);
         }
@@ -95,7 +95,7 @@ public final class Encoder {
      * prefixed by the index bit width.
      */
     private static List<Page> dictionary(final ParquetType type, final List<Object> values, final int[] repetitions,
-                                         final int repeat, final int[] definitions, final int width) {
+            final int repeat, final int[] definitions, final int width) {
         final var dictionary = new LinkedHashMap<Object, Integer>();
         final var indices = new ArrayList<Integer>();
         for (final var value : values) {
@@ -122,7 +122,7 @@ public final class Encoder {
      * One data page.
      */
     private static Page page(final ParquetType type, final Encoding encoding, final List<Object> values,
-                             final int[] repetitions, final int repeat, final int[] definitions, final int width) {
+            final int[] repetitions, final int repeat, final int[] definitions, final int width) {
         final var out = new ByteArrayOutputStream();
         if (repetitions != null) {
             out.writeBytes(levels(repetitions, repeat));

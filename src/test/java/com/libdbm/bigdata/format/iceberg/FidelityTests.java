@@ -1,16 +1,22 @@
 package com.libdbm.bigdata.format.iceberg;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.FilterOp;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.format.iceberg.internal.Commits;
 import com.libdbm.bigdata.format.iceberg.internal.Statistics;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.util.JSON;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -22,9 +28,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * A commit keeps the metadata keys it does not write itself, string bounds are truncated as the spec writes them, and
@@ -121,7 +130,7 @@ class FidelityTests {
         final var current = List.<Object>of(entry(1L, List.of("id")), entry(2L, List.of("new")),
                 entry(4L, List.of("s"), entry(5L, List.of("b"))), entry(6L, List.of("gone")));
         assertEquals(JSON.write(List.of(entry(1L, List.of("id")), entry(2L, List.of("old", "new")),
-                        entry(4L, List.of("s"), entry(5L, List.of("a", "b"))), entry(6L, List.of("gone")))),
+                entry(4L, List.of("s"), entry(5L, List.of("a", "b"))), entry(6L, List.of("gone")))),
                 JSON.write(Commits.merge(existing, current)));
     }
 

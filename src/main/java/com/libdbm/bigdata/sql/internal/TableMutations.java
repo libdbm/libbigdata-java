@@ -1,13 +1,24 @@
 package com.libdbm.bigdata.sql.internal;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Columns;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.scan.Mutations;
 import com.libdbm.bigdata.scan.Reads;
 import com.libdbm.bigdata.scan.internal.Keyed;
 import com.libdbm.bigdata.scan.internal.Rows;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.OptionalLong;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.stream.IntStream;
 
@@ -38,7 +49,7 @@ public final class TableMutations implements Mutations {
      * @param maxBytes the most bytes a MERGE source may hold, or null for no cap
      */
     public TableMutations(final String name, final Table table, final Consumer<Table> commit, final Long maxRows,
-                          final Long maxBytes) {
+            final Long maxBytes) {
         this.name = Objects.requireNonNull(name, "name");
         this.source = Objects.requireNonNull(table, "table");
         this.commit = Objects.requireNonNull(commit, "commit");
@@ -64,10 +75,7 @@ public final class TableMutations implements Mutations {
         }
         final var columns = new ArrayList<Column>(schema.size());
         for (final var field : schema.fields()) {
-            final var built = Columns.of(field, Rows.values(source, field.name()));
-            if (!(built instanceof Ok<Column, ErrorDetails>(var column))) {
-                return built.cast();
-            }
+            final var column = Malformed.unwrap(Columns.of(field, Rows.values(source, field.name())));
             columns.add(column);
         }
         return Table.of(name, columns, schema).map(made -> table = made);
@@ -115,29 +123,20 @@ public final class TableMutations implements Mutations {
 
     @Override
     public Result<OptionalLong, ErrorDetails> update(final Where where, final Map<String, Setter> set,
-                                                     final Reads reads) {
+            final Reads reads) {
         return table().then(base -> matched(where, base).then(picks -> picks.length == 0
                 ? Result.ok(OptionalLong.empty()) : Rows.assign(base, picks, set).then(this::done)));
     }
 
     @Override
     public Result<OptionalLong, ErrorDetails> merge(final Table source, final List<String> on,
-                                                    final Map<String, Pair> update, final boolean delete, final boolean insert, final Pair condition,
-                                                    final Inserting inserting) {
+            final Map<String, Pair> update, final boolean delete, final boolean insert, final Pair condition,
+            final Inserting inserting) {
         final var mutates = delete || update != null;
-        final var keyed = Keyed.of(format(), source, on, schema, name,
-                update == null ? Set.of() : update.keySet(), mutates, maxRows, maxBytes, condition, inserting);
-        if (!(keyed instanceof Ok<Keyed, ErrorDetails>(var lookup))) {
-            return keyed.cast();
-        }
-        final var read = table();
-        if (!(read instanceof Ok<Table, ErrorDetails>(var base))) {
-            return read.cast();
-        }
-        final var probed = lookup.probe(base);
-        if (!(probed instanceof Ok<Keyed.Hits, ErrorDetails>(var hits))) {
-            return probed.cast();
-        }
+        final var lookup = Malformed.unwrap(Keyed.of(format(), source, on, schema, name,
+                update == null ? Set.of() : update.keySet(), mutates, maxRows, maxBytes, condition, inserting));
+        final var base = Malformed.unwrap(table());
+        final var hits = Malformed.unwrap(lookup.probe(base));
         final var picks = mutates ? hits.targets() : new int[0];
         Table kept = base;
         if (picks.length > 0) {
@@ -147,17 +146,11 @@ public final class TableMutations implements Mutations {
                 final var paired = Rows.pick(source, hits.sources());
                 final var set = new HashMap<String, Setter>();
                 update.forEach((column, pair) -> set.put(column, target -> pair.apply(target, paired)));
-                final var assigned = Rows.assign(base, picks, set);
-                if (!(assigned instanceof Ok<Table, ErrorDetails>(var value))) {
-                    return assigned.cast();
-                }
+                final var value = Malformed.unwrap(Rows.assign(base, picks, set));
                 kept = value;
             }
         }
-        final var inserts = insert ? lookup.inserts() : Result.<Table, ErrorDetails>ok(null);
-        if (!(inserts instanceof Ok<Table, ErrorDetails>(var added))) {
-            return inserts.cast();
-        }
+        final var added = Malformed.unwrap(insert ? lookup.inserts() : Result.<Table, ErrorDetails>ok(null));
         if (picks.length == 0 && added == null) {
             return Result.ok(OptionalLong.empty());
         }

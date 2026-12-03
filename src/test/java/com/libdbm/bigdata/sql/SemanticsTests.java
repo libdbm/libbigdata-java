@@ -1,18 +1,23 @@
 package com.libdbm.bigdata.sql;
 
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import com.libdbm.bigdata.core.*;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 
+import static com.libdbm.bigdata.sql.Results.ok;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static com.libdbm.bigdata.sql.Results.ok;
 
 /**
  * SQL semantics: the folding of set operations and the ORDER BY and LIMIT over them,
@@ -37,9 +42,9 @@ class SemanticsTests {
         ok(engine.register("u1", ints("u1", List.of(3L, 1L))));
         ok(engine.register("u2", ints("u2", List.of(2L, 4L))));
         ok(engine.register("t", ok(Table.of("t", List.of(
-                        ok(IntegerColumn.of("id", DataType.INT64, List.of(1L, 2L, 3L), false)),
-                        ok(ListColumn.of("amt", DataType.INT64, Arrays.asList(30L, null, 10L), true)),
-                        ok(ListColumn.of("flag", DataType.BOOLEAN, Arrays.asList(true, false, null), true))),
+                ok(IntegerColumn.of("id", DataType.INT64, List.of(1L, 2L, 3L), false)),
+                ok(ListColumn.of("amt", DataType.INT64, Arrays.asList(30L, null, 10L), true)),
+                ok(ListColumn.of("flag", DataType.BOOLEAN, Arrays.asList(true, false, null), true))),
                 new Schema(List.of(Field.of("id", DataType.INT64, false), Field.of("amt", DataType.INT64, true),
                         Field.of("flag", DataType.BOOLEAN, true)))))));
     }

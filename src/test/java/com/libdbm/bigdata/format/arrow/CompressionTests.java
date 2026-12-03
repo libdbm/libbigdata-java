@@ -1,13 +1,12 @@
 package com.libdbm.bigdata.format.arrow;
 
-import com.libdbm.compress.lz4.LZ4Codec;
-import com.libdbm.compress.zstd.ZSTDCodec;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
+import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.ListColumn;
+import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.format.arrow.internal.Bodies;
 import com.libdbm.bigdata.format.arrow.internal.Flat;
 import com.libdbm.bigdata.format.arrow.internal.Frames;
@@ -20,6 +19,13 @@ import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.MemoryStorage;
+import com.libdbm.compress.lz4.LZ4Codec;
+import com.libdbm.compress.zstd.ZSTDCodec;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
@@ -30,9 +36,11 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Random;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Body compression: the 'IPC' codec round trip, the raw {@code -1} path and the empty buffer on write, and each check
@@ -68,7 +76,7 @@ class CompressionTests {
 
     // A file of one batch of the given nodes and buffers over body, compressed with code.
     private static byte[] crafted(final List<Field> fields, final long rows, final List<Node> nodes,
-                                  final List<Slice> slices, final byte[] body, final int code) {
+            final List<Slice> slices, final byte[] body, final int code) {
         final var out = new ByteArrayOutputStream();
         out.writeBytes(Frames.head());
         Frames.message(out, Messages.schema(fields), new byte[0]);
@@ -115,7 +123,8 @@ class CompressionTests {
         final var back = ok(READER.read(new LocalStorage(), location, ScanOptions.defaults()));
         assertEquals(1500, back.size());
         for (final var name : WriterTests.NAMES) {
-            assertEquals(table.column(name).value().orElseThrow().values(), back.column(name).value().orElseThrow().values(),
+            assertEquals(table.column(name).value().orElseThrow().values(),
+                    back.column(name).value().orElseThrow().values(),
                     "column " + name + " (" + codec + ")");
         }
     }
@@ -130,7 +139,8 @@ class CompressionTests {
         assertTrue(bytes.length < ok(writer(ArrowCompression.NONE).bytes(table)).length);
         final var back = ok(READER.read(bytes));
         for (final var name : WriterTests.NAMES) {
-            assertEquals(table.column(name).value().orElseThrow().values(), back.column(name).value().orElseThrow().values());
+            assertEquals(table.column(name).value().orElseThrow().values(),
+                    back.column(name).value().orElseThrow().values());
         }
     }
 
@@ -190,7 +200,7 @@ class CompressionTests {
         failsWith(READER.read(single(new byte[4], 1)), Kind.CORRUPT,
                 "Corrupt Arrow compression prefix: bytes [0, 8) exceed the 4-byte buffer");
         failsWith(READER.read(crafted(LONG, 1, List.of(new Node(1, 0)), List.of(new Slice(0, 0), new Slice(0, 4)),
-                        new byte[16], 1)), Kind.CORRUPT,
+                new byte[16], 1)), Kind.CORRUPT,
                 "Arrow compressed buffer of 4 bytes is shorter than its 8-byte length prefix");
     }
 
@@ -261,14 +271,26 @@ class CompressionTests {
         ok(storage.publish(AT, bytes));
         final var options = ScanOptions.builder().maxRows(null).maxBytes(4196L).build();
         failsWith(READER.read(storage, AT, options), Kind.CORRUPT, "Arrow batch decompresses to more than 4196 bytes "
-                + "(compression bomb); pass maxBlockBytes: null to allow it");
+                + "(compression bomb); pass ScanOptions.builder().maxBytes(null)");
         assertEquals(512, ok(READER.read(bytes)).size());
+    }
+
+    @Test
+    void testAFileInMemoryReadsUnderTheCaps() {
+        final var table = ok(Table.of("t", List.of(ok(IntegerColumn.of("a", DataType.INT64,
+                Collections.nCopies(4096, 0L), false))), new Schema(List.of(Field.of("a", DataType.INT64, false)))));
+        final var bytes = ok(writer(ArrowCompression.ZSTD).bytes(table));
+        failsWith(READER.read(bytes, ScanOptions.builder().maxRows(null).maxBytes(2000L).build()), Kind.CORRUPT,
+                "Decompressed size exceeds the limit of 2000 bytes");
+        failsWith(READER.read(bytes, ScanOptions.builder().maxRows(100L).build()), Kind.LIMIT);
+        assertEquals(4096, ok(READER.read(bytes)).size());
     }
 
     @Test
     void testABodyPastTheLargestArrayIsLimit() {
         // A plausible prefix, under 2 GiB, but past what one byte array holds, with no budget to stop it first.
-        failsWith(READER.read(single(prefixed(1L << 31, zstd(little(42))), 1)), Kind.LIMIT);
+        failsWith(READER.read(single(prefixed(1L << 31, zstd(little(42))), 1), ScanOptions.builder().maxRows(null)
+                .maxBytes(null).build()), Kind.LIMIT);
     }
 
     @Test

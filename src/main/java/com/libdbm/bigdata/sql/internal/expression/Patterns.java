@@ -2,8 +2,8 @@ package com.libdbm.bigdata.sql.internal.expression;
 
 import com.libdbm.bigdata.core.ErrorDetails;
 import com.libdbm.bigdata.core.Kind;
-import com.libdbm.bigdata.core.Ok;
 import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.sql.internal.Regex;
 
 import java.util.List;
@@ -37,8 +37,8 @@ final class Patterns {
      * must match to the end of the text.
      */
     private static Result<Compiled, ErrorDetails> pattern(final PhysicalFunctionExpression call,
-                                                          final List<Object> values, final int index, final int options, final boolean global,
-                                                          final boolean whole) {
+            final List<Object> values, final int index, final int options, final boolean global,
+            final boolean whole) {
         var ignoreCase = false;
         var dotAll = false;
         var all = false;
@@ -69,10 +69,7 @@ final class Patterns {
         if (cached != null) {
             return Result.ok(new Compiled(cached, all));
         }
-        final var compiled = Regex.compile(source, ignoreCase, dotAll);
-        if (!(compiled instanceof Ok<Regex, ErrorDetails>(var regex))) {
-            return compiled.cast();
-        }
+        final var regex = Malformed.unwrap(Regex.compile(source, ignoreCase, dotAll));
         if (CACHE.size() >= CACHED) {
             CACHE.clear();
         }
@@ -106,7 +103,7 @@ final class Patterns {
         }
         final var whole = call.function().name().equals("REGEXP_FULL_MATCH");
         return pattern(call, values, 1, 2, false, whole)
-                .map(compiled -> compiled.regex().find(points(call, values, 0), 0, whole, -1) != null);
+                .map(compiled -> compiled.regex().matches(points(call, values, 0), whole));
     }
 
     /**
@@ -122,10 +119,7 @@ final class Patterns {
         if (values.contains(null)) {
             return Result.ok(null);
         }
-        final var compiled = pattern(call, values, 1, 3, true, false);
-        if (!(compiled instanceof Ok<Compiled, ErrorDetails>(var found))) {
-            return compiled.cast();
-        }
+        final var found = Malformed.unwrap(pattern(call, values, 1, 3, true, false));
         final var regex = found.regex();
         final var text = points(call, values, 0);
         final var rewrite = points(call, values, 2);
@@ -138,10 +132,7 @@ final class Patterns {
                 break;
             }
             out.append(text(text, at, match[0]));
-            final var written = rewrite(out, rewrite, text, match, regex.groups());
-            if (!written.ok()) {
-                return written.cast();
-            }
+            Malformed.unwrap(rewrite(out, rewrite, text, match, regex.groups()));
             if (!found.all()) {
                 at = match[1];
                 break;
@@ -165,7 +156,7 @@ final class Patterns {
     }
 
     private static Result<Void, ErrorDetails> rewrite(final StringBuilder out, final int[] rewrite, final int[] text,
-                                                      final int[] match, final int groups) {
+            final int[] match, final int groups) {
         for (var i = 0; i < rewrite.length; i++) {
             final var c = rewrite[i];
             if (c != '\\' || i + 1 >= rewrite.length) {
@@ -204,10 +195,7 @@ final class Patterns {
         if (values.contains(null)) {
             return Result.ok(null);
         }
-        final var compiled = pattern(call, values, 1, 3, false, false);
-        if (!(compiled instanceof Ok<Compiled, ErrorDetails>(var found))) {
-            return compiled.cast();
-        }
+        final var found = Malformed.unwrap(pattern(call, values, 1, 3, false, false));
         final var regex = found.regex();
         final var group = values.size() > 2 ? ((Number) values.get(2)).longValue() : 0;
         if (group < 0 || group > regex.groups()) {

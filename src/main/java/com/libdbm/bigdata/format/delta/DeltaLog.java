@@ -1,8 +1,17 @@
 package com.libdbm.bigdata.format.delta;
 
-import com.libdbm.bigdata.core.*;
+import com.libdbm.bigdata.core.Err;
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
+import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.core.internal.Malformed;
-import com.libdbm.bigdata.format.delta.internal.*;
+import com.libdbm.bigdata.format.delta.internal.Actions;
+import com.libdbm.bigdata.format.delta.internal.Checkpoints;
+import com.libdbm.bigdata.format.delta.internal.Features;
+import com.libdbm.bigdata.format.delta.internal.Replay;
+import com.libdbm.bigdata.format.delta.internal.Schemas;
+import com.libdbm.bigdata.format.delta.internal.Vacuum;
 import com.libdbm.bigdata.storage.Entry;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
@@ -12,7 +21,14 @@ import com.libdbm.bigdata.util.JSON;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 /**
@@ -476,7 +492,8 @@ public final class DeltaLog {
      * @param writerFeatures {@code writerFeatures}, or null when absent
      */
     public record Protocol(int reader, int writer, List<String> readerFeatures, List<String> writerFeatures)
-            implements Action {
+            implements
+                Action {
 
         /**
          * Copies the feature lists.
@@ -507,9 +524,9 @@ public final class DeltaLog {
      * @param raw           the action's fields as read, empty for one made here
      */
     public record Metadata(String id, String name, String schema, List<String> partitions,
-                           Map<String, String> configuration, Long created, String description,
-                           Map<String, String> options,
-                           Map<String, Object> raw) implements Action {
+            Map<String, String> configuration, Long created, String description,
+            Map<String, String> options,
+            Map<String, Object> raw) implements Action {
 
         /**
          * Throws {@link NullPointerException} for a missing id, schema, partition list, configuration, option map or
@@ -545,7 +562,7 @@ public final class DeltaLog {
          * @param created       the creation time, or null
          */
         public Metadata(final String id, final String name, final String schema, final List<String> partitions,
-                        final Map<String, String> configuration, final Long created) {
+                final Map<String, String> configuration, final Long created) {
             this(id, name, schema, partitions, configuration, created, null, Map.of(), Map.of());
         }
 
@@ -603,8 +620,8 @@ public final class DeltaLog {
      * @param raw        the action's fields as read, empty for one made here
      */
     public record Add(String path, Map<String, String> partitions, long size, long modified, boolean change,
-                      String stats, Vector vector, Map<String, String> tags,
-                      Map<String, Object> raw) implements Action {
+            String stats, Vector vector, Map<String, String> tags,
+            Map<String, Object> raw) implements Action {
 
         /**
          * Throws {@link NullPointerException} for a missing path, partition map or raw map, and copies the maps.
@@ -638,7 +655,7 @@ public final class DeltaLog {
          * @param vector     the deletion vector, or null
          */
         public Add(final String path, final Map<String, String> partitions, final long size, final long modified,
-                   final boolean change, final String stats, final Vector vector) {
+                final boolean change, final String stats, final Vector vector) {
             this(path, partitions, size, modified, change, stats, vector, null, Map.of());
         }
 
@@ -712,7 +729,8 @@ public final class DeltaLog {
      * @param raw     the action's fields as read, empty for one made here
      */
     public record Remove(String path, Long deleted, boolean change, Vector vector, Map<String, Object> raw)
-            implements Action {
+            implements
+                Action {
 
         /**
          * Throws {@link NullPointerException} for a missing path or raw map, and copies the map.
@@ -857,8 +875,8 @@ public final class DeltaLog {
      *                     table's retention
      */
     public record Snapshot(long version, Optional<Protocol> protocol, Metadata metadata, List<Add> files,
-                           Map<String, Transaction> transactions, Map<String, Map<String, Object>> domains,
-                           List<Remove> tombstones) {
+            Map<String, Transaction> transactions, Map<String, Map<String, Object>> domains,
+            List<Remove> tombstones) {
 
         /**
          * Throws {@link NullPointerException} for a missing protocol, metadata, file list, transaction map, domain
@@ -890,7 +908,7 @@ public final class DeltaLog {
          * @param files    the live data files
          */
         public Snapshot(final long version, final Optional<Protocol> protocol, final Metadata metadata,
-                        final List<Add> files) {
+                final List<Add> files) {
             this(version, protocol, metadata, files, Map.of(), Map.of(), List.of());
         }
     }
