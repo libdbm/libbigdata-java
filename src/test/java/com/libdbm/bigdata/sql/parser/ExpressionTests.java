@@ -1,12 +1,15 @@
 package com.libdbm.bigdata.sql.parser;
 
+import com.libdbm.bigdata.core.ErrorDetails;
 import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.sql.parser.Expression.Binary;
 import com.libdbm.bigdata.sql.parser.Expression.Column;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -251,6 +254,18 @@ class ExpressionTests {
         }
         assertEquals(332, entries.size());
         assertTrue(misses.isEmpty(), misses.size() + " differ:\n" + String.join("\n", misses));
+    }
+
+    /**
+     * The nesting the check allows parses on a caller's thread whose stack is too small for it.
+     */
+    @Test
+    void testTheDeepestNestingParsesOnASmallStack() throws InterruptedException {
+        final var parsed = new AtomicReference<Result<Expression, ErrorDetails>>();
+        final var thread = Thread.ofPlatform().stackSize(256L << 10).start(() -> parsed.set(new SQLParser()
+                .expression("(".repeat(256) + "1" + ")".repeat(256))));
+        thread.join();
+        assertEquals("(literal int:1)", Trees.text(parsed.get().value()));
     }
 
     @Test

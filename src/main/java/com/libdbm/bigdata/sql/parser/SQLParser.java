@@ -4,6 +4,8 @@ import com.libdbm.bigdata.core.ErrorDetails;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Result;
 
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
 import java.util.function.Function;
 
 /**
@@ -18,12 +20,26 @@ import java.util.function.Function;
 public final class SQLParser {
 
     /**
+     * The stack of the thread a parse moves to when the caller's is too small for the nesting the check allows.
+     */
+    private static final long STACK = 64L << 20;
+
+    /**
      * A parser.
      */
     public SQLParser() {
     }
 
     private static <T> Result<T, ErrorDetails> run(final String sql, final Function<Grammar, T> production) {
+        return run(sql, production, true);
+    }
+
+    /**
+     * Parses {@code sql} on the caller's thread; when its stack overflows and {@code again}, parses it once more on
+     * a thread with a {@link #STACK} stack, so nesting within the check parses whatever stack the caller has.
+     */
+    private static <T> Result<T, ErrorDetails> run(final String sql, final Function<Grammar, T> production,
+            final boolean again) {
         return Source.prepare(sql).then(text -> {
             final var grammar = new Grammar(text);
             final T tree;
@@ -32,6 +48,9 @@ public final class SQLParser {
             } catch (final Grammar.Abort abort) {
                 return Result.fail(Kind.INVALID, "SQL Parse Error: " + abort.getMessage());
             } catch (final StackOverflowError overflow) {
+                if (again) {
+                    return deep(sql, production);
+                }
                 // A backstop for nesting the scan before parsing does not model.
                 return Result.fail(Kind.INVALID, "SQL nesting too deep");
             }
@@ -41,6 +60,24 @@ public final class SQLParser {
             }
             return Limits.check(tree);
         });
+    }
+
+    /**
+     * Parses {@code sql} on a thread of its own with a {@link #STACK} stack, and waits for it.
+     */
+    private static <T> Result<T, ErrorDetails> deep(final String sql, final Function<Grammar, T> production) {
+        final var task = new FutureTask<>(() -> run(sql, production, false));
+        Thread.ofPlatform().name("sql-parser").daemon(true).stackSize(STACK).start(task);
+        try {
+            return task.get();
+        } catch (final InterruptedException interrupted) {
+            task.cancel(true);
+            Thread.currentThread().interrupt();
+            return Result.fail(Kind.IO, "interrupted", interrupted);
+        } catch (final ExecutionException failed) {
+            throw failed.getCause() instanceof RuntimeException error ? error
+                    : new IllegalStateException(failed.getCause());
+        }
     }
 
     /**

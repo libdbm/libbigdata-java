@@ -380,9 +380,11 @@ class RetryTests {
             final var input = ok(storage.open(at("k")));
             final var start = System.nanoTime();
             final var read = input.read(0, 1 << 20);
-            // The deadline covers the body too, not only the headers.
+            // The deadline covers the body too, not only the headers: the body trickles for 10 s, and the read ends
+            // in about 300 ms. The bound leaves room for a slow build machine, which has taken near 3 s.
             assertEquals("S3 read of s3://bucket/k failed: timed out", failsWith(read, Kind.IO).message());
-            assertTrue(Duration.ofNanos(System.nanoTime() - start).compareTo(Duration.ofSeconds(2)) < 0);
+            final var elapsed = Duration.ofNanos(System.nanoTime() - start);
+            assertTrue(elapsed.compareTo(Duration.ofSeconds(5)) < 0, () -> elapsed + " to time out");
         }
     }
 
