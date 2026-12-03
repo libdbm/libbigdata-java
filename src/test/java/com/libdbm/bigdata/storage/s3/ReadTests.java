@@ -100,9 +100,12 @@ class ReadTests {
     void testClosingAStreamEndsItsReadsInFlight() throws InterruptedException {
         fake.put("s", counted(8 << 20));
         final var input = ok(storage.open(at("s")));
+        // The three reads ahead of the first chunk, counted once each is in the server and once each has ended.
+        final var entered = new CountDownLatch(3);
         final var ended = new CountDownLatch(3);
         fake.fault(request -> {
             if (!"bytes=0-1048575".equals(request.header("range"))) {
+                entered.countDown();
                 try {
                     Thread.sleep(8000);
                 } catch (final InterruptedException interrupted) {
@@ -115,6 +118,9 @@ class ReadTests {
         });
         try (var stream = input.stream(0)) {
             assertEquals(1 << 20, ok(stream.findFirst().orElseThrow()).length);
+            // A read still queued when the stream closes is cancelled before it is sent, and never reaches the
+            // server: wait until all three are in flight, so each must be ended by the close.
+            assertTrue(entered.await(5, TimeUnit.SECONDS), () -> entered.getCount() + " reads never started");
         }
         assertTrue(ended.await(3, TimeUnit.SECONDS), () -> ended.getCount() + " reads still running");
     }
