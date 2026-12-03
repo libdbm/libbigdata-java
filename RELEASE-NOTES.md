@@ -1,4 +1,9 @@
-# Since 1.0.1
+# libbigdata 1.0.2 (Java)
+
+`com.libdbm:libbigdata:1.0.2`, JDK 25, the JPMS module `com.libdbm.bigdata`; the dependencies are those of 1.0.1. The
+command-line tool is the shaded `libbigdata-1.0.2-cli.jar`.
+
+## New
 
 - **A cap on open file channels**: local storage keeps at most 256 channels open besides those a read holds
   (`new LocalStorage(durable, handles)` sets another cap, 0 for none). An input whose channel was closed opens its
@@ -56,6 +61,9 @@
   call fails mid-partition returns the partition's memory, as before.
 - The hash join and the mark join share one task loop and one Grace partitioner, and Delta's DELETE, UPDATE and
   MERGE run on the same file driver as Iceberg's. Their results, files and protocol changes are as before.
+- The build checks formatting: `./mvnw verify` runs `spotless:check` (the Eclipse formatter with
+  `eclipse-formatter.xml`, imports ordered, no wildcard imports), and `./mvnw spotless:apply` fixes it.
+  `./mvnw rewrite:run` writes out wildcard imports (`rewrite.yml`). The sources are formatted to match.
 
 # libbigdata 1.0.1 (Java)
 
