@@ -869,7 +869,7 @@ public final class Reader {
         final var out = new ArrayList<Field>(fields.size());
         for (final var leaf : fields) {
             final var nullable = leaf.nullable() || options.tolerate();
-            out.add(new Field(leaf.name(), leaf.type(), nullable, Map.of(), null, List.of(), leaf.precision(),
+            out.add(new Field(leaf.name(), leaf.type(), nullable, leaf.metadata(), null, List.of(), leaf.precision(),
                     leaf.scale(), leaf.id()));
         }
         return corrupt(Schema.of(out));

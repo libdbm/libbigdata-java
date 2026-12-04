@@ -50,12 +50,17 @@ import java.util.Set;
  *                    read, 64 KiB by default; 0 merges only touching chunks, and -1 reads each chunk by itself
  * @param span        the most bytes one merged read holds, 64 MiB by default; a chunk is merged only when it would
  *                    also be read whole by itself
+ * @param split       the estimated bytes at which the writer starts a new data page, 1 MiB by default, at least 1: a
+ *                    PLAIN or DELTA page holds values up to that many PLAIN bytes, and at most {@code split / 8} of
+ *                    them, and a dictionary-encoded column's page holds indices up to that many packed bytes, at least
+ *                    one bit each; a repeated column's page then runs on to the next record's start. Smaller pages let
+ *                    a page index skip more of a chunk, for more pages and bigger indexes
  */
 public record ParquetOptions(boolean optional, boolean verify, boolean tolerate, long page, int concurrency,
         int version, int rows, ParquetCompression compression, boolean statistics,
         boolean checksums, String creator,
         Set<String> blooms, boolean indexes, Map<String, String> metadata, long gap,
-        long span)
+        long span, long split)
         implements
             Source,
             Sink<Void> {
@@ -84,11 +89,19 @@ public record ParquetOptions(boolean optional, boolean verify, boolean tolerate,
      * @param metadata    the footer pairs written, copied; null for none
      * @param gap         the most bytes between chunks read as one
      * @param span        the most bytes one merged read holds
+     * @param split       the estimated bytes at which a new data page starts
      */
     public ParquetOptions {
         Objects.requireNonNull(compression, "compression");
         blooms = blooms == null ? Set.of() : Set.copyOf(blooms);
         metadata = metadata == null ? Map.of() : Map.copyOf(metadata);
+    }
+
+    /**
+     * Whether {@code key} is one of the footer keys the writer sets itself, which no caller's pair may set.
+     */
+    static boolean reserved(final String key) {
+        return KEYS.contains(key);
     }
 
     private static Result<Void, ErrorDetails> least(final String name, final long value) {
@@ -115,7 +128,7 @@ public record ParquetOptions(boolean optional, boolean verify, boolean tolerate,
 
     /**
      * Whether every option is in range: {@link #version} 1 or 2, the versions the reader reads back;
-     * {@link #rows}, {@link #page} and {@link #concurrency} at least 1; {@link #gap} at least -1 and {@link #span}
+     * {@link #rows}, {@link #page}, {@link #concurrency} and {@link #split} at least 1; {@link #gap} at least -1 and {@link #span}
      * at least 0; and no {@link #metadata} key the writer sets.
      *
      * @return Ok, or an Err of kind INVALID naming the first option out of range and its value
@@ -132,6 +145,9 @@ public record ParquetOptions(boolean optional, boolean verify, boolean tolerate,
         }
         if (concurrency < 1) {
             return least("concurrency", concurrency);
+        }
+        if (split < 1) {
+            return least("split", split);
         }
         if (gap < -1) {
             return Result.fail(Kind.INVALID, "ParquetOptions.gap must be at least -1 (got " + gap + ")");
@@ -172,6 +188,7 @@ public record ParquetOptions(boolean optional, boolean verify, boolean tolerate,
         builder.metadata = metadata;
         builder.gap = gap;
         builder.span = span;
+        builder.split = split;
         return builder;
     }
 
@@ -197,6 +214,7 @@ public record ParquetOptions(boolean optional, boolean verify, boolean tolerate,
         private Map<String, String> metadata = Map.of();
         private long gap = 64L << 10;
         private long span = 64L << 20;
+        private long split = 1L << 20;
 
         private Builder() {
         }
@@ -378,13 +396,24 @@ public record ParquetOptions(boolean optional, boolean verify, boolean tolerate,
         }
 
         /**
+         * Sets {@link ParquetOptions#split}.
+         *
+         * @param value the estimated bytes at which a new data page starts
+         * @return this builder
+         */
+        public Builder split(final long value) {
+            split = value;
+            return this;
+        }
+
+        /**
          * The options.
          *
          * @return the options as set
          */
         public ParquetOptions build() {
             return new ParquetOptions(optional, verify, tolerate, page, concurrency, version, rows, compression,
-                    statistics, checksums, creator, blooms, indexes, metadata, gap, span);
+                    statistics, checksums, creator, blooms, indexes, metadata, gap, span, split);
         }
     }
 }

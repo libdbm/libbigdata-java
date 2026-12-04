@@ -180,7 +180,8 @@ class SchemaTests {
                     + "\"decimal\"},{\"name\":\"g\",\"type\":\"decimal(38, 18)\"},{\"name\":\"h\",\"type\":{\"type\":"
                     + "\"array\",\"elementType\":\"long\"}},{\"name\":\"i\",\"type\":{\"type\":\"map\",\"keyType\":"
                     + "\"string\",\"valueType\":\"date\",\"valueContainsNull\":false}}]}";
-            assertEquals("a:int8 b:int16! c:int32 d:int64 e:timestamp f:decimal(38,0) g:decimal(38,18) "
+            assertEquals("a:int8 b:int16! c:int32 d:int64 e:timestamp{parquet.local: true} f:decimal(38,0) "
+                    + "g:decimal(38,18) "
                     + "h:list<element:int64> i:map<key_value:struct!<key:string!,value:date!>>", show(parse(text)));
         }
 

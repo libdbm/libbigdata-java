@@ -297,7 +297,7 @@ final class Pages {
         var at = 0;
         var rows = 0L;
         for (final Page page : Encoder.encode(physical, encoding, values, repetitions, repeat, definitions,
-                width)) {
+                width, options.split())) {
             final var position = output.position();
             if (page.dictionary()) {
                 dictionary = position;

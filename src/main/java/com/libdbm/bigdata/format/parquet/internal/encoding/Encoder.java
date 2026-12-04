@@ -12,20 +12,17 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.function.IntToLongFunction;
 
 /**
- * Encodes a column's values into pages. A dictionary-encoded column is one dictionary
- * page of PLAIN values and one data page of indices; any other column is version 1 data pages, each ending at
- * {@link #SIZE} estimated bytes or {@code SIZE / 8} values, whichever comes first, and for a repeated column at the
- * next record's start after that. Every data page starts with its repetition levels, then its definition levels, when
- * the column has them, each as a length-prefixed RLE/bit-packed hybrid run.
+ * Encodes a column's values into pages, each a version 1 data page ending at {@code split} estimated bytes, and for a
+ * repeated column at the next record's start after that. A PLAIN or DELTA page also ends at {@code split / 8} values,
+ * whichever comes first. A dictionary-encoded column is one dictionary page of PLAIN values, then data pages of
+ * indices, whose bytes are estimated as their packed bits, at least one a value. Every data page starts with its
+ * repetition levels, then its definition levels, when the column has them, each as a length-prefixed RLE/bit-packed
+ * hybrid run.
  */
 public final class Encoder {
-
-    /**
-     * The bytes a page holds before the next begins, 1 MiB.
-     */
-    public static final int SIZE = 1024 * 1024;
 
     private Encoder() {
     }
@@ -57,32 +54,22 @@ public final class Encoder {
      * @param repeat      the bit width of the repetition levels
      * @param definitions each value's definition level, or null for a required column
      * @param width       the bit width of the definition levels
+     * @param split       the estimated bytes at which a new page starts, at least 1
      * @return the pages, the dictionary first when there is one
      */
     public static List<Page> encode(final ParquetType type, final Encoding encoding, final List<Object> values,
-            final int[] repetitions, final int repeat, final int[] definitions, final int width) {
+            final int[] repetitions, final int repeat, final int[] definitions, final int width, final long split) {
         if (encoding == Encoding.RLE_DICTIONARY || encoding == Encoding.PLAIN_DICTIONARY) {
-            return dictionary(type, values, repetitions, repeat, definitions, width);
+            return dictionary(type, values, repetitions, repeat, definitions, width, split);
         }
         if (values.isEmpty()) {
             return List.of(page(type, encoding, values, repetitions, repeat, definitions, width));
         }
         final var pages = new ArrayList<Page>();
+        final var most = Math.max(1, split / 8);
         var offset = 0;
         while (offset < values.size()) {
-            var end = offset;
-            var bytes = 0L;
-            final var most = Math.min(values.size(), offset + SIZE / 8);
-            while (end < most && (end == offset || bytes < SIZE)) {
-                bytes += size(values.get(end));
-                end++;
-            }
-            // A repeated column's page ends where a record starts.
-            if (repetitions != null) {
-                while (end < values.size() && repetitions[end] != 0) {
-                    end++;
-                }
-            }
+            final var end = end(offset, values.size(), most, split, repetitions, at -> size(values.get(at)));
             pages.add(page(type, encoding, values.subList(offset, end), slice(repetitions, offset, end), repeat,
                     slice(definitions, offset, end), width));
             offset = end;
@@ -91,31 +78,62 @@ public final class Encoder {
     }
 
     /**
-     * One dictionary page of the distinct values, in order of first appearance, and one data page of their indices,
-     * prefixed by the index bit width.
+     * Where the page starting at {@code offset} ends: past at most {@code most} values, once their {@code cost}
+     * reaches {@code limit}, with at least one value; and for a repeated column at the next record's start after that.
      */
-    private static List<Page> dictionary(final ParquetType type, final List<Object> values, final int[] repetitions,
-            final int repeat, final int[] definitions, final int width) {
-        final var dictionary = new LinkedHashMap<Object, Integer>();
-        final var indices = new ArrayList<Integer>();
-        for (final var value : values) {
-            if (value != null) {
-                indices.add(dictionary.computeIfAbsent(value, key -> dictionary.size()));
+    private static int end(final int offset, final int count, final long most, final long limit,
+            final int[] repetitions, final IntToLongFunction cost) {
+        final var last = (int) Math.min(count, offset + most);
+        var end = offset;
+        var used = 0L;
+        while (end < last && (end == offset || used < limit)) {
+            used += cost.applyAsLong(end);
+            end++;
+        }
+        // A repeated column's page ends where a record starts.
+        if (repetitions != null) {
+            while (end < count && repetitions[end] != 0) {
+                end++;
             }
         }
+        return end;
+    }
+
+    /**
+     * One dictionary page of the distinct values, in order of first appearance, and data pages of their indices, each
+     * prefixed by the index bit width, which every page shares.
+     */
+    private static List<Page> dictionary(final ParquetType type, final List<Object> values, final int[] repetitions,
+            final int repeat, final int[] definitions, final int width, final long split) {
+        final var dictionary = new LinkedHashMap<Object, Integer>();
+        // Each value's index, -1 for a null.
+        final var codes = new int[values.size()];
+        for (var i = 0; i < codes.length; i++) {
+            final var value = values.get(i);
+            codes[i] = value == null ? -1 : dictionary.computeIfAbsent(value, key -> dictionary.size());
+        }
         final var keys = new ArrayList<Object>(dictionary.keySet());
-        final var entries = new Page(Plain.encode(type, keys), keys.size(), Encoding.PLAIN, true);
+        final var pages = new ArrayList<Page>();
+        pages.add(new Page(Plain.encode(type, keys), keys.size(), Encoding.PLAIN, true));
         final var bits = keys.size() <= 1 ? 0 : 32 - Integer.numberOfLeadingZeros(keys.size() - 1);
-        final var out = new ByteArrayOutputStream();
-        if (repetitions != null) {
-            out.writeBytes(levels(repetitions, repeat));
-        }
-        if (definitions != null) {
-            out.writeBytes(levels(definitions, width));
-        }
-        out.write(bits);
-        out.writeBytes(RLE.encode(indices.stream().mapToInt(Integer::intValue).toArray(), bits));
-        return List.of(entries, new Page(out.toByteArray(), values.size(), Encoding.RLE_DICTIONARY, false));
+        final var limit = Math.min(split, Long.MAX_VALUE / 8) * 8;
+        final var each = Math.max(bits, 1);
+        var offset = 0;
+        do {
+            final var end = end(offset, codes.length, codes.length, limit, repetitions, at -> each);
+            final var out = new ByteArrayOutputStream();
+            if (repetitions != null) {
+                out.writeBytes(levels(slice(repetitions, offset, end), repeat));
+            }
+            if (definitions != null) {
+                out.writeBytes(levels(slice(definitions, offset, end), width));
+            }
+            out.write(bits);
+            out.writeBytes(RLE.encode(Arrays.stream(codes, offset, end).filter(code -> code >= 0).toArray(), bits));
+            pages.add(new Page(out.toByteArray(), end - offset, Encoding.RLE_DICTIONARY, false));
+            offset = end;
+        } while (offset < codes.length);
+        return pages;
     }
 
     /**

@@ -9,6 +9,7 @@ import com.libdbm.bigdata.core.RowFilter;
 import com.libdbm.bigdata.core.Schema;
 import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.format.delta.internal.Schemas;
+import com.libdbm.bigdata.format.parquet.ParquetWriter;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.sql.EngineOptions;
 import com.libdbm.bigdata.sql.SQLEngine;
@@ -294,14 +295,24 @@ class MappingTests {
         }
 
         /**
-         * Writes to a {@code timestamp_ntz} table are refused, on a copy of delta-rs's {@code rs_ntz}.
+         * An append to a {@code timestamp_ntz} table, a copy of delta-rs's {@code rs_ntz}, writes its rows'
+         * {@code ts} as the table declares it, not adjusted to UTC, though the rows do not mark it; the table reads
+         * back with them, its {@code ts} marked {@link ParquetWriter#LOCAL}.
          */
         @Test
-        void testWritesAreRefused(@TempDir final Path directory) throws IOException, URISyntaxException {
+        void testAnAppendKeepsTheColumnLocal(@TempDir final Path directory) throws IOException, URISyntaxException {
             final var root = FixtureTests.location(FixtureTests.copy("rs_ntz", directory.resolve("t")));
-            failsWith(new DeltaWriter(DeltaOptions.defaults()).write(FixtureTests.LOCAL, root, ok(Table.rows("t",
-                    List.of(Map.of("id", 3L, "ts", Instant.parse("2024-01-01T00:00:00Z")))))), Kind.UNSUPPORTED,
-                    "timestampNtz");
+            final var before = ok(new DeltaReader(DeltaOptions.defaults()).read(FixtureTests.LOCAL, root,
+                    ScanOptions.defaults()));
+            final var at = Instant.parse("2024-01-01T00:00:00Z");
+            ok(new DeltaWriter(DeltaOptions.defaults()).write(FixtureTests.LOCAL, root, ok(Table.rows("t",
+                    List.of(Map.of("id", 3L, "ts", at)), new Schema(List.of(Field.of("id", DataType.INT64),
+                            Field.of("ts", DataType.TIMESTAMP)))))));
+            final var after = ok(new DeltaReader(DeltaOptions.defaults()).read(FixtureTests.LOCAL, root,
+                    ScanOptions.defaults()));
+            assertEquals(true, after.schema().field("ts").orElseThrow().metadata().get(ParquetWriter.LOCAL));
+            assertEquals(before.size() + 1, after.size());
+            assertTrue(after.rows().contains(Map.of("id", 3L, "ts", at)));
         }
 
         @Test

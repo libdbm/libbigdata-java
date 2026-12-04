@@ -342,13 +342,13 @@ class ActionTests {
 
         @Test
         void testEveryWriterFeatureAndItsNeighbours() {
-            for (final var feature : List.of("appendOnly", "invariants", "deletionVectors", "domainMetadata")) {
+            for (final var feature : List.of("appendOnly", "invariants", "deletionVectors", "timestampNtz",
+                    "domainMetadata")) {
                 assertTrue(Features.writer(protocol(3, 7, null, List.of(feature))).isEmpty(), feature);
             }
             assertTrue(Features.writer(protocol(1, 7, null, null)).isEmpty());
-            for (final var feature : List.of("columnMapping", "timestampNtz", "checkConstraints", "generatedColumns",
-                    "changeDataFeed", "identityColumns", "rowTracking", "inCommitTimestamp",
-                    "invariant", "")) {
+            for (final var feature : List.of("columnMapping", "checkConstraints", "generatedColumns",
+                    "changeDataFeed", "identityColumns", "rowTracking", "inCommitTimestamp", "invariant", "")) {
                 assertEquals(Optional.of("unsupported writer feature \"" + feature + "\""),
                         Features.writer(protocol(3, 7, null, List.of("appendOnly", feature))), feature);
             }

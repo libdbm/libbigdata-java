@@ -9,6 +9,7 @@ import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Schema;
 import com.libdbm.bigdata.core.internal.Limits;
 import com.libdbm.bigdata.core.internal.Malformed;
+import com.libdbm.bigdata.format.parquet.ParquetWriter;
 import com.libdbm.bigdata.util.JSON;
 
 import java.util.AbstractMap.SimpleEntry;
@@ -191,7 +192,8 @@ public final class Schemas {
 
     /**
      * {@code schema} as a Delta {@code schemaString}. Each field's metadata is written as it
-     * is held, so what another engine attached survives a rewrite.
+     * is held, so what another engine attached survives a rewrite, but for {@link ParquetWriter#LOCAL}: a TIMESTAMP
+     * field it marks is written as {@code timestamp_ntz}, which says as much.
      *
      * @param schema the schema
      * @return the JSON text
@@ -206,6 +208,7 @@ public final class Schemas {
             final var json = new LinkedHashMap<String, Object>();
             final var mark = field.type() == DataType.INTERVAL ? INTERVAL : field.type() == DataType.UUID ? UUID : null;
             final var metadata = new LinkedHashMap<String, Object>(field.metadata());
+            metadata.remove(ParquetWriter.LOCAL);
             if (mark != null) {
                 metadata.put(mark, true);
             }
@@ -248,8 +251,54 @@ public final class Schemas {
                 json.put("valueContainsNull", entry.get(1).nullable());
                 yield json;
             }
-            default -> typeName(field.type(), field.precision(), field.scale());
+            default -> local(field) ? "timestamp_ntz" : typeName(field.type(), field.precision(), field.scale());
         };
+    }
+
+    /**
+     * Whether {@code field} is a TIMESTAMP marked {@link ParquetWriter#LOCAL}, a {@code timestamp_ntz}.
+     */
+    private static boolean local(final Field field) {
+        return field.type() == DataType.TIMESTAMP && Boolean.TRUE.equals(field.metadata().get(ParquetWriter.LOCAL));
+    }
+
+    /**
+     * {@code schema} with each TIMESTAMP field, at any depth, marked {@link ParquetWriter#LOCAL} as the field of
+     * {@code committed} it lands on is: a {@code timestamp_ntz} column's rows are written as wall-clock times, and a
+     * {@code timestamp} column's adjusted to UTC, whichever the rows were. A top-level field is matched by name, a
+     * nested one by position; a field with no match is kept as it is.
+     *
+     * @param schema    the rows' schema
+     * @param committed the table's schema, or null for a new table
+     * @return the schema, its timestamps marked as the table's
+     */
+    public static Schema follow(final Schema schema, final Schema committed) {
+        if (committed == null) {
+            return schema;
+        }
+        final var fields = schema.fields().stream()
+                .map(field -> committed.field(field.name()).map(prior -> follow(field, prior)).orElse(field)).toList();
+        return new Schema(fields, schema.metadata());
+    }
+
+    private static Field follow(final Field field, final Field prior) {
+        if (field.type() == DataType.TIMESTAMP && prior.type() == DataType.TIMESTAMP) {
+            final var metadata = new LinkedHashMap<>(field.metadata());
+            if (local(prior)) {
+                metadata.put(ParquetWriter.LOCAL, true);
+            } else {
+                metadata.remove(ParquetWriter.LOCAL);
+            }
+            return field.withMetadata(metadata);
+        }
+        if (field.type() != prior.type() || field.children().size() != prior.children().size()) {
+            return field;
+        }
+        final var children = new ArrayList<Field>(field.children().size());
+        for (var i = 0; i < field.children().size(); i++) {
+            children.add(follow(field.children().get(i), prior.children().get(i)));
+        }
+        return field.withChildren(children);
     }
 
     /**
@@ -340,7 +389,8 @@ public final class Schemas {
     }
 
     /**
-     * A field, with its decimal precision and scale, or its children for a struct, an array or a map.
+     * A field, with its decimal precision and scale, or its children for a struct, an array or a map. A
+     * {@code timestamp_ntz} is marked {@link ParquetWriter#LOCAL}, so its rows are written as wall-clock times.
      */
     private static Field field(final String path, final String name, final Object type, final boolean nullable,
             final Map<String, Object> metadata) {
@@ -370,6 +420,11 @@ public final class Schemas {
                 return new Field(name, mark.equals(INTERVAL) ? DataType.INTERVAL : DataType.UUID, nullable, unmarked,
                         null, List.of(), null, null, null);
             }
+        }
+        if ("timestamp_ntz".equals(type)) {
+            final var marked = new LinkedHashMap<>(metadata);
+            marked.put(ParquetWriter.LOCAL, true);
+            return new Field(name, kind, nullable, marked, null, List.of(), null, null, null);
         }
         return new Field(name, kind, nullable, metadata, null, List.of(), null, null, null);
     }

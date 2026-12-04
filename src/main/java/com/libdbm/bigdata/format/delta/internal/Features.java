@@ -2,6 +2,8 @@ package com.libdbm.bigdata.format.delta.internal;
 
 import com.libdbm.bigdata.format.delta.DeltaLog.Protocol;
 
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -20,16 +22,22 @@ public final class Features {
     public static final Set<String> READER = Set.of("deletionVectors", "columnMapping", "timestampNtz", "v2Checkpoint");
 
     /**
+     * The feature, reader and writer, a table lists to hold a {@code timestamp_ntz} column.
+     */
+    public static final String NTZ = "timestampNtz";
+
+    /**
      * The writer feature a table lists to hold {@code domainMetadata} actions.
      */
     public static final String DOMAINS = "domainMetadata";
 
     /**
      * The writer features understood under the table-features protocol (writer version 7). The writer keeps a
-     * table's domains, which only {@code DeltaLog.commit} changes.
+     * table's domains, which only {@code DeltaLog.commit} changes, and writes a {@code timestamp_ntz} column's data
+     * files not adjusted to UTC.
      */
     public static final Set<String> WRITER = Set.of("appendOnly", "invariants", "deletionVectors", "v2Checkpoint",
-            DOMAINS);
+            NTZ, DOMAINS);
 
     private Features() {
     }
@@ -89,6 +97,60 @@ public final class Features {
     public static boolean lists(final Protocol protocol, final String feature) {
         return protocol.writer() == 7 && protocol.writerFeatures() != null
                 && protocol.writerFeatures().contains(feature);
+    }
+
+    /**
+     * Whether {@code protocol} lists {@code feature} as both a reader and a writer feature.
+     *
+     * @param protocol the protocol
+     * @param feature  the feature
+     * @return whether it lists both
+     */
+    public static boolean has(final Protocol protocol, final String feature) {
+        return protocol.reader() >= 3 && protocol.readerFeatures() != null
+                && protocol.readerFeatures().contains(feature) && lists(protocol, feature);
+    }
+
+    /**
+     * {@code protocol} raised to reader version 3 and writer version 7, with {@code feature} added to both lists: the
+     * features it lists are kept, and those its older versions implied are listed, as the Delta protocol requires
+     * (column mapping for reader version 2; {@code appendOnly} and {@code invariants} for writer version 2, and so on).
+     *
+     * @param protocol the protocol
+     * @param feature  the feature
+     * @return the raised protocol
+     */
+    public static Protocol raised(final Protocol protocol, final String feature) {
+        final var readers = new LinkedHashSet<String>(protocol.reader() >= 3 && protocol.readerFeatures() != null
+                ? protocol.readerFeatures() : protocol.reader() >= 2 ? List.of("columnMapping") : List.of());
+        final var writers = new LinkedHashSet<String>(protocol.writer() >= 7 && protocol.writerFeatures() != null
+                ? protocol.writerFeatures() : implied(protocol.writer()));
+        readers.add(feature);
+        writers.add(feature);
+        return new Protocol(3, 7, List.copyOf(readers), List.copyOf(writers));
+    }
+
+    /**
+     * The writer features a writer version below 7 implies, as the Delta protocol lists them.
+     */
+    private static List<String> implied(final int writer) {
+        final var out = new ArrayList<String>();
+        if (writer >= 2) {
+            out.addAll(List.of("appendOnly", "invariants"));
+        }
+        if (writer >= 3) {
+            out.add("checkConstraints");
+        }
+        if (writer >= 4) {
+            out.addAll(List.of("changeDataFeed", "generatedColumns"));
+        }
+        if (writer >= 5) {
+            out.add("columnMapping");
+        }
+        if (writer >= 6) {
+            out.add("identityColumns");
+        }
+        return out;
     }
 
     private static Optional<String> unknown(final String role, final List<String> features,

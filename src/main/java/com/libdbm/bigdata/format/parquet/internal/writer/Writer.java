@@ -350,17 +350,36 @@ public final class Writer {
     }
 
     /**
-     * Writes the buffered rows, the footer and its length and magic, then commits the output, publishing the file.
+     * Writes the buffered rows as a row group, ending it before it holds {@link ParquetOptions#rows} rows; the next
+     * rows start a new one. Does nothing when no row is buffered.
      */
-    public void close() {
+    public void flush() {
         if (buffered > 0) {
             flush(buffered);
         }
+    }
+
+    /**
+     * Writes the buffered rows, the footer and its length and magic, then commits the output, publishing the file.
+     * The footer's key-value metadata holds {@link ParquetOptions#metadata}'s pairs.
+     */
+    public void close() {
+        close(options.metadata());
+    }
+
+    /**
+     * As {@link #close()}, the footer's key-value metadata holding {@code pairs} in place of
+     * {@link ParquetOptions#metadata}'s, after the writer's own.
+     *
+     * @param pairs the caller's footer pairs, none the writer sets
+     */
+    public void close(final Map<String, String> pairs) {
+        flush();
         if (options.indexes()) {
             place();
         }
         final var writer = new CompactWriter();
-        metadata().write(writer);
+        metadata(pairs).write(writer);
         final var footer = writer.bytes();
         Malformed.unwrap(output.write(footer));
         Malformed.unwrap(output.write(ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putInt(footer.length)
@@ -379,9 +398,9 @@ public final class Writer {
      * The file's metadata. Every leaf's statistics follow its type's defined order,
      * an interval column's path is listed under {@link Converter#INTERVALS}, and the writer is named in the key-value
      * metadata and {@code created_by} with this library's {@link Version},
-     * in the form parquet-mr parses; the caller's {@link ParquetOptions#metadata} pairs follow the writer's own.
+     * in the form parquet-mr parses; the caller's {@code pairs} follow the writer's own.
      */
-    private FileMetaData metadata() {
+    private FileMetaData metadata(final Map<String, String> pairs) {
         final var orders = new ArrayList<ColumnOrder>();
         for (final var element : elements.subList(1, elements.size())) {
             if (element.children() == null || element.children() == 0) {
@@ -396,7 +415,7 @@ public final class Writer {
             metadata.add(new KeyValue(Converter.INTERVALS, JSON.write(intervals)));
         }
         // The caller's pairs, in key order so the footer does not vary between runs.
-        options.metadata().entrySet().stream().sorted(Map.Entry.comparingByKey())
+        pairs.entrySet().stream().sorted(Map.Entry.comparingByKey())
                 .forEach(entry -> metadata.add(new KeyValue(entry.getKey(), entry.getValue())));
         // parquet-mr's VersionParser reads `<application> version <version>`, and trusts binary statistics only from
         // a writer it can parse.

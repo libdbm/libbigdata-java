@@ -287,7 +287,7 @@ public final class Dremel {
                     throw Malformed.corrupt("Parquet leaf \"" + Tree.name(path) + "\" missing from the "
                             + "flattened schema (corrupt or unsupported schema shape)");
                 }
-                return new Field(leaf.name(), found.type(), leaf.nullable(), Map.of(), null, List.of(),
+                return new Field(leaf.name(), found.type(), leaf.nullable(), found.metadata(), null, List.of(),
                         found.precision(), found.scale(), found.id());
             });
             // A top-level field keeps its id, so a projection can choose it by id.
@@ -513,8 +513,9 @@ public final class Dremel {
     private Field field(final Shape shape) {
         return field(shape, leaf -> {
             final var found = flat.get(paths[leaf.node().index()]);
-            return new Field(leaf.name(), type(leaf), leaf.nullable(), Map.of(), null, List.of(),
-                    found == null ? null : found.precision(), found == null ? null : found.scale(), null);
+            return new Field(leaf.name(), type(leaf), leaf.nullable(), found == null ? Map.of() : found.metadata(),
+                    null, List.of(), found == null ? null : found.precision(), found == null ? null : found.scale(),
+                    null);
         });
     }
 

@@ -474,7 +474,7 @@ class InteropTests {
      * The lines {@code script} prints with {@code arguments}, after asserting that it succeeded. The script ends with
      * {@code os._exit}: deltalake 1.6.0 with pyarrow 24 never exits normally after {@code to_pyarrow_table}.
      */
-    private static List<String> python(final String script, final String... arguments) {
+    static List<String> python(final String script, final String... arguments) {
         final var command = new ArrayList<>(List.of("python3", "-I", "-c", script
                 + "\nimport os as _os, sys as _sys\n_sys.stdout.flush()\n_os._exit(0)\n"));
         command.addAll(List.of(arguments));

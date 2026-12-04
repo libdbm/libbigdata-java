@@ -195,7 +195,7 @@ class SchemaTests {
             assertEquals(DataType.INT64, Converter.type(base.converted(null).logical(new IntType(32, false)).build()));
             final var big = base.type(ParquetType.INT64).logical(new IntType(64, false)).build();
             assertEquals(new Converter.Unsigned(64, DataType.DECIMAL, 20, 0), Converter.unsigned(big));
-            assertEquals(new Leaf("u", DataType.DECIMAL, true, 20, 0, null),
+            assertEquals(new Leaf("u", DataType.DECIMAL, true, 20, 0, null, false),
                     Converter.leaves(List.of(SchemaElement.builder().name("schema").children(1).build(), big))
                             .getFirst());
             assertNull(Converter.unsigned(base.logical(new IntType(64, true)).build()));

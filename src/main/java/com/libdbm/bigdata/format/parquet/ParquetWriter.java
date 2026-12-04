@@ -11,6 +11,8 @@ import com.libdbm.bigdata.format.parquet.internal.writer.Writer;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Storage;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Stream;
 
@@ -168,12 +170,13 @@ public final class ParquetWriter {
         if (!checked.ok()) {
             return checked.cast();
         }
-        return Malformed.capture(() -> new Open(Writer.begin(storage, location, schema, options)));
+        return Malformed.capture(() -> new Open(Writer.begin(storage, location, schema, options), options));
     }
 
     /**
-     * A streaming write: batches handed over one at a time, then {@link #close}. A failure of {@link #write} or {@link
-     * #close} abandons the file.
+     * A streaming write: batches handed over one at a time, then {@link #close}. A row group is written each time
+     * {@link ParquetOptions#rows} rows are buffered, and when {@link #flush} ends one early. A failure of
+     * {@link #write}, {@link #flush} or {@link #close} abandons the file.
      */
     public interface Sink {
 
@@ -188,12 +191,36 @@ public final class ParquetWriter {
         Result<Void, ErrorDetails> write(Table batch);
 
         /**
-         * Writes the buffered rows and the footer, and publishes the file.
+         * Writes the buffered rows as a row group now, ending it before it holds {@link ParquetOptions#rows} rows,
+         * and keeps the sink open: the next rows start a new group. A caller that ends each group where its key
+         * changes keeps each key's rows, and so each group's statistics, to one group. Does nothing when no row is
+         * buffered.
+         *
+         * @return Ok, or an Err (the file is abandoned): INVALID for a value the file cannot hold or for a sink
+         * already closed or abandoned, or the storage's failure
+         */
+        Result<Void, ErrorDetails> flush();
+
+        /**
+         * Writes the buffered rows and the footer, its key-value metadata holding {@link ParquetOptions#metadata}'s
+         * pairs, and publishes the file.
          *
          * @return Ok, or an Err (the file is abandoned): INVALID for a value the file cannot hold or for a sink
          * already closed or abandoned, or the storage's failure
          */
         Result<Void, ErrorDetails> close();
+
+        /**
+         * As {@link #close()}, with {@code metadata}'s pairs written into the footer too, for what is known only once
+         * the rows are written (the range of keys the file holds, say): each follows
+         * {@link ParquetOptions#metadata}'s pairs, and replaces the one of the same key there.
+         *
+         * @param metadata the footer pairs, neither key nor value null
+         * @return Ok, or an Err (the file is abandoned): INVALID for a key the writer sets ({@code writer},
+         * {@code writer.version}, {@code libbigdata.interval}), a value the file cannot hold or a sink already
+         * closed or abandoned, or the storage's failure
+         */
+        Result<Void, ErrorDetails> close(Map<String, String> metadata);
 
         /**
          * Abandons the file, leaving the location as it was; does nothing after {@link #close} or when repeated.
@@ -210,10 +237,12 @@ public final class ParquetWriter {
          * The write, or null once closed or abandoned.
          */
         private Writer writer;
+        private final ParquetOptions options;
         private boolean closed;
 
-        Open(final Writer writer) {
+        Open(final Writer writer, final ParquetOptions options) {
             this.writer = writer;
+            this.options = options;
         }
 
         @Override
@@ -226,12 +255,36 @@ public final class ParquetWriter {
         }
 
         @Override
+        public Result<Void, ErrorDetails> flush() {
+            if (writer == null) {
+                return finished();
+            }
+            return run(writer::flush);
+        }
+
+        @Override
         public Result<Void, ErrorDetails> close() {
+            return close(Map.of());
+        }
+
+        @Override
+        public Result<Void, ErrorDetails> close(final Map<String, String> metadata) {
+            final var given = Map.copyOf(metadata);
             // A second close is INVALID.
             if (writer == null) {
                 return finished();
             }
-            final var result = run(writer::close);
+            final var pairs = new HashMap<>(options.metadata());
+            pairs.putAll(given);
+            final var result = run(() -> {
+                for (final var key : given.keySet()) {
+                    if (ParquetOptions.reserved(key)) {
+                        throw new Malformed(new ErrorDetails(Kind.INVALID, "The Parquet footer metadata cannot set \""
+                                + key + "\", which the writer sets"));
+                    }
+                }
+                writer.close(pairs);
+            });
             if (result.ok()) {
                 writer = null;
                 closed = true;

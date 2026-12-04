@@ -1,3 +1,43 @@
+# libbigdata 1.0.3 (Java)
+
+`com.libdbm:libbigdata:1.0.3`, JDK 25, the JPMS module `com.libdbm.bigdata`; the dependencies are those of 1.0.2. The
+command-line tool is the shaded `libbigdata-1.0.3-cli.jar`.
+
+## New
+
+- **Parquet page size**: `ParquetOptions.split` sets the estimated bytes at which the writer starts a new data page,
+  1 MiB by default, as before. A smaller split writes more pages a column chunk, each in the offset index, so a
+  filtered read skips more of a row group. A dictionary-encoded column's indices are now split into pages too,
+  measured by their packed bytes, where they were always one page.
+- **Local timestamps**: a Parquet timestamp column not adjusted to UTC, and a Delta `timestamp_ntz` column, read
+  back with `ParquetWriter.LOCAL` set to true in the field's metadata. A TIMESTAMP field so marked is written to
+  Delta as `timestamp_ntz`: the table's protocol lists the `timestampNtz` reader and writer feature, at reader
+  version 3 and writer version 7, and its data files hold the column not adjusted to UTC. delta-rs reads the table.
+- **Ending a Parquet row group early**: `ParquetWriter.Sink.flush()` writes the buffered rows as a row group and
+  keeps the sink open, so a caller can end each group where its key changes: each key's rows, and its group's
+  statistics, are then in one group, and a lookup of the key keeps that group alone. Groups are still cut every
+  `ParquetOptions.rows` rows between flushes.
+- **Footer metadata at close**: `ParquetWriter.Sink.close(Map<String, String>)` writes pairs known only once the rows
+  are written, such as the range of keys the file holds, after `ParquetOptions.metadata`'s, each replacing the one of
+  the same key there. A key the writer sets itself is INVALID, and the file is abandoned.
+
+### Changed behaviour
+
+- A dictionary-encoded column chunk whose packed indices pass 1 MiB is written as more than one data page, where it
+  was one. That takes at least 699,051 values, NULLs included, at the writer's largest dictionary of 4,096 keys, so
+  a row group of the default 100,000 rows is written as before unless a list column in it holds that many elements.
+  Readers see the same values.
+- A table read from a Parquet file whose timestamps are not adjusted to UTC, or from a Delta table of a
+  `timestamp_ntz` column, writes them back as they were read, where they were written adjusted to UTC; its schema
+  carries the `ParquetWriter.LOCAL` mark, so it no longer equals one built without it. The timestamp values are
+  unchanged.
+- An append to a Delta table writes each timestamp column as the table declares it, `timestamp_ntz` not adjusted
+  to UTC and `timestamp` adjusted, whatever the rows' mark; an overwrite that adds a `timestamp_ntz` column raises
+  the table's protocol to list `timestampNtz`. A table of a `timestamp_ntz` column is written to, where the writer
+  refused its `timestampNtz` feature.
+- A DELETE that first gives a Delta table deletion vectors keeps the features its protocol lists or implies (column
+  mapping, `timestampNtz`, V2 checkpoints), where it replaced them with `deletionVectors` alone.
+
 # libbigdata 1.0.2 (Java)
 
 `com.libdbm:libbigdata:1.0.2`, JDK 25, the JPMS module `com.libdbm.bigdata`; the dependencies are those of 1.0.1. The

@@ -11,6 +11,7 @@ import com.libdbm.bigdata.core.internal.Binding;
 import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.format.delta.DeltaLog.Protocol;
 import com.libdbm.bigdata.format.delta.internal.Commits;
+import com.libdbm.bigdata.format.delta.internal.Features;
 import com.libdbm.bigdata.format.delta.internal.Files;
 import com.libdbm.bigdata.format.delta.internal.Run;
 import com.libdbm.bigdata.format.delta.internal.Schemas;
@@ -355,9 +356,10 @@ public final class DeltaMutations implements Mutations {
         }
         final var actions = run.actions();
         if (run.marked() && !Commits.vectors(snapshot)) {
-            // Writer version 7 lists its features, so it names those writer version 2 implied, as Spark requires.
-            actions.addFirst(new Protocol(3, 7, List.of("deletionVectors"), List.of("appendOnly", "invariants",
-                    "deletionVectors")));
+            // Writer version 7 lists its features, so it names those the table's versions implied and keeps those it
+            // lists, as Spark requires.
+            actions.addFirst(Features.raised(snapshot.protocol().orElse(new Protocol(1, 2, null, null)),
+                    "deletionVectors"));
             // The property engines check before writing a vector, which the protocol asks for.
             final var metadata = snapshot.metadata();
             final var configuration = new LinkedHashMap<>(metadata.configuration());

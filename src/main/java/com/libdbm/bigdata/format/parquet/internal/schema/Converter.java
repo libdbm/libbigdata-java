@@ -105,7 +105,9 @@ public final class Converter {
                         scale != null ? scale : 0));
             }
             // Nested (dotted) columns are reassembled as lists, so they are nullable.
-            leaves.add(new Leaf(path, type, nullable(element) || path.contains("."), precision, scale, element.id()));
+            final var local = element.logical() instanceof TimestampType timestamp && !timestamp.utc();
+            leaves.add(new Leaf(path, type, nullable(element) || path.contains("."), precision, scale, element.id(),
+                    local));
             leaf++;
         }
         return List.copyOf(leaves);

@@ -17,6 +17,7 @@ import com.libdbm.bigdata.format.delta.DeltaLog.Protocol;
 import com.libdbm.bigdata.format.delta.DeltaLog.Remove;
 import com.libdbm.bigdata.format.delta.DeltaLog.Snapshot;
 import com.libdbm.bigdata.format.delta.internal.Commits;
+import com.libdbm.bigdata.format.delta.internal.Features;
 import com.libdbm.bigdata.format.delta.internal.Invariants;
 import com.libdbm.bigdata.format.delta.internal.Parts;
 import com.libdbm.bigdata.format.delta.internal.Schemas;
@@ -31,7 +32,6 @@ import com.libdbm.bigdata.util.JSON;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -116,16 +116,10 @@ public final class DeltaWriter {
      */
     private static void upgrade(final Snapshot snapshot, final List<Action> actions) {
         final var protocol = snapshot.protocol().orElse(new Protocol(1, 2, null, null));
-        final var readers = new LinkedHashSet<String>(protocol.reader() >= 3 && protocol.readerFeatures() != null
-                ? protocol.readerFeatures() : protocol.reader() >= 2 ? List.of("columnMapping") : List.of());
-        final var writers = new LinkedHashSet<String>(protocol.writer() >= 7 && protocol.writerFeatures() != null
-                ? protocol.writerFeatures() : implied(protocol.writer()));
         final var policy = "v2".equals(snapshot.metadata().configuration().get(POLICY));
-        if (readers.contains(V2) && writers.contains(V2) && policy) {
+        if (Features.has(protocol, V2) && policy) {
             return;
         }
-        readers.add(V2);
-        writers.add(V2);
         Metadata metadata = snapshot.metadata();
         for (final var iterator = actions.iterator(); iterator.hasNext();) {
             final var action = iterator.next();
@@ -139,30 +133,29 @@ public final class DeltaWriter {
         final var configuration = new LinkedHashMap<>(metadata.configuration());
         configuration.put(POLICY, "v2");
         actions.addFirst(metadata.with(metadata.schema(), metadata.partitions(), configuration));
-        actions.addFirst(new Protocol(3, 7, List.copyOf(readers), List.copyOf(writers)));
+        actions.addFirst(Features.raised(protocol, V2));
     }
 
     /**
-     * The writer features a writer version below 7 implies, as the Delta protocol lists them.
+     * Lists {@code timestampNtz} in the protocol the commit of {@code actions} leaves {@code snapshot}'s table at,
+     * when the schema it leaves declares a {@code timestamp_ntz} column and the protocol does not list it: the
+     * protocol the commit already changes, or else the table's, raised as {@link Features#raised} raises it.
      */
-    private static List<String> implied(final int writer) {
-        final var out = new ArrayList<String>();
-        if (writer >= 2) {
-            out.addAll(List.of("appendOnly", "invariants"));
+    private static void ntz(final Snapshot snapshot, final List<Action> actions) {
+        var schema = snapshot.metadata().schema();
+        var protocol = snapshot.protocol().orElse(new Protocol(1, 2, null, null));
+        for (final var action : actions) {
+            if (action instanceof Metadata changed) {
+                schema = changed.schema();
+            } else if (action instanceof Protocol changed) {
+                protocol = changed;
+            }
         }
-        if (writer >= 3) {
-            out.add("checkConstraints");
+        if (Schemas.ntz(schema).isEmpty() || Features.has(protocol, Features.NTZ)) {
+            return;
         }
-        if (writer >= 4) {
-            out.addAll(List.of("changeDataFeed", "generatedColumns"));
-        }
-        if (writer >= 5) {
-            out.add("columnMapping");
-        }
-        if (writer >= 6) {
-            out.add("identityColumns");
-        }
-        return out;
+        actions.removeIf(action -> action instanceof Protocol);
+        actions.addFirst(Features.raised(protocol, Features.NTZ));
     }
 
     /**
@@ -238,7 +231,7 @@ public final class DeltaWriter {
         final var storage = commits.storage();
         final var root = commits.root();
         final var start = start(commits);
-        final var table = Times.store(input, start.existing(), options.time());
+        final var table = follow(Times.store(input, start.existing(), options.time()), start.existing());
         final var partitions = options.partitions();
         // Refused before any file is written: a column Delta has no type for, a table this
         // write cannot change, a nested invariant and a NULL in a NOT NULL column. The commit
@@ -281,8 +274,8 @@ public final class DeltaWriter {
         every(schema);
         marked(schema);
         final var start = start(commits);
-        final var stored = Times.store(Table.empty("delta", schema), start.existing(), options.time())
-                .schema();
+        final var stored = follow(Times.store(Table.empty("delta", schema), start.existing(), options.time()),
+                start.existing()).schema();
         // A column Delta has no type for is refused before any file is written.
         final var incoming = Schemas.toJSON(stored);
         final var snapshot = start.snapshot();
@@ -302,7 +295,7 @@ public final class DeltaWriter {
                         + "schema of the write; every batch must have the same columns in the same order and exact "
                         + "type:\n  write: " + schema + "\n  batch: " + table.schema()));
             }
-            final var data = Times.store(table, start.existing(), options.time());
+            final var data = follow(Times.store(table, start.existing(), options.time()), start.existing());
             if (snapshot != null) {
                 commits.check(snapshot, data);
             }
@@ -390,15 +383,18 @@ public final class DeltaWriter {
         final DeltaCoordinator.Build build = version -> Malformed.capture(() -> {
             final var actions = new ArrayList<Action>();
             if (version == 0) {
+                // A table of V2 checkpoints, or of a timestamp_ntz column, is at writer version 7, which lists its
+                // features, those version 2 implied among them.
+                var protocol = new Protocol(1, 2, null, null);
                 if (options.v2()) {
-                    // A table of V2 checkpoints: writer version 7 lists its features,
-                    // those version 2 implied among them.
-                    actions.add(new Protocol(3, 7, List.of(V2), List.of("appendOnly", "invariants", V2)));
-                    actions.add(new Metadata(Ids.uuid(), null, incoming, partitions, Map.of(POLICY, "v2"), now));
-                } else {
-                    actions.add(new Protocol(1, 2, null, null));
-                    actions.add(new Metadata(Ids.uuid(), null, incoming, partitions, Map.of(), now));
+                    protocol = Features.raised(protocol, V2);
                 }
+                if (!Schemas.ntz(incoming).isEmpty()) {
+                    protocol = Features.raised(protocol, Features.NTZ);
+                }
+                actions.add(protocol);
+                actions.add(new Metadata(Ids.uuid(), null, incoming, partitions,
+                        options.v2() ? Map.of(POLICY, "v2") : Map.of(), now));
             } else {
                 final var snapshot = Malformed.unwrap(log.snapshot(null, null));
                 commits.writable(snapshot, append);
@@ -434,11 +430,22 @@ public final class DeltaWriter {
                 if (options.v2()) {
                     upgrade(snapshot, actions);
                 }
+                ntz(snapshot, actions);
             }
             actions.addAll(adds);
             return actions;
         });
         return commits.settle(log, commits.coordinator().commit(log, build, "append"), staged);
+    }
+
+    /**
+     * {@code table} with its timestamps marked local as the committed columns they land on are
+     * ({@link Schemas#follow}).
+     */
+    private static Table follow(final Table table, final Schema existing) {
+        final var schema = Schemas.follow(table.schema(), existing);
+        return schema.equals(table.schema()) ? table
+                : Malformed.unwrap(Table.of(table.name(), table.columns(), schema, table.metadata()));
     }
 
     /**
