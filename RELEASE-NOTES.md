@@ -1,3 +1,9 @@
+# libbigdata 1.0.4 (Java)
+
+`com.libdbm:libbigdata:1.0.4`, JDK 25, the JPMS module `com.libdbm.bigdata`; `com.libdbm:libcompress` is 1.1.1, for its
+performance improvements, and the other dependencies are those of 1.0.3. The command-line tool is the shaded
+`libbigdata-1.0.4-cli.jar`.
+
 # libbigdata 1.0.3 (Java)
 
 `com.libdbm:libbigdata:1.0.3`, JDK 25, the JPMS module `com.libdbm.bigdata`; the dependencies are those of 1.0.2. The

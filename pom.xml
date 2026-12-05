@@ -6,7 +6,7 @@
 
   <groupId>com.libdbm</groupId>
   <artifactId>libbigdata</artifactId>
-  <version>1.0.3</version>
+  <version>1.0.4</version>
   <packaging>jar</packaging>
 
   <name>libbigdata</name>
@@ -39,7 +39,7 @@
     <maven.compiler.release>25</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <slf4j.version>2.0.17</slf4j.version>
-    <libcompress.version>1.1.0</libcompress.version>
+    <libcompress.version>1.1.1</libcompress.version>
     <junit.version>6.0.3</junit.version>
     <compiler.version>3.14.1</compiler.version>
     <surefire.version>3.5.4</surefire.version>
