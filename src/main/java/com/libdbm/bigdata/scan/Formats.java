@@ -22,7 +22,8 @@ import java.util.Set;
 public final class Formats {
 
     /**
-     * The format that creates a table where none exists, so an {@code INSERT} into an empty location works.
+     * The format that creates a table where none exists, so a table can be made at an empty location (in SQL, by
+     * {@code CREATE TABLE 'path' AS}, or by an {@code INSERT} with {@code EngineOptions.create}).
      */
     private static final String WRITER = "delta";
 

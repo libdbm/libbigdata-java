@@ -191,6 +191,17 @@ public final class Main {
     /**
      * Load each of {@code specs} in order, stopping at the first that fails.
      */
+    private static Result<Void, ErrorDetails> attach(final Shell shell, final List<String> paths,
+            final boolean verbose) {
+        for (final var path : paths) {
+            final var attached = shell.attach(path, verbose);
+            if (!attached.ok()) {
+                return attached;
+            }
+        }
+        return Result.ok(null);
+    }
+
     private static Result<Void, ErrorDetails> load(final Shell shell, final List<String> specs, final String format,
             final String extension, final boolean verbose) {
         for (final var spec : specs) {
@@ -266,7 +277,7 @@ public final class Main {
             error.println("Error: --root \"" + root + "\" is not a directory");
             return 1;
         }
-        final var builder = defaults.toBuilder().readOnly(false);
+        final var builder = defaults.toBuilder().readOnly(false).create(options.create());
         if (defaults.memory() == null && !defaults.uncapped()) {
             // The operators' budget fits the heap, so a sort under a small -Xmx spills rather than failing. A
             // sixth, since writing a run needs about three times the bytes it holds (measured at -Xmx96m).
@@ -329,9 +340,12 @@ public final class Main {
             final PrintStream output, final PrintStream error, final Terminal terminal) {
         final var shell = new Shell(engine, output, error, terminal == Terminal.YES);
         final var settings = new Settings(options.output(), options.timing(), options.verbose());
-        // Every CSV file, then every Parquet file; the first that fails ends the run.
+        // Every CSV file, then every Parquet file, every dataset, every --files directory; the first that fails ends
+        // the run.
         final var loaded = Result.all(() -> load(shell, options.csv(), "CSV", ".csv", settings.verbose()),
-                () -> load(shell, options.parquet(), "Parquet", ".parquet", settings.verbose()));
+                () -> load(shell, options.parquet(), "Parquet", ".parquet", settings.verbose()),
+                () -> load(shell, options.dataset(), "dataset", null, settings.verbose()),
+                () -> attach(shell, options.files(), settings.verbose()));
         if (!loaded.ok()) {
             shell.report("Error: " + loaded.error());
             return 1;

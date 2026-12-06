@@ -308,8 +308,15 @@ public final class DML {
     /**
      * Append literal rows to an existing table. The rows take the table's committed schema whole, never one inferred
      * from the literals: a Delta append compares schemas exactly, so field order, type and nullability must match.
+     * With {@link EngineOptions#create}, a path no table format holds is created instead ({@link #created}).
      */
     private Result<Table, ErrorDetails> insert(final Statement.Insert statement) {
+        if (options.create() && !statement.registered()) {
+            final var target = Malformed.unwrap(Sources.resolve(statement.target(), options));
+            if (!Malformed.unwrap(options.formats().table(target.storage(), target.location()))) {
+                return created(statement, target);
+            }
+        }
         // A path is named as it resolved; a registered table by its name.
         final var path = Malformed.unwrap(statement.registered() ? Result.<String, ErrorDetails>ok(statement.target())
                 : Sources.resolve(statement.target(), options).map(target -> target.location().toString()));
@@ -388,6 +395,32 @@ public final class DML {
             return Result.fail(Kind.SCHEMA, "INSERT into " + path + ": " + table.error().message());
         }
         return version(mutations.insert(built));
+    }
+
+    /**
+     * The table an INSERT creates at {@code target}: its rows as the engine types a query's, a VALUES list read as
+     * {@code SELECT * FROM (VALUES ...)}, the columns named by the INSERT's column list, else by the query.
+     */
+    private Result<Table, ErrorDetails> created(final Statement.Insert statement, final Sources.Target target) {
+        final var query = statement.query() != null ? statement.query()
+                : new Statement.Select(false, List.of(new Statement.Item(new Expression.Star(), null)),
+                        List.of(new Relation.Values(statement.rows(), "v", statement.columns())), null, List.of(),
+                        null, List.of(), null, null, false, List.of(), List.of(), Map.of(), null);
+        final var result = Malformed.unwrap(select(query));
+        final var names = result.schema().names();
+        final var columns = statement.columns();
+        if (statement.query() != null && !columns.isEmpty() && columns.size() != names.size()) {
+            return Result.fail(Kind.SCHEMA, "INSERT supplies " + names.size() + " column(s) for " + columns.size());
+        }
+        final var renames = new LinkedHashMap<String, String>();
+        if (statement.query() != null && !columns.isEmpty()) {
+            for (var i = 0; i < names.size(); i++) {
+                renames.put(names.get(i), columns.get(i));
+            }
+        }
+        final var rows = Malformed.unwrap(renames.isEmpty() ? Result.<Table, ErrorDetails>ok(result)
+                : result.rename(renames));
+        return version(Sources.create(target, rows, options));
     }
 
     private Result<Table, ErrorDetails> merge(final Statement.Merge statement) {

@@ -2,6 +2,7 @@ package com.libdbm.bigdata.cli.internal;
 
 import com.libdbm.bigdata.core.ErrorDetails;
 import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
 import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.core.Schema;
 import com.libdbm.bigdata.core.Table;
@@ -10,6 +11,7 @@ import com.libdbm.bigdata.storage.Location;
 
 import java.io.PrintStream;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.OptionalInt;
 import java.util.Spliterator;
@@ -32,11 +34,12 @@ public record Shell(SQLEngine engine, PrintStream output, PrintStream error, boo
     /**
      * Register the {@code format} file {@code spec} names ({@code name:path}). The name
      * ends at the first colon, so a path may hold more ({@code C:\data.csv}); the path must end with
-     * {@code extension} in any case, since the engine picks the reader by extension.
+     * {@code extension} in any case, since the engine picks the reader by extension. With no extension, the path is
+     * a dataset: a directory, a glob or a file, read as one table.
      *
      * @param spec      the {@code name:path}
-     * @param format    the format's name in messages: {@code CSV} or {@code Parquet}
-     * @param extension the extension the path must have: {@code .csv} or {@code .parquet}
+     * @param format    the format's name in messages: {@code CSV}, {@code Parquet} or {@code dataset}
+     * @param extension the extension the path must have: {@code .csv} or {@code .parquet}; or null for a dataset
      * @param verbose   whether {@code Loading ...} prints before the load and {@code Successfully loaded ...} after
      *                  it succeeds
      * @return Ok, or an Err: INVALID for a spec without a name or a path, or a path without the extension; the
@@ -50,18 +53,35 @@ public record Shell(SQLEngine engine, PrintStream output, PrintStream error, boo
         }
         final var name = spec.substring(0, colon);
         final var path = spec.substring(colon + 1);
-        if (!path.toLowerCase(Locale.ROOT).endsWith(extension)) {
+        if (extension != null && !path.toLowerCase(Locale.ROOT).endsWith(extension)) {
             return Result.fail(Kind.INVALID, path + " is not a " + format + " file (expected a " + extension
                     + " extension)");
         }
+        final var noun = extension == null ? format : format + " file";
         if (verbose) {
-            output.println("Loading " + format + " file: " + path + " as table \"" + name + "\"...");
+            output.println("Loading " + noun + ": " + path + " as table \"" + name + "\"...");
         }
         final var loaded = Location.parse(path).then(location -> engine.register(name, location));
         if (verbose && loaded.ok()) {
-            output.println("Successfully loaded " + format + " file as table \"" + name + "\"");
+            output.println("Successfully loaded " + noun + " as table \"" + name + "\"");
         }
         return loaded;
+    }
+
+    /**
+     * Register each file and subdirectory of the directory at {@code path} as its own table, as
+     * {@link SQLEngine#attach} does.
+     *
+     * @param path    the directory
+     * @param verbose whether {@code Attached tables from path: names} prints after it succeeds
+     * @return Ok, or the engine's Err
+     */
+    public Result<Void, ErrorDetails> attach(final String path, final boolean verbose) {
+        final var attached = Location.parse(path).then(engine::attach);
+        if (verbose && attached instanceof Ok<List<String>, ErrorDetails>(var names)) {
+            output.println("Attached tables from " + path + ": " + String.join(", ", names));
+        }
+        return attached.map(_ -> null);
     }
 
     /**

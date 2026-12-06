@@ -510,13 +510,14 @@ public sealed interface Statement {
      * @param orReplace   whether {@code OR REPLACE}
      * @param ifNotExists whether {@code IF NOT EXISTS}
      */
-    record CreateTable(String name, Statement query, List<Definition> columns, boolean orReplace,
-            boolean ifNotExists) implements Statement {
+    record CreateTable(String name, boolean registered, Statement query, List<Definition> columns,
+            boolean orReplace, boolean ifNotExists) implements Statement {
 
         /**
          * Checks the name and copies the columns.
          *
-         * @param name        the table's name
+         * @param name        the table's name, or the path of the table to create
+         * @param registered  whether {@code name} names a table of the engine's, false for a {@code '...'} path
          * @param query       the query, or null
          * @param columns     the columns
          * @param orReplace   whether {@code OR REPLACE}

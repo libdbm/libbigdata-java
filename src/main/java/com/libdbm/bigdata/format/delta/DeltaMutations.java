@@ -1,6 +1,7 @@
 package com.libdbm.bigdata.format.delta;
 
 import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Ok;
 import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.core.RowFilter;
@@ -133,7 +134,10 @@ public final class DeltaMutations implements Mutations {
     }
 
     /**
-     * Appends {@code rows} with the table's partitioning, so a partitioned table takes them in its layout.
+     * Appends {@code rows} with the table's partitioning, so a partitioned table takes them in its layout. Where there
+     * is no table (no {@code _delta_log}, or one with no commit), creates an unpartitioned one of the rows' schema as
+     * version 0, as {@link DeltaFormat} documents for the fallback writer; a caller that must not create a table checks
+     * {@link #exists} first.
      *
      * @param rows the rows, in the table's schema
      * @return the committed version, or the writer's failure
@@ -144,6 +148,14 @@ public final class DeltaMutations implements Mutations {
         final var checked = options.check();
         if (!checked.ok()) {
             return checked.cast();
+        }
+        final var exists = exists();
+        if (!exists.ok() && exists.error().kind() != Kind.MISSING) {
+            return exists.cast();
+        }
+        if (!exists.ok() || !exists.value()) {
+            return new DeltaWriter(options.toBuilder().mode(DeltaWriteMode.APPEND).build()).write(storage, root, rows)
+                    .map(OptionalLong::of);
         }
         final var snapshot = log.snapshot(null, null);
         if (!(snapshot instanceof Ok<DeltaLog.Snapshot, ErrorDetails>(var latest))) {

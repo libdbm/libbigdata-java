@@ -400,20 +400,24 @@ final class Grammar {
 
     /**
      * The rest of {@code CREATE [OR REPLACE] [TEMP] TABLE}: {@code [IF NOT EXISTS] name AS query} or {@code name
-     * (column type [NOT NULL], ...)}.
+     * (column type [NOT NULL], ...)}, where the name is an identifier or a {@code '...'} path. A {@code "..."} name
+     * stays a delimited identifier, as it was before a path could be written here.
      */
     private Statement created(final boolean replace) {
         final var guarded = all("IF", "NOT", "EXISTS");
-        final var name = identifier();
+        final var path = trimmed(() -> quoted('\''));
+        final var name = path != null ? path : identifier();
         if (name == null) {
             return null;
         }
         if (keyword("AS") != null) {
             final var query = query();
-            return query == null ? null : new Statement.CreateTable(name, query, List.of(), replace, guarded);
+            return query == null ? null
+                    : new Statement.CreateTable(name, path == null, query, List.of(), replace, guarded);
         }
         final var columns = enclosed(() -> separated(this::definition, () -> symbol(",")));
-        return columns == null ? null : new Statement.CreateTable(name, null, columns, replace, guarded);
+        return columns == null ? null
+                : new Statement.CreateTable(name, path == null, null, columns, replace, guarded);
     }
 
     /**

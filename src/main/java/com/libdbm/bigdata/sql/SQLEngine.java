@@ -423,15 +423,18 @@ public final class SQLEngine implements AutoCloseable {
     }
 
     /**
-     * Register the file or table at {@code location} as {@code name}, as DuckDB does, replacing whatever the name held.
-     * The location goes through the engine's sandbox as a path in SQL does (its text resolved against the mounts, a
-     * relative one against the first). A file whose format finds its schema cheaply (CSV, JSON Lines) is registered
-     * lazily, read again by each query that names it; any other is read whole now, under the library's caps. The
-     * registration lasts until replaced. It waits for the query in flight, as a query does, so a query never sees a
-     * table without its source.
+     * Register the file, directory or table at {@code location} as {@code name}, as DuckDB does, replacing whatever the
+     * name held. The location goes through the engine's sandbox as a path in SQL does (its text resolved against the
+     * mounts, a relative one against the first). A file whose format finds its schema cheaply (CSV, JSON Lines) is
+     * registered lazily, read again by each query that names it; any other is read whole now, under the library's
+     * caps. A directory no table format holds is one table of the files below it, as
+     * the dataset reader ({@code DatasetReader}) reads them; its listing and schema are found now and
+     * kept, so a file added, removed or rewritten later is seen only once the directory is registered again, while a
+     * path to it in SQL lists it at each statement. The registration lasts until replaced. It waits for the query in
+     * flight, as a query does, so a query never sees a table without its source.
      *
      * @param name     the table's name
-     * @param location the file, or the root of a table a table format holds
+     * @param location the file, the directory, or the root of a table a table format holds
      * @return Ok, or an Err: DENIED for a location outside the sandbox, MISSING {@code File not found: path} for
      * one that holds nothing, UNSUPPORTED for a format no installed format reads, the reader's Err for an
      * unreadable file, and TIMEOUT past the lock timeout
@@ -452,6 +455,43 @@ public final class SQLEngine implements AutoCloseable {
                         change.accept(catalog);
                     }
                     return Result.ok(null);
+                })));
+    }
+
+    /**
+     * Register each top-level entry of the directory at {@code location} as its own table: each file a registered
+     * format reads, named by its stem ({@code orders.csv} as {@code orders}), and each subdirectory, named as it is:
+     * the table a table format holds there, or else the dataset of the files below it, whose listing is kept as
+     * {@link #register(String, Location)} keeps a directory's. A {@code key=value} subdirectory is a partition and is
+     * skipped, as are names starting with {@code .}, or with {@code _} and holding no {@code =}. Each is registered as {@link #register(String, Location)}
+     * registers it, and all of them or none: every entry is read first, then the names are checked against the
+     * engine's tables and views and registered as one change. The location goes through the engine's sandbox as
+     * {@link #register(String, Location)}'s does.
+     *
+     * @param location the directory
+     * @return the names registered, sorted, or an Err: DENIED for a location outside the sandbox, MISSING for one
+     * that is not a directory or holds nothing to register, UNSUPPORTED for a table a table format holds, INVALID for
+     * two entries of one name (compared without case) or a name already registered, the reader's Err naming an entry
+     * it could not read, and TIMEOUT past the lock timeout
+     */
+    public Result<List<String>, ErrorDetails> attach(final Location location) {
+        Objects.requireNonNull(location, "location");
+        check();
+        final var text = location.toString();
+        return Runner.report(() -> Sources.resolve(text, options)
+                .then(target -> Sources.attach(target, text, options))
+                .then(changes -> serialized(() -> {
+                }, () -> {
+                    synchronized (catalog) {
+                        for (final var name : changes.keySet()) {
+                            if (catalog.table(name).isPresent() || catalog.source(name).isPresent()
+                                    || catalog.view(name).isPresent() || catalog.frame(name).isPresent()) {
+                                return Result.fail(Kind.INVALID, "\"" + name + "\" is already registered");
+                            }
+                        }
+                        changes.values().forEach(change -> change.accept(catalog));
+                    }
+                    return Result.ok(changes.keySet().stream().sorted().toList());
                 })));
     }
 
@@ -920,6 +960,9 @@ public final class SQLEngine implements AutoCloseable {
      * name is not taken, as in DuckDB; a registered table, file or DataFrame's only with OR REPLACE.
      */
     private Result<Table, ErrorDetails> create(final Statement.CreateTable statement) {
+        if (!statement.registered()) {
+            return created(statement);
+        }
         final var name = statement.name();
         if (catalog.view(name).isPresent()) {
             return Result.fail(Kind.INVALID, name + " is a view, not a table");
@@ -946,6 +989,28 @@ public final class SQLEngine implements AutoCloseable {
         // interrupted worker after the query ran.
         put(name, table);
         return status("CREATE TABLE " + name);
+    }
+
+    /**
+     * {@code CREATE TABLE [IF NOT EXISTS] 'path' AS query}: a Delta table of the query's rows at a path that is missing
+     * or an empty directory ({@link Sources#create}). A table a table format holds there is an error, or with IF NOT
+     * EXISTS a status that changes nothing. OR REPLACE and a column list on a path are UNSUPPORTED.
+     */
+    private Result<Table, ErrorDetails> created(final Statement.CreateTable statement) {
+        final var path = statement.name();
+        if (statement.orReplace()) {
+            return Result.fail(Kind.UNSUPPORTED, "CREATE OR REPLACE TABLE is not supported on a path: " + path);
+        }
+        if (statement.query() == null) {
+            return Result.fail(Kind.UNSUPPORTED, "CREATE TABLE on a path needs AS query: " + path);
+        }
+        final var target = Malformed.unwrap(Sources.resolve(path, options));
+        if (Malformed.unwrap(options.formats().table(target.storage(), target.location()))) {
+            return statement.ifNotExists() ? status("table exists: " + path)
+                    : Result.fail(Kind.INVALID, "A table already exists at " + path);
+        }
+        final var rows = Malformed.unwrap(new Materializer(catalog, options).held(statement.query()));
+        return Sources.create(target, rows, options).then(_ -> status("CREATE TABLE " + path));
     }
 
     /**

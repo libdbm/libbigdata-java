@@ -240,6 +240,67 @@ class CLITests {
         assertFalse(help.contains("ON/OFF"), help);
     }
 
+    /**
+     * {@code -d} loads a directory, a glob or a file as one table, with no extension asked of the path.
+     */
+    @Test
+    void testDatasetLoadsADirectoryOrAGlobAsOneTable() throws IOException {
+        Files.createDirectories(directory.resolve("events"));
+        Files.writeString(directory.resolve("events/a.csv"), "id\n1\n2\n");
+        Files.writeString(directory.resolve("events/b.csv"), "id\n3\n");
+        assertEquals(new Run(0, "n\n3\n", ""), run("--root", directory.toString(), "-o", "csv", "-d", "events:events",
+                "-e", "SELECT COUNT(*) AS n FROM events"));
+        assertEquals(new Run(0, "n\n3\n", ""), run("--root", directory.toString(), "-o", "csv", "--dataset",
+                "events:events/*.csv", "-e", "SELECT COUNT(*) AS n FROM events"));
+        final var bad = run("--root", directory.toString(), "-d", "events", "-e", "SELECT 1");
+        assertEquals(1, bad.code());
+        assertTrue(bad.error().contains("spec must be in format name:path"), bad.error());
+    }
+
+    /**
+     * {@code --create} lets an INSERT create a table at a missing path; without it the INSERT fails.
+     */
+    @Test
+    void testCreateLetsAnInsertCreateATable() {
+        assertEquals(1, run("--root", directory.toString(), "-e", "INSERT INTO 'made' VALUES (1)").code());
+        assertFalse(Files.exists(directory.resolve("made")));
+        assertEquals(0, run("--root", directory.toString(), "--create", "-e", "INSERT INTO 'made' VALUES (1)")
+                .code());
+        assertTrue(Files.isDirectory(directory.resolve("made/_delta_log")));
+    }
+
+    /**
+     * {@code --files} registers each file and subdirectory of a directory as its own table, and reports them with
+     * {@code --verbose}.
+     */
+    @Test
+    void testFilesRegistersEachEntryAsATable() throws IOException {
+        Files.createDirectories(directory.resolve("exports/logs"));
+        Files.writeString(directory.resolve("exports/orders.csv"), "id\n1\n2\n");
+        Files.writeString(directory.resolve("exports/logs/a.csv"), "id\n1\n");
+        assertEquals(new Run(0, "n\n3\n", ""), run("--root", directory.toString(), "-o", "csv", "--files", "exports",
+                "-e", "SELECT (SELECT COUNT(*) FROM orders) + (SELECT COUNT(*) FROM logs) AS n"));
+        final var verbose = run("--root", directory.toString(), "-o", "csv", "--verbose", "--files", "exports", "-e",
+                "SELECT 1 AS one");
+        assertTrue(verbose.output().startsWith("Attached tables from exports: logs, orders\n"), verbose.output());
+        final var missing = run("--root", directory.toString(), "--files", "nowhere", "-e", "SELECT 1");
+        assertEquals(1, missing.code());
+        assertTrue(missing.error().contains("nowhere is not a directory"), missing.error());
+    }
+
+    /**
+     * The help lists {@code -d}, {@code --create} and {@code .load dataset}.
+     */
+    @Test
+    void testTheHelpListsTheDatasetOptionAndCreate() {
+        final var help = run("--help").output();
+        assertTrue(help.contains("-d, --dataset"), help);
+        assertTrue(help.contains("--[no-]create"), help);
+        assertTrue(help.contains(".load dataset NAME:PATH"), help);
+        assertTrue(help.contains("--files"), help);
+        assertTrue(help.contains(".files PATH"), help);
+    }
+
     @Test
     void testVersionPrintsTheJavaVersion() {
         final var result = run("--version");
@@ -791,13 +852,46 @@ class CLITests {
             final var reference = Files.readString(RESOURCES.resolve("repl.out.txt"));
             final var expected = reference
                     .replace("Interactive Mode v3.0.0\n", "Interactive Mode v" + Version.VALUE + "\n")
-                    .replace("  .quit              Exit\n", "  .quit, .exit       Exit\n");
+                    .replace("  .quit              Exit\n", "  .quit, .exit       Exit\n")
+                    // This CLI adds .load dataset.
+                    .replace("  .load parquet NAME:PATH Load Parquet file as table\n", "  .load parquet NAME:PATH "
+                            + "Load Parquet file as table\n  .load dataset NAME:PATH Load a directory, glob or file "
+                            + "as one table\n  .files PATH        Register each file and subdirectory of a directory "
+                            + "as a table\n")
+                    .replace("Usage: .load csv|parquet NAME:PATH", "Usage: .load csv|parquet|dataset NAME:PATH");
             final var result = feed(Files.readString(RESOURCES.resolve("repl.in.txt")), "--root",
                     directory.toString(), "-o", "csv");
             assertEquals(0, result.code(), result.error());
             assertEquals(expected, result.output());
             assertEquals("Query failed: invalid: Unknown column: nope (for the string 'nope', use single quotes)\n",
                     result.error());
+        }
+
+        /**
+         * {@code .load dataset} loads a directory as one table.
+         */
+        @Test
+        void testLoadDatasetLoadsADirectory() throws IOException {
+            Files.createDirectories(directory.resolve("events"));
+            Files.writeString(directory.resolve("events/a.csv"), "id\n1\n");
+            final var result = feed(".load dataset events:events\nSELECT COUNT(*) AS n FROM events;\n", "--root",
+                    directory.toString(), "-o", "csv");
+            assertEquals(BANNER + "sql> Loading dataset: events as table \"events\"...\n"
+                    + "Successfully loaded dataset as table \"events\"\nsql> n\n1\nsql> ", result.output());
+        }
+
+        /**
+         * {@code .files} registers each entry of a directory and prints their names.
+         */
+        @Test
+        void testFilesAttachesADirectory() throws IOException {
+            Files.createDirectories(directory.resolve("exports"));
+            Files.writeString(directory.resolve("exports/a.csv"), "id\n1\n");
+            Files.writeString(directory.resolve("exports/b.csv"), "id\n2\n");
+            final var result = feed(".files exports\nSELECT id FROM b;\n.files\n", "--root", directory.toString(),
+                    "-o", "csv");
+            assertEquals(BANNER + "sql> Attached tables from exports: a, b\nsql> id\n2\nsql> Usage: .files PATH\n"
+                    + "sql> ", result.output());
         }
 
         /**

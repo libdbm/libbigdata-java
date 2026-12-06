@@ -23,11 +23,18 @@ Run it:
 java -jar target/libbigdata-1.0.4-cli.jar --help
 java -jar target/libbigdata-1.0.4-cli.jar -e "SELECT 1 AS one"
 java -jar target/libbigdata-1.0.4-cli.jar -c people:people.csv -e "SELECT COUNT(*) FROM people"
+java -jar target/libbigdata-1.0.4-cli.jar -d events:events/ -e "SELECT COUNT(*) FROM events"
+java -jar target/libbigdata-1.0.4-cli.jar -e "SELECT COUNT(*) FROM 'logs/*.csv'"
+java -jar target/libbigdata-1.0.4-cli.jar --files exports/ -e "SELECT * FROM orders"
 java -jar target/libbigdata-1.0.4-cli.jar -o json -f queries.sql
 java -jar target/libbigdata-1.0.4-cli.jar --root /data -p sales:/data/sales.parquet    # the REPL
 ```
 
-Without `--root`, SQL and loaded files read relative paths under the current directory only. The REPL has no line
+Without `--root`, SQL and loaded files read relative paths under the current directory only. A directory or a glob
+reads as one table of the files below it; `-d` registers one and keeps the files it found then, while a path in SQL
+lists the files again at each statement. `--create` lets an INSERT create a Delta table at an empty or missing path,
+which `CREATE TABLE 'path' AS ...` does without it. `--files` registers each file of a directory as its own table,
+named by its stem, and each subdirectory as a table named as it is. The REPL has no line
 editing or history; `rlwrap java -jar ...` gives both.
 
 ### Start-up and the AOT cache

@@ -1,3 +1,37 @@
+# libbigdata 1.0.5 (Java)
+
+`com.libdbm:libbigdata:1.0.5`, JDK 25, the JPMS module `com.libdbm.bigdata`; the dependencies are those of 1.0.4. The
+command-line tool is the shaded `libbigdata-1.0.5-cli.jar`.
+
+## New
+
+- **Directories and globs in SQL**: `FROM 'events/'` reads a directory that no table format holds as one table, and
+  `FROM 'logs/*.csv'` the files a glob matches, through the dataset reader: the files' schemas unified by name,
+  `key=value` directories as columns, files pruned by partition. `SQLEngine.register` takes a directory or a glob
+  too, and keeps the listing and schema it found: a file added later is seen once the directory is registered
+  again, while a path in SQL lists it at each statement. A glob may hold no `..` segment.
+- **Creating a table at a path**: `CREATE TABLE [IF NOT EXISTS] 'path' AS query` creates a Delta table of the
+  query's rows at a missing path or an empty directory. `EngineOptions.create(true)` lets an INSERT do the same,
+  its columns named by its column list, else by its query; it is off by default, so a mistyped INSERT path still
+  makes no table. A directory holding files is never written over.
+- **A table for each file of a directory**: `SQLEngine.attach(location)` registers each top-level file a format
+  reads as a table named by its stem (`orders.csv` as `orders`), and each subdirectory as a table named as it is:
+  the Delta or Iceberg table there, or else the dataset of its files. `key=value` subdirectories, and names
+  starting with `.` or with `_` and no `=`, are skipped. All of them or none are registered: two entries of one name
+  (compared without case), a name already registered, or an entry that cannot be read fails the call.
+- **CLI**: `-d, --dataset name:path` and the REPL's `.load dataset name:path` load a directory, a glob or a file as
+  one table; `--files path` and `.files path` register each entry of a directory as a table, as `attach` does;
+  `--create` sets `EngineOptions.create`.
+
+### Changed behaviour
+
+- `DeltaMutations.insert` into a location with no Delta log creates the table as version 0, as `DeltaFormat`
+  documents for the fallback writer, where it failed with MISSING. SQL's INSERT still refuses a missing table unless
+  `EngineOptions.create` is set.
+- `Statement.CreateTable` has a `registered` component, false for a `'...'` path; `EngineOptions` has a `create`
+  component.
+- A glob is refused as the target of INSERT, UPDATE, DELETE, MERGE and CREATE TABLE with INVALID.
+
 # libbigdata 1.0.4 (Java)
 
 `com.libdbm:libbigdata:1.0.4`, JDK 25, the JPMS module `com.libdbm.bigdata`; `com.libdbm:libcompress` is 1.1.1, for its

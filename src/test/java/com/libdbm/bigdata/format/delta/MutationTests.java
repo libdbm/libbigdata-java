@@ -209,6 +209,13 @@ class MutationTests {
     }
 
     @Test
+    void testInsertIntoAMissingTableCreatesIt() {
+        assertEquals(OptionalLong.of(0), ok(mutations().insert(rows(0, 1))));
+        assertEquals(List.of(0L, 1L), live());
+        assertEquals(rows(0).schema(), ok(mutations().schema()));
+    }
+
+    @Test
     void testInsertAppendsWithTheTablePartitioning() {
         ok(new DeltaWriter(DeltaOptions.builder().partitions(List.of("p")).build()).write(LOCAL, location(path()),
                 rows(0, 1)));

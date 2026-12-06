@@ -34,7 +34,8 @@ CONFLICT, INDETERMINATE, UNSUPPORTED); no public method declares a checked excep
   QUALIFY; GROUPING SETS, ROLLUP, CUBE and GROUP BY ALL; DISTINCT ON; `* EXCLUDE`, `* REPLACE` and `COLUMNS(...)`;
   LIMIT, OFFSET, FETCH and `LIMIT p%`; TABLESAMPLE; VALUES lists; statement parameters `$n` and `?`.
 - **Statements**: INSERT, UPDATE (with FROM), DELETE and MERGE on registered tables and on Delta and Iceberg tables;
-  CREATE TABLE, CREATE TABLE AS, DROP TABLE, CREATE VIEW; EXPLAIN, which shows the logical and physical plans with
+  CREATE TABLE, CREATE TABLE AS (also `CREATE TABLE 'path' AS`, a Delta table at an empty or missing path), DROP
+  TABLE, CREATE VIEW; EXPLAIN, which shows the logical and physical plans with
   row estimates.
 - **Functions**: string, numeric, conditional, date and time, and interval functions; regular expressions in a
   linear-time engine (no catastrophic backtracking); LIKE, ILIKE, GLOB and SIMILAR TO; statistical, ordered-set and
@@ -42,8 +43,10 @@ CONFLICT, INDETERMINATE, UNSUPPORTED); no public method declares a checked excep
 - **Types**: integers of 8 to 64 bits, floats, decimals to 38 digits, booleans, strings, binary, UUIDs, dates,
   times, timestamps, intervals, and lists, structs and maps. A UUID is a `java.util.UUID`, ordered by its 16 bytes
   unsigned (the order of its canonical text); `CAST(u AS VARCHAR)` gives the text.
-- **Files in SQL**: `FROM 'path.parquet'` and the other formats, read through the mounted storage; a path outside
-  every mount is refused unless external paths are allowed.
+- **Files in SQL**: `FROM 'path.parquet'` and the other formats, read through the mounted storage; a directory
+  (`FROM 'events/'`) or a glob (`FROM 'logs/*.csv'`) as one dataset table; `SQLEngine.attach` registers each file
+  and subdirectory of a directory as its own table; a path outside every mount is refused unless external paths are
+  allowed.
 
 ## Execution
 

@@ -23,6 +23,8 @@ import java.util.Objects;
  *                             {@code allowExternalPaths}
  * @param readOnly             true to refuse every statement that writes: UPDATE, DELETE, INSERT, MERGE, CREATE VIEW and DROP
  *                             VIEW
+ * @param create               true to let an INSERT into a path no table holds, missing or an empty directory, create a
+ *                             Delta table of its rows; false, the default, refuses it, so a mistyped path makes no table
  * @param lock                 the longest a query waits for an earlier query on the engine before failing with
  *                             {@code Kind.TIMEOUT}, or null to wait as long as it takes
  * @param threshold            the bytes a blocking operator buffers before it spills; 0 keeps everything in memory
@@ -50,7 +52,8 @@ import java.util.Objects;
  * @param context              what particular formats need from the caller, passed to them untouched, such as an Iceberg
  *                             backend that reads and commits a table through a catalog
  */
-public record EngineOptions(List<Mount> mounts, boolean external, boolean readOnly, Duration lock, long threshold,
+public record EngineOptions(List<Mount> mounts, boolean external, boolean readOnly, boolean create, Duration lock,
+        long threshold,
         Path directory, Long maxOutputRows, Long memory, Long maxSpillBytes,
         Long maxMaterializedRows,
         Long maxMaterializedBytes, boolean uncapped, boolean strict, Duration timeout,
@@ -94,6 +97,7 @@ public record EngineOptions(List<Mount> mounts, boolean external, boolean readOn
      * @param mounts               the mounted storages
      * @param external             true to allow paths outside a mount's root
      * @param readOnly             true to refuse writes
+     * @param create               true to let an INSERT create a table at an empty or missing path
      * @param lock                 the lock timeout, or null
      * @param threshold            the spill threshold in bytes
      * @param directory            the spill directory, or null
@@ -230,6 +234,7 @@ public record EngineOptions(List<Mount> mounts, boolean external, boolean readOn
         builder.mounts = mounts;
         builder.external = external;
         builder.readOnly = readOnly;
+        builder.create = create;
         builder.lock = lock;
         builder.threshold = threshold;
         builder.directory = directory;
@@ -257,6 +262,7 @@ public record EngineOptions(List<Mount> mounts, boolean external, boolean readOn
         private List<Mount> mounts;
         private boolean external;
         private boolean readOnly = true;
+        private boolean create;
         private Duration lock;
         private long threshold = THRESHOLD;
         private Path directory;
@@ -309,6 +315,18 @@ public record EngineOptions(List<Mount> mounts, boolean external, boolean readOn
          */
         public Builder readOnly(final boolean value) {
             readOnly = value;
+            return this;
+        }
+
+        /**
+         * Sets whether an INSERT into a path no table holds, missing or an empty directory, creates a Delta table of
+         * its rows.
+         *
+         * @param value true to create it
+         * @return this builder
+         */
+        public Builder create(final boolean value) {
+            create = value;
             return this;
         }
 
@@ -496,7 +514,8 @@ public record EngineOptions(List<Mount> mounts, boolean external, boolean readOn
         public EngineOptions build() {
             final var mounted = mounts != null ? mounts
                     : List.of(new Mount(new LocalStorage(), Location.parse(".").value()));
-            return new EngineOptions(mounted, external, readOnly, lock, threshold, directory, maxOutputRows, memory,
+            return new EngineOptions(mounted, external, readOnly, create, lock, threshold, directory, maxOutputRows,
+                    memory,
                     maxSpillBytes, maxMaterializedRows, maxMaterializedBytes, unbounded, strict, timeout,
                     maxJoinPairs, maxRecursion, clock, formats != null ? formats : Formats.installed(), context);
         }

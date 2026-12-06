@@ -209,7 +209,7 @@ public final class REPL {
             }
             case ".load" -> {
                 if (parts.size() < 3) {
-                    output.println("Usage: .load csv|parquet NAME:PATH");
+                    output.println("Usage: .load csv|parquet|dataset NAME:PATH");
                     break;
                 }
                 final var type = parts.get(1).toLowerCase(Locale.ROOT);
@@ -217,12 +217,23 @@ public final class REPL {
                 final var loaded = switch (type) {
                     case "csv" -> shell.load(spec, "CSV", ".csv", true);
                     case "parquet" -> shell.load(spec, "Parquet", ".parquet", true);
+                    case "dataset" -> shell.load(spec, "dataset", null, true);
                     default -> null;
                 };
                 if (loaded == null) {
                     output.println("Unknown file type: " + type);
                 } else if (!loaded.ok()) {
                     output.println("Failed to load file: " + loaded.error());
+                }
+            }
+            case ".files" -> {
+                if (parts.size() < 2) {
+                    output.println("Usage: .files PATH");
+                    break;
+                }
+                final var attached = shell.attach(String.join(" ", parts.subList(1, parts.size())), true);
+                if (!attached.ok()) {
+                    output.println("Failed to attach: " + attached.error());
                 }
             }
             case ".output" -> {

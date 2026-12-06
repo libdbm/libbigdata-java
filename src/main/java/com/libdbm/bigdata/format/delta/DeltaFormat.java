@@ -20,8 +20,8 @@ import java.util.Set;
  * {@link DeltaOptions} the {@link Context} holds (the defaults otherwise), with external paths allowed when it
  * holds {@link External}, and the mutations also its
  * {@code InvariantEvaluator} and {@link DeltaCoordinator}. It is the format
- * {@code Formats.mutations} falls back to, so an INSERT into an empty location creates a Delta
- * table; it is registered before any Iceberg format, since a Delta UniForm table also holds Iceberg metadata.
+ * {@code Formats.mutations} falls back to, so an insert into an empty location creates a Delta
+ * table (SQL's INSERT does so only with {@code EngineOptions.create}); it is registered before any Iceberg format, since a Delta UniForm table also holds Iceberg metadata.
  */
 public final class DeltaFormat implements Format {
 

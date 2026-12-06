@@ -22,15 +22,21 @@ import java.util.List;
  * @param execute     {@code -e}, {@code --execute}: the statement to run, or null
  * @param csv         {@code -c}, {@code --csv}: the CSV files to load, each {@code name:path}, in order
  * @param parquet     {@code -p}, {@code --parquet}: the Parquet files to load, each {@code name:path}, in order
+ * @param dataset     {@code -d}, {@code --dataset}: the directories, globs or files to load, each as one table,
+ *                    each {@code name:path}, in order
+ * @param files       {@code --files}: the directories whose files and subdirectories each register as a table, in
+ *                    order
  * @param root        {@code --root}: the directory SQL and loaded files may read from, or null for the default mount
  * @param output      {@code -o}, {@code --output}: {@code table}, {@code json} or {@code csv}
  * @param timing      {@code -t}, {@code --timing}: print each statement's execution time
  * @param verbose     {@code --verbose}: print each statement and load as it runs
+ * @param create      {@code --create}: let an INSERT create a table at an empty or missing path
  * @param rest        the arguments that are not options, joined as one statement when nothing else gives SQL
  */
 public record Options(boolean help, boolean version, boolean interactive, String file, String execute,
-        List<String> csv, List<String> parquet, String root, String output, boolean timing,
-        boolean verbose,
+        List<String> csv, List<String> parquet, List<String> dataset, List<String> files, String root, String output,
+        boolean timing,
+        boolean verbose, boolean create,
         List<String> rest) {
 
     /**
@@ -49,6 +55,8 @@ public record Options(boolean help, boolean version, boolean interactive, String
               .schema TABLE      Show schema of a table
               .load csv NAME:PATH    Load CSV file as table
               .load parquet NAME:PATH Load Parquet file as table
+              .load dataset NAME:PATH Load a directory, glob or file as one table
+              .files PATH        Register each file and subdirectory of a directory as a table
               .output FORMAT     Set output format (table, json, csv)
               .timing on/off     Toggle query timing
               .verbose on/off    Toggle verbose output
@@ -71,12 +79,15 @@ public record Options(boolean help, boolean version, boolean interactive, String
             -e, --execute             Execute SQL statement directly
             -c, --csv                 Load CSV file as table (format: name:path); repeatable
             -p, --parquet             Load Parquet file as table (format: name:path); repeatable
+            -d, --dataset             Load a directory, glob or file as one table (format: name:path); repeatable
+                --files               Register each file and subdirectory of a directory as a table; repeatable
                 --root                Directory SQL and loaded files may read from, by absolute or relative path \
             (default: the current directory, relative paths only)
             -o, --output              Output format
                                       [table (default), json, csv]
             -t, --[no-]timing         Show query execution time
                 --[no-]verbose        Show each statement and load as it runs
+                --[no-]create         Let INSERT create a Delta table at an empty or missing path
 
             Examples:
               # Execute a single query
@@ -87,6 +98,9 @@ public record Options(boolean help, boolean version, boolean interactive, String
             \s\s
               # Load Parquet file
               libbigdata -p sales:sales.parquet -e "SELECT SUM(amount) FROM sales"
+
+              # Load a directory of files as one table
+              libbigdata -d events:events/ -e "SELECT COUNT(*) FROM events"
 
               # Read files under /data by absolute path
               libbigdata --root /data -e "SELECT COUNT(*) FROM '/data/sales.parquet'"
@@ -121,11 +135,15 @@ public record Options(boolean help, boolean version, boolean interactive, String
         spec.addOption(single("SQL", "-e", "--execute"));
         spec.addOption(multiple("-c", "--csv"));
         spec.addOption(multiple("-p", "--parquet"));
+        spec.addOption(multiple("-d", "--dataset"));
+        spec.addOption(OptionSpec.builder("--files").type(List.class).auxiliaryTypes(String.class).arity("1")
+                .paramLabel("PATH").build());
         spec.addOption(single("DIRECTORY", "--root"));
         spec.addOption(OptionSpec.builder("-o", "--output").type(String.class).arity("1").paramLabel("FORMAT")
                 .defaultValue("table").converters(Options::format).build());
         spec.addOption(flag("-t", "--timing"));
         spec.addOption(flag("--verbose"));
+        spec.addOption(flag("--create"));
         spec.addPositional(PositionalParamSpec.builder().index("0..*").type(List.class)
                 .auxiliaryTypes(String.class).paramLabel("SQL").build());
         spec.parser().expandAtFiles(false).overwrittenOptionsAllowed(true);
@@ -137,9 +155,11 @@ public record Options(boolean help, boolean version, boolean interactive, String
         return Result.ok(new Options(spec.findOption("help").getValue(), spec.findOption("version").getValue(),
                 spec.findOption("interactive").getValue(), spec.findOption("file").getValue(),
                 spec.findOption("execute").getValue(), strings(spec.findOption("csv").getValue()),
-                strings(spec.findOption("parquet").getValue()), spec.findOption("root").getValue(),
-                spec.findOption("output").getValue(), spec.findOption("timing").getValue(),
-                spec.findOption("verbose").getValue(), strings(spec.positionalParameters().getFirst().getValue())));
+                strings(spec.findOption("parquet").getValue()), strings(spec.findOption("dataset").getValue()),
+                strings(spec.findOption("files").getValue()),
+                spec.findOption("root").getValue(), spec.findOption("output").getValue(),
+                spec.findOption("timing").getValue(), spec.findOption("verbose").getValue(),
+                spec.findOption("create").getValue(), strings(spec.positionalParameters().getFirst().getValue())));
     }
 
     private static OptionSpec flag(final String... names) {

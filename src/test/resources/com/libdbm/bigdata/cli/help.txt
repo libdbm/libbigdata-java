@@ -10,11 +10,14 @@ Options:
 -e, --execute             Execute SQL statement directly
 -c, --csv                 Load CSV file as table (format: name:path); repeatable
 -p, --parquet             Load Parquet file as table (format: name:path); repeatable
+-d, --dataset             Load a directory, glob or file as one table (format: name:path); repeatable
+    --files               Register each file and subdirectory of a directory as a table; repeatable
     --root                Directory SQL and loaded files may read from, by absolute or relative path (default: the current directory, relative paths only)
 -o, --output              Output format
                           [table (default), json, csv]
 -t, --[no-]timing         Show query execution time
     --[no-]verbose        Show each statement and load as it runs
+    --[no-]create         Let INSERT create a Delta table at an empty or missing path
 
 Examples:
   # Execute a single query
@@ -25,6 +28,9 @@ Examples:
   
   # Load Parquet file
   libbigdata -p sales:sales.parquet -e "SELECT SUM(amount) FROM sales"
+
+  # Load a directory of files as one table
+  libbigdata -d events:events/ -e "SELECT COUNT(*) FROM events"
 
   # Read files under /data by absolute path
   libbigdata --root /data -e "SELECT COUNT(*) FROM '/data/sales.parquet'"
@@ -47,6 +53,8 @@ Interactive Mode Commands:
   .schema TABLE      Show schema of a table
   .load csv NAME:PATH    Load CSV file as table
   .load parquet NAME:PATH Load Parquet file as table
+  .load dataset NAME:PATH Load a directory, glob or file as one table
+  .files PATH        Register each file and subdirectory of a directory as a table
   .output FORMAT     Set output format (table, json, csv)
   .timing on/off     Toggle query timing
   .verbose on/off    Toggle verbose output
