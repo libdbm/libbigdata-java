@@ -502,9 +502,11 @@ public sealed interface Statement {
 
     /**
      * {@code CREATE [OR REPLACE] [TEMP] TABLE [IF NOT EXISTS] name AS query} or {@code CREATE TABLE name (column type
-     * [NOT NULL], ...)}. TEMP and TEMPORARY change nothing.
+     * [NOT NULL], ...)}. TEMP and TEMPORARY change nothing. A {@code '...'} name is the path of a Delta table to
+     * create, as {@code CREATE TABLE 'path' AS query}.
      *
-     * @param name        the table's name
+     * @param name        the table's name, or the path of the table to create
+     * @param registered  whether {@code name} names a table of the engine's, false for a {@code '...'} path
      * @param query       the query whose result the table holds, a SELECT or a WITH query; null for a column list
      * @param columns     the columns of an empty table; empty for a query
      * @param orReplace   whether {@code OR REPLACE}
