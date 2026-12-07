@@ -9,7 +9,7 @@ public final class Version {
     /**
      * The version, the project version of {@code pom.xml}.
      */
-    public static final String VALUE = "1.0.4";
+    public static final String VALUE = "1.0.5";
 
     private Version() {
     }
