@@ -51,6 +51,10 @@ public final class Client {
      */
     private static final int CEILING = 20_000;
     private final URI endpoint;
+    /**
+     * The endpoint's path, unencoded and without a trailing {@code /}, that starts every request's path; or empty.
+     */
+    private final String base;
     private final boolean path;
     private final int retries;
     private final Duration timeout;
@@ -73,6 +77,8 @@ public final class Client {
     public Client(final S3Options options, final Transport transport) {
         this.endpoint = options.endpoint() != null ? options.endpoint()
                 : URI.create("https://s3." + options.region() + ".amazonaws.com");
+        final var prefix = endpoint.getPath() == null ? "" : endpoint.getPath();
+        this.base = prefix.endsWith("/") ? prefix.substring(0, prefix.length() - 1) : prefix;
         this.path = options.path();
         this.retries = options.retries();
         this.timeout = options.timeout();
@@ -327,7 +333,8 @@ public final class Client {
             return Result.fail(Kind.TIMEOUT, "timed out");
         }
         final var bucket = call.location().authority();
-        final var route = path ? "/" + bucket + (call.key().isEmpty() ? "" : "/" + call.key()) : "/" + call.key();
+        final var route = path ? base + "/" + bucket + (call.key().isEmpty() ? "" : "/" + call.key())
+                : "/" + call.key();
         final var host = host(bucket);
         final var headers = new HashMap<String, String>(call.headers());
         headers.put("host", host);

@@ -3,12 +3,17 @@ package com.libdbm.bigdata.storage.s3;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.storage.Location;
+import com.libdbm.bigdata.storage.s3.internal.Signer;
 import org.junit.jupiter.api.Test;
 
 import java.net.URI;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
@@ -29,6 +34,12 @@ class S3OptionsTests {
      * The access key an {@code Authorization} header names.
      */
     private static final Pattern KEY = Pattern.compile(".*Credential=(\\w+)/.*");
+
+    /**
+     * The form of {@code x-amz-date}.
+     */
+    private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'")
+            .withZone(ZoneOffset.UTC);
 
     private static S3Options.Builder valid() {
         return S3Options.builder().region("us-east-1").credentials(new Credentials("AKID", "TOPSECRET", "TOKEN"));
@@ -74,14 +85,47 @@ class S3OptionsTests {
     }
 
     /**
-     * An endpoint with a path is refused, never its path silently dropped.
+     * An endpoint with a path needs path-style addressing; virtual-hosted, it is refused, never its path silently
+     * dropped.
      */
     @Test
-    void testAnEndpointWithAPathIsInvalid() {
+    void testAnEndpointWithAPathNeedsPathStyle() {
         failsWith(valid().endpoint(URI.create("https://gateway.test/s3")).build().check(), Kind.INVALID,
-                "S3Options.endpoint must have no path (got https://gateway.test/s3)");
+                "S3Options.endpoint with a path needs path-style addressing (got https://gateway.test/s3)");
+        assertTrue(valid().endpoint(URI.create("https://gateway.test/s3")).path(true).build().check().ok());
         assertTrue(valid().endpoint(URI.create("https://gateway.test/")).build().check().ok());
         assertTrue(valid().endpoint(URI.create("https://gateway.test")).build().check().ok());
+    }
+
+    /**
+     * An endpoint's path is the start of every request's path, and is signed with it.
+     */
+    @Test
+    void testAnEndpointPathStartsEveryRequest() {
+        for (final var endpoint : List.of("http://gateway.test:9000/s3", "http://gateway.test:9000/s3/")) {
+            final var fake = new FakeS3();
+            final var storage = fake.storage(endpoint, true, 0);
+            final var signatures = new ArrayList<String>();
+            fake.fault(request -> {
+                if ("HEAD".equals(request.method())) {
+                    final var time = Instant.from(STAMP.parse(request.header("x-amz-date")));
+                    final var signed = new Signer(new Credentials("AKID", "TOPSECRET"), "us-east-1").sign("HEAD",
+                            "/s3/bucket/k", Map.of(), Map.of("host", "gateway.test:9000"),
+                            request.header("x-amz-content-sha256"), time);
+                    signatures.add(signed.get("authorization") + " " + request.header("authorization"));
+                }
+                return null;
+            });
+            ok(storage.publish(FakeS3.at("k"), new byte[]{1}));
+            ok(storage.stat(FakeS3.at("k")));
+            final var listed = storage.list(Location.parse("s3://bucket").value()).toList();
+            assertFalse(listed.isEmpty());
+            assertEquals("PUT /s3/bucket/k", fake.log().get(0));
+            assertEquals("HEAD /s3/bucket/k", fake.log().get(1));
+            assertTrue(fake.log().get(2).startsWith("GET /s3/bucket?"), fake.log().get(2));
+            final var pair = signatures.getFirst().split(" (?=AWS4)");
+            assertEquals(pair[0], pair[1]);
+        }
     }
 
     /**

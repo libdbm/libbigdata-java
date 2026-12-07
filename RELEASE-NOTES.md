@@ -22,6 +22,10 @@ command-line tool is the shaded `libbigdata-1.0.5-cli.jar`.
 - **CLI**: `-d, --dataset name:path` and the REPL's `.load dataset name:path` load a directory, a glob or a file as
   one table; `--files path` and `.files path` register each entry of a directory as a table, as `attach` does;
   `--create` sets `EngineOptions.create`.
+- **S3 endpoints with a path**: `S3Options.endpoint` may have a path, such as `http://host/s3`, with path-style
+  addressing; the path starts every request's path and is signed with it. Virtual-hosted addressing still refuses
+  an endpoint with a path, now with "S3Options.endpoint with a path needs path-style addressing" where it said
+  "must have no path".
 
 ### Changed behaviour
 

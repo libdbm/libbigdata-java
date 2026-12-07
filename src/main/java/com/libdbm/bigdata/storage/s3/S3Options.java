@@ -17,8 +17,9 @@ import java.util.function.Supplier;
  * @param credentials the keys requests are signed with: fixed {@link Credentials}, or a
  *                    supplier of keys that rotate (an STS session renewed), asked once each time a request is signed, from any
  *                    thread; a supplier that throws, or gives null, fails that request
- * @param endpoint    the store's {@code http} or {@code https} address with no path, or null for AWS's,
- *                    {@code https://s3.<region>.amazonaws.com}
+ * @param endpoint    the store's {@code http} or {@code https} address, or null for AWS's,
+ *                    {@code https://s3.<region>.amazonaws.com}; a path ({@code http://host/s3}), which needs path-style
+ *                    addressing, starts every request's path and is signed with it
  * @param path        true for path-style addressing ({@code endpoint/bucket/key}), which most S3-compatible stores need;
  *                    false for virtual-hosted ({@code bucket.endpoint/key}), as AWS prefers. A bucket
  *                    whose name holds a dot needs path-style over https on AWS: its virtual host
@@ -84,9 +85,10 @@ public record S3Options(String region, Supplier<Credentials> credentials, URI en
             return Result.fail(Kind.INVALID, "S3Options.endpoint must be an http or https address (got " + endpoint
                     + ")");
         }
-        if (endpoint != null && endpoint.getRawPath() != null && !endpoint.getRawPath().isEmpty()
+        if (!path && endpoint != null && endpoint.getRawPath() != null && !endpoint.getRawPath().isEmpty()
                 && !"/".equals(endpoint.getRawPath())) {
-            return Result.fail(Kind.INVALID, "S3Options.endpoint must have no path (got " + endpoint + ")");
+            return Result.fail(Kind.INVALID, "S3Options.endpoint with a path needs path-style addressing (got "
+                    + endpoint + ")");
         }
         if (part < SMALLEST) {
             return Result.fail(Kind.INVALID, "S3Options.part must be at least 5 MiB (got " + part + ")");
