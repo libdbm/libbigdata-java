@@ -1,3 +1,16 @@
+# libbigdata 1.0.6 (Java)
+
+`com.libdbm:libbigdata:1.0.6`, JDK 25, the JPMS module `com.libdbm.bigdata`; the dependencies are those of 1.0.5. The
+command-line tool is the shaded `libbigdata-1.0.6-cli.jar`.
+
+## New
+
+- **An Iceberg table at a named metadata file**: `IcebergBackend.file(location)` is a read-only backend whose current
+  metadata is the file named, as an Iceberg REST catalog's `loadTable` gives it in `metadata-location`, rather than
+  the highest-versioned file a listing finds. The file is read confined to the table root, its version taken from its
+  name (`v<n>` or `<n>-<uuid>`); a name of neither form is INVALID. A pinned snapshot or time is looked up in that
+  file. A commit through it is UNSUPPORTED.
+
 # libbigdata 1.0.5 (Java)
 
 `com.libdbm:libbigdata:1.0.5`, JDK 25, the JPMS module `com.libdbm.bigdata`; the dependencies are those of 1.0.4. The

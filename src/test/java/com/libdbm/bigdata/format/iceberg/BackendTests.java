@@ -33,7 +33,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * The backends ({@link IcebergBackend}), the registry catalog ({@link IcebergCatalog#catalog}) and the fixed catalog:
  * each factory's current read and commit,
  * the registry's O(1) pointer and its fallback to the listing, the default backend per storage, each refusal off
- * local storage, the reader reading through the options' backend, and the fixed catalog.
+ * local storage, the reader reading through the options' backend, the fixed catalog, and the backend of one named
+ * metadata file.
  */
 @Timeout(60)
 class BackendTests {
@@ -259,6 +260,61 @@ class BackendTests {
             publish(storage, MEMORY, 1);
             assertSame(metadata, ok(fixed.current(storage, MEMORY, false)).orElseThrow());
             assertSame(metadata, ok(fixed.current(new MemoryStorage(), MEMORY, true)).orElseThrow());
+        }
+    }
+
+    // --- one named metadata file ----------------------------------------------------------------------------------
+
+    @Nested
+    class Named {
+
+        private Location file(final String name) {
+            return ok(MEMORY.child("metadata/" + name));
+        }
+
+        @Test
+        void testTheNamedFileIsCurrentNotTheHighest() {
+            final var storage = new MemoryStorage();
+            publish(storage, MEMORY, 0);
+            publish(storage, MEMORY, 1);
+            final var named = IcebergBackend.file(file("v0.metadata.json"));
+            final var metadata = ok(named.current(storage, MEMORY, false)).orElseThrow();
+            assertEquals(0, metadata.version());
+            assertEquals(file("v0.metadata.json").toString(), metadata.file());
+            final var options = IcebergOptions.builder().backend(named).build();
+            assertEquals("c0", ok(new IcebergReader(options).schema(storage, MEMORY)).fields().getFirst().name());
+            assertEquals("c1", ok(new IcebergReader(IcebergOptions.defaults()).schema(storage, MEMORY)).fields()
+                    .getFirst().name());
+        }
+
+        @Test
+        void testTheOtherCatalogsNameGivesTheVersion() {
+            final var storage = new MemoryStorage();
+            final var name = "00003-6a59a7de-fb4a-cb7d-f3ac-3a437e33aa28.metadata.json";
+            ok(storage.publish(file(name), metadata(MEMORY, 3).getBytes(StandardCharsets.UTF_8)));
+            assertEquals(3, ok(IcebergBackend.file(file(name)).current(storage, MEMORY, false)).orElseThrow()
+                    .version());
+        }
+
+        @Test
+        void testAFileThatIsNotMetadataIsRefused() {
+            final var storage = new MemoryStorage();
+            publish(storage, MEMORY, 0);
+            failsWith(IcebergBackend.file(file("snap-1.avro")).current(storage, MEMORY, false), Kind.INVALID,
+                    "Not an Iceberg metadata file name");
+            failsWith(IcebergBackend.file(file("v7.metadata.json")).current(storage, MEMORY, false), Kind.MISSING);
+            final var other = Location.parse("mem://test/other/metadata/v0.metadata.json").value();
+            ok(storage.publish(other, metadata(MEMORY, 0).getBytes(StandardCharsets.UTF_8)));
+            failsWith(IcebergBackend.file(other).current(storage, MEMORY, false), Kind.DENIED);
+        }
+
+        @Test
+        void testItDoesNotCommit() {
+            final var storage = new MemoryStorage();
+            publish(storage, MEMORY, 0);
+            failsWith(IcebergBackend.file(file("v0.metadata.json")).commit(storage, MEMORY, build(MEMORY), false),
+                    Kind.UNSUPPORTED, "does not commit");
+            assertEquals(1, storage.list(ok(MEMORY.child("metadata"))).count());
         }
     }
 }

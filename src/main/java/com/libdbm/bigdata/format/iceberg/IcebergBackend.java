@@ -99,6 +99,19 @@ public interface IcebergBackend extends IcebergCatalog {
     }
 
     /**
+     * The read-only backend of one named metadata file: the table's current metadata is that file, as an Iceberg
+     * REST catalog's {@code loadTable} names it in {@code metadata-location}, rather than the highest-versioned file
+     * a listing finds. The file is read confined to the table root, its version taken from its name ({@code v<n>}
+     * or {@code <n>-<uuid>}); a pinned snapshot or time is looked up in it. A commit is UNSUPPORTED.
+     *
+     * @param metadata the metadata file
+     * @return the backend
+     */
+    static IcebergBackend file(final Location metadata) {
+        return new Backends.Named(Objects.requireNonNull(metadata, "metadata"));
+    }
+
+    /**
      * Commits the metadata {@code build} derives for the next version of the table at {@code root}, the current
      * metadata read through {@link #current} on every attempt. A build failure is never
      * retried.

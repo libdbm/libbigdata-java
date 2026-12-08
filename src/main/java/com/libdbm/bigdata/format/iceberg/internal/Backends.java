@@ -239,6 +239,56 @@ public final class Backends {
     }
 
     /**
+     * The read-only backend of one named metadata file, as a catalog's {@code loadTable} names it: its current
+     * metadata is that file, read confined to the table, its version taken from its name ({@code v<n>} or
+     * {@code <n>-<uuid>}). It does not commit: a catalog that names the file is where commits go.
+     *
+     * @param metadata the metadata file
+     */
+    public record Named(Location metadata) implements IcebergBackend {
+
+        /**
+         * Checks the file is given.
+         *
+         * @param metadata the metadata file
+         */
+        public Named {
+            Objects.requireNonNull(metadata, "metadata");
+        }
+
+        @Override
+        public Result<Optional<IcebergMetadata>, ErrorDetails> current(final Storage storage, final Location root,
+                final boolean oversized) {
+            Objects.requireNonNull(storage, "storage");
+            Objects.requireNonNull(root, "root");
+            final var match = Listing.NAME.matcher(metadata.name());
+            if (!match.matches()) {
+                return Result.fail(Kind.INVALID, "Not an Iceberg metadata file name (v<n> or <n>-<uuid>, "
+                        + ".metadata.json): " + metadata);
+            }
+            final var digits = match.group(1) != null ? match.group(1) : match.group(2);
+            return Malformed.capture(() -> {
+                final long version;
+                try {
+                    version = Long.parseLong(digits);
+                } catch (final NumberFormatException error) {
+                    throw Malformed.corrupt("Iceberg metadata " + metadata + " has a version past a 64-bit "
+                            + "integer");
+                }
+                return Optional.of(new IcebergMetadata(version, Paths.reference(metadata),
+                        Metadata.confined(storage, root, metadata, oversized)));
+            });
+        }
+
+        @Override
+        public Result<Long, ErrorDetails> commit(final Storage storage, final Location root,
+                final IcebergBackend.Build build, final boolean oversized) {
+            return Result.fail(Kind.UNSUPPORTED, "This Iceberg backend reads the metadata file " + metadata
+                    + " and does not commit; commit through the catalog that names it");
+        }
+    }
+
+    /**
      * The filesystem backend: the listing and the publish-by-version commit.
      *
      * @param retries how a lost publish is retried
