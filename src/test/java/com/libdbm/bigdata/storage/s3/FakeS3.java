@@ -350,6 +350,15 @@ final class FakeS3 implements Transport {
         if ("*".equals(request.header("if-none-match")) && objects.containsKey(key)) {
             return error(412, "PreconditionFailed");
         }
+        final var source = request.header("x-amz-copy-source");
+        if (source != null) {
+            final var from = decode(source.substring(source.indexOf('/', 1) + 1));
+            if (!objects.containsKey(from)) {
+                return error(404, "NoSuchKey");
+            }
+            store(key, objects.get(from).bytes().clone(), null);
+            return reply(200, "<CopyObjectResult><ETag>" + objects.get(key).tag() + "</ETag></CopyObjectResult>");
+        }
         store(key, body(request), null);
         return reply(200, new byte[0], "etag", objects.get(key).tag());
     }

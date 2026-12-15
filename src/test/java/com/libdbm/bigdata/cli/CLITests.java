@@ -68,9 +68,25 @@ class CLITests {
     }
 
     /**
+     * Run the CLI over {@code arguments} with {@code input} on stdin as a terminal's, output not a terminal: the
+     * REPL's banner and prompts print.
+     */
+    Run typed(final String input, final String... arguments) {
+        return run(Terminal.NO, Terminal.YES, input, arguments);
+    }
+
+    /**
      * Run the CLI over {@code arguments} with {@code input} on stdin and {@code terminal} as the output's kind.
      */
     Run run(final Terminal terminal, final String input, final String... arguments) {
+        return run(terminal, Terminal.NO, input, arguments);
+    }
+
+    /**
+     * Run the CLI over {@code arguments} with {@code input} on stdin, {@code stdin} as its kind and {@code terminal}
+     * as the output's kind.
+     */
+    Run run(final Terminal terminal, final Terminal stdin, final String input, final String... arguments) {
         final var output = new ByteArrayOutputStream();
         final var error = new ByteArrayOutputStream();
         final var options = EngineOptions.builder().directory(directory.resolve("tmp").resolve("libbigdata-spill"))
@@ -78,7 +94,7 @@ class CLITests {
         final var code = Main.run(List.of(arguments),
                 new ByteArrayInputStream(input.getBytes(StandardCharsets.UTF_8)),
                 new PrintStream(output, false, StandardCharsets.UTF_8),
-                new PrintStream(error, false, StandardCharsets.UTF_8), terminal, options);
+                new PrintStream(error, false, StandardCharsets.UTF_8), terminal, stdin, options);
         return new Run(code, output.toString(StandardCharsets.UTF_8), error.toString(StandardCharsets.UTF_8));
     }
 
@@ -144,12 +160,33 @@ class CLITests {
                 + " (No such file or directory)\n", result.error());
     }
 
+    /**
+     * Statements piped in print only their results, with no banner or prompts, so JSON output parses.
+     */
+    @Test
+    void testPipedStatementsPrintOnlyTheirResults() {
+        assertEquals(new Run(0, "[\n  {\n    \"x\": 1\n  }\n]\n", ""), feed("SELECT 1 AS x;\n", "-o", "json"));
+    }
+
+    /**
+     * A failed piped statement fails the run: every statement runs, and the exit code is 1. A failed command does not.
+     */
+    @Test
+    void testAFailedPipedStatementFailsTheRun() {
+        final var failed = feed("SELECT nope;\nSELECT 1 AS x;\n", "-o", "csv");
+        assertEquals(1, failed.code());
+        assertEquals("x\n1\n", failed.output());
+        assertTrue(failed.error().startsWith("Query failed: invalid: Unknown column: nope"), failed.error());
+        assertEquals(1, feed("SELECT nope;\n.quit\n").code());
+        final var command = feed(".schema missing\n");
+        assertEquals(new Run(0, "Table \"missing\" not found\n", ""), command);
+    }
+
     @Test
     void testAnEmptyStdinEndsTheREPLWithCode0() {
         final var result = run("-i");
         assertEquals(0, result.code(), result.error());
-        assertEquals("BigData SQL Interactive Mode v" + Version.VALUE + "\nType \".help\" for help, \".quit\" to exit"
-                + "\n\nsql> ", result.output());
+        assertEquals("", result.output());
     }
 
     @Test
@@ -676,7 +713,7 @@ class CLITests {
             assertEquals(0, result.code(), result.error());
             assertFalse((result.output() + result.error()).contains("failed"), result.output() + result.error());
             assertTrue(result.output().contains("2"), result.output());
-            assertTrue(result.output().contains("sql> n\n2\nsql> Goodbye!\n"), result.output());
+            assertTrue(result.output().contains("n\n2\nGoodbye!\n"), result.output());
         }
 
         /**
@@ -859,7 +896,7 @@ class CLITests {
                             + "as one table\n  .files PATH        Register each file and subdirectory of a directory "
                             + "as a table\n")
                     .replace("Usage: .load csv|parquet NAME:PATH", "Usage: .load csv|parquet|dataset NAME:PATH");
-            final var result = feed(Files.readString(RESOURCES.resolve("repl.in.txt")), "--root",
+            final var result = typed(Files.readString(RESOURCES.resolve("repl.in.txt")), "--root",
                     directory.toString(), "-o", "csv");
             assertEquals(0, result.code(), result.error());
             assertEquals(expected, result.output());
@@ -874,7 +911,7 @@ class CLITests {
         void testLoadDatasetLoadsADirectory() throws IOException {
             Files.createDirectories(directory.resolve("events"));
             Files.writeString(directory.resolve("events/a.csv"), "id\n1\n");
-            final var result = feed(".load dataset events:events\nSELECT COUNT(*) AS n FROM events;\n", "--root",
+            final var result = typed(".load dataset events:events\nSELECT COUNT(*) AS n FROM events;\n", "--root",
                     directory.toString(), "-o", "csv");
             assertEquals(BANNER + "sql> Loading dataset: events as table \"events\"...\n"
                     + "Successfully loaded dataset as table \"events\"\nsql> n\n1\nsql> ", result.output());
@@ -888,7 +925,7 @@ class CLITests {
             Files.createDirectories(directory.resolve("exports"));
             Files.writeString(directory.resolve("exports/a.csv"), "id\n1\n");
             Files.writeString(directory.resolve("exports/b.csv"), "id\n2\n");
-            final var result = feed(".files exports\nSELECT id FROM b;\n.files\n", "--root", directory.toString(),
+            final var result = typed(".files exports\nSELECT id FROM b;\n.files\n", "--root", directory.toString(),
                     "-o", "csv");
             assertEquals(BANNER + "sql> Attached tables from exports: a, b\nsql> id\n2\nsql> Usage: .files PATH\n"
                     + "sql> ", result.output());
@@ -900,7 +937,7 @@ class CLITests {
         @Test
         void testASchemaReadsTheTableInAnyCase() throws IOException {
             Files.writeString(directory.resolve("t.csv"), "a,b\n1,2\n");
-            final var result = feed(".load csv People:t.csv\n.schema People\n.schema PEOPLE\n.schema nobody\n",
+            final var result = typed(".load csv People:t.csv\n.schema People\n.schema PEOPLE\n.schema nobody\n",
                     "--root", directory.toString());
             assertEquals(BANNER + "sql> Loading CSV file: t.csv as table \"People\"...\n"
                     + "Successfully loaded CSV file as table \"People\"\n"
@@ -914,7 +951,7 @@ class CLITests {
          */
         @Test
         void testAStatementEndsAtASemicolonFollowedBySpace() {
-            final var result = feed("SELECT 1 AS a\nFROM (SELECT 1); \nSELECT 2 AS b;\n", "-o", "csv");
+            final var result = typed("SELECT 1 AS a\nFROM (SELECT 1); \nSELECT 2 AS b;\n", "-o", "csv");
             assertEquals(new Run(0, BANNER + "sql>    > a\n1\nsql> b\n2\nsql> ", ""), result);
         }
 
@@ -923,7 +960,7 @@ class CLITests {
          */
         @Test
         void testTheREPLSplitsStatementsAsAScriptDoes() {
-            final var result = feed("SELECT 'x;\ny' AS s;\nSELECT 1 AS a; SELECT 2 AS b;\nSELECT 'a' AS s; -- c\n"
+            final var result = typed("SELECT 'x;\ny' AS s;\nSELECT 1 AS a; SELECT 2 AS b;\nSELECT 'a' AS s; -- c\n"
                     + "SELECT 3 AS c;\nSELECT 4\nAS d; SELECT\n5 AS e;\n", "-o", "csv");
             assertEquals(new Run(0, BANNER + "sql>    > s\n\"x;\ny\"\nsql> a\n1\nb\n2\nsql> s\na\nsql> c\n3\n"
                     + "sql>    >    > d\n4\ne\n5\nsql> ", ""), result);
@@ -935,7 +972,7 @@ class CLITests {
         @Test
         void testACommandSplitsOnRunsOfWhiteSpace() throws IOException {
             Files.writeString(directory.resolve("a  b.csv"), "a\n1\n");
-            final var result = feed(".load   csv   t:a  b.csv\n.schema  t\n.output \t json\n", "--root",
+            final var result = typed(".load   csv   t:a  b.csv\n.schema  t\n.output \t json\n", "--root",
                     directory.toString());
             assertEquals(BANNER + "sql> Loading CSV file: a  b.csv as table \"t\"...\n"
                     + "Successfully loaded CSV file as table \"t\"\n"
@@ -947,8 +984,8 @@ class CLITests {
          */
         @Test
         void testTheEndOfInputRunsTheStatementLeftOpen() {
-            assertEquals(new Run(0, BANNER + "sql>    >    > a\n1\nsql> ", ""), feed("SELECT 1\nAS a", "-o", "csv"));
-            final var quote = feed("SELECT 'x\n", "-o", "csv");
+            assertEquals(new Run(0, BANNER + "sql>    >    > a\n1\nsql> ", ""), typed("SELECT 1\nAS a", "-o", "csv"));
+            final var quote = typed("SELECT 'x\n", "-o", "csv");
             assertEquals(0, quote.code());
             assertTrue(quote.error().startsWith("Query failed: invalid: SQL Parse Error"), quote.error());
         }
@@ -958,7 +995,7 @@ class CLITests {
          */
         @Test
         void testTheSettingsApplyToLaterStatements() {
-            final var result = feed("SELECT 1 AS a;\n.output json\n.verbose ON\nSELECT 2 AS b;\n.verbose off\n"
+            final var result = typed("SELECT 1 AS a;\n.output json\n.verbose ON\nSELECT 2 AS b;\n.verbose off\n"
                     + ".output table\n.timing on\nSELECT 3 AS c;\n", "-o", "csv");
             final var output = result.output().replaceAll("Execution time: \\d+ms", "Execution time: Nms");
             assertEquals(BANNER + "sql> a\n1\nsql> Output format set to: json\nsql> Verbose output enabled\n"
@@ -975,7 +1012,7 @@ class CLITests {
             final var longer = "x".repeat(4 * (1 << 20) + 1);
             for (final var input : List.of("SELECT 1 AS a;\n" + longer + "\nSELECT 2 AS b;\n",
                     "SELECT 1 AS a;\nSELECT\n" + longer + "\r\nSELECT 2 AS b;\n")) {
-                final var result = feed(input, "-o", "csv");
+                final var result = typed(input, "-o", "csv");
                 assertEquals(0, result.code());
                 assertTrue(result.output().endsWith("sql> a\n1\nsql> " + (input.contains("\r") ? "   > " : "")
                         + "sql> b\n2\nsql> "), result.output());
@@ -988,7 +1025,7 @@ class CLITests {
          */
         @Test
         void testAFailedStatementLeavesCode0AndAnUnwrittenResultCode1() {
-            final var failed = feed("SELECT nope;\nSELECT 1 AS a;\n", "-o", "csv");
+            final var failed = typed("SELECT nope;\nSELECT 1 AS a;\n", "-o", "csv");
             assertEquals(0, failed.code());
             assertTrue(failed.output().endsWith("sql> sql> a\n1\nsql> "), failed.output());
             try (final var engine = ok(SQLEngine.open(EngineOptions.builder().directory(directory.resolve("spill"))
@@ -1000,7 +1037,7 @@ class CLITests {
                         new PrintStream(error, true, StandardCharsets.UTF_8), false);
                 final var input = new ByteArrayInputStream("SELECT l FROM t;\nSELECT 1 AS a;\n"
                         .getBytes(StandardCharsets.UTF_8));
-                assertEquals(1, REPL.run(shell, input, new Settings("json", false, false)));
+                assertEquals(1, REPL.run(shell, input, new Settings("json", false, false), true));
                 assertTrue(output.toString(StandardCharsets.UTF_8).endsWith("sql> sql> [\n  {\n    \"a\": 1\n  }\n]\n"
                         + "sql> "), output.toString(StandardCharsets.UTF_8));
             }
@@ -1035,7 +1072,7 @@ class CLITests {
                 }
             };
             final var error = new PrintStream(new ByteArrayOutputStream(), false, StandardCharsets.UTF_8);
-            final var code = Main.run(List.of("-o", "csv"), input, output, error, Terminal.NO,
+            final var code = Main.run(List.of("-o", "csv"), input, output, error, Terminal.NO, Terminal.YES,
                     EngineOptions.builder().directory(directory.resolve("spill")).build());
             assertEquals(0, code);
             assertEquals(List.of(BANNER + "sql> ", BANNER + "sql>    > ", BANNER + "sql>    > a\n1\nsql> ",

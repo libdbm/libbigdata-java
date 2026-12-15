@@ -8,10 +8,13 @@ import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Profile;
 import com.libdbm.bigdata.core.internal.Profiled;
 import com.libdbm.bigdata.scan.Scan;
+import com.libdbm.bigdata.scan.internal.Pins;
 import com.libdbm.bigdata.sql.internal.logical.LogicalPlan;
 import com.libdbm.bigdata.sql.parser.Statement;
 
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -19,9 +22,12 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 /**
  * The tables, lazy file sources, views and registered frames a query can name. A table name matches in any case; a
@@ -30,18 +36,38 @@ import java.util.function.Supplier;
  */
 public final class Catalog {
 
-    private final Map<String, Table> tables = new LinkedHashMap<>();
-    private final Map<String, Source> sources = new LinkedHashMap<>();
+    private final Layer<Table> tables = new Layer<>();
+    private final Layer<Source> sources = new Layer<>();
     // Persistent view definitions (the unplanned CREATE VIEW tree). Unlike CTEs and temporary file tables, views
     // survive across statements until dropped.
-    private final Map<String, Statement.CreateView> views = new LinkedHashMap<>();
+    private final Layer<Statement.CreateView> views = new Layer<>();
     // Registered frames, read as views: each builds its plan afresh for every reference.
-    private final Map<String, Frame> frames = new LinkedHashMap<>();
+    private final Layer<Frame> frames = new Layer<>();
+    // The catalog this one overlays, or null for the engine's own.
+    private final Catalog parent;
+    // Whether this is a transaction's overlay, which pins each name at its first use; a statement's overlay of one
+    // only passes its lookups on.
+    private final boolean pinning;
+    // The engine's catalog: each name's version, bumped by every change to it.
+    private final Map<String, Long> versions = new HashMap<>();
+    // A transaction's overlay: the parent's entries of each name, as they were at its first use.
+    private final Map<String, Entry> pins = new HashMap<>();
+    // A transaction's overlay: the parent's version of each name at its first use; file keys are left out.
+    private final Map<String, Long> seen = new LinkedHashMap<>();
+    // The lake tables the transaction has pinned; null outside a transaction.
+    private final Pins lakes;
 
     /**
      * An empty catalog.
      */
     public Catalog() {
+        this(null, false);
+    }
+
+    private Catalog(final Catalog parent, final boolean pinning) {
+        this.parent = parent;
+        this.pinning = pinning;
+        this.lakes = pinning ? new Pins() : parent != null ? parent.lakes : null;
     }
 
     /**
@@ -61,19 +87,37 @@ public final class Catalog {
         return name.startsWith("\u0000") ? name : name.toLowerCase(Locale.ROOT);
     }
 
+    private static boolean file(final String key) {
+        return key.startsWith("\u0000");
+    }
+
+    /**
+     * A transaction's catalog over this one, the engine's: what it registers or removes stays in it until
+     * {@link #apply}, and each name is read, the first time it is used, as this catalog holds it then.
+     *
+     * @return the overlay
+     */
+    public Catalog overlay() {
+        return new Catalog(this, true);
+    }
+
     /**
      * A catalog holding what this one holds now, for one statement's scope: what the copy registers or removes (a
      * file the statement reads, a CTE or view it reads more than once) leaves this catalog as it is, and what is
-     * registered here later is not seen there.
+     * registered here later is not seen there. The copy of a transaction's overlay reads through it, so its names
+     * are pinned as the transaction's.
      *
      * @return the copy
      */
     public synchronized Catalog copy() {
+        if (parent != null) {
+            return new Catalog(this, false);
+        }
         final var copy = new Catalog();
-        copy.tables.putAll(tables);
-        copy.sources.putAll(sources);
-        copy.views.putAll(views);
-        copy.frames.putAll(frames);
+        copy.tables.entries.putAll(tables.entries);
+        copy.sources.entries.putAll(sources.entries);
+        copy.views.entries.putAll(views.entries);
+        copy.frames.entries.putAll(frames.entries);
         return copy;
     }
 
@@ -84,7 +128,7 @@ public final class Catalog {
      * @param table the table
      */
     public synchronized void register(final String name, final Table table) {
-        tables.put(normal(name), table);
+        put(tables, normal(name), table);
     }
 
     /**
@@ -94,7 +138,7 @@ public final class Catalog {
      * @param source the source
      */
     public synchronized void register(final String name, final Source source) {
-        sources.put(normal(name), source);
+        put(sources, normal(name), source);
     }
 
     /**
@@ -104,7 +148,7 @@ public final class Catalog {
      * @param definition the unplanned CREATE VIEW statement
      */
     public synchronized void register(final String name, final Statement.CreateView definition) {
-        views.put(normal(name), definition);
+        put(views, normal(name), definition);
     }
 
     /**
@@ -114,7 +158,7 @@ public final class Catalog {
      * @param frame the frame
      */
     public synchronized void register(final String name, final Frame frame) {
-        frames.put(normal(name), frame);
+        put(frames, normal(name), frame);
     }
 
     /**
@@ -124,7 +168,7 @@ public final class Catalog {
      * @return the table, or empty when there is none
      */
     public synchronized Optional<Table> table(final String name) {
-        return Optional.ofNullable(tables.get(normal(name)));
+        return find(tables, normal(name), Entry::table, Catalog::table);
     }
 
     /**
@@ -134,7 +178,7 @@ public final class Catalog {
      * @return the source, or empty when {@code name} is not a lazy source
      */
     public synchronized Optional<Source> source(final String name) {
-        return Optional.ofNullable(sources.get(normal(name)));
+        return find(sources, normal(name), Entry::source, Catalog::source);
     }
 
     /**
@@ -144,7 +188,7 @@ public final class Catalog {
      * @return the definition, or empty when there is none
      */
     public synchronized Optional<Statement.CreateView> view(final String name) {
-        return Optional.ofNullable(views.get(normal(name)));
+        return find(views, normal(name), Entry::view, Catalog::view);
     }
 
     /**
@@ -154,7 +198,7 @@ public final class Catalog {
      * @return the frame, or empty when there is none
      */
     public synchronized Optional<Frame> frame(final String name) {
-        return Optional.ofNullable(frames.get(normal(name)));
+        return find(frames, normal(name), Entry::frame, Catalog::frame);
     }
 
     /**
@@ -163,7 +207,7 @@ public final class Catalog {
      * @param name the table's name, in any case, or a file key
      */
     public synchronized void removeTable(final String name) {
-        tables.remove(normal(name));
+        remove(tables, normal(name));
     }
 
     /**
@@ -172,7 +216,7 @@ public final class Catalog {
      * @param name the source's name, in any case, or a file key
      */
     public synchronized void removeSource(final String name) {
-        sources.remove(normal(name));
+        remove(sources, normal(name));
     }
 
     /**
@@ -181,7 +225,7 @@ public final class Catalog {
      * @param name the view's name, in any case
      */
     public synchronized void removeView(final String name) {
-        views.remove(normal(name));
+        remove(views, normal(name));
     }
 
     /**
@@ -190,16 +234,16 @@ public final class Catalog {
      * @param name the frame's name, in any case
      */
     public synchronized void removeFrame(final String name) {
-        frames.remove(normal(name));
+        remove(frames, normal(name));
     }
 
     /**
-     * The names of the tables, in registration order.
+     * The names of the tables, in registration order; an overlay's own after its parent's, without those it removed.
      *
      * @return the keys of the tables: names in lower case, file keys as they are
      */
     public synchronized List<String> names() {
-        return List.copyOf(tables.keySet());
+        return List.copyOf(tables().keySet());
     }
 
     /**
@@ -208,7 +252,177 @@ public final class Catalog {
      * @return an unmodifiable copy, in registration order
      */
     public synchronized Map<String, Table> tables() {
-        return Collections.unmodifiableMap(new LinkedHashMap<>(tables));
+        final var all = new LinkedHashMap<String, Table>();
+        if (parent != null) {
+            parent.tables().forEach((key, table) -> {
+                if (!tables.removed.contains(key)) {
+                    // A listing pins nothing: a name pinned already lists as pinned.
+                    final var pinned = pins.get(key);
+                    all.put(key, pinning && pinned != null ? pinned.table() : table);
+                }
+            });
+            all.values().removeIf(Objects::isNull);
+        }
+        all.putAll(tables.entries);
+        return Collections.unmodifiableMap(all);
+    }
+
+    /**
+     * The lake tables the transaction has pinned, which its statements read and write through.
+     *
+     * @return the pins, or null outside a transaction
+     */
+    public Pins lakes() {
+        return lakes;
+    }
+
+    /**
+     * Whether this is a transaction's catalog, or a statement's copy of one.
+     *
+     * @return whether it is
+     */
+    public boolean transactional() {
+        return parent != null;
+    }
+
+    /**
+     * The version of {@code name} in the engine's catalog: 0 until it is first changed, then one more at each change.
+     *
+     * @param name the name, in any case
+     * @return the version
+     */
+    public synchronized long version(final String name) {
+        return versions.getOrDefault(normal(name), 0L);
+    }
+
+    /**
+     * The names a transaction's overlay has read or changed, file keys left out.
+     *
+     * @return the names, in the order first used
+     */
+    public synchronized List<String> seen() {
+        return List.copyOf(seen.keySet());
+    }
+
+    /**
+     * The first name a transaction's overlay read or changed that its parent has changed since.
+     *
+     * @return the name, or empty when none has changed
+     */
+    public Optional<String> stale() {
+        // This catalog, then its parent, as every lookup that pins takes them.
+        synchronized (this) {
+            synchronized (parent) {
+                return seen.entrySet().stream().filter(entry -> parent.version(entry.getKey()) != entry.getValue())
+                        .map(Map.Entry::getKey).findFirst();
+            }
+        }
+    }
+
+    /**
+     * Whether a transaction's overlay has changed a name, file keys left out.
+     *
+     * @return whether it has
+     */
+    public synchronized boolean changed() {
+        return Stream.of(tables, sources, views, frames).anyMatch(Layer::changed);
+    }
+
+    /**
+     * Make a transaction's changes its parent's, as one change: what it removed, then what it registered.
+     */
+    public void apply() {
+        synchronized (this) {
+            synchronized (parent) {
+                tables.removed.forEach(parent::removeTable);
+                sources.removed.forEach(parent::removeSource);
+                views.removed.forEach(parent::removeView);
+                frames.removed.forEach(parent::removeFrame);
+                tables.entries.forEach(parent::register);
+                sources.entries.forEach(parent::register);
+                views.entries.forEach(parent::register);
+                frames.entries.forEach(parent::register);
+            }
+        }
+    }
+
+    private <V> void put(final Layer<V> layer, final String key, final V value) {
+        saw(key);
+        layer.entries.put(key, value);
+        layer.removed.remove(key);
+        changed(key);
+    }
+
+    private <V> void remove(final Layer<V> layer, final String key) {
+        saw(key);
+        layer.entries.remove(key);
+        if (parent != null) {
+            layer.removed.add(key);
+        }
+        changed(key);
+    }
+
+    /**
+     * Bump the version of {@code key} in the engine's catalog.
+     */
+    private void changed(final String key) {
+        if (parent == null) {
+            versions.merge(key, 1L, Long::sum);
+        }
+    }
+
+    /**
+     * Record that a transaction's overlay used {@code key}, pinning it.
+     */
+    private void saw(final String key) {
+        if (pinning) {
+            pin(key);
+        }
+    }
+
+    /**
+     * The parent's entries of {@code key} as they were at its first use here.
+     */
+    private Entry pin(final String key) {
+        return pins.computeIfAbsent(key, name -> {
+            synchronized (parent) {
+                if (!file(name)) {
+                    seen.putIfAbsent(name, parent.version(name));
+                }
+                return new Entry(parent.table(name).orElse(null), parent.source(name).orElse(null), parent.view(name)
+                        .orElse(null), parent.frame(name).orElse(null));
+            }
+        });
+    }
+
+    private <V> Optional<V> find(final Layer<V> layer, final String key, final Function<Entry, V> pinned,
+            final BiFunction<Catalog, String, Optional<V>> lookup) {
+        if (layer.entries.containsKey(key)) {
+            return Optional.of(layer.entries.get(key));
+        }
+        if (parent == null || layer.removed.contains(key)) {
+            return Optional.empty();
+        }
+        return pinning ? Optional.ofNullable(pinned.apply(pin(key))) : lookup.apply(parent, key);
+    }
+
+    /**
+     * One kind of entry: those registered here, and in an overlay those its parent holds that were removed here.
+     */
+    private static final class Layer<V> {
+
+        private final Map<String, V> entries = new LinkedHashMap<>();
+        private final Set<String> removed = new HashSet<>();
+
+        boolean changed() {
+            return Stream.concat(entries.keySet().stream(), removed.stream()).anyMatch(key -> !file(key));
+        }
+    }
+
+    /**
+     * The entries of one name, each null when there is none.
+     */
+    private record Entry(Table table, Source source, Statement.CreateView view, Frame frame) {
     }
 
     /**

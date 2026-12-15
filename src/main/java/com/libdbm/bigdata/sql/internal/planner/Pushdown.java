@@ -83,7 +83,7 @@ public final class Pushdown {
             final var reach = new ArrayList<Reach>();
             final Set<LogicalPlan.Scan> padded = Collections.newSetFromMap(new IdentityHashMap<>());
             final var hidden = new HashMap<String, Set<LogicalPlan.Scan>>();
-            collect(filter.input(), reach, padded, hidden, null, Set.of(), false);
+            collect(filter.input(), reach, padded, hidden, null, Map.of(), Set.of(), false);
             // How many scans below hold each column: a conjunct is pushed only when each of its columns is held by
             // one scan, so a predicate across the sides of a join stays above it. A scan a bare USING key does not
             // read is not counted for that name.
@@ -211,10 +211,15 @@ public final class Pushdown {
      * above it. A USING join's bare key reads one side's key: the left under an inner or left
      * join, the right under a right join, neither under a full join (the merged key is both sides' COALESCE). The
      * scans of a side it does not read go into {@code hidden} under the key's name.
+     *
+     * <p>A name a projection passes on from a qualified column ({@code v.y}) is {@code bound} to that qualifier: it
+     * reaches only a scan of that alias, or the scans under a derived table of that alias, so a filter on a column
+     * selected from a VALUES list or another derived table is never pushed to a joined scan that merely holds a
+     * column of the same name.
      */
     private static void collect(final LogicalPlan node, final List<Reach> out, final Set<LogicalPlan.Scan> padded,
-            final Map<String, Set<LogicalPlan.Scan>> hidden, final Set<String> names, final Set<String> scopes,
-            final boolean nullable) {
+            final Map<String, Set<LogicalPlan.Scan>> hidden, final Set<String> names, final Map<String, String> bound,
+            final Set<String> scopes, final boolean nullable) {
         switch (node) {
             case LogicalPlan.Limit _,LogicalPlan.Sample _,LogicalPlan.Union _,LogicalPlan.Operation _,LogicalPlan.Recursive _ -> {
                 // Pruning under a limit or sample changes the rows they keep; set operations match their branches
@@ -223,16 +228,28 @@ public final class Pushdown {
             case LogicalPlan.Window window -> {
                 // A filter on the partition keys alone keeps or drops whole partitions, so it may run below; any
                 // other would change what the window sees.
-                final var keys = new ArrayList<String>();
+                final var keys = new ArrayList<LogicalExpression.Column>();
                 for (final var key : window.partitions()) {
                     if (key instanceof LogicalExpression.Column column) {
-                        keys.add(column.name());
+                        keys.add(column);
                     }
                 }
-                collect(window.input(), out, padded, hidden, narrow(names, keys), scopes, nullable);
+                final var qualified = new HashMap<String, String>();
+                collect(window.input(), out, padded, hidden, keyed(names, bound, keys, qualified), qualified, scopes,
+                        nullable);
             }
             case LogicalPlan.Scan scan -> {
-                out.add(new Reach(scan, names, scopes));
+                // A name bound to another alias does not reach this scan.
+                final var reached = names == null ? null : new LinkedHashSet<String>();
+                if (names != null) {
+                    for (final var name : names) {
+                        final var qualifier = bound.get(name);
+                        if (qualifier == null || qualifier.equals(scan.alias())) {
+                            reached.add(name);
+                        }
+                    }
+                }
+                out.add(new Reach(scan, reached, scopes));
                 if (nullable) {
                     padded.add(scan);
                 }
@@ -240,18 +257,29 @@ public final class Pushdown {
             case LogicalPlan.Alias alias -> {
                 final var inner = new LinkedHashSet<>(scopes);
                 inner.add(alias.alias());
-                collect(alias.input(), out, padded, hidden, names, inner, nullable);
+                // A name bound to this alias is its column; one bound to another is no column under it.
+                var within = names;
+                if (names != null && !bound.isEmpty()) {
+                    within = new LinkedHashSet<>();
+                    for (final var name : names) {
+                        final var qualifier = bound.get(name);
+                        if (qualifier == null || qualifier.equals(alias.alias())) {
+                            within.add(name);
+                        }
+                    }
+                }
+                collect(alias.input(), out, padded, hidden, within, Map.of(), inner, nullable);
             }
             case LogicalPlan.Join join -> {
                 final var type = join.type();
                 final var start = out.size();
-                collect(join.left(), out, padded, hidden, names, scopes, nullable
+                collect(join.left(), out, padded, hidden, names, bound, scopes, nullable
                         || type == LogicalPlan.Join.Type.RIGHT || type == LogicalPlan.Join.Type.FULL);
                 final var middle = out.size();
                 // A semi or anti join outputs its left side alone: a filter above it reads no column of the right,
                 // and one naming such a column is left for binding to refuse.
                 if (!type.semi()) {
-                    collect(join.right(), out, padded, hidden, names, scopes, nullable
+                    collect(join.right(), out, padded, hidden, names, bound, scopes, nullable
                             || type == LogicalPlan.Join.Type.LEFT || type == LogicalPlan.Join.Type.FULL);
                 }
                 if (join.using() != null && !type.semi()) {
@@ -268,46 +296,80 @@ public final class Pushdown {
                 }
             }
             // A mark join outputs its left side and the mark: a filter above it reads no column of the subquery.
-            case LogicalPlan.Mark mark -> collect(mark.left(), out, padded, hidden, names, scopes, nullable);
+            case LogicalPlan.Mark mark -> collect(mark.left(), out, padded, hidden, names, bound, scopes, nullable);
             case LogicalPlan.Projection projection -> {
-                // Only the outputs that are an input column under its own name reach the scans below.
+                // Only the outputs that are an input column under its own name reach the scans below, each bound to
+                // the column's qualifier.
                 final var kept = new ArrayList<String>();
+                final var qualified = new HashMap<String, String>();
                 for (var i = 0; i < projection.expressions().size(); i++) {
                     if (projection.expressions().get(i) instanceof LogicalExpression.Column column
                             && column.name().equals(projection.aliases().get(i))) {
                         kept.add(column.name());
+                        if (column.table() != null) {
+                            qualified.put(column.name(), column.table());
+                        }
                     }
                 }
-                collect(projection.input(), out, padded, hidden, narrow(names, kept), scopes, nullable);
+                collect(projection.input(), out, padded, hidden, narrow(names, bound, kept), qualified, scopes,
+                        nullable);
             }
             case LogicalPlan.Aggregate aggregate -> {
                 // Under grouping sets, only a key every set groups by is never NULL-filled.
-                final var keys = new ArrayList<String>();
+                final var keys = new ArrayList<LogicalExpression.Column>();
                 for (var k = 0; k < aggregate.groups().size(); k++) {
                     final var index = k;
                     if (aggregate.groups().get(k) instanceof LogicalExpression.Column column
                             && (aggregate.sets() == null || aggregate.sets().stream().allMatch(set -> set
                                     .contains(index)))) {
-                        keys.add(column.name());
+                        keys.add(column);
                     }
                 }
-                collect(aggregate.input(), out, padded, hidden, narrow(names, keys), scopes, nullable);
+                final var qualified = new HashMap<String, String>();
+                collect(aggregate.input(), out, padded, hidden, keyed(names, bound, keys, qualified), qualified,
+                        scopes, nullable);
             }
             default -> {
                 for (final var child : node.children()) {
-                    collect(child, out, padded, hidden, names, scopes, nullable);
+                    collect(child, out, padded, hidden, names, bound, scopes, nullable);
                 }
             }
         }
     }
 
     /**
-     * {@code names} narrowed to {@code kept}: all of {@code kept} when {@code names} is null.
+     * {@code names} narrowed to the column {@code keys} of an aggregate or window, which pass on their input columns
+     * under their own names: a name reaches below when its key is the column it was bound to above (or either has
+     * no qualifier), and is bound below to the key's qualifier, put in {@code qualified}.
      */
-    private static Set<String> narrow(final Set<String> names, final List<String> kept) {
+    private static Set<String> keyed(final Set<String> names, final Map<String, String> bound,
+            final List<LogicalExpression.Column> keys, final Map<String, String> qualified) {
+        final var out = new LinkedHashSet<String>();
+        for (final var key : keys) {
+            final var name = key.name();
+            final var above = bound.get(name);
+            if (names != null && !names.contains(name)
+                    || above != null && key.table() != null && !above.equals(key.table())) {
+                continue;
+            }
+            out.add(name);
+            final var below = key.table() != null ? key.table() : above;
+            if (below != null) {
+                qualified.put(name, below);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * {@code names} narrowed to {@code kept}: all of {@code kept} when {@code names} is null. A name still
+     * {@code bound} to an alias is no output of the node below, which no alias was passed to reach.
+     */
+    private static Set<String> narrow(final Set<String> names, final Map<String, String> bound,
+            final List<String> kept) {
         final var out = new LinkedHashSet<String>();
         for (final var name : kept) {
-            if (names == null || names.contains(name)) {
+            if (names == null || names.contains(name) && bound.get(name) == null) {
                 out.add(name);
             }
         }
@@ -618,6 +680,15 @@ public final class Pushdown {
             case LogicalPlan.Alias node -> {
                 final var input = replace(node.input(), replaced, kept);
                 yield input == node.input() ? node : new LogicalPlan.Alias(node.alias(), input);
+            }
+            case LogicalPlan.Series node -> {
+                final var input = replace(node.input(), replaced, kept);
+                yield input == node.input() ? node
+                        : new LogicalPlan.Series(input, node.arguments(), node.inclusive(), node.field());
+            }
+            case LogicalPlan.Unnest node -> {
+                final var input = replace(node.input(), replaced, kept);
+                yield input == node.input() ? node : new LogicalPlan.Unnest(input, node.lists(), node.fields());
             }
             case LogicalPlan.Frame node -> {
                 final var input = replace(node.input(), replaced, kept);

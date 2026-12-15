@@ -7,6 +7,7 @@ import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Storage;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -93,6 +94,27 @@ public final class Formats {
             }
         }
         return new Formats(List.copyOf(formats));
+    }
+
+    /**
+     * These formats with {@code format} in place of the one of its name, or added last when none has it. Throws
+     * {@link IllegalArgumentException} as {@link #of} does.
+     *
+     * @param format the format
+     * @return the registry; this one is unchanged
+     */
+    public Formats with(final Format format) {
+        final var list = new ArrayList<Format>(formats.size() + 1);
+        var placed = false;
+        for (final var other : formats) {
+            final var same = other.name().equals(format.name());
+            list.add(same ? format : other);
+            placed |= same;
+        }
+        if (!placed) {
+            list.add(format);
+        }
+        return of(list);
     }
 
     /**

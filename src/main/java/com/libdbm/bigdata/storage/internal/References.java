@@ -32,13 +32,17 @@ public final class References {
      *
      * @param text  the location text
      * @param paths the local path style
-     * @return the location, or an Err of kind INVALID for empty text, a bad scheme, a {@code file} URI naming a host,
-     * an object-store URI without an authority, or a key with an empty, {@code .} or {@code ..} segment
+     * @return the location, or an Err of kind INVALID for empty text, text holding a NUL, a bad scheme, a {@code file} URI naming a host,
+     * an object-store URI without an authority or with one made only of dots, or a key with an empty, {@code .} or {@code ..} segment
      */
     public static Result<Location, ErrorDetails> parse(final String text, final Paths paths) {
         final var access = StorageInternals.access();
         if (text.isEmpty()) {
             return Result.fail(Kind.INVALID, "Empty location");
+        }
+        // A file system ends a path at a NUL, or refuses it.
+        if (text.indexOf('\0') >= 0) {
+            return Result.fail(Kind.INVALID, "A location cannot hold a NUL character");
         }
         final var index = text.indexOf("://");
         if (index < 0) {
@@ -63,7 +67,21 @@ public final class References {
         if (authority.isEmpty()) {
             return Result.fail(Kind.INVALID, "Location without authority: \"" + text + "\"");
         }
+        // "." or ".." as a path-style bucket would climb out of the endpoint's prefix.
+        if (dots(authority)) {
+            return Result.fail(Kind.INVALID, "Invalid authority in location \"" + text + "\"");
+        }
         return key(path, text).map(key -> access.location(scheme, authority, key));
+    }
+
+    /**
+     * Whether {@code name} is made only of dots, as {@code .} and {@code ..} are.
+     *
+     * @param name the name
+     * @return whether it is non-empty and every character is a dot
+     */
+    public static boolean dots(final String name) {
+        return !name.isEmpty() && name.chars().allMatch(c -> c == '.');
     }
 
     /**

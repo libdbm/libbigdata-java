@@ -10,8 +10,14 @@
 -- extensions: DTM-052, DTM-062, DTM-063, FUN-002, FUN-003, FUN-005, FUN-017, FUN-018
 -- extensions: FUP-028, FUP-064, FUP-081, LEX-018, LEX-025, LEX-039, ORD-018, STR-011
 -- extensions: TYP-021, TYP-031, TYP-044, VAL-002
--- extensions: FUP-074, FUP-082, MSC-001
+-- extensions: FUP-082, MSC-001
 -- deviations: FUP-002, FUP-003, FUP-004, FUP-006
+-- Documented type differences (the format of sql_corpus.sql): a whole literal past BIGINT is DECIMAL(n,0) of its
+-- digits; decimal arithmetic is DECIMAL(38,s); DuckDB folds 'a' || NULL and ROUND(x, NULL) to a NULL-typed
+-- constant, which DESCRIBE writes as INTEGER.
+-- types: LEX-018
+-- types: LEX-010, LEX-011, OPS-012, OPS-022, TYP-060, FUN-050
+-- types: OPS-066, NUL-040, FUN-038
 ;;
 -- LEX-001: unquoted names match case-insensitively, table name too
 SELECT ID, NAME

@@ -381,6 +381,9 @@ public record Commits(Storage storage, Location root, IcebergOptions options) {
         if (result instanceof Err<Long, ErrorDetails>(var error) && error.kind() != Kind.INDETERMINATE) {
             return cleanup(error, staged);
         }
+        if (result.ok() && options.backend() instanceof Stager stager) {
+            stager.settled(staged);
+        }
         return result;
     }
 

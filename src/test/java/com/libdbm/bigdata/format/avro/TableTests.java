@@ -830,7 +830,8 @@ class TableTests {
                     List.of(Field.of("key", DataType.STRING, false)))));
         };
         final var table = Table.empty("t", new Schema(List.of(field)));
-        failsWith(WRITER.bytes(table), Kind.INVALID, "Avro column \"c\" has type " + field.type());
+        failsWith(WRITER.bytes(table), Kind.INVALID, "Avro cannot write column \"c\": " + (shape.equals("list")
+                ? "a LIST has one element field, and it has 0" : "a MAP has one entries STRUCT of a key and a value"));
     }
 
     @Test

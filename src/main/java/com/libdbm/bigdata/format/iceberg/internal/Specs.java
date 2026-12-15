@@ -236,8 +236,8 @@ public final class Specs {
      * A declared spec whose fields match {@code sources} by (source id, transform, name) in
      * order is reused whole, its own field ids included, since the manifest must describe the partition record
      * exactly as that spec declares it; otherwise the spec is registered under the next spec id (0 on a new table)
-     * with fresh field ids above {@code last-partition-id}'s high-water mark over every declared field (999 when
-     * there is none, so a new table's start at 1000).
+     * with fresh field ids above the higher of {@code last-partition-id} and every declared field (999 when there is
+     * none, so a new table's start at 1000). The {@code last-partition-id} returned is never below the metadata's.
      *
      * @param previous the metadata, or null for a new table
      * @param sources  the partitioning, in order
@@ -255,7 +255,9 @@ public final class Specs {
                 declared.add(spec(spec, table));
             }
         }
-        var last = NONE;
+        // Seeded from the recorded high-water mark, so ids a removed spec used are never given again.
+        var last = previous != null && previous.get("last-partition-id") instanceof Long recorded
+                ? (int) Math.max(NONE, Math.min(recorded, Integer.MAX_VALUE)) : NONE;
         for (final var spec : declared) {
             for (final var field : spec.fields()) {
                 last = Math.max(last, field.id());

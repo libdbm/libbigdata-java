@@ -75,7 +75,7 @@ final class Folding {
             case PhysicalCastExpression cast -> {
                 final var operand = fold(cast.expression());
                 yield literal(new PhysicalCastExpression(operand, cast.type(), cast.digits(), cast.places(),
-                        cast.lenient()), List.of(operand));
+                        cast.lenient(), cast.children()), List.of(operand));
             }
             case PhysicalInExpression in -> {
                 final var value = fold(in.value());

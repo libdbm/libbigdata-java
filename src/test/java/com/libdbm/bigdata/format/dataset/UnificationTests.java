@@ -69,8 +69,8 @@ class UnificationTests {
         parquet(directory.resolve("k=2/b.parquet"), column(Field.of("b", DataType.STRING)));
         final var table = read(directory);
         assertEquals(0, table.size());
-        assertEquals(List.of(Field.of("a", DataType.INT64), Field.of("k", DataType.INT64),
-                Field.of("b", DataType.STRING)), table.schema().fields());
+        assertEquals(List.of(Field.of("a", DataType.INT64), Field.of("b", DataType.STRING),
+                Field.of("k", DataType.INT64)), table.schema().fields());
     }
 
     /**

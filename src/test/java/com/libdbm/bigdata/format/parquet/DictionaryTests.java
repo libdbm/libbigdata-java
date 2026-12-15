@@ -1,5 +1,6 @@
 package com.libdbm.bigdata.format.parquet;
 
+import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
@@ -10,6 +11,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.util.ArrayList;
 import java.util.List;
 
+import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -51,5 +53,23 @@ class DictionaryTests {
             batches.forEach(batch -> values.addAll(ok(batch).column("s").value().orElseThrow().values()));
         }
         assertEquals(expected(), values);
+    }
+
+    /**
+     * A binary dictionary, with no UTF8 annotation, decodes each entry to an array of its own, so it is charged as it
+     * will be held: 10,000 four-byte entries are an 80 KB page but 280 KB decoded, past a 200 KB page cap. This
+     * library's writer never dictionary-encodes binary, so the fixture is pyarrow's: a column {@code b} of the
+     * 10,000 values {@code i.to_bytes(4, "big")}, written with {@code use_dictionary=True, compression="NONE"}.
+     */
+    @Test
+    void testABinaryDictionaryIsChargedAsItWillBeHeld() {
+        final var file = Location.file(Chunks.root().getParent().resolve("hostile").resolve("binary_dictionary.parquet")
+                .toString());
+        final var capped = new ParquetReader(ParquetOptions.builder().page(200_000).build());
+        failsWith(capped.read(LOCAL, file, ScanOptions.defaults()), Kind.LIMIT,
+                "Parquet dictionary of 10000 entries exceeds maxPageBytes=200000 once decoded; raise "
+                        + "ParquetOptions.page");
+        assertEquals(10_000, ok(new ParquetReader(ParquetOptions.defaults()).read(LOCAL, file,
+                ScanOptions.defaults())).size());
     }
 }

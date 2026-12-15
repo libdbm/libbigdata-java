@@ -56,6 +56,24 @@ class StatementTests {
         return assertInstanceOf(Relation.Values.class, select(sql).from().getFirst());
     }
 
+    /**
+     * A NUL cannot be written in a name: every name the planner makes for itself starts with one, so no query can
+     * name them. DuckDB and PostgreSQL refuse a NUL in a query too.
+     */
+    @Test
+    void testANULInAQuotedNameIsRefused() {
+        for (final var sql : List.of("SELECT 1 AS \"a\u0000b\"", "SELECT \"\u0000x\" FROM t",
+                "SELECT * FROM \"t\u0000\"",
+                "SELECT 1 AS `a\u0000b`")) {
+            final var result = new SQLParser().parse(sql);
+            assertFalse(result.ok(), sql);
+            assertEquals(Kind.INVALID, result.error().kind());
+            assertTrue(result.error().message().contains("A name cannot hold a NUL character"), result.error()
+                    .message());
+        }
+        assertEquals("a b", select("SELECT 1 AS \"a b\"").items().getFirst().alias());
+    }
+
     @Test
     void testSelectListKeepsAllItemsInOrder() {
         final var select = select("SELECT a, b, c, d FROM t");
@@ -354,5 +372,112 @@ class StatementTests {
         }
         assertEquals(374, entries.size());
         assertTrue(misses.isEmpty(), misses.size() + " differ:\n" + String.join("\n", misses));
+    }
+
+    @Test
+    void testTheTransactionStatementsParse() {
+        for (final var sql : List.of("BEGIN", "begin transaction", "START TRANSACTION", "BEGIN;")) {
+            assertInstanceOf(Statement.Begin.class, parse(sql), sql);
+        }
+        for (final var sql : List.of("COMMIT", "COMMIT TRANSACTION", "END", "end transaction")) {
+            assertInstanceOf(Statement.Commit.class, parse(sql), sql);
+        }
+        for (final var sql : List.of("ROLLBACK", "ROLLBACK TRANSACTION", "ABORT")) {
+            assertInstanceOf(Statement.Rollback.class, parse(sql), sql);
+        }
+        rejects("ABORT TRANSACTION");
+        rejects("START");
+        rejects("BEGIN WORK");
+        rejects("BEGINS");
+    }
+
+    @Test
+    void testTheTransactionWordsAreNotReserved() {
+        final var select = select("SELECT begin, commit, rollback, abort, start, transaction FROM t");
+        assertEquals(6, select.items().size());
+    }
+
+    @Test
+    void testCopyToParsesEachSource() {
+        final var query = assertInstanceOf(Statement.CopyTo.class, parse("COPY (SELECT 1 AS a) TO 'out.csv'"));
+        assertInstanceOf(Select.class, query.query());
+        assertNull(query.source());
+        assertEquals("out.csv", query.file());
+        assertTrue(query.options().isEmpty());
+        final var with = assertInstanceOf(Statement.CopyTo.class,
+                parse("copy (WITH w AS (SELECT 1) SELECT * FROM w) to 'out.csv';"));
+        assertInstanceOf(Statement.Query.class, with.query());
+        final var table = assertInstanceOf(Statement.CopyTo.class, parse("COPY t TO 'out.csv'"));
+        assertNull(table.query());
+        assertEquals("t", table.source());
+        assertTrue(table.registered());
+        final var path = assertInstanceOf(Statement.CopyTo.class, parse("COPY 'data/lake' TO 'out.parquet'"));
+        assertEquals("data/lake", path.source());
+        assertFalse(path.registered());
+        assertEquals("out.parquet", path.file());
+    }
+
+    @Test
+    void testCopyToParsesEachOptionForm() {
+        final var copy = assertInstanceOf(Statement.CopyTo.class, parse(
+                "COPY t TO 'out.csv' (format Parquet, Compression 'zstd', row_group_size 10, header,"
+                        + " partition_by (a, b), array false, null NULL)"));
+        assertEquals(List.of("FORMAT", "COMPRESSION", "ROW_GROUP_SIZE", "HEADER", "PARTITION_BY", "ARRAY", "NULL"),
+                List.copyOf(copy.options().keySet()));
+        assertEquals(new Literal("Parquet"), copy.options().get("FORMAT"));
+        assertEquals(new Literal("zstd"), copy.options().get("COMPRESSION"));
+        assertEquals(new Literal(10L), copy.options().get("ROW_GROUP_SIZE"));
+        assertEquals(new Literal(true), copy.options().get("HEADER"));
+        assertEquals(new Expression.Call("[]", List.of(new Literal("a"), new Literal("b")), false, null),
+                copy.options().get("PARTITION_BY"));
+        assertEquals(new Literal(false), copy.options().get("ARRAY"));
+        assertEquals(new Literal(null), copy.options().get("NULL"));
+        final var with = assertInstanceOf(Statement.CopyTo.class, parse("COPY t TO 'out.csv' WITH (HEADER)"));
+        assertEquals(new Literal(true), with.options().get("HEADER"));
+    }
+
+    @Test
+    void testAMalformedCopyIsRefused() {
+        rejects("COPY (SELECT 1)");
+        rejects("COPY (SELECT 1) TO");
+        rejects("COPY (SELECT 1) TO out.csv");
+        rejects("COPY TO 'out.csv'");
+        rejects("COPY (SELECT 1) TO 'out.csv' ()");
+        rejects("COPY (SELECT 1) TO 'out.csv' WITH");
+        rejects("COPY (SELECT 1) TO 'out.csv' (HEADER, header false)");
+        rejects("COPY (INSERT INTO t VALUES (1)) TO 'out.csv'");
+        rejects("COPY t FROM");
+        rejects("COPY t FROM in.csv");
+        rejects("COPY t () FROM 'in.csv'");
+        rejects("COPY t (a) TO 'out.csv'");
+        rejects("COPY (SELECT 1) FROM 'in.csv'");
+        rejects("COPY t FROM 'in.csv' (DELIM '|', delim ',')");
+    }
+
+    @Test
+    void testCopyFromParsesEachForm() {
+        final var named = assertInstanceOf(Statement.CopyFrom.class, parse(
+                "COPY t (a, b) FROM 'in.csv' (header false, NULL 'NA')"));
+        assertEquals("t", named.target());
+        assertTrue(named.registered());
+        assertEquals(List.of("a", "b"), named.columns());
+        assertEquals("in.csv", named.file());
+        assertEquals(List.of("HEADER", "NULL"), List.copyOf(named.options().keySet()));
+        assertEquals(new Literal(false), named.options().get("HEADER"));
+        assertEquals(new Literal("NA"), named.options().get("NULL"));
+        final var path = assertInstanceOf(Statement.CopyFrom.class, parse("copy 'lake/t' from 'in.parquet';"));
+        assertEquals("lake/t", path.target());
+        assertFalse(path.registered());
+        assertTrue(path.columns().isEmpty());
+        assertTrue(path.options().isEmpty());
+        final var with = assertInstanceOf(Statement.CopyFrom.class, parse(
+                "COPY t FROM 'in.csv' WITH (FORMAT csv, HEADER, names (a, b), skip 1)"));
+        assertEquals(new Literal("csv"), with.options().get("FORMAT"));
+        assertEquals(new Literal(true), with.options().get("HEADER"));
+        assertEquals(new Expression.Call("[]", List.of(new Literal("a"), new Literal("b")), false, null),
+                with.options().get("NAMES"));
+        assertEquals(new Literal(1L), with.options().get("SKIP"));
+        final var bound = assertInstanceOf(Statement.CopyFrom.class, parse("COPY t FROM 'in.csv' (DELIM ?)"));
+        assertInstanceOf(Expression.Parameter.class, bound.options().get("DELIM"));
     }
 }

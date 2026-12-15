@@ -17,6 +17,7 @@ import com.libdbm.bigdata.format.delta.DeltaCoordinator;
 import com.libdbm.bigdata.format.delta.DeltaLog;
 import com.libdbm.bigdata.format.delta.DeltaLog.Action;
 import com.libdbm.bigdata.format.delta.DeltaLog.Add;
+import com.libdbm.bigdata.format.delta.DeltaLog.Protocol;
 import com.libdbm.bigdata.format.delta.DeltaLog.Remove;
 import com.libdbm.bigdata.format.delta.DeltaLog.Snapshot;
 import com.libdbm.bigdata.format.delta.DeltaOptions;
@@ -130,6 +131,19 @@ public record Commits(Storage storage, Location root, DeltaOptions options) {
     }
 
     /**
+     * The table's log as a write reads it: a transaction's staged statement ({@link Stager}) reads its pin, and any
+     * other write the latest version.
+     *
+     * @return the log
+     */
+    public DeltaLog log() {
+        if (options.coordinator() instanceof Stager stager) {
+            return Logs.pinned(storage, root, stager.pin()::snapshot);
+        }
+        return new DeltaLog(storage, root);
+    }
+
+    /**
      * The coordinator of the options, or the default: the file lock over the filesystem loop on local storage, where
      * a lock exists, and the filesystem loop alone elsewhere, where the create-if-absent publish is the exclusion.
      *
@@ -144,8 +158,21 @@ public record Commits(Storage storage, Location root, DeltaOptions options) {
     }
 
     /**
+     * The log's schema of {@code snapshot} as its data files are written ({@link Schemas#written}) when the table maps
+     * its columns by name, else null.
+     *
+     * @param snapshot the snapshot
+     * @return the written schema, or null
+     */
+    public static Schema written(final Snapshot snapshot) {
+        return "name".equals(snapshot.metadata().configuration().get(Schemas.MODE))
+                ? Schemas.written(Schemas.fromJSON(snapshot.metadata().schema())) : null;
+    }
+
+    /**
      * Fails closed before writing to a table whose protocol or declared properties this library cannot honour: an
-     * unsupported reader or writer version or feature, and column mapping (read, never written), are UNSUPPORTED; any
+     * unsupported reader or writer version or feature, and a column mapping mode its protocol cannot hold (one under
+     * writer version 5, or under writer version 7 without the {@code columnMapping} feature), are UNSUPPORTED; any
      * change but an append to a table declaring {@code delta.appendOnly=true} is DENIED; a table declaring
      * {@code delta.invariants}, at any depth, is UNSUPPORTED unless the options carry an evaluator, which then checks
      * the rows ({@link #check}). An UPDATE and a MERGE are enforceable too, each checking the rows it writes.
@@ -175,12 +202,15 @@ public record Commits(Storage storage, Location root, DeltaOptions options) {
             throw new Malformed(new ErrorDetails(Kind.UNSUPPORTED, "Cannot mutate Delta table " + root + ": "
                     + reason.get()));
         }
-        // A column-mapped table is read by physical name and never written; its protocol refuses the
-        // write above, and a table declaring the mode without the protocol is refused here.
+        // Column mapping needs writer version 5, which this library refuses above, or version 7 listing the
+        // feature; a table that declares it otherwise is one whose columns no writer can name.
         final var mode = configuration.get(Schemas.MODE);
-        if (mode != null && !mode.equals("none")) {
+        final var protocol = snapshot.protocol().orElse(new Protocol(1, 2, null, null));
+        if (mode != null && !mode.equals("none") && (protocol.writer() < 5 || protocol.writer() == 7
+                && !Features.lists(protocol, "columnMapping"))) {
             throw new Malformed(new ErrorDetails(Kind.UNSUPPORTED, "Cannot mutate Delta table " + root
-                    + ": column mapping (" + Schemas.MODE + "=" + mode + ") is read, never written"));
+                    + ": it declares " + Schemas.MODE + "=" + mode + ", which its protocol (" + protocol.reader()
+                    + "," + protocol.writer() + ") cannot hold"));
         }
         if (!append && "true".equals(configuration.get("delta.appendOnly"))) {
             throw new Malformed(new ErrorDetails(Kind.DENIED, "Cannot mutate Delta table " + root + ": the table "
@@ -297,6 +327,11 @@ public record Commits(Storage storage, Location root, DeltaOptions options) {
      */
     public Result<Long, ErrorDetails> settle(final DeltaLog log, final Result<Long, ErrorDetails> outcome,
             final List<String> files) {
+        if (outcome.ok() && coordinator() instanceof Stager stager) {
+            // Staged, not committed: the pin keeps the actions and the files, and there is no version to checkpoint.
+            stager.settled(files);
+            return outcome;
+        }
         switch (outcome) {
             case Ok<Long, ErrorDetails>(var version) -> checkpoint(log, version);
             case Err<Long, ErrorDetails>(var error) when error.kind() != Kind.INDETERMINATE -> cleanup(files);
@@ -363,25 +398,32 @@ public record Commits(Storage storage, Location root, DeltaOptions options) {
     }
 
     /**
-     * The live rows of {@code add} a batch at a time, as tables of {@code schema} (the log's): a partition column
-     * holds the file's value, a column the file lacks is NULL, and a stored {@code TIME} is decoded. A
+     * The live rows of {@code add} a batch at a time, as tables of {@code schema} (the log's): a column read by its
+     * physical name when the table maps its columns by name, a partition column holding the file's value, a column the
+     * file lacks NULL, and a stored {@code TIME} decoded. A
      * row of {@code deleted} is skipped; positions added to it behind the read are safe, so the
      * caller may grow it as the rows pass. Close the stream.
      *
      * @param add     the file
      * @param schema  the log's schema
+     * @param mapped  the same schema as the data files are written ({@link #written(Snapshot)}), null for a table that
+     *                does not map its columns by name
      * @param deleted the file's deleted rows ({@link #deleted})
      * @return the batches, none empty, each with the file position of each row ({@link Live}); a failure throws a
      * {@link Malformed} from the stream
      */
-    public Stream<Live> live(final Add add, final Schema schema, final Roaring deleted) {
+    public Stream<Live> live(final Add add, final Schema schema, final Schema mapped, final Roaring deleted) {
         final var location = Files.resolve(storage, root, add.path(), options.external());
         final var input = Malformed.unwrap(storage.open(location));
         // Each batch comes with its first row's place in the file, the row the deletion vector addresses.
         return Reader.spans(input, null, options.parquet(), BATCH, WHOLE, null).map(batch -> {
             final var span = Malformed.unwrap(batch);
             final var live = Live.of(span.rows(), deleted, span.first());
-            return live.rows().size() == 0 ? null : live.with(chunk(live.rows(), add.partitions(), schema));
+            if (live.rows().size() == 0) {
+                return null;
+            }
+            final var rows = mapped == null ? live.rows() : Files.logical(live.rows(), schema, mapped);
+            return live.with(chunk(rows, Files.partitions(add.partitions(), schema, mapped), schema));
         }).filter(Objects::nonNull);
     }
 
@@ -398,12 +440,14 @@ public record Commits(Storage storage, Location root, DeltaOptions options) {
      * @param filter   the filter {@code reads} implies, prunable ({@link Files#prunable}), or null
      * @param snapshot the snapshot the mutation reads
      * @param schema   the log's schema
+     * @param mapped   the same schema as the data files are written, null for a table that does not map its columns
+     *                 by name
      * @return the decision
      * @throws Malformed CORRUPT for a partition value that does not decode, and the predicate's own failure
      */
     public Changes.Decision skip(final Add add, final Mutations.Where where, final Reads reads,
-            final RowFilter filter, final Snapshot snapshot, final Schema schema) {
-        if (filter != null && !Files.mayMatch(add, filter, schema)) {
+            final RowFilter filter, final Snapshot snapshot, final Schema schema, final Schema mapped) {
+        if (filter != null && !Files.mayMatch(add, filter, schema, mapped == null ? schema : mapped, Map.of())) {
             return Changes.Decision.PASS;
         }
         final var partitions = new HashSet<>(snapshot.metadata().partitions());
@@ -417,7 +461,8 @@ public record Commits(Storage storage, Location root, DeltaOptions options) {
                     fields.add(field);
                 }
             }
-            return chunk(Malformed.unwrap(Table.of("delta", columns, new Schema(fields))), add.partitions(), open);
+            return chunk(Malformed.unwrap(Table.of("delta", columns, new Schema(fields))), Files.partitions(add
+                    .partitions(), schema, mapped), open);
         });
     }
 
@@ -484,13 +529,15 @@ public record Commits(Storage storage, Location root, DeltaOptions options) {
      * @param base    the snapshot the mutation read
      * @param read    the filter the mutation pruned the files it read by, or null when it read every file
      * @param schema  the schema {@code read} is judged under, as the mutation judged it
+     * @param mapped  the same schema as the data files are written ({@link #written(Snapshot)}), null for a table
+     *                that does not map its columns by name
      * @return the committed version, or the failure: CONFLICT "Delta mutation aborted: a concurrent commit changed
      * the table since this transaction read it (retry the mutation)"
      * @throws Malformed for a failure to write the pack
      */
     public Result<Long, ErrorDetails> mutate(final DeltaLog log, final List<Action> actions,
             final List<String> written, final Vectors.Pack pack, final Snapshot base, final RowFilter read,
-            final Schema schema) {
+            final Schema schema, final Schema mapped) {
         // Staged before the commit names it, and removed with the others if the commit fails.
         pack.write();
         final var keys = new HashSet<String>();
@@ -506,7 +553,8 @@ public record Commits(Storage storage, Location root, DeltaOptions options) {
                 fresh.files().forEach(file -> live.add(file.key()));
                 // A file added since the read conflicts only when it may hold a row the mutation's predicate reads.
                 final var added = fresh.files().stream().filter(file -> !keys.contains(file.key()))
-                        .anyMatch(file -> read == null || Files.mayMatch(file, read, schema));
+                        .anyMatch(file -> read == null || Files.mayMatch(file, read, schema, mapped == null ? schema
+                                : mapped, Map.of()));
                 final var removed = actions.stream().filter(action -> action instanceof Remove)
                         .allMatch(action -> live.contains(((Remove) action).key()));
                 // A concurrent protocol or metadata change (appendOnly turned on, a schema change) invalidates the

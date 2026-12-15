@@ -17,21 +17,50 @@ import java.util.Objects;
 public sealed interface LogicalPlan {
 
     /**
+     * The first character of every name the planner makes for itself ({@link #own}): no SQL text can write it, as the
+     * parser refuses it in a name.
+     */
+    String MARK = "\0";
+
+    /**
      * The qualifier prefix of the columns a correlated scalar subquery's join adds, which {@code SELECT *} does not
      * list.
      */
-    String SCALAR = "__scalar_sub";
+    String SCALAR = own("scalar_sub");
+
+    /**
+     * The planner's own name {@code name}: a table, column or function name it makes for itself, which no query can
+     * write ({@link #MARK} first), so a user's alias or column never takes it.
+     *
+     * @param name the name
+     * @return the name with the mark first
+     */
+    static String own(final String name) {
+        return MARK + name;
+    }
+
+    /**
+     * {@code text} with each {@link #MARK} written {@code __}, the readable form EXPLAIN and messages show the
+     * planner's own names in.
+     *
+     * @param text the text
+     * @return the text, readable
+     */
+    static String readable(final String text) {
+        return text.replace(MARK, "__");
+    }
 
     /**
      * Whether {@code qualifier} qualifies the planner's own columns, which {@code SELECT *} does not list: a mark's
-     * ({@link Mark#SCOPE}), a window's ({@link Window#SCOPE}) or a scalar subquery's ({@link #SCALAR}).
+     * ({@link Mark#SCOPE}), a window's ({@link Window#SCOPE}), a SELECT-list unnest's ({@link Unnest#SCOPE}) or a
+     * scalar subquery's ({@link #SCALAR}).
      *
      * @param qualifier a column's qualifier, or null
      * @return whether it is the planner's own
      */
     static boolean internal(final String qualifier) {
         return qualifier != null && (qualifier.equals(Mark.SCOPE) || qualifier.equals(Window.SCOPE)
-                || qualifier.startsWith(SCALAR));
+                || qualifier.equals(Unnest.SCOPE) || qualifier.startsWith(SCALAR));
     }
 
     /**
@@ -418,7 +447,7 @@ public sealed interface LogicalPlan {
         /**
          * The qualifier of every mark column.
          */
-        public static final String SCOPE = "__mark";
+        public static final String SCOPE = own("mark");
 
         /**
          * Checks the components.
@@ -513,7 +542,7 @@ public sealed interface LogicalPlan {
                 final var nullable = sets != null || key.nullable();
                 final var field = key instanceof LogicalExpression.Column column
                         ? Field.of(column.name(), key.type(), nullable).withQualifier(column.table())
-                        : Field.of("group" + i, key.type(), nullable);
+                        : Field.of(own("group" + i), key.type(), nullable);
                 fields.add(field);
             }
             for (var i = 0; i < aggregates.size(); i++) {
@@ -546,7 +575,7 @@ public sealed interface LogicalPlan {
         /**
          * The qualifier of every window column.
          */
-        public static final String SCOPE = "__window";
+        public static final String SCOPE = own("window");
 
         /**
          * Checks the input and copies the lists.
@@ -1093,6 +1122,93 @@ public sealed interface LogicalPlan {
         @Override
         public List<LogicalPlan> children() {
             return List.of();
+        }
+    }
+
+    /**
+     * The series {@code range} or {@code generate_series} gives, for each row of {@code input}: each row of the
+     * series holds its input row's columns, then the value. The arguments read the input row, so a call reading an
+     * earlier FROM entry's columns has those entries as its input; any other has one row of no columns.
+     *
+     * @param input     the rows each series is made for
+     * @param arguments the arguments as written: BIGINT {@code (stop)}, {@code (start, stop)} or
+     *                  {@code (start, stop, step)}, or TIMESTAMP {@code (start, stop, step)} with an INTERVAL step
+     * @param inclusive whether the stop is a value ({@code generate_series}) or not ({@code range})
+     * @param field     the series' column, qualified by the call's alias: BIGINT, or TIMESTAMP for the form with an
+     *                  INTERVAL step
+     */
+    record Series(LogicalPlan input, List<LogicalExpression> arguments, boolean inclusive, Field field)
+            implements
+                LogicalPlan {
+
+        /**
+         * Checks the components and copies the arguments.
+         *
+         * @param input     the rows
+         * @param arguments the arguments
+         * @param inclusive whether the stop is a value
+         * @param field     the series' column
+         */
+        public Series {
+            Objects.requireNonNull(input, "input");
+            arguments = List.copyOf(arguments);
+            Objects.requireNonNull(field, "field");
+        }
+
+        @Override
+        public Schema schema() {
+            final var fields = new ArrayList<>(input.schema().fields());
+            fields.add(field);
+            return new Schema(fields);
+        }
+
+        @Override
+        public List<LogicalPlan> children() {
+            return List.of(input);
+        }
+    }
+
+    /**
+     * The elements of {@code lists} for each row of {@code input}, zipped: the n-th row of an input row holds its
+     * columns, then each list's n-th element, NULL past a shorter list's end; an input row whose lists are all empty
+     * or NULL gives none. A FROM call's one list reads one row of no columns, or the earlier entries it reads; the
+     * SELECT list's calls read the query's rows.
+     *
+     * @param input  the rows each list is read for
+     * @param lists  the lists, each a LIST when bound
+     * @param fields the elements' columns, one per list; their types are bound in the physical builder
+     */
+    record Unnest(LogicalPlan input, List<LogicalExpression> lists, List<Field> fields) implements LogicalPlan {
+
+        /**
+         * The qualifier of the columns the SELECT list's calls become, which {@code SELECT *} does not list and an
+         * aggregating query reads beside its groups.
+         */
+        public static final String SCOPE = own("unnest");
+
+        /**
+         * Checks the components and copies the lists and fields.
+         *
+         * @param input  the rows
+         * @param lists  the lists
+         * @param fields the elements' columns
+         */
+        public Unnest {
+            Objects.requireNonNull(input, "input");
+            lists = List.copyOf(lists);
+            fields = List.copyOf(fields);
+        }
+
+        @Override
+        public Schema schema() {
+            final var all = new ArrayList<>(input.schema().fields());
+            all.addAll(fields);
+            return new Schema(all);
+        }
+
+        @Override
+        public List<LogicalPlan> children() {
+            return List.of(input);
         }
     }
 

@@ -599,9 +599,15 @@ public final class Checkpoints {
 
     /**
      * Writes the {@code _last_checkpoint} file of the log at {@code log}; an output left uncommitted, by a failure or
-     * an exception, is aborted on close.
+     * an exception, is aborted on close. The pointer only moves forward: one that names this version or a later one
+     * is left, and one that cannot be read ({@link #hint}) is overwritten. A writer racing this one can still move
+     * it back on storage with no conditional overwrite; a reader follows it only as a hint, so never depends on it.
      */
     private static void pointer(final Storage storage, final Location log, final Map<String, Object> pointer) {
+        final var current = hint(storage, log.parent(), log);
+        if (current.isPresent() && current.get().version() >= (long) pointer.get("version")) {
+            return;
+        }
         try (Output output = Malformed.unwrap(storage.create(log.child(POINTER).value()))) {
             Malformed.unwrap(output.write((JSON.write(pointer) + "\n").getBytes(StandardCharsets.UTF_8)));
             Malformed.unwrap(output.commit());
@@ -630,24 +636,35 @@ public final class Checkpoints {
      * holds included.
      */
     private static Duration retention(final Map<String, String> configuration) {
-        final var text = configuration.get("delta.deletedFileRetentionDuration");
+        final var interval = interval(configuration.get("delta.deletedFileRetentionDuration"));
+        return interval == null ? WEEK : interval;
+    }
+
+    /**
+     * The duration {@code text} writes as a Delta retention property does, {@code interval N unit}, the unit a
+     * week, day, hour, minute or second (or their plurals).
+     *
+     * @param text the property's value, or null
+     * @return the duration, or null for a value not of the form, of another unit, or past what a {@code long} of
+     * milliseconds holds
+     */
+    public static Duration interval(final String text) {
         final var match = text == null ? null : RETENTION.matcher(text);
         if (match == null || !match.matches()) {
-            return WEEK;
+            return null;
         }
         try {
             final var count = Long.parseLong(match.group(1));
-            final var millis = switch (match.group(2).toLowerCase(Locale.ROOT)) {
-                case "week" -> Math.multiplyExact(count, WEEK.toMillis());
-                case "day" -> Math.multiplyExact(count, 86_400_000L);
-                case "hour" -> Math.multiplyExact(count, 3_600_000L);
-                case "minute" -> Math.multiplyExact(count, 60_000L);
-                case "second" -> Math.multiplyExact(count, 1_000L);
-                default -> WEEK.toMillis();
+            return switch (match.group(2).toLowerCase(Locale.ROOT)) {
+                case "week" -> Duration.ofMillis(Math.multiplyExact(count, WEEK.toMillis()));
+                case "day" -> Duration.ofMillis(Math.multiplyExact(count, 86_400_000L));
+                case "hour" -> Duration.ofMillis(Math.multiplyExact(count, 3_600_000L));
+                case "minute" -> Duration.ofMillis(Math.multiplyExact(count, 60_000L));
+                case "second" -> Duration.ofMillis(Math.multiplyExact(count, 1_000L));
+                default -> null;
             };
-            return Duration.ofMillis(millis);
         } catch (final NumberFormatException | ArithmeticException error) {
-            return WEEK;
+            return null;
         }
     }
 

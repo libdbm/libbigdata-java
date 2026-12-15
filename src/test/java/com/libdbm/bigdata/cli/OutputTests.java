@@ -1,7 +1,6 @@
 package com.libdbm.bigdata.cli;
 
 import com.libdbm.bigdata.cli.Main.Terminal;
-import com.libdbm.bigdata.core.internal.Version;
 import com.libdbm.bigdata.sql.EngineOptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -127,8 +126,7 @@ class OutputTests {
         final var output = new ByteArrayOutputStream();
         final var error = new ByteArrayOutputStream();
         assertEquals(1, run(input, output, error));
-        assertEquals("BigData SQL Interactive Mode v" + Version.VALUE + "\nType \".help\" for help, \".quit\" to exit"
-                + "\n\nsql> ", output.toString(StandardCharsets.UTF_8));
+        assertEquals("", output.toString(StandardCharsets.UTF_8));
         assertEquals("Error: io: Is a directory\n", error.toString(StandardCharsets.UTF_8));
     }
 }

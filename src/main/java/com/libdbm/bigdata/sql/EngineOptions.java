@@ -3,9 +3,11 @@ package com.libdbm.bigdata.sql;
 import com.libdbm.bigdata.core.internal.Limits;
 import com.libdbm.bigdata.scan.Context;
 import com.libdbm.bigdata.scan.Formats;
+import com.libdbm.bigdata.sql.parser.SQLParser;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Mount;
+import com.libdbm.bigdata.storage.TransactionLog;
 
 import java.nio.file.Path;
 import java.time.Clock;
@@ -38,7 +40,7 @@ import java.util.Objects;
  * @param maxMaterializedRows  the most rows a result that must be held whole (a MERGE source, a CTE or view a
  *                             statement reads more than once) may reach, or null for the library default
  * @param maxMaterializedBytes the most bytes such a result may reach, or null for the library default
- * @param uncapped             true to drop the default output, memory, spill, join-pair and recursion caps (spilling stays on):
+ * @param uncapped             true to drop the default output, memory, spill, join-pair, recursion, parse work and planned body caps (spilling stays on):
  *                             set by {@link Builder#unbounded}
  * @param strict               true to make the memory budget a hard ceiling (an oversized request is denied and the operator
  *                             spills) rather than the advisory default
@@ -46,11 +48,17 @@ import java.util.Objects;
  * @param maxJoinPairs         the most pairs a nested-loop join may compare, or null for the default (100,000,000)
  * @param maxRecursion         the most iterations a recursive CTE (WITH RECURSIVE) may run past its first, or null for the
  *                             default (1,000,000); its rows are bounded by {@code maxOutputRows}
+ * @param maxParseWork         the expressions and tables a parse may read for each character of its text (plus 64), past
+ *                             which the statement is INVALID, or null for the default (16)
+ * @param maxPlannedBodies     the most query bodies (SELECTs, each time one is planned) a statement may plan, past which
+ *                             it is LIMIT, or null for the default (100,000)
  * @param clock                the clock a statement's start is read from, which the current-time functions give
  * @param formats              the formats a path in SQL is read and written through: the installed ones by default, or an
  *                             explicit registry ({@link Formats#of}) for tests and embedders
  * @param context              what particular formats need from the caller, passed to them untouched, such as an Iceberg
  *                             backend that reads and commits a table through a catalog
+ * @param transactions         the log a session's transaction that writes a lake table commits through, shared by the
+ *                             engines that write the same tables, or null for none: such a transaction is then refused
  */
 public record EngineOptions(List<Mount> mounts, boolean external, boolean readOnly, boolean create, Duration lock,
         long threshold,
@@ -58,7 +66,8 @@ public record EngineOptions(List<Mount> mounts, boolean external, boolean readOn
         Long maxMaterializedRows,
         Long maxMaterializedBytes, boolean uncapped, boolean strict, Duration timeout,
         Long maxJoinPairs,
-        Long maxRecursion, Clock clock, Formats formats, Context context) {
+        Long maxRecursion, Long maxParseWork, Long maxPlannedBodies, Clock clock, Formats formats, Context context,
+        TransactionLog transactions) {
 
     /**
      * The default spill threshold, 256 MiB.
@@ -79,6 +88,16 @@ public record EngineOptions(List<Mount> mounts, boolean external, boolean readOn
      * The default cap on a recursive CTE's iterations, 1,000,000.
      */
     public static final long RECURSION = 1_000_000L;
+
+    /**
+     * The default parse work, 16 expressions and tables read for each character of a statement's text.
+     */
+    public static final long WORK = SQLParser.WORK;
+
+    /**
+     * The default cap on the query bodies a statement plans, 100,000.
+     */
+    public static final long BODIES = 100_000L;
 
     /**
      * The default shared memory budget, 1 GiB across all blocking operators.
@@ -111,9 +130,12 @@ public record EngineOptions(List<Mount> mounts, boolean external, boolean readOn
      * @param timeout              the query deadline, or null
      * @param maxJoinPairs         the join pair cap, or null
      * @param maxRecursion         the recursion cap, or null
+     * @param maxParseWork         the parse work cap, or null
+     * @param maxPlannedBodies     the planned body cap, or null
      * @param clock                the statement clock
      * @param formats              the formats paths are read and written through
      * @param context              what particular formats need from the caller
+     * @param transactions         the transaction log, or null
      */
     public EngineOptions {
         mounts = List.copyOf(mounts);
@@ -137,7 +159,7 @@ public record EngineOptions(List<Mount> mounts, boolean external, boolean readOn
     }
 
     /**
-     * The explicit opt-out for offline analytics: the defaults with no output row, memory, spill, join pair or
+     * The explicit opt-out for offline analytics: the defaults with no output row, memory, spill, join pair, parse work, planned body or
      * recursion cap. Spilling stays on (the 256 MiB threshold), so memory is still relieved to disk.
      *
      * @return the unbounded options
@@ -224,6 +246,26 @@ public record EngineOptions(List<Mount> mounts, boolean external, boolean readOn
     }
 
     /**
+     * The parse work in effect, expressions and tables read for each character of a statement's text:
+     * {@code maxParseWork}, else {@link #WORK} unless {@code uncapped}.
+     *
+     * @return the work, or null for no cap
+     */
+    public Long work() {
+        return maxParseWork != null ? maxParseWork : uncapped ? null : WORK;
+    }
+
+    /**
+     * The cap on the query bodies a statement plans in effect: {@code maxPlannedBodies}, else {@link #BODIES} unless
+     * {@code uncapped}.
+     *
+     * @return the cap, or null for none
+     */
+    public Long bodies() {
+        return maxPlannedBodies != null ? maxPlannedBodies : uncapped ? null : BODIES;
+    }
+
+    /**
      * A builder starting from these options, every setting copied, the settings set on the builder
      * replacing these.
      *
@@ -248,9 +290,12 @@ public record EngineOptions(List<Mount> mounts, boolean external, boolean readOn
         builder.timeout = timeout;
         builder.maxJoinPairs = maxJoinPairs;
         builder.maxRecursion = maxRecursion;
+        builder.maxParseWork = maxParseWork;
+        builder.maxPlannedBodies = maxPlannedBodies;
         builder.clock = clock;
         builder.formats = formats;
         builder.context = context;
+        builder.transactions = transactions;
         return builder;
     }
 
@@ -276,11 +321,14 @@ public record EngineOptions(List<Mount> mounts, boolean external, boolean readOn
         private Duration timeout;
         private Long maxJoinPairs;
         private Long maxRecursion;
+        private Long maxParseWork;
+        private Long maxPlannedBodies;
         private Clock clock = Clock.systemUTC();
         // The installed formats, found at build when none are set: a provider that fails to load fails only the
         // builds that use them.
         private Formats formats;
         private Context context = Context.empty();
+        private TransactionLog transactions;
 
         private Builder() {
         }
@@ -474,6 +522,28 @@ public record EngineOptions(List<Mount> mounts, boolean external, boolean readOn
         }
 
         /**
+         * Sets the parse work cap: the expressions and tables a parse may read for each character of its text.
+         *
+         * @param value the work, or null for the default
+         * @return this builder
+         */
+        public Builder maxParseWork(final Long value) {
+            maxParseWork = value;
+            return this;
+        }
+
+        /**
+         * Sets the cap on the query bodies a statement plans.
+         *
+         * @param value the bodies, or null for the default
+         * @return this builder
+         */
+        public Builder maxPlannedBodies(final Long value) {
+            maxPlannedBodies = value;
+            return this;
+        }
+
+        /**
          * Sets the statement clock.
          *
          * @param value the clock
@@ -507,6 +577,17 @@ public record EngineOptions(List<Mount> mounts, boolean external, boolean readOn
         }
 
         /**
+         * Sets the log a session's transaction that writes a lake table commits through.
+         *
+         * @param value the log, shared by the engines that write the same tables, or null for none
+         * @return this builder
+         */
+        public Builder transactions(final TransactionLog value) {
+            transactions = value;
+            return this;
+        }
+
+        /**
          * The options. Without mounts, the local file system is mounted at the working directory.
          *
          * @return the options as set
@@ -517,7 +598,9 @@ public record EngineOptions(List<Mount> mounts, boolean external, boolean readOn
             return new EngineOptions(mounted, external, readOnly, create, lock, threshold, directory, maxOutputRows,
                     memory,
                     maxSpillBytes, maxMaterializedRows, maxMaterializedBytes, unbounded, strict, timeout,
-                    maxJoinPairs, maxRecursion, clock, formats != null ? formats : Formats.installed(), context);
+                    maxJoinPairs, maxRecursion, maxParseWork, maxPlannedBodies, clock,
+                    formats != null ? formats : Formats.installed(),
+                    context, transactions);
         }
     }
 }

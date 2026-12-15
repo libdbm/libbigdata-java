@@ -46,7 +46,7 @@ class ScanTests {
         final var location = dataset(directory);
         final var counters = new Counters();
         final var schema = counters.measure(() -> ok(DatasetScan.builder(LOCAL, location).build().schema()));
-        assertEquals(List.of("id", "v", "k", "w"), schema.orElseThrow().names());
+        assertEquals(List.of("id", "v", "w", "k"), schema.orElseThrow().names());
         assertEquals(0, counters.columns.get(), "no column read");
         assertEquals(2, counters.footers.get(), "each footer parsed once");
         final var projected = ok(DatasetScan.builder(LOCAL, location).columns(List.of("w", "id")).build().schema());

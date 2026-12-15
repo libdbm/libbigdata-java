@@ -1,7 +1,6 @@
 package com.libdbm.bigdata.cli;
 
 import com.libdbm.bigdata.cli.Main.Terminal;
-import com.libdbm.bigdata.core.internal.Version;
 import com.libdbm.bigdata.sql.EngineOptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -25,9 +24,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 @Timeout(60)
 class SplitTests {
-
-    private static final String BANNER = "BigData SQL Interactive Mode v" + Version.VALUE
-            + "\nType \".help\" for help, \".quit\" to exit\n\n";
 
     @TempDir
     private Path directory;
@@ -74,7 +70,7 @@ class SplitTests {
     @Test
     void testAnEStringAndABacktickNameRunWhole() throws IOException {
         assertEquals(new Run(0, "s\na'b;c\na;b\n1\n", ""), script("SELECT e'a\\'b;c' AS s; SELECT 1 AS `a;b`;"));
-        assertEquals(new Run(0, BANNER + "sql>    > s\n\"a'\n;b\"\nsql>    > x`;\n1\nsql> ", ""),
+        assertEquals(new Run(0, "s\n\"a'\n;b\"\nx`;\n1\n", ""),
                 run("SELECT E'a\\'\n;b' AS s;\nSELECT 1 AS `x``;`\n;\n", "-o", "csv"));
     }
 
@@ -93,7 +89,7 @@ class SplitTests {
         final var result = run(input.toString(), "-o", "csv");
         final var elapsed = (System.nanoTime() - start) / 1_000_000;
         assertEquals(0, result.code(), result.error());
-        assertTrue(result.output().endsWith("a\n1\nsql> "), result.output().substring(result.output().length() - 40));
+        assertEquals("a\n1\n", result.output());
         assertTrue(elapsed < 3000, elapsed + " ms");
     }
 

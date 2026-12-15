@@ -1,6 +1,7 @@
 package com.libdbm.bigdata.format.dataset;
 
 import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Ok;
 import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.core.RowFilter;
@@ -14,6 +15,8 @@ import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Storage;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -39,6 +42,10 @@ public final class DatasetScan implements Scan {
     private final DatasetOptions options;
     private final RowFilter filter;
     private final List<String> columns;
+    private final Location root;
+    private final List<Location> files;
+    private final boolean hive;
+    private final String filename;
     private final DatasetReader reader;
 
     /**
@@ -52,6 +59,10 @@ public final class DatasetScan implements Scan {
         this.options = builder.options;
         this.filter = builder.filter;
         this.columns = builder.columns == null ? null : List.copyOf(builder.columns);
+        this.root = builder.root;
+        this.files = builder.files == null ? null : List.copyOf(builder.files);
+        this.hive = builder.hive;
+        this.filename = builder.filename;
         this.reader = new DatasetReader(builder.options);
     }
 
@@ -172,11 +183,19 @@ public final class DatasetScan implements Scan {
         if (!checked.ok()) {
             return checked.cast();
         }
-        final var listed = Listing.of(storage, location, options.formats());
-        if (!(listed instanceof Ok<Listing, ErrorDetails>(var listing))) {
+        final var listed = files == null ? Listing.of(storage, location, options.formats(), root)
+                .map(listing -> new Listed(listing, Collections.nCopies(listing.files().size(), listing.root())))
+                : listed();
+        if (!(listed instanceof Ok<Listed, ErrorDetails>(var both))) {
             return listed.cast();
         }
-        final var hive = Hive.of(listing.root(), listing.files());
+        final var listing = both.listing();
+        final var partitions = this.hive ? Hive.of(both.roots(), listing.files()) : Hive.none(listing.files().size());
+        final var named = filename == null ? Result.<Hive, ErrorDetails>ok(partitions)
+                : partitions.named(filename, listing.files().stream().map(this::path).toList());
+        if (!(named instanceof Ok<Hive, ErrorDetails>(var hive))) {
+            return named.cast();
+        }
         final var schema = options.schema() != null ? Result.<Schema, ErrorDetails>ok(options.schema())
                 : reader.schema(storage, listing, hive);
         if (!(schema instanceof Ok<Schema, ErrorDetails>(var found))) {
@@ -185,6 +204,46 @@ public final class DatasetScan implements Scan {
         final var value = new Pinned(listing, hive, found);
         pinned.set(value);
         return Result.ok(value);
+    }
+
+    /**
+     * The listing of {@link #files}: each location's files in order, the root each file's partitions are read below
+     * beside it.
+     */
+    private Result<Listed, ErrorDetails> listed() {
+        final var found = new ArrayList<Location>();
+        final var lengths = new ArrayList<Long>();
+        final var roots = new ArrayList<Location>();
+        for (final var file : files) {
+            final var listed = Listing.of(storage, file, options.formats(), root);
+            if (!(listed instanceof Ok<Listing, ErrorDetails>(var listing))) {
+                return listed.cast();
+            }
+            if (listing.table()) {
+                return Result.fail(Kind.UNSUPPORTED, "Dataset " + file + " is the table " + file
+                        + "; read the table directly or list it as its own source");
+            }
+            found.addAll(listing.files());
+            lengths.addAll(listing.lengths());
+            // Partitions are read below the root, so a file named on its own keeps the keys of its directories.
+            final var base = root != null && root.within(listing.root()).isPresent() ? root : listing.root();
+            roots.addAll(Collections.nCopies(listing.files().size(), base));
+        }
+        return Result.ok(new Listed(new Listing(location, found, lengths, false), roots));
+    }
+
+    /**
+     * {@code file}'s path for the {@link Builder#filename} column: below the root, relative to it, else whole.
+     */
+    private String path(final Location file) {
+        return root == null ? file.toString() : root.within(file).filter(path -> !path.isEmpty())
+                .orElse(file.toString());
+    }
+
+    /**
+     * A listing and the root each of its files' partitions are read below.
+     */
+    private record Listed(Listing listing, List<Location> roots) {
     }
 
     /**
@@ -204,6 +263,10 @@ public final class DatasetScan implements Scan {
         private DatasetOptions options = DatasetOptions.defaults();
         private RowFilter filter;
         private List<String> columns;
+        private Location root;
+        private List<Location> files;
+        private boolean hive = true;
+        private String filename;
 
         private Builder(final Storage storage, final Location location) {
             this.storage = storage;
@@ -242,6 +305,59 @@ public final class DatasetScan implements Scan {
          */
         public Builder columns(final List<String> value) {
             columns = value;
+            return this;
+        }
+
+        /**
+         * Sets the location above which no table is looked for. A dataset whose glob root or directory is a Delta or
+         * Iceberg table, or lies inside one, is refused, since it would read the table's data files directly; each
+         * ancestor up to this location (itself included) is asked whether it is a table. SQL sets it to the mount
+         * root, so a query learns nothing of a table outside its mount.
+         *
+         * @param value the location; null to look up to the top of the storage
+         * @return this builder
+         */
+        public Builder root(final Location value) {
+            root = value;
+            return this;
+        }
+
+        /**
+         * Sets the locations read in place of the builder's: each a file, a directory or prefix, or a glob, listed as
+         * the builder's location is and read in this order. Each file's partitions are read below the {@link #root}
+         * location when its listing lies within it, else below its listing's directory. A location that is a table
+         * is UNSUPPORTED.
+         *
+         * @param value the locations; null for the builder's location alone
+         * @return this builder
+         */
+        public Builder files(final List<Location> value) {
+            files = value;
+            return this;
+        }
+
+        /**
+         * Sets whether the {@code key=value} directories below the dataset's directory are columns. They are by
+         * default.
+         *
+         * @param value whether partitions are read
+         * @return this builder
+         */
+        public Builder hive(final boolean value) {
+            hive = value;
+            return this;
+        }
+
+        /**
+         * Sets the name of a STRING column holding each row's file, before the partition keys: the file's path below
+         * the {@link #root} location, or its whole location outside it or with no root. A file holding a column of
+         * that name, or a partition key of it, is INVALID.
+         *
+         * @param value the column's name; null for none
+         * @return this builder
+         */
+        public Builder filename(final String value) {
+            filename = value;
             return this;
         }
 

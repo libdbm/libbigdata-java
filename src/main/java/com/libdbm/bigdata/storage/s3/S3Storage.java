@@ -8,11 +8,15 @@ import com.libdbm.bigdata.storage.Entry;
 import com.libdbm.bigdata.storage.Input;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Output;
+import com.libdbm.bigdata.storage.Pending;
+import com.libdbm.bigdata.storage.Prepared;
 import com.libdbm.bigdata.storage.Storage;
 import com.libdbm.bigdata.storage.internal.Checks;
+import com.libdbm.bigdata.storage.internal.Prepares;
 import com.libdbm.bigdata.storage.s3.internal.Call;
 import com.libdbm.bigdata.storage.s3.internal.Client;
 import com.libdbm.bigdata.storage.s3.internal.Errors;
+import com.libdbm.bigdata.storage.s3.internal.Escapes;
 import com.libdbm.bigdata.storage.s3.internal.HTTPTransport;
 import com.libdbm.bigdata.storage.s3.internal.Listing;
 import com.libdbm.bigdata.storage.s3.internal.Reply;
@@ -54,6 +58,11 @@ public final class S3Storage implements Storage, AutoCloseable {
      * How much of an object {@link #open} reads, from its end.
      */
     private static final int TAIL = 64 << 10;
+
+    /**
+     * The largest object one {@code CopyObject} copies: 5 GiB.
+     */
+    private static final long COPIED = 5L << 30;
 
     private static final Pattern RANGE = Pattern.compile("bytes (\\d+)-(\\d+)/(\\d+)");
 
@@ -123,7 +132,16 @@ public final class S3Storage implements Storage, AutoCloseable {
         if (closed.get()) {
             return Result.fail(Kind.INVALID, "Use after close: " + location);
         }
-        return checked.ok() ? Checks.scheme(this, location) : checked.cast();
+        if (!checked.ok()) {
+            return checked.cast();
+        }
+        final Result<T, ErrorDetails> other = Checks.scheme(this, location);
+        if (other != null) {
+            return other;
+        }
+        // Before an output exists, so a write to an invalid bucket fails here rather than at its commit.
+        final var bucket = client.bucket(location.authority());
+        return bucket.ok() ? null : bucket.cast();
     }
 
     /**
@@ -276,6 +294,79 @@ public final class S3Storage implements Storage, AutoCloseable {
         return Result.err(failure);
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>A replacing commit is one {@code CopyObject} of the staged object, which lands whole however often it is
+     * sent; an object over 5 GiB, the most one copy takes, is streamed through {@link #create}. An exclusive commit
+     * is a {@link #publish}.
+     */
+    @Override
+    public Result<Pending, ErrorDetails> prepare(final Location location, final String id, final boolean exclusive) {
+        return Prepares.prepare(this, location, id, exclusive, mover(COPIED));
+    }
+
+    @Override
+    public Result<Prepared, ErrorDetails> resume(final Map<String, Object> token) {
+        return Prepares.resume(this, token, mover(COPIED));
+    }
+
+    /**
+     * The mover of this storage, copying an object of up to {@code most} bytes on the server.
+     */
+    Prepares.Mover mover(final long most) {
+        final var copier = Prepares.copier(this);
+        return new Prepares.Mover() {
+            @Override
+            public Result<Void, ErrorDetails> replace(final Location staged, final Location target) {
+                final var entry = stat(staged);
+                if (!entry.ok()) {
+                    return entry.cast();
+                }
+                if (entry.value().isEmpty()) {
+                    return Result.fail(Kind.MISSING, "No staged object at " + staged);
+                }
+                if (entry.value().get().size() > most) {
+                    return copier.replace(staged, target);
+                }
+                return copy(staged, target);
+            }
+
+            @Override
+            public Result<Void, ErrorDetails> create(final Location staged, final Location target,
+                    final byte[] bytes) {
+                return publish(target, bytes);
+            }
+        };
+    }
+
+    /**
+     * A {@code CopyObject} of {@code staged} to {@code target}: a copy of one source is the same object however often
+     * it lands, so it is sent again on a retryable failure.
+     */
+    private Result<Void, ErrorDetails> copy(final Location staged, final Location target) {
+        final Result<Void, ErrorDetails> refused = refuse(target);
+        if (refused != null) {
+            return refused;
+        }
+        final var source = "/" + staged.authority() + "/" + Escapes.path(staged.path());
+        final var sent = client.send(Call.of("copy", "PUT", target).headers(Map.of("x-amz-copy-source", source))
+                .idempotent());
+        if (!(sent instanceof Ok<Reply, ErrorDetails>(var reply))) {
+            return Result.fail(Kind.INDETERMINATE, "S3 copy of " + staged + " to " + target
+                    + " may or may not have taken effect: " + sent.error().message(), sent.error().cause());
+        }
+        // A copy can fail with status 200 and an error in its body.
+        if (reply.status() == 200 && Errors.details(reply.text()).code() == null) {
+            return Result.ok(null);
+        }
+        if (reply.status() >= 500) {
+            return Result.fail(Kind.INDETERMINATE, "S3 copy of " + staged + " to " + target + " returned status "
+                    + reply.status() + ": it may or may not have taken effect");
+        }
+        return Result.err(Errors.failure("copy", target, reply.status(), reply.text()));
+    }
+
     @Override
     public Stream<Result<Entry, ErrorDetails>> list(final Location prefix, final boolean recursive) {
         final Result<Entry, ErrorDetails> refused = refuse(prefix);
@@ -301,9 +392,11 @@ public final class S3Storage implements Storage, AutoCloseable {
         if (reply.status() != 200) {
             return Result.err(explain("stat", location, reply.status()));
         }
-        return length("stat", location, reply)
-                .map(size -> Optional.of(Entry.object(location, size, reply.date("last-modified"),
-                        tag(reply.header("etag")))));
+        return length("stat", location, reply).then(size -> reply.date("last-modified")
+                .<Result<Optional<Entry>, ErrorDetails>>map(modified -> Result.ok(Optional.of(Entry.object(location,
+                        size, modified, tag(reply.header("etag"))))))
+                .orElseGet(() -> Result.fail(Kind.IO, "S3 stat of " + location
+                        + " returned no readable Last-Modified")));
     }
 
     @Override

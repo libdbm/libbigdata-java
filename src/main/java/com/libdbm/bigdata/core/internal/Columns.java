@@ -31,6 +31,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 
 /**
@@ -133,6 +134,12 @@ public final class Columns {
                 doubles.add(number);
             }
             return FloatColumn.of(name, type, doubles, field.nullable()).map(Column.class::cast);
+        }
+        // A decimal inside a nested value is held unscaled, as a decimal column holds it.
+        if (type.nested() && decimal(field)) {
+            final Result<List<Object>, ErrorDetails> held = Malformed.capture(() -> data.stream().map(value -> walk(
+                    value, field, (part, inner) -> Malformed.unwrap(unscaled(inner, part, scale(inner))))).toList());
+            return held.then(values -> boxed(name, type, values, field.nullable(), field.precision()));
         }
         if (type == DataType.DECIMAL && data.stream().anyMatch(v -> v instanceof Number && !(v instanceof BigInteger)
                 || v instanceof Decimal)) {
@@ -373,7 +380,19 @@ public final class Columns {
         if (value == null) {
             return Result.ok(null);
         }
-        final var fits = switch (field.type()) {
+        return fits(field.type(), value) ? Result.ok(null) : mismatch(field, value);
+    }
+
+    /**
+     * Whether {@code value}, not null, is a value of {@code type}: a number of an integer type is integral, a
+     * decimal or float is any number, a LIST a list, and a STRUCT or MAP a map. A NULL type takes no value.
+     *
+     * @param type  the type
+     * @param value the value, not null
+     * @return whether it fits
+     */
+    public static boolean fits(final DataType type, final Object value) {
+        return switch (type) {
             case DECIMAL -> value instanceof Number || value instanceof Decimal;
             case FLOAT32, FLOAT64 -> value instanceof Number;
             case INT8, INT16, INT32, INT64 -> integral(value);
@@ -389,7 +408,6 @@ public final class Columns {
             case LIST -> value instanceof List;
             case MAP, STRUCT -> value instanceof Map;
         };
-        return fits ? Result.ok(null) : mismatch(field, value);
     }
 
     /**
@@ -643,11 +661,82 @@ public final class Columns {
         for (var i = 0; i < columns.size(); i++) {
             final var field = schema.get(i);
             final var value = columns.get(i).value(index);
-            out.put(keys.get(i), value instanceof BigInteger unscaled && field.type() == DataType.DECIMAL
-                    ? new Decimal(unscaled, field.scale() == null ? 0 : field.scale())
-                    : value);
+            out.put(keys.get(i), scaled(value, field));
         }
         return out;
+    }
+
+    /**
+     * {@code value} of {@code field} as a user is given it: a decimal, also one inside a nested value, as a
+     * {@link Decimal} at its field's scale.
+     *
+     * @param value the column value, or null
+     * @param field its field
+     * @return the value
+     */
+    public static Object scaled(final Object value, final Field field) {
+        if (field.type() != DataType.DECIMAL && !(field.type().nested() && decimal(field))) {
+            return value;
+        }
+        return walk(value, field, (part, inner) -> part instanceof BigInteger unscaled ? new Decimal(unscaled,
+                scale(inner)) : part);
+    }
+
+    private static int scale(final Field field) {
+        return field.scale() == null ? 0 : field.scale();
+    }
+
+    // Whether `field` is a decimal or holds one.
+    private static boolean decimal(final Field field) {
+        return field.type() == DataType.DECIMAL || field.children().stream().anyMatch(Columns::decimal);
+    }
+
+    // `value` of `field`, each decimal in it put through `leaf` with the decimal's field; nested values are copied.
+    private static Object walk(final Object value, final Field field, final BiFunction<Object, Field, Object> leaf) {
+        if (value == null) {
+            return null;
+        }
+        return switch (field.type()) {
+            case DECIMAL -> leaf.apply(value, field);
+            case LIST -> {
+                if (!(value instanceof List<?> list) || field.children().size() != 1) {
+                    yield value;
+                }
+                final var element = field.children().getFirst();
+                final var out = new ArrayList<Object>(list.size());
+                for (final var item : list) {
+                    out.add(walk(item, element, leaf));
+                }
+                yield out;
+            }
+            case STRUCT -> {
+                if (!(value instanceof Map<?, ?> members)) {
+                    yield value;
+                }
+                final var out = new LinkedHashMap<Object, Object>();
+                for (final var entry : members.entrySet()) {
+                    final var child = field.children().stream().filter(each -> each.name().equals(entry.getKey()))
+                            .findFirst();
+                    out.put(entry.getKey(), child.isEmpty() ? entry.getValue() : walk(entry.getValue(), child.get(),
+                            leaf));
+                }
+                yield out;
+            }
+            case MAP -> {
+                if (!(value instanceof Map<?, ?> entries) || field.children().size() != 1
+                        || field.children().getFirst().children().size() != 2) {
+                    yield value;
+                }
+                final var key = field.children().getFirst().children().getFirst();
+                final var item = field.children().getFirst().children().get(1);
+                final var out = new LinkedHashMap<Object, Object>();
+                for (final var entry : entries.entrySet()) {
+                    out.put(walk(entry.getKey(), key, leaf), walk(entry.getValue(), item, leaf));
+                }
+                yield out;
+            }
+            default -> value;
+        };
     }
 
     /**

@@ -330,7 +330,7 @@ class SQLEngineTests {
             Thread.sleep(150);
             clock.released.countDown();
             // The first query, stalled under the lock, is answered at its deadline.
-            assertEquals("Query exceeded its deadline during setup", failsWith(first.get(5, TimeUnit.SECONDS),
+            assertEquals("Query exceeded its deadline while running", failsWith(first.get(5, TimeUnit.SECONDS),
                     Kind.TIMEOUT).message());
         }
         assertFalse(ok(timed.execute("SELECT a FROM t")).isEmpty());

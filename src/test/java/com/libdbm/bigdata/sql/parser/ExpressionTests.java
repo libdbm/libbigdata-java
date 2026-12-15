@@ -141,6 +141,36 @@ class ExpressionTests {
                 new SQLParser().expression("\u0303x").error().message());
     }
 
+    /**
+     * A keyword ends where a name would: a Unicode letter, mark or number after it continues the name, so
+     * {@code noté} is a column, and {@code NOT é} with a space is still {@code NOT} of {@code é}.
+     */
+    @Test
+    void testAKeywordContinuesIntoANonASCIILetter() {
+        assertEquals("(column _ \"noté\")", tree("noté"));
+        assertEquals("(column _ \"isé\")", tree("isé"));
+        assertEquals("(column _ \"nullé\")", tree("nullé"));
+        assertEquals("(column _ \"not\u0303\")", tree("not\u0303"));
+        assertEquals("(unary \"NOT\" (column _ \"é\"))", tree("NOT é"));
+        assertEquals("noté", assertInstanceOf(Column.class, first("SELECT noté FROM (SELECT 1 AS noté) q")).name());
+        assertEquals(List.of("noté"), aliases("SELECT 1 AS noté"));
+    }
+
+    // DuckDB's builders are the literals they name; another function's argument names are ignored.
+    @Test
+    void testTheBuildersAreTheLiteralsAndNamedArguments() {
+        assertEquals(tree("{'a': 1, 'B': x}"), tree("struct_pack(a := 1, B := x)"));
+        assertEquals(tree("[1, 2]"), tree("list_value(1, 2)"));
+        assertEquals(tree("[]"), tree("LIST_VALUE()"));
+        assertEquals(tree("MAP {}"), tree("MAP()"));
+        assertEquals("(call \"MAP\" [(column _ \"k\") (column _ \"v\")] false _)", tree("MAP(k, v)"));
+        assertEquals(tree("upper('x')"), tree("upper(a := 'x')"));
+        assertEquals("SQL Parse Error: Need named argument for struct pack, e.g. STRUCT_PACK(a := b)",
+                new SQLParser().expression("struct_pack(a := 1, 2)").error().message());
+        assertEquals("SQL Parse Error: Can't pack nothing into a struct", new SQLParser().expression("struct_pack()")
+                .error().message());
+    }
+
     @Test
     void testLEFTAndRIGHTNameFunctionsAndColumns() {
         // Neither word is reserved.

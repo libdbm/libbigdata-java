@@ -424,14 +424,22 @@ abstract sealed class States permits States.Counts, States.Sums, States.Extremes
             return big.isEmpty() || !big.containsKey(g) ? (double) small[g] : total(g).doubleValue();
         }
 
+        /**
+         * Group {@code g}'s average, as {@link Accumulator#average} divides it: a decimal's exact sum once.
+         */
+        private double mean(final int g) {
+            return scale == 0 ? (real(g) + doubles[g]) / counts[g]
+                    : Accumulator.average(total(g), scale, doubles[g], counts[g]);
+        }
+
         @Override
         Result<Object, ErrorDetails> result(final int group) {
             if (counts[group] == 0) {
                 return Result.ok(null);
             }
             if (average) {
-                // 1.50 + 2.50 accumulates as 400 at scale 2, whose average is 2.0, not 200: only this division rounds.
-                return Result.ok((real(group) / Math.pow(10, scale) + doubles[group]) / counts[group]);
+                // 1.50 + 2.50 accumulates as 400 at scale 2, whose average is 2.0, not 200.
+                return Result.ok(mean(group));
             }
             return !exact || floats[group] ? Result.ok(doubles[group] + real(group))
                     : Accumulator.Sum.exact(total(group));
@@ -454,14 +462,13 @@ abstract sealed class States permits States.Counts, States.Sums, States.Extremes
             }
             final var data = new double[groups];
             byte[] missing = null;
-            final var divisor = Math.pow(10, scale);
             for (var g = 0; g < groups; g++) {
                 final var count = counts[g];
                 if (count == 0) {
                     missing = missing == null ? new byte[(groups + 7) >> 3] : missing;
                     missing[g >> 3] |= (byte) (1 << (g & 7));
                 } else {
-                    data[g] = average ? (real(g) / divisor + doubles[g]) / count : doubles[g] + real(g);
+                    data[g] = average ? mean(g) : doubles[g] + real(g);
                 }
             }
             return Result.ok(ACCESS.floats(name, DataType.FLOAT64, data, missing));

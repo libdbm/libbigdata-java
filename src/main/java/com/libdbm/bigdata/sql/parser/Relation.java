@@ -1,7 +1,10 @@
 package com.libdbm.bigdata.sql.parser;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
+import java.util.SequencedMap;
 
 /**
  * A table reference in a {@code FROM} clause.
@@ -155,6 +158,42 @@ public sealed interface Relation {
          */
         public Values {
             rows = rows.stream().map(List::copyOf).toList();
+            columns = List.copyOf(columns);
+        }
+    }
+
+    /**
+     * A table function call in {@code FROM}: {@code range(3)}, {@code read_csv('a.csv', delim = '|') AS r(x)}. The
+     * engine looks the name up and folds the values it takes.
+     *
+     * @param name      the function's name, in lower case
+     * @param arguments the positional arguments, as written
+     * @param options   the named options ({@code name = value} or {@code name := value}) by lower-case name, in the
+     *                  order written
+     * @param key       the catalog key the call's table is registered under, which no quoted path starts with: two
+     *                  calls written alike share one. A literal, or a list of them, is keyed by its value, so
+     *                  {@code TRUE} and {@code true} are one; any other value by its text
+     * @param alias     the alias; null for none
+     * @param columns   new names for the leading columns; empty for none
+     */
+    record Call(String name, List<Expression> arguments, SequencedMap<String, Expression> options, String key,
+            String alias, List<String> columns) implements Relation {
+
+        /**
+         * Checks the name and key, and copies the arguments, options and columns.
+         *
+         * @param name      the function's name
+         * @param arguments the positional arguments
+         * @param options   the named options, in order
+         * @param key       the catalog key
+         * @param alias     the alias; null for none
+         * @param columns   new names for the leading columns
+         */
+        public Call {
+            Objects.requireNonNull(name, "name");
+            Objects.requireNonNull(key, "key");
+            arguments = List.copyOf(arguments);
+            options = Collections.unmodifiableSequencedMap(new LinkedHashMap<>(options));
             columns = List.copyOf(columns);
         }
     }

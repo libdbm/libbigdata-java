@@ -11,6 +11,7 @@ import com.libdbm.bigdata.format.delta.DeltaLog.Transaction;
 import com.libdbm.bigdata.format.delta.DeltaLog.Vector;
 import com.libdbm.bigdata.util.JSON;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -165,6 +166,26 @@ public final class Actions {
         }
         return new Vector(fields.text("storageType"), fields.text("pathOrInlineDv"),
                 offset == null ? null : offset.intValue(), fields.integer("sizeInBytes"), cardinality);
+    }
+
+    /**
+     * The text of a commit file: a {@code commitInfo} line holding the commit time and {@code info}'s fields, then one
+     * line per action.
+     *
+     * @param info    the {@code commitInfo} fields beside the time; empty for none
+     * @param actions the commit's actions
+     * @return the text, UTF-8
+     */
+    public static byte[] commit(final Map<String, Object> info, final List<Action> actions) {
+        final var first = new LinkedHashMap<String, Object>();
+        first.put("timestamp", System.currentTimeMillis());
+        first.putAll(info);
+        final var text = new StringBuilder();
+        text.append(JSON.write(Map.of("commitInfo", first))).append('\n');
+        for (final var action : actions) {
+            text.append(write(action)).append('\n');
+        }
+        return text.toString().getBytes(StandardCharsets.UTF_8);
     }
 
     /**

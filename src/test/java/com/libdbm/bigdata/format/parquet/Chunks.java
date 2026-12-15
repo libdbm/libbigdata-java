@@ -88,14 +88,22 @@ final class Chunks {
      */
     static Result<Column, ErrorDetails> read(final SchemaElement element, final byte[] values, final int count,
             final long declared, final ParquetOptions options) {
+        return read(element, values, count, declared, options, Encoding.PLAIN);
+    }
+
+    /**
+     * As {@link #read(SchemaElement, byte[], int, long, ParquetOptions)}, the page's values in {@code encoding}.
+     */
+    static Result<Column, ErrorDetails> read(final SchemaElement element, final byte[] values, final int count,
+            final long declared, final ParquetOptions options, final Encoding encoding) {
         final var nullable = element.repetition() == Repetition.OPTIONAL;
         final var present = new int[count];
         Arrays.fill(present, 1);
         final var levels = nullable ? RLE.encode(present, 1) : new byte[0];
         final var payload = nullable ? concat(int32s(levels.length), levels, values) : values;
         final var page = concat(serialize(new PageHeader(PageType.DATA_PAGE, payload.length, payload.length, null,
-                new DataPageHeader(count, Encoding.PLAIN, Encoding.RLE, Encoding.RLE, null), null, null)), payload);
-        final var metadata = new ColumnMetaData(element.type(), List.of(Encoding.PLAIN), List.of(element.name()),
+                new DataPageHeader(count, encoding, Encoding.RLE, Encoding.RLE, null), null, null)), payload);
+        final var metadata = new ColumnMetaData(element.type(), List.of(encoding), List.of(element.name()),
                 CompressionCodec.UNCOMPRESSED, declared, page.length, page.length, null, 0, null, null, null, null,
                 null, null);
         final var storage = new MemoryStorage();

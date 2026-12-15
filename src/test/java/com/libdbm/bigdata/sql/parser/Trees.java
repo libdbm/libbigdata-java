@@ -92,7 +92,15 @@ final class Trees {
                             "definition", string(column.name()), string(column.type()), column.nullable())),
                     table.orReplace(), table.ifNotExists());
             case Statement.DropTable table -> node("dropTable", string(table.name()), table.ifExists());
+            case Statement.Begin _ -> "(begin)";
+            case Statement.Commit _ -> "(commit)";
+            case Statement.Rollback _ -> "(rollback)";
             case Statement.Explain explain -> node("explain", text(explain.query()));
+            case Statement.CopyFrom copy -> node("copyFrom", string(copy.target()), string(copy.file()));
+            case Statement.CopyTo copy -> node("copyTo",
+                    copy.query() == null ? string(copy.source()) : text(copy.query()), string(copy.file()));
+            case Statement.AlterTable alter -> registered(alter.registered(), node("alterTable", string(alter
+                    .target()), alter.action().toString()));
         };
     }
 
@@ -151,6 +159,11 @@ final class Trees {
                     list(derived.columns(), Trees::string));
             case Relation.Values values -> node("values", list(values.rows(), row -> list(row, Trees::text)),
                     string(values.alias()), list(values.columns(), Trees::string));
+            // The harness prints no call, as none is in its resources; this form is this printer's own.
+            case Relation.Call call -> node("call", string(call.name()), list(call.arguments(), Trees::text),
+                    list(List.copyOf(call.options().entrySet()),
+                            option -> node("option", string(option.getKey()), text(option.getValue()))),
+                    string(call.alias()), list(call.columns(), Trees::string));
         };
     }
 

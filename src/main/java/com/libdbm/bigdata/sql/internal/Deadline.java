@@ -13,7 +13,7 @@ import java.util.function.Supplier;
 
 /**
  * A query's deadline: a timeout from construction, or none, and a cancellation ({@link #cancel}) that ends the query
- * as the timeout would. It is carried as a {@link ScopedValue}, so every operator and spill loop under {@link #run}
+ * as the timeout would, with CANCELLED in place of TIMEOUT. It is carried as a {@link ScopedValue}, so every operator and spill loop under {@link #run}
  * sees it without threading it through each constructor, and each enforces it once per batch with {@link #check}.
  */
 public final class Deadline {
@@ -26,6 +26,10 @@ public final class Deadline {
     private final Duration timeout;
     private final long start;
     private volatile boolean cancelled;
+    // What the query is doing, as a TIMEOUT answered from outside it, or found by tick, names it.
+    private volatile String phase = "while running";
+    // The steps tick has counted: parsing and planning, which have no batches to check between.
+    private long ticks;
 
     /**
      * A deadline {@code timeout} from now.
@@ -49,13 +53,13 @@ public final class Deadline {
     /**
      * Whether the current query is still within its deadline. Measured on the monotonic clock.
      *
-     * @return Ok within the deadline or without one, or an Err of kind TIMEOUT once past it or cancelled
+     * @return Ok within the deadline or without one, or an Err of kind TIMEOUT once past it, or of kind CANCELLED once cancelled
      */
     public static Result<Void, ErrorDetails> check() {
         if (CURRENT.isBound()) {
             final var deadline = CURRENT.get();
             if (deadline.cancelled) {
-                return Result.fail(Kind.TIMEOUT, "Query was cancelled");
+                return Result.fail(Kind.CANCELLED, "Query was cancelled");
             }
             if (deadline.timeout != null && deadline.elapsed().compareTo(deadline.timeout) > 0) {
                 return Result.fail(Kind.TIMEOUT, "Query exceeded its deadline");
@@ -123,6 +127,28 @@ public final class Deadline {
     }
 
     /**
+     * Count one step of work that has no batch to check between, such as an expression parsed or planned, checking
+     * the current query's deadline once every 65,536 steps. Past it, the TIMEOUT names the query's
+     * {@link #phase}: {@code Query exceeded its deadline while planning}.
+     *
+     * @return Ok, or an Err of kind TIMEOUT or CANCELLED at a checked step; Ok outside a query
+     */
+    public static Result<Void, ErrorDetails> tick() {
+        if (!CURRENT.isBound()) {
+            return Result.ok(null);
+        }
+        final var deadline = CURRENT.get();
+        if ((++deadline.ticks & EVERY) != 0) {
+            return Result.ok(null);
+        }
+        final var checked = check();
+        if (checked instanceof Err<Void, ErrorDetails>(var error) && error.kind() == Kind.TIMEOUT) {
+            return Result.err(new ErrorDetails(Kind.TIMEOUT, error.message() + " " + deadline.phase, error.cause()));
+        }
+        return checked;
+    }
+
+    /**
      * The timeout this deadline was made with.
      *
      * @return the timeout, or empty for none
@@ -145,7 +171,7 @@ public final class Deadline {
     }
 
     /**
-     * End the query as if past its deadline: its next {@link #check} fails, with or without a timeout.
+     * End the query: its next {@link #check} fails with CANCELLED, with or without a timeout.
      */
     public void cancel() {
         cancelled = true;
@@ -158,6 +184,39 @@ public final class Deadline {
      */
     public boolean cancelled() {
         return cancelled;
+    }
+
+    /**
+     * What the query is doing, as {@code Query exceeded its deadline <phase>} names it when the caller is answered
+     * at the deadline or {@link #tick} finds it past: {@code while parsing}, {@code while planning},
+     * {@code reading a batch}, else {@code while running}.
+     *
+     * @return the phase
+     */
+    public String phase() {
+        return phase;
+    }
+
+    /**
+     * Run {@code body} as {@code phase} of the current query, its phase restored after; outside a query, run it.
+     *
+     * @param <T>   the body's result type
+     * @param phase the phase, such as {@code while parsing}
+     * @param body  the work
+     * @return what {@code body} returns
+     */
+    public static <T> T during(final String phase, final Supplier<T> body) {
+        if (!CURRENT.isBound()) {
+            return body.get();
+        }
+        final var deadline = CURRENT.get();
+        final var before = deadline.phase;
+        deadline.phase = phase;
+        try {
+            return body.get();
+        } finally {
+            deadline.phase = before;
+        }
     }
 
     private Duration elapsed() {

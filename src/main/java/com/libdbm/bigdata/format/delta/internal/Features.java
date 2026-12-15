@@ -33,11 +33,15 @@ public final class Features {
 
     /**
      * The writer features understood under the table-features protocol (writer version 7). The writer keeps a
-     * table's domains, which only {@code DeltaLog.commit} changes, and writes a {@code timestamp_ntz} column's data
-     * files not adjusted to UTC.
+     * table's domains, which only {@code DeltaLog.commit} changes, writes a {@code timestamp_ntz} column's data
+     * files not adjusted to UTC, and a table that maps its columns by name by their physical names.
      */
     public static final Set<String> WRITER = Set.of("appendOnly", "invariants", "deletionVectors", "v2Checkpoint",
-            NTZ, DOMAINS);
+            "columnMapping", NTZ, DOMAINS);
+
+    // The features that are reader features as well as writer features.
+    private static final Set<String> BOTH = Set.of("columnMapping", "deletionVectors", "timestampNtz", "typeWidening",
+            "v2Checkpoint", "vacuumProtocolCheck");
 
     private Features() {
     }
@@ -112,12 +116,29 @@ public final class Features {
     }
 
     /**
-     * {@code protocol} raised to reader version 3 and writer version 7, with {@code feature} added to both lists: the
-     * features it lists are kept, and those its older versions implied are listed, as the Delta protocol requires
-     * (column mapping for reader version 2; {@code appendOnly} and {@code invariants} for writer version 2, and so on).
+     * Whether {@code protocol} has the writer feature {@code feature}: listed, under writer version 7, or implied by an
+     * older writer version (reader version 2 is {@code columnMapping}).
      *
      * @param protocol the protocol
-     * @param feature  the feature
+     * @param feature  the writer feature
+     * @return whether it has it
+     */
+    public static boolean holds(final Protocol protocol, final String feature) {
+        if (protocol.writer() >= 7) {
+            return lists(protocol, feature);
+        }
+        return implied(protocol.writer()).contains(feature) || feature.equals("columnMapping")
+                && protocol.reader() == 2;
+    }
+
+    /**
+     * {@code protocol} raised to reader version 3 and writer version 7, with {@code feature}, when not null, added: to
+     * the writer list, and to the reader list too when it is a reader feature. The features it lists are kept, those
+     * its older versions implied are listed (column mapping for reader version 2; {@code appendOnly} and
+     * {@code invariants} for writer version 2, and so on), as the Delta protocol requires.
+     *
+     * @param protocol the protocol
+     * @param feature  the feature, or null to raise the versions alone
      * @return the raised protocol
      */
     public static Protocol raised(final Protocol protocol, final String feature) {
@@ -125,15 +146,23 @@ public final class Features {
                 ? protocol.readerFeatures() : protocol.reader() >= 2 ? List.of("columnMapping") : List.of());
         final var writers = new LinkedHashSet<String>(protocol.writer() >= 7 && protocol.writerFeatures() != null
                 ? protocol.writerFeatures() : implied(protocol.writer()));
-        readers.add(feature);
-        writers.add(feature);
+        if (feature != null && BOTH.contains(feature)) {
+            readers.add(feature);
+        }
+        if (feature != null) {
+            writers.add(feature);
+        }
         return new Protocol(3, 7, List.copyOf(readers), List.copyOf(writers));
     }
 
     /**
-     * The writer features a writer version below 7 implies, as the Delta protocol lists them.
+     * The writer features a writer version below 7 implies, as the Delta protocol lists them: those of it and of
+     * every version below it.
+     *
+     * @param writer the writer version
+     * @return the features
      */
-    private static List<String> implied(final int writer) {
+    public static List<String> implied(final int writer) {
         final var out = new ArrayList<String>();
         if (writer >= 2) {
             out.addAll(List.of("appendOnly", "invariants"));

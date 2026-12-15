@@ -147,7 +147,7 @@ class ColumnTests {
             @Test
             void testACorruptChecksumFixtureThrowsByDefault() {
                 failsWith(columns(DATA + "datapage_v1-corrupt-checksum.parquet", ParquetOptions.defaults()),
-                        Kind.CORRUPT, "Parquet page CRC mismatch at offset 10272");
+                        Kind.CORRUPT, "Parquet page CRC mismatch at offset 4");
             }
 
             @Test
@@ -268,17 +268,15 @@ class ColumnTests {
                             + " day (set ParquetOptions.tolerate to coerce to null)");
         }
 
-        // Milliseconds past a day are refused before they are multiplied, so a count whose microseconds wrap a long
-        // cannot land inside a day.
+        // TIME(MILLIS) annotates INT32 only, so a count whose microseconds would wrap a long (18446744073709552 * 1000
+        // wraps to 384 microseconds, inside a day) never reaches the conversion: the INT64 column is refused first.
         @Test
-        void testAMillisecondTimeThatWrapsALongIsCorrupt() {
+        void testAMillisecondTimeOnAnINT64IsCorrupt() {
             final var element = SchemaElement.builder().type(ParquetType.INT64).name("t")
                     .repetition(Repetition.REQUIRED).logical(new TimeType(false, TimeUnit.MILLIS)).build();
-            // 18446744073709552 * 1000 wraps to 384 microseconds, inside a day.
             final var values = Chunks.int64s(18_446_744_073_709_552L, 0, 0, 0, 0);
             failsWith(Chunks.read(element, values, 5, 5, ParquetOptions.defaults()), Kind.CORRUPT,
-                    "Cannot represent time value at row 0 in column \"t\": TIME value 18446744073709552 is outside a"
-                            + " day (set ParquetOptions.tolerate to coerce to null)");
+                    "Parquet column \"t\": a TIME(MILLIS) annotation on INT64");
         }
     }
 

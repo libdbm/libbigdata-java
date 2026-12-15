@@ -3,6 +3,7 @@ package com.libdbm.bigdata.storage.s3;
 import com.libdbm.bigdata.core.ErrorDetails;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.s3.internal.Request;
 import com.libdbm.bigdata.storage.s3.internal.Transport;
 import org.junit.jupiter.api.BeforeEach;
@@ -509,5 +510,25 @@ class CreateTests {
             assertTrue(fake.objects().isEmpty());
             assertEquals(0, fake.open());
         }
+    }
+
+    @Test
+    void testAWriteToAnInvalidBucketIsInvalidBeforeAnyRequest() {
+        final var sent = new ArrayList<Request>();
+        final var storage = on((request, timeout) -> {
+            sent.add(request);
+            return Result.fail(Kind.IO, "offline");
+        });
+        final var location = Location.parse("s3://a b/key").value();
+        final var message = "Invalid S3 bucket name \"a b\"";
+        assertEquals(message, failsWith(storage.create(location), Kind.INVALID).message());
+        assertEquals(message, failsWith(storage.publish(location, new byte[1]), Kind.INVALID).message());
+        assertEquals(message, failsWith(storage.open(location), Kind.INVALID).message());
+        assertEquals(message, failsWith(storage.stat(location), Kind.INVALID).message());
+        assertEquals(message, failsWith(storage.delete(location), Kind.INVALID).message());
+        try (var entries = storage.list(location, true)) {
+            assertEquals(message, failsWith(entries.findFirst().orElseThrow(), Kind.INVALID).message());
+        }
+        assertTrue(sent.isEmpty(), sent::toString);
     }
 }

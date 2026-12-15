@@ -7,6 +7,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 /**
@@ -27,21 +28,21 @@ public record Reply(int status, Map<String, String> headers, byte[] body) {
      * A header as an HTTP date ({@code Fri, 24 May 2013 00:00:00 GMT}), whole seconds as a listing's time is.
      *
      * @param name the lower-case header name
-     * @return the time, or the epoch when the header is absent or unreadable
+     * @return the time, or empty when the header is absent or unreadable
      */
-    public Instant date(final String name) {
+    public Optional<Instant> date(final String name) {
         final var match = DATE.matcher(headers.getOrDefault(name, ""));
         final var month = match.matches() ? MONTHS.indexOf(match.group(2)) + 1 : 0;
         if (month == 0) {
-            return Instant.EPOCH;
+            return Optional.empty();
         }
         try {
-            return LocalDateTime.of(Integer.parseInt(match.group(3)), month,
+            return Optional.of(LocalDateTime.of(Integer.parseInt(match.group(3)), month,
                     Integer.parseInt(match.group(1)), Integer.parseInt(match.group(4)),
                     Integer.parseInt(match.group(5)), Integer.parseInt(match.group(6)))
-                    .toInstant(ZoneOffset.UTC);
+                    .toInstant(ZoneOffset.UTC));
         } catch (final DateTimeException error) {
-            return Instant.EPOCH;
+            return Optional.empty();
         }
     }
 

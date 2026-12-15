@@ -17,6 +17,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.io.ByteArrayOutputStream;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -392,6 +393,19 @@ class ReadTests {
                 failsWith(storage.open(at("k")), Kind.IO,
                         "S3 open of s3://bucket/k returned no readable Content-Length");
             }
+        }
+
+        @Test
+        void testAStatWithoutAModificationTimeIsAnIoError() {
+            for (final var modified : new String[]{null, "yesterday", "Mon, 32 Jan 2024 00:00:00 GMT"}) {
+                fake.fault(request -> modified == null ? FakeS3.reply(200, new byte[0], "content-length", "3")
+                        : FakeS3.reply(200, new byte[0], "content-length", "3", "last-modified", modified));
+                assertEquals("S3 stat of s3://bucket/k returned no readable Last-Modified",
+                        failsWith(storage.stat(at("k")), Kind.IO).message(), modified);
+            }
+            fake.fault(request -> FakeS3.reply(200, new byte[0], "content-length", "3", "last-modified",
+                    "Mon, 01 Jan 2024 00:00:00 GMT"));
+            assertEquals(Instant.parse("2024-01-01T00:00:00Z"), ok(storage.stat(at("k"))).orElseThrow().modified());
         }
     }
 

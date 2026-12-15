@@ -39,14 +39,46 @@ CONFLICT, INDETERMINATE, UNSUPPORTED); no public method declares a checked excep
   row estimates.
 - **Functions**: string, numeric, conditional, date and time, and interval functions; regular expressions in a
   linear-time engine (no catastrophic backtracking); LIKE, ILIKE, GLOB and SIMILAR TO; statistical, ordered-set and
-  string aggregates, with DISTINCT, FILTER and ORDER BY inside the call.
+  string and list aggregates, with DISTINCT, FILTER and ORDER BY inside the call.
 - **Types**: integers of 8 to 64 bits, floats, decimals to 38 digits, booleans, strings, binary, UUIDs, dates,
   times, timestamps, intervals, and lists, structs and maps. A UUID is a `java.util.UUID`, ordered by its 16 bytes
   unsigned (the order of its canonical text); `CAST(u AS VARCHAR)` gives the text.
+- **Nested values in SQL**: LIST, STRUCT and MAP literals (`[1, 2]`, `{'a': 1}`, `MAP {'k': 1}`) and column types
+  (`INTEGER[]`, `STRUCT(a INTEGER)`, `MAP(VARCHAR, INTEGER)`); casts between nested types and to and from text, as
+  DuckDB 1.5.5 writes and reads it; indexing and slicing (`l[1]`, `l[1:2:1]`, `s.a`, `s['a']`, `m['k']`), a MAP key
+  of a LIST, STRUCT or BLOB found by value; and comparison, DISTINCT, grouping, joins and IN by value, a map's
+  entries in order. The functions `LIST`/`ARRAY_AGG` (an aggregate and a window function), `list_extract`,
+  `struct_extract`, `map_extract`/`element_at`, `map_contains`, `map_keys`, `map_values`, `list_value`,
+  `struct_pack`, `MAP(keys, values)`, `map_from_entries`, and `LENGTH`/`LEN`/`ARRAY_LENGTH` of a LIST. `unnest` of
+  a LIST, in `FROM` (also of an earlier entry's list) and in the SELECT list, two calls zipped.
+- **Transactions**: sessions (`SQLEngine.session()`) run `BEGIN`, `COMMIT` and `ROLLBACK` over the engine's tables
+  and views and, with a transaction log (`EngineOptions.transactions`), over Delta and Iceberg tables and the files
+  `COPY ... TO` writes: each table pinned at its first read, writes staged over the pin, each file staged beside it,
+  and one commit per table or file by two-phase commit, all or nothing,
+  with recovery of a stopped engine's transactions (`SQLEngine.recover`) and resolution of a table a writer outside
+  the log blocked (`SQLEngine.resolve`).
 - **Files in SQL**: `FROM 'path.parquet'` and the other formats, read through the mounted storage; a directory
   (`FROM 'events/'`) or a glob (`FROM 'logs/*.csv'`) as one dataset table; `SQLEngine.attach` registers each file
   and subdirectory of a directory as its own table; a path outside every mount is refused unless external paths are
   allowed.
+- **Table functions**: `range` and `generate_series` over BIGINT, or TIMESTAMP with an INTERVAL step, and `unnest` of a
+  LIST, also of an earlier `FROM` entry's columns (`FROM t, range(t.n)`, `FROM t, unnest(t.l)`); `read_parquet`,
+  `read_csv`, `read_json`, `read_avro` and `read_arrow` (and `read_csv_auto`, `read_json_auto`) of a path, glob,
+  directory or list of paths, each file read in the function's format, with DuckDB 1.5.5's options: `hive_partitioning`,
+  `union_by_name` and `filename` for every one, and each format's own (`read_csv`'s `delim`, `header`, `nullstr`,
+  `columns`, `dateformat` and the rest; `read_json`'s `format`, `sample_size`, `ignore_errors`, `maximum_object_size`;
+  `read_avro`'s `timestamps`). A call plans as a quoted path does: pruning, projection and `COUNT(*)` from footers.
+- **CSV detection**: SQL reads a CSV file (a path, glob, directory, `register`, `attach` or `read_csv`) under the
+  delimiter, quote, escape and header detected from a sample, as DuckDB 1.5.5 does; `CSVReader.sniff` detects for a
+  Java caller.
+- **`COPY ... TO`**: a query, a registered table or a path written to a CSV, Parquet, JSON, Arrow or Avro file,
+  with DuckDB 1.5.5's options for each, streamed batch by batch and published at once; a file in a Delta or Iceberg
+  table is refused.
+- **`COPY ... FROM`**: a CSV, Parquet, JSON, Arrow or Avro file appended to a Delta, Iceberg or registered table, as
+  the `INSERT ... SELECT * FROM read_<format>(...)` it stands for, its options the read function's.
+- **`ALTER TABLE`**: ADD, DROP and RENAME COLUMN and RENAME TO of an engine table; ADD, DROP and RENAME COLUMN and
+  SET and UNSET TBLPROPERTIES of a Delta table (DROP and RENAME under column mapping by name, which SET turns on) and
+  of an Iceberg table, each a metadata-only commit, conflicting with a concurrent schema change alone.
 
 ## Execution
 
@@ -57,20 +89,23 @@ CONFLICT, INDETERMINATE, UNSUPPORTED); no public method declares a checked excep
   window frames.
 - Sorts, aggregates, joins, windows, set operations and recursive queries spill to disk past a memory threshold, under
   an optional memory budget and a cap on spilled bytes.
-- Every statement has a deadline and can be cancelled; results are capped in rows and bytes unless streamed.
+- Every statement has a deadline, checked while it is parsed, planned and run, and can be cancelled; results are
+  capped in rows and bytes unless streamed.
+- A CTE or view read more than once is held in the spill store, and window value functions read a spilled partition
+  through cursors rather than whole.
 - Projection and filter pushdown into every format; `COUNT(*)` answered from file metadata where it can be.
 
 ## Formats
 
 | Format | Read | Write | Notes |
 |---|---|---|---|
-| CSV | yes | yes | Delimiters, quoting, comments, ragged rows, locale number grouping, type inference |
+| CSV | yes | yes | Delimiters, quoting, comments, ragged rows, locale number grouping, type inference, custom line terminators read whole or in batches |
 | JSON, JSON Lines | yes | yes | Arrays, one object a line, or objects in sequence; nested values |
 | Parquet | yes | yes | Data page V1 and V2, dictionary and delta encodings, nested types; statistics, bloom filters and page indexes prune row groups and pages |
-| Arrow IPC | yes | yes | File and stream formats, LZ4 and ZSTD bodies, dictionaries |
+| Arrow IPC | yes | yes | File and stream formats, LZ4 and ZSTD bodies, dictionaries, UTC and local timestamps |
 | Avro | yes | yes | Object container files: null, deflate, snappy and zstandard codecs |
-| Delta Lake | yes | yes | Deletion vectors, classic and V2 checkpoints, time travel, vacuum, UPDATE, DELETE and MERGE, commit coordinators |
-| Apache Iceberg | v1 to v3 | v2 | Position and equality deletes, v3 deletion vectors, partition transforms, time travel, snapshot expiry, copy-on-write and merge-on-read mutations |
+| Delta Lake | yes | yes | Deletion vectors, classic and V2 checkpoints, time travel, vacuum, UPDATE, DELETE and MERGE, commit coordinators, column mapping by name, schema and property changes |
+| Apache Iceberg | v1 to v3 | v2 | Position and equality deletes, v3 deletion vectors, partition transforms, time travel, snapshot expiry, copy-on-write and merge-on-read mutations, schema and property changes |
 | Datasets | yes | - | Directories, globs and Hive partitions of any format above, pruned by partition and by statistics |
 
 `ParquetFile` opens a Parquet file once and reads its row groups by index: each group's first row, row count and
@@ -126,6 +161,12 @@ Compression comes from libcompress: Snappy, ZSTD, GZIP, deflate and LZ4; Brotli 
   channel until closed.
 - S3 and compatible stores: SigV4 signing, virtual-hosted and path-style addressing, multipart uploads, retries under a
   budget and an overall deadline, and rotating credentials.
+- Staged writes on every storage (`Storage.prepare`, `resume`): content staged durably beside its target and
+  committed whole later, by rename on local storage and `CopyObject` on S3, and picked up again after a restart.
+- A transaction log on any storage (`StorageTransactionLog`) and table reservations in the local catalog registry,
+  which the SQL engine's multi-table transactions commit through.
+- Prepared Delta and Iceberg commits (`DeltaCoordinator.prepare`, `IcebergBackend.prepare`, and `resume`) through
+  every built-in coordinator and backend: the next version staged, then published or discarded.
 
 ## Safety
 
@@ -133,6 +174,8 @@ Compression comes from libcompress: Snappy, ZSTD, GZIP, deflate and LZ4; Brotli 
   record sizes are checked before memory is allocated, and a malformed file is CORRUPT, never a crash.
 - Paths in table metadata are confined to the table, through symlinks, unless external paths are allowed.
 - SQL text is bounded in size and nesting; parameters are bound into the syntax tree, never into the text.
+- A statement's parse is bounded in work (`maxParseWork`, a factor of its length) and its plan in query bodies
+  (`maxPlannedBodies`), so a short statement cannot take exponential time or memory to parse or plan.
 
 ## Interoperability
 
@@ -146,4 +189,6 @@ declares the column `binary`, it reads the 16 bytes. Spark reads the UUID column
 ## The command-line tool
 
 `libbigdata` runs one statement (`-e`), a script (`-f`) or an interactive session, over CSV, Parquet and the other
-formats, with table, CSV or JSON output streamed as it arrives. README.md shows how to build and run it.
+formats, with table, CSV or JSON output streamed as it arrives. Its statements run through one session, so a script
+or the REPL may run `BEGIN`, `COMMIT` and `ROLLBACK`; a transaction left open when it ends is rolled back. README.md
+shows how to build and run it.

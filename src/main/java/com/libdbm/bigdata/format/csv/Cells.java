@@ -622,7 +622,7 @@ final class Cells {
         @Override
         void add(final String value) {
             if (value == null && !nullable) {
-                failure.set(new ErrorDetails(Kind.CORRUPT, "Column \"" + name + "\": a null in a non-nullable column"));
+                failure.set(new ErrorDetails(Kind.INVALID, "Column \"" + name + "\": a null in a non-nullable column"));
             } else if (value != null && Encodings.unpaired(value) >= 0) {
                 failure.set(new ErrorDetails(Kind.CORRUPT, "Column \"" + name + "\" value at index " + values.size()
                         + " holds an unpaired UTF-16 surrogate, which UTF-8 cannot represent"));

@@ -465,7 +465,8 @@ class PageTests {
                         MAX).next().data());
             }
             try (var input = input(bad)) {
-                assertEquals("Parquet page CRC mismatch at offset " + bad.length, corrupt(() -> new Pages(input, 0,
+                // The offset where the page starts: its header's.
+                assertEquals("Parquet page CRC mismatch at offset 0", corrupt(() -> new Pages(input, 0,
                         bad.length, CompressionCodec.UNCOMPRESSED, true, MAX).next()));
                 assertArrayEquals(payload, new Pages(input, 0, bad.length, CompressionCodec.UNCOMPRESSED, false,
                         MAX).next().data());

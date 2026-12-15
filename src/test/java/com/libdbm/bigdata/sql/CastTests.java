@@ -481,7 +481,26 @@ class CastTests {
                     + "CAST(CAST('2024-01-15 10:30:00.123456' AS TIMESTAMP(9)) AS VARCHAR), "
                     + "CAST(CAST('2024-01-15' AS TIMESTAMP(7)) AS VARCHAR)"));
             failsWith(engine.execute("SELECT CAST('2024-01-15' AS TIMESTAMP(3,1))"), Kind.INVALID,
-                    "Invalid TIMESTAMP type 'TIMESTAMP(3,1)': it takes one precision");
+                    "Invalid TIMESTAMP(3,1): TIMESTAMP takes one precision");
+        }
+
+        /**
+         * Only DECIMAL and NUMERIC take two numbers; any other type with a second is refused, as DuckDB refuses it,
+         * in a CAST and a CREATE TABLE column alike.
+         */
+        @Test
+        void testOnlyDECIMALAndNUMERICTakeTwoNumbers() {
+            failsWith(engine.execute("SELECT CAST('abc' AS VARCHAR(3,1))"), Kind.INVALID,
+                    "Invalid VARCHAR(3,1): VARCHAR takes one precision");
+            failsWith(engine.execute("SELECT CAST(1 AS integer(3,1))"), Kind.INVALID,
+                    "Invalid INTEGER(3,1): INTEGER takes one precision");
+            assertEquals(List.of("1.50", "2.00", "abc"), texts("SELECT CAST(CAST(1.5 AS DECIMAL(10,2)) AS VARCHAR), "
+                    + "CAST(CAST(2 AS NUMERIC(10,2)) AS VARCHAR), CAST('abc' AS VARCHAR(3))"));
+            try (var writing = ok(SQLEngine.open(EngineOptions.builder().readOnly(false).build()))) {
+                failsWith(writing.execute("CREATE TABLE w (s VARCHAR(3,1))"), Kind.INVALID,
+                        "Invalid VARCHAR(3,1): VARCHAR takes one precision");
+                ok(writing.execute("CREATE TABLE w (d DECIMAL(10,2), s VARCHAR(3))"));
+            }
         }
 
         @Test

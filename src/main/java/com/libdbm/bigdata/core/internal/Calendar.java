@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -50,6 +51,8 @@ public final class Calendar {
     private static final Pattern WHOLE = Pattern.compile("^[+-]?\\d+$");
     private static final Pattern FRACTION = Pattern.compile("^[+-]?(\\d+\\.\\d*|\\.\\d+)$");
     private static final Pattern TIMED = Pattern.compile("^[+-]?\\d.*");
+    private static final Pattern ELAPSED = Pattern.compile(
+            "^(\\d{1,9}):(?:(\\d{1,2})(?::(?:(\\d{1,2})(?:\\.(\\d*))?)?)?)?$");
     private static final Pattern CLOCK = Pattern.compile("^(\\d{1,2}):(\\d{2})(?::(\\d{2})(?:\\.(\\d{1,6}))?)?$");
 
     private static final List<String> DAYS = List.of("Monday", "Tuesday", "Wednesday", "Thursday", "Friday",
@@ -272,12 +275,12 @@ public final class Calendar {
                 part = unit.get().times(Double.parseDouble(word));
             } else if (TIMED.matcher(word).matches() && !timed) {
                 final var negative = word.startsWith("-");
-                final var at = clock(word.replaceFirst("^[+-]", ""));
+                final var at = elapsed(word.replaceFirst("^[+-]", ""));
                 if (at.isEmpty()) {
                     return Optional.empty();
                 }
                 timed = true;
-                final var value = Conversions.micros(at.get());
+                final var value = at.getAsLong();
                 part = Result.ok(new Interval(0, 0, negative ? -value : value));
             } else {
                 return Optional.empty();
@@ -289,6 +292,29 @@ public final class Calendar {
             sum = next;
         }
         return Optional.of(sum);
+    }
+
+    /**
+     * The microseconds the clock part of interval text writes, if any, as DuckDB's interval reader takes it:
+     * {@code H:M[:S[.f...]]} with hours of one to nine digits (any hour, where a TIME's {@link #clock(String)} stops
+     * at 23), minutes and seconds of one or two digits below 60, either left off at the end ({@code 25:00},
+     * {@code 01:}), and a fraction cut to six digits.
+     */
+    private static OptionalLong elapsed(final String text) {
+        final var match = ELAPSED.matcher(text);
+        if (!match.matches()) {
+            return OptionalLong.empty();
+        }
+        final var hour = Long.parseLong(match.group(1));
+        final var minute = match.group(2) == null ? 0 : Integer.parseInt(match.group(2));
+        final var second = match.group(3) == null ? 0 : Integer.parseInt(match.group(3));
+        if (minute > 59 || second > 59) {
+            return OptionalLong.empty();
+        }
+        final var digits = match.group(4) == null ? "" : match.group(4);
+        final var cut = digits.length() > 6 ? digits.substring(0, 6) : digits;
+        final var fraction = Long.parseLong(cut + "0".repeat(6 - cut.length()));
+        return OptionalLong.of(((hour * 60 + minute) * 60 + second) * 1_000_000L + fraction);
     }
 
     /**

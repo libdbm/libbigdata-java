@@ -306,14 +306,14 @@ class CorrectnessTests {
     // Function result types, written to Parquet
 
     @Test
-    void testABSIntToInt64MODIntIntToInt32COALESCEIntDoubleToFloat64AllParquetWritable() {
+    void testABSIntToInt32MODIntIntToInt32COALESCEIntDoubleToFloat64AllParquetWritable() {
         ok(engine.register("t", ok(Table.of("t", List.of(
                 ok(ListColumn.of("i", DataType.INT32, Arrays.asList(5, null, -3), true)),
                 ok(FloatColumn.of("d", DataType.FLOAT64, List.of(1.5, 2.5, 3.5), false))),
                 new Schema(List.of(Field.of("i", DataType.INT32, true), Field.of("d", DataType.FLOAT64, false)))))));
         final var table = query("SELECT ABS(i) AS a, MOD(i, 2) AS m, COALESCE(i, d) AS c FROM t");
         final var types = table.schema().fields().stream().map(Field::type).toList();
-        assertEquals(List.of(DataType.INT64, DataType.INT32, DataType.FLOAT64), types);
+        assertEquals(List.of(DataType.INT32, DataType.INT32, DataType.FLOAT64), types);
         // The COALESCE column holds doubles (the int coerced), not raw ints.
         assertTrue(
                 table.column("c").value().orElseThrow().values().stream().allMatch(value -> value instanceof Double));

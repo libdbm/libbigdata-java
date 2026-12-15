@@ -293,4 +293,69 @@ class TablesTests {
             assertEquals(List.of(1L), sorted(read(root)));
         }
     }
+
+    /**
+     * A dataset whose glob root or directory is a table, or lies inside one, is refused: it would read the table's
+     * data files directly, removed ones included. Every ancestor up to the scan's root is asked.
+     */
+    @Nested
+    class InsideATable {
+
+        @TempDir
+        Path directory;
+
+        private Location at(final String name) {
+            return Location.file(directory.resolve(name).toString());
+        }
+
+        private String refusal(final String dataset, final String table) {
+            return "Dataset " + at(dataset) + " holds the table " + at(table)
+                    + "; read the table directly or list it as its own source";
+        }
+
+        @Test
+        void testAGlobWhoseRootIsADeltaTableIsRefused() {
+            ok(DELTA.write(LOCAL, at("t"), ids(1, 2)));
+            final var error = failsWith(READER.read(LOCAL, at("t/*.parquet"), ScanOptions.defaults()),
+                    Kind.UNSUPPORTED);
+            assertEquals(refusal("t/*.parquet", "t"), error.message());
+        }
+
+        @Test
+        void testAGlobOrDirectoryInsideADeltaTableIsRefused() {
+            ok(DELTA.write(LOCAL, at("t"), ids(1)));
+            parquet(directory.resolve("t/k=1/x.parquet"), ids(2));
+            assertEquals(refusal("t/k=1/*.parquet", "t"), failsWith(READER.read(LOCAL, at("t/k=1/*.parquet"),
+                    ScanOptions.defaults()), Kind.UNSUPPORTED).message());
+            assertEquals(refusal("t/k=1", "t"), failsWith(READER.read(LOCAL, at("t/k=1"), ScanOptions.defaults()),
+                    Kind.UNSUPPORTED).message());
+            assertEquals(refusal("t/k=1", "t"), failsWith(DatasetScan.builder(LOCAL, at("t/k=1")).build()
+                    .read(ScanOptions.defaults()), Kind.UNSUPPORTED).message());
+        }
+
+        @Test
+        void testAGlobOrDirectoryInsideAnIcebergTableIsRefused() {
+            ok(ICEBERG.write(LOCAL, at("t"), ids(1)));
+            assertEquals(refusal("t/data/*.parquet", "t"), failsWith(READER.read(LOCAL, at("t/data/*.parquet"),
+                    ScanOptions.defaults()), Kind.UNSUPPORTED).message());
+            assertEquals(refusal("t/data", "t"), failsWith(READER.read(LOCAL, at("t/data"), ScanOptions.defaults()),
+                    Kind.UNSUPPORTED).message());
+        }
+
+        @Test
+        void testAGlobBesideATableStillReads() {
+            parquet(directory.resolve("events/a.parquet"), ids(1));
+            ok(DELTA.write(LOCAL, at("events/archive"), ids(2)));
+            assertEquals(List.of(1L), sorted(read(directory.resolve("events/*.parquet").toString())));
+            // The table's own directory still reads as the table.
+            assertEquals(List.of(2L), sorted(read(directory.resolve("events/archive"))));
+        }
+
+        @Test
+        void testATableAboveTheScansRootIsNotAskedOf() {
+            ok(ICEBERG.write(LOCAL, at("t"), ids(1)));
+            final var scan = DatasetScan.builder(LOCAL, at("t/data")).root(at("t/data")).build();
+            assertEquals(List.of(1L), sorted(ok(scan.read(ScanOptions.defaults()))));
+        }
+    }
 }

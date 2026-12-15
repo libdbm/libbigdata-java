@@ -84,7 +84,7 @@ class ValuesFormsTests {
         assertEquals(Arrays.asList("1.0", "2.5", null),
                 result.rows().stream().map(each -> each.get("x") == null ? null : each.get("x").toString()).toList());
         // The precision and scale; a NULL takes no part in them.
-        assertEquals(List.of("x:decimal(20,1)"), types("SELECT x FROM (VALUES (1), (2.5), (NULL)) v(x)"));
+        assertEquals(List.of("x:decimal(11,1)"), types("SELECT x FROM (VALUES (1), (2.5), (NULL)) v(x)"));
         // INVALID, as for a set operation.
         failsWith(engine.execute("SELECT * FROM (VALUES (1), ('a')) v(x)"), Kind.INVALID, "no common type");
     }
@@ -98,7 +98,7 @@ class ValuesFormsTests {
         assertEquals(List.of("column1:int32"), types("VALUES (1, 'a'), (2, 'b');").subList(0, 1));
         assertEquals(List.of("a:int16"), types("SELECT * FROM (VALUES (CAST(1 AS TINYINT)), (CAST(300 AS "
                 + "SMALLINT))) v(a)"));
-        assertEquals(List.of("a:decimal(21,2)"), types("SELECT * FROM (VALUES (1.5), (2.25), (100)) v(a)"));
+        assertEquals(List.of("a:decimal(12,2)"), types("SELECT * FROM (VALUES (1.5), (2.25), (100)) v(a)"));
         assertEquals(List.of("a:null", "b:int32"), types("SELECT * FROM (VALUES (NULL, 1), (NULL, NULL)) v(a, b)"));
         assertEquals(List.of(row("a", 1L, "b", 1L)),
                 rows("SELECT * FROM (VALUES (1)) v(a) JOIN (VALUES (1)) w(b) ON a = b"));
@@ -121,7 +121,8 @@ class ValuesFormsTests {
                     "CROSS JOIN exceeds maxOutputRows=1");
             assertEquals(2, ok(capped.execute("VALUES (1), (2)")).rows().size());
         }
-        try (var capped = ok(SQLEngine.open(EngineOptions.builder().maxMaterializedRows(1L).build()))) {
+        // Spilling off: with it on, a held result spills and no materialization cap applies.
+        try (var capped = ok(SQLEngine.open(EngineOptions.builder().threshold(0).maxMaterializedRows(1L).build()))) {
             failsWith(capped.execute("WITH c AS (SELECT * FROM (VALUES (1), (2)) v(a)) SELECT * FROM c x JOIN c y "
                     + "ON x.a = y.a"), Kind.LIMIT, "The result of c, read more than once, exceeds maxRows=1");
         }

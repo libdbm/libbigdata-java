@@ -9,6 +9,8 @@ import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.core.RowFilter;
 import com.libdbm.bigdata.core.Schema;
 import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.sql.internal.expression.Composites;
+import com.libdbm.bigdata.sql.internal.expression.Functions;
 import com.libdbm.bigdata.sql.internal.expression.PhysicalAggregateExpression;
 import com.libdbm.bigdata.sql.internal.expression.PhysicalBinaryExpression;
 import com.libdbm.bigdata.sql.internal.expression.PhysicalCaseExpression;
@@ -18,6 +20,7 @@ import com.libdbm.bigdata.sql.internal.expression.PhysicalExpression;
 import com.libdbm.bigdata.sql.internal.expression.PhysicalFunctionExpression;
 import com.libdbm.bigdata.sql.internal.expression.PhysicalInExpression;
 import com.libdbm.bigdata.sql.internal.expression.PhysicalLiteralExpression;
+import com.libdbm.bigdata.sql.internal.expression.Shapes;
 import com.libdbm.bigdata.sql.internal.logical.LogicalExpression;
 import com.libdbm.bigdata.sql.internal.logical.LogicalPlan;
 import com.libdbm.bigdata.sql.internal.physical.PhysicalAggregate;
@@ -32,10 +35,12 @@ import com.libdbm.bigdata.sql.internal.physical.PhysicalMarkJoin;
 import com.libdbm.bigdata.sql.internal.physical.PhysicalProjection;
 import com.libdbm.bigdata.sql.internal.physical.PhysicalRecursive;
 import com.libdbm.bigdata.sql.internal.physical.PhysicalSample;
+import com.libdbm.bigdata.sql.internal.physical.PhysicalSeries;
 import com.libdbm.bigdata.sql.internal.physical.PhysicalSort;
 import com.libdbm.bigdata.sql.internal.physical.PhysicalTableScan;
 import com.libdbm.bigdata.sql.internal.physical.PhysicalTopN;
 import com.libdbm.bigdata.sql.internal.physical.PhysicalUnion;
+import com.libdbm.bigdata.sql.internal.physical.PhysicalUnnest;
 import com.libdbm.bigdata.sql.internal.physical.PhysicalValues;
 import com.libdbm.bigdata.sql.internal.physical.PhysicalWindow;
 
@@ -82,10 +87,11 @@ public final class Explain {
         return Table.rows("explain", rows);
     }
 
+    // A step shows the planner's own names readable, their mark written `__`.
     private static Map<String, Object> row(final String plan, final String step) {
         final var row = new LinkedHashMap<String, Object>();
         row.put("plan", plan);
-        row.put("step", step);
+        row.put("step", LogicalPlan.readable(step));
         return row;
     }
 
@@ -118,6 +124,8 @@ public final class Explain {
             case LogicalPlan.Alias alias -> "Alias " + alias.alias();
             case LogicalPlan.Frame frame -> "Alias " + frame.alias();
             case LogicalPlan.Values values -> "Values " + values.rows().size() + " rows";
+            case LogicalPlan.Series series -> "Series " + (series.inclusive() ? "generate_series" : "range");
+            case LogicalPlan.Unnest _ -> "Unnest";
             case LogicalPlan.Working _ -> "WorkingTable";
             default -> node.getClass().getSimpleName();
         };
@@ -295,6 +303,14 @@ public final class Explain {
                 label = "Sample " + Kernels.text(sample.fraction());
                 inputs = List.of(sample.input());
             }
+            case PhysicalSeries series -> {
+                label = "Series " + (series.inclusive() ? "generate_series" : "range");
+                inputs = List.of(series.input());
+            }
+            case PhysicalUnnest unnest -> {
+                label = "Unnest";
+                inputs = List.of(unnest.input());
+            }
             default -> {
                 label = node.getClass().getSimpleName();
                 inputs = List.of();
@@ -443,16 +459,38 @@ public final class Explain {
             case PhysicalInExpression in -> "(" + text(in.value(), scope) + (in.negated() ? " NOT" : "") + " IN ("
                     + in.list().stream().map(element -> text(element, scope)).collect(Collectors.joining(", "))
                     + "))";
+            case PhysicalFunctionExpression call when call.name().equals(Composites.LIST) -> call.arguments()
+                    .stream().map(argument -> text(argument, scope)).collect(Collectors.joining(", ", "[", "]"));
+            case PhysicalFunctionExpression call when call.name().equals(Composites.STRUCT) -> pairs(call, scope,
+                    "{", "}");
+            case PhysicalFunctionExpression call when call.name().equals(Composites.MAP) -> pairs(call, scope,
+                    "MAP {", "}");
             case PhysicalFunctionExpression call -> call.name() + "(" + call.arguments().stream()
                     .map(argument -> text(argument, scope)).collect(Collectors.joining(", ")) + ")";
             case PhysicalCaseExpression branches -> "CASE" + branches.whens().stream().map(when -> " WHEN "
                     + text(when.condition(), scope) + " THEN " + text(when.result(), scope))
                     .collect(Collectors.joining())
                     + (branches.otherwise() == null ? "" : " ELSE " + text(branches.otherwise(), scope)) + " END";
-            case PhysicalCastExpression cast -> "CAST(" + text(cast.expression(), scope) + " AS " + cast.type().label()
+            case PhysicalCastExpression cast -> (cast.lenient() ? "TRY_CAST(" : "CAST(") + text(cast.expression(),
+                    scope) + " AS "
+                    + (cast.type()
+                            .nested() ? Functions.sql(Shapes.field("expr", cast)) : cast.type().label())
                     + ")";
             default -> expression.getClass().getSimpleName();
         };
+    }
+
+    /**
+     * A STRUCT or MAP literal's arguments, each key and value in turn, as {@code key: value} pairs between
+     * {@code open} and {@code close}.
+     */
+    private static String pairs(final PhysicalFunctionExpression call, final Scope scope, final String open,
+            final String close) {
+        final var out = new ArrayList<String>();
+        for (var i = 0; i < call.arguments().size(); i += 2) {
+            out.add(text(call.arguments().get(i), scope) + ": " + text(call.arguments().get(i + 1), scope));
+        }
+        return open + String.join(", ", out) + close;
     }
 
     private static String text(final PhysicalAggregateExpression aggregate, final Scope scope) {

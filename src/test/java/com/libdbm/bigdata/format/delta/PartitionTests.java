@@ -136,6 +136,23 @@ class PartitionTests {
         failsWith(by("p").write(LOCAL, location(path()), rows), Kind.CORRUPT, "partition column nope");
     }
 
+    /**
+     * A partition column's name is escaped in its directory as its value is: a column named {@code ../x} writes its
+     * file under the table, and the rows read back.
+     */
+    @Test
+    void testAPartitionColumnsNameIsEscapedInItsDirectory() throws IOException {
+        final var rows = ok(Table.rows("t", List.of(Map.of("id", 1L, "../x", "v"))));
+        ok(by("../x").write(LOCAL, location(path()), rows));
+        try (var files = Files.walk(directory)) {
+            final var outside = files.filter(file -> file.toString().endsWith(".parquet"))
+                    .filter(file -> !file.startsWith(path())).toList();
+            assertEquals(List.of(), outside);
+        }
+        assertEquals(1, parquets());
+        assertEquals(Map.of(1L, "v"), pairs(read(path(), null), "../x"));
+    }
+
     @Nested
     class PartitionValueSerialization {
 

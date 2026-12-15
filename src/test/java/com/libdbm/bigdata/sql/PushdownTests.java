@@ -181,6 +181,48 @@ class PushdownTests {
         assertEquals(scan.filter(), scans.get("l").filters.getLast());
     }
 
+    /**
+     * A WHERE over a derived table follows each column to the table it binds to: a column the subquery selected from a
+     * VALUES list is not pushed to a joined scan holding a column of that name, while one selected from the scan is.
+     */
+    @Test
+    void testAPushedConjunctFollowsTheColumnsBinding() {
+        final var values = "SELECT * FROM (SELECT x.v, l.id FROM (VALUES (25)) x(v), l) s WHERE v > 15";
+        assertNull(pushed(values).getFirst().filter());
+        assertEquals(3, exact(values).size());
+        final var renamed = "SELECT * FROM (SELECT x.v, l.id, l.v AS w FROM (VALUES (25)) x(v), l) s WHERE v > 15";
+        assertNull(pushed(renamed).getFirst().filter());
+        assertEquals(3, exact(renamed).size());
+        // The scan's own column is still pushed to it.
+        final var bound = "SELECT * FROM (SELECT x.v AS t, l.v, l.id FROM (VALUES (25)) x(v), l) s WHERE v > 15";
+        assertEquals(RowFilter.compare("v", FilterOp.GT, 15L), pushed(bound).getFirst().filter());
+        assertEquals(2, exact(bound).size());
+    }
+
+    /**
+     * The same through an aggregate's group keys and a window's partition keys: a key selected from a VALUES list is
+     * not pushed to a joined scan holding a column of that name, and a key of the scan's own is still pushed through.
+     */
+    @Test
+    void testAConjunctThroughAnAggregateOrWindowFollowsTheKeysBinding() {
+        final var grouped = "SELECT * FROM (SELECT x.v, COUNT(*) AS c FROM (VALUES (25)) x(v), l GROUP BY x.v) s "
+                + "WHERE v > 15";
+        assertNull(pushed(grouped).getFirst().filter());
+        assertEquals(3L, exact(grouped).getFirst().get("c"));
+        final var windowed = "SELECT * FROM (SELECT x.v, l.id, COUNT(*) OVER (PARTITION BY x.v) AS c "
+                + "FROM (VALUES (25)) x(v), l) s WHERE v > 15";
+        assertNull(pushed(windowed).getFirst().filter());
+        assertEquals(3, exact(windowed).size());
+        // A key of the scan's own reaches it.
+        final var own = "SELECT * FROM (SELECT l.v, COUNT(*) AS c FROM l GROUP BY l.v) s WHERE v > 15";
+        assertEquals(RowFilter.compare("v", FilterOp.GT, 15L), pushed(own).getFirst().filter());
+        assertEquals(2, exact(own).size());
+        final var partitioned = "SELECT * FROM (SELECT l.v, l.id, COUNT(*) OVER (PARTITION BY l.v) AS c FROM l) s "
+                + "WHERE v > 15";
+        assertEquals(RowFilter.compare("v", FilterOp.GT, 15L), pushed(partitioned).getFirst().filter());
+        assertEquals(2, exact(partitioned).size());
+    }
+
     @Test
     void testALiteralOnTheLeftIsTurnedRound() {
         assertEquals(RowFilter.compare("v", FilterOp.LT, 15L), pushed("SELECT id FROM l WHERE 15 > v").getFirst()

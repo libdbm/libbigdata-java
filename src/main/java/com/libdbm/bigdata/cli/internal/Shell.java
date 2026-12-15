@@ -7,6 +7,7 @@ import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.core.Schema;
 import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.sql.SQLEngine;
+import com.libdbm.bigdata.sql.Session;
 import com.libdbm.bigdata.storage.Location;
 
 import java.io.PrintStream;
@@ -22,14 +23,28 @@ import java.util.stream.StreamSupport;
 
 /**
  * What the command line and the REPL do on an engine: load a file as a table and run a statement, printing to the
- * CLI's streams.
+ * CLI's streams. Statements run through one {@link Session}, so a script or the REPL may run {@code BEGIN},
+ * {@code COMMIT} and {@code ROLLBACK}; closing the session rolls back a transaction left open.
  *
  * @param engine   the engine
+ * @param session  the session statements run in
  * @param output   where results go
  * @param error    where errors go
  * @param terminal whether {@code output} is a terminal, where a table prints at most 1000 rows
  */
-public record Shell(SQLEngine engine, PrintStream output, PrintStream error, boolean terminal) {
+public record Shell(SQLEngine engine, Session session, PrintStream output, PrintStream error, boolean terminal) {
+
+    /**
+     * A shell on a new session of {@code engine}, which the engine's disposal closes.
+     *
+     * @param engine   the engine
+     * @param output   where results go
+     * @param error    where errors go
+     * @param terminal whether {@code output} is a terminal
+     */
+    public Shell(final SQLEngine engine, final PrintStream output, final PrintStream error, final boolean terminal) {
+        this(engine, engine.session(), output, error, terminal);
+    }
 
     /**
      * Register the {@code format} file {@code spec} names ({@code name:path}). The name
@@ -153,8 +168,8 @@ public record Shell(SQLEngine engine, PrintStream output, PrintStream error, boo
      * Run {@code sql} and print its result: when verbose, {@code Executing: <sql>}
      * and a rule first; when timing, {@code Execution time: <ms>ms} (to the first batch, in whole milliseconds) and
      * an empty line before the result; a failure {@code Query failed: <kind>: <message>} on the error stream, and a
-     * result the writer refuses {@code Error: <kind>: <message>} there. The result is streamed
-     * ({@code engine.streamed}, no result cap) and printed as its batches arrive, so a failure after the first batch
+     * result the writer refuses {@code Error: <kind>: <message>} there. The result is streamed in the session
+     * ({@code Session.streamed}, no result cap) and printed as its batches arrive, so a failure after the first batch
      * follows the rows printed before it; a statement that throws is a failure of kind INVALID. A CSV result of no
      * batches prints the header of the schema the engine planned.
      *
@@ -175,7 +190,7 @@ public record Shell(SQLEngine engine, PrintStream output, PrintStream error, boo
         }
         final var start = System.nanoTime();
         final var planned = new AtomicReference<Schema>();
-        try (final var batches = engine.streamed(sql, planned::set)) {
+        try (final var batches = session.streamed(sql, planned::set)) {
             final var iterator = batches.iterator();
             final var first = iterator.hasNext() ? iterator.next() : null;
             if (first != null && !first.ok()) {

@@ -282,10 +282,10 @@ parquet-testing/data/data_index_bloom_encoding_stats.parquet	0	0	default	OK	stri
 parquet-testing/data/data_index_bloom_encoding_stats.parquet	0	0	tolerate	OK	string	true	14	c6966eb4c15e5ab6	"Hello" "This is" "a"
 parquet-testing/data/data_index_bloom_encoding_with_length.parquet	0	0	default	OK	string	true	14	c6966eb4c15e5ab6	"Hello" "This is" "a"
 parquet-testing/data/data_index_bloom_encoding_with_length.parquet	0	0	tolerate	OK	string	true	14	c6966eb4c15e5ab6	"Hello" "This is" "a"
-parquet-testing/data/datapage_v1-corrupt-checksum.parquet	0	0	default	CORRUPT	Parquet page CRC mismatch at offset 10272
-parquet-testing/data/datapage_v1-corrupt-checksum.parquet	0	0	tolerate	CORRUPT	Parquet page CRC mismatch at offset 10272
-parquet-testing/data/datapage_v1-corrupt-checksum.parquet	0	1	default	CORRUPT	Parquet page CRC mismatch at offset 41076
-parquet-testing/data/datapage_v1-corrupt-checksum.parquet	0	1	tolerate	CORRUPT	Parquet page CRC mismatch at offset 41076
+parquet-testing/data/datapage_v1-corrupt-checksum.parquet	0	0	default	CORRUPT	Parquet page CRC mismatch at offset 4
+parquet-testing/data/datapage_v1-corrupt-checksum.parquet	0	0	tolerate	CORRUPT	Parquet page CRC mismatch at offset 4
+parquet-testing/data/datapage_v1-corrupt-checksum.parquet	0	1	default	CORRUPT	Parquet page CRC mismatch at offset 30808
+parquet-testing/data/datapage_v1-corrupt-checksum.parquet	0	1	tolerate	CORRUPT	Parquet page CRC mismatch at offset 30808
 parquet-testing/data/datapage_v1-snappy-compressed-checksum.parquet	0	0	default	OK	int32	false	5120	62fd16df311dc545	50462976 117835012 185207048
 parquet-testing/data/datapage_v1-snappy-compressed-checksum.parquet	0	0	tolerate	OK	int32	false	5120	62fd16df311dc545	50462976 117835012 185207048
 parquet-testing/data/datapage_v1-snappy-compressed-checksum.parquet	0	1	default	OK	int32	false	5120	3a3754a31dcacd0d	1734763876 1802135912 1869507948
@@ -1038,10 +1038,10 @@ parquet-testing/data/rle-dict-snappy-checksum.parquet	0	0	default	OK	int64	false
 parquet-testing/data/rle-dict-snappy-checksum.parquet	0	0	tolerate	OK	int64	false	1000	64a67299fe09fe0d	0 0 0
 parquet-testing/data/rle-dict-snappy-checksum.parquet	0	1	default	OK	binary	false	1000	b5ce37e729c4f64d	x63393565323633612d663564342d343031662d383130372d356361373134366131663938 x63393565323633612d663564342d343031662d383130372d356361373134366131663938 x63393565323633612d663564342d343031662d383130372d356361373134366131663938
 parquet-testing/data/rle-dict-snappy-checksum.parquet	0	1	tolerate	OK	binary	false	1000	b5ce37e729c4f64d	x63393565323633612d663564342d343031662d383130372d356361373134366131663938 x63393565323633612d663564342d343031662d383130372d356361373134366131663938 x63393565323633612d663564342d343031662d383130372d356361373134366131663938
-parquet-testing/data/rle-dict-uncompressed-corrupt-checksum.parquet	0	0	default	CORRUPT	Parquet page CRC mismatch at offset 31
-parquet-testing/data/rle-dict-uncompressed-corrupt-checksum.parquet	0	0	tolerate	CORRUPT	Parquet page CRC mismatch at offset 31
-parquet-testing/data/rle-dict-uncompressed-corrupt-checksum.parquet	0	1	default	CORRUPT	Parquet page CRC mismatch at offset 116
-parquet-testing/data/rle-dict-uncompressed-corrupt-checksum.parquet	0	1	tolerate	CORRUPT	Parquet page CRC mismatch at offset 116
+parquet-testing/data/rle-dict-uncompressed-corrupt-checksum.parquet	0	0	default	CORRUPT	Parquet page CRC mismatch at offset 4
+parquet-testing/data/rle-dict-uncompressed-corrupt-checksum.parquet	0	0	tolerate	CORRUPT	Parquet page CRC mismatch at offset 4
+parquet-testing/data/rle-dict-uncompressed-corrupt-checksum.parquet	0	1	default	CORRUPT	Parquet page CRC mismatch at offset 57
+parquet-testing/data/rle-dict-uncompressed-corrupt-checksum.parquet	0	1	tolerate	CORRUPT	Parquet page CRC mismatch at offset 57
 parquet-testing/data/rle_boolean_encoding.parquet	0	0	default	OK	boolean	true	68	206a54aa9b0f1441	true false null
 parquet-testing/data/rle_boolean_encoding.parquet	0	0	tolerate	OK	boolean	true	68	206a54aa9b0f1441	true false null
 parquet-testing/data/single_nan.parquet	0	0	default	OK	float64	true	1	5b9bc4ba528108e4	null

@@ -1,12 +1,15 @@
 package com.libdbm.bigdata.sql.parser;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.SequencedMap;
 
 /**
  * A SQL statement. A query is a {@link Select}, or a {@link Query} when it has a {@code WITH} clause; {@link Explain}
- * gives a query's plans; the others are DML and DDL.
+ * gives a query's plans; {@link CopyTo} writes a file and {@link CopyFrom} appends one to a table; the others are DML and DDL.
  */
 public sealed interface Statement {
 
@@ -570,5 +573,225 @@ public sealed interface Statement {
         public DropTable {
             Objects.requireNonNull(name, "name");
         }
+    }
+
+    /**
+     * {@code COPY (query) TO 'file' [(options)]}, {@code COPY name TO ...} or {@code COPY 'path' TO ...}: the rows of a
+     * query, a registered table or view, or a path read as {@code FROM 'path'} reads it, written to a file.
+     *
+     * @param query      the query copied, a {@link Select} or {@link Query}; null when {@code source} is copied
+     * @param source     the name of a registered table or view, or a path; null when {@code query} is copied
+     * @param registered whether {@code source} names a registered table or view
+     * @param file       the path of the file written
+     * @param options    the options, by upper-case name, in the order written: a literal, a bare word as a string
+     *                   literal, a parenthesized list as a {@code []} call of string literals, or TRUE for an option
+     *                   written alone
+     */
+    record CopyTo(Statement query, String source, boolean registered, String file,
+            SequencedMap<String, Expression> options) implements Statement {
+
+        /**
+         * Checks that one of the query and the source is given, and copies the options.
+         *
+         * @param query      the query, or null
+         * @param source     the table's name or the path, or null
+         * @param registered whether {@code source} names a registered table or view
+         * @param file       the path of the file written
+         * @param options    the options, by upper-case name
+         */
+        public CopyTo {
+            if ((query == null) == (source == null)) {
+                throw new IllegalArgumentException("COPY TO copies a query or a source");
+            }
+            Objects.requireNonNull(file, "file");
+            options = Collections.unmodifiableSequencedMap(new LinkedHashMap<>(options));
+        }
+    }
+
+    /**
+     * {@code COPY target [(columns)] FROM 'file' [(options)]}: the rows of a file appended to a table, as the
+     * {@code INSERT INTO target [(columns)] SELECT * FROM read_<format>('file', options)} it stands for.
+     *
+     * @param target     the path of a lake table, or the name of a registered table
+     * @param registered whether {@code target} names a registered table
+     * @param columns    the target's columns the file's columns fill, by position; empty for all of them
+     * @param file       the path of the file read
+     * @param options    the options, by upper-case name, in the order written, as {@link CopyTo#options} holds them
+     */
+    record CopyFrom(String target, boolean registered, List<String> columns, String file,
+            SequencedMap<String, Expression> options) implements Statement {
+
+        /**
+         * Checks the target and file, and copies the columns and options.
+         *
+         * @param target     the table's path or name
+         * @param registered whether {@code target} names a registered table
+         * @param columns    the columns filled, or empty
+         * @param file       the path of the file read
+         * @param options    the options, by upper-case name
+         */
+        public CopyFrom {
+            Objects.requireNonNull(target, "target");
+            Objects.requireNonNull(file, "file");
+            columns = List.copyOf(columns);
+            options = Collections.unmodifiableSequencedMap(new LinkedHashMap<>(options));
+        }
+    }
+
+    /**
+     * {@code ALTER TABLE target action}: a change to a table's columns, name or properties, run by the engine.
+     *
+     * @param target     the path of a lake table, or the name of a registered table
+     * @param registered whether {@code target} names a registered table
+     * @param action     the change
+     */
+    record AlterTable(String target, boolean registered, Action action) implements Statement {
+
+        /**
+         * Checks the target and the action.
+         *
+         * @param target     the table's path or name
+         * @param registered whether {@code target} names a registered table
+         * @param action     the change
+         */
+        public AlterTable {
+            Objects.requireNonNull(target, "target");
+            Objects.requireNonNull(action, "action");
+        }
+
+        /**
+         * What an {@link AlterTable} changes: one record a form.
+         */
+        public sealed interface Action {
+        }
+
+        /**
+         * {@code ADD [COLUMN] [IF NOT EXISTS] name type}: a nullable column.
+         *
+         * @param column      the column, nullable
+         * @param ifNotExists whether {@code IF NOT EXISTS}
+         */
+        public record Add(Definition column, boolean ifNotExists) implements Action {
+
+            /**
+             * Checks the column.
+             *
+             * @param column      the column
+             * @param ifNotExists whether {@code IF NOT EXISTS}
+             */
+            public Add {
+                Objects.requireNonNull(column, "column");
+            }
+        }
+
+        /**
+         * {@code DROP [COLUMN] [IF EXISTS] name}.
+         *
+         * @param name     the column's name
+         * @param ifExists whether {@code IF EXISTS}
+         */
+        public record Drop(String name, boolean ifExists) implements Action {
+
+            /**
+             * Checks the name.
+             *
+             * @param name     the column's name
+             * @param ifExists whether {@code IF EXISTS}
+             */
+            public Drop {
+                Objects.requireNonNull(name, "name");
+            }
+        }
+
+        /**
+         * {@code RENAME [COLUMN] old TO name}.
+         *
+         * @param old  the column's name
+         * @param name its new name
+         */
+        public record RenameColumn(String old, String name) implements Action {
+
+            /**
+             * Checks the names.
+             *
+             * @param old  the column's name
+             * @param name its new name
+             */
+            public RenameColumn {
+                Objects.requireNonNull(old, "old");
+                Objects.requireNonNull(name, "name");
+            }
+        }
+
+        /**
+         * {@code RENAME TO name}: the table's new name.
+         *
+         * @param name the new name
+         */
+        public record RenameTable(String name) implements Action {
+
+            /**
+             * Checks the name.
+             *
+             * @param name the new name
+             */
+            public RenameTable {
+                Objects.requireNonNull(name, "name");
+            }
+        }
+
+        /**
+         * {@code SET TBLPROPERTIES ('key' = 'value', ...)}, Spark's clause.
+         *
+         * @param properties the properties, in the order written
+         */
+        public record Set(SequencedMap<String, String> properties) implements Action {
+
+            /**
+             * Copies the properties.
+             *
+             * @param properties the properties
+             */
+            public Set {
+                properties = Collections.unmodifiableSequencedMap(new LinkedHashMap<>(properties));
+            }
+        }
+
+        /**
+         * {@code UNSET TBLPROPERTIES [IF EXISTS] ('key', ...)}, Spark's clause.
+         *
+         * @param keys     the keys, in the order written
+         * @param ifExists whether {@code IF EXISTS}
+         */
+        public record Unset(List<String> keys, boolean ifExists) implements Action {
+
+            /**
+             * Copies the keys.
+             *
+             * @param keys     the keys
+             * @param ifExists whether {@code IF EXISTS}
+             */
+            public Unset {
+                keys = List.copyOf(keys);
+            }
+        }
+    }
+
+    /**
+     * {@code BEGIN [TRANSACTION]} or {@code START TRANSACTION}: starts a session's transaction.
+     */
+    record Begin() implements Statement {
+    }
+
+    /**
+     * {@code COMMIT [TRANSACTION]} or {@code END [TRANSACTION]}: commits a session's transaction.
+     */
+    record Commit() implements Statement {
+    }
+
+    /**
+     * {@code ROLLBACK [TRANSACTION]} or {@code ABORT}: discards a session's transaction.
+     */
+    record Rollback() implements Statement {
     }
 }

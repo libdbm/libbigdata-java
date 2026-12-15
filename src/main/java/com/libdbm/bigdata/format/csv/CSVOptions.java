@@ -75,9 +75,9 @@ public record CSVOptions(String delimiter, String quote, String escape, String t
      * terminator, null token set, encoding or decimal separator.
      *
      * @param delimiter      the field separator, one character
-     * @param quote          the quote character, one character
+     * @param quote          the quote character, one character; empty for none, which a read takes and a write refuses
      * @param escape         the character that escapes a quote inside a quoted field, one character; the quote itself by
-     *                       default (RFC 4180)
+     *                       default (RFC 4180); empty for none, which a read takes and a write refuses
      * @param terminator     the line terminator the writer writes; the reader also splits on it when it is not {@code \n}
      * @param header         whether the first record names the columns
      * @param names          the column names of a file without a header; null for generated names
@@ -140,6 +140,11 @@ public record CSVOptions(String delimiter, String quote, String escape, String t
         return Result.ok(null);
     }
 
+    // An empty quote or escape is none, which a read takes and a write refuses.
+    private static Result<Void, ErrorDetails> optional(final String name, final String value) {
+        return value.isEmpty() ? Result.ok(null) : single(name, value);
+    }
+
     /**
      * A builder starting from the defaults.
      *
@@ -162,7 +167,8 @@ public record CSVOptions(String delimiter, String quote, String escape, String t
     }
 
     /**
-     * Whether the options hold what the reader and writer assume: a one-character delimiter, quote and escape, a null
+     * Whether the options hold what the reader and writer assume: a one-character delimiter, a quote and escape of one
+     * character or none (empty), a null
      * sentinel that is never quoted, date and timestamp patterns whose quotes are closed, and a schema of types CSV
      * holds. Options that fail are still built; every {@link CSVReader} and {@link CSVWriter} entry point returns
      * this Err before reading or writing anything.
@@ -170,19 +176,20 @@ public record CSVOptions(String delimiter, String quote, String escape, String t
      * @return Ok, or an Err of kind INVALID naming the first option that fails
      */
     public Result<Void, ErrorDetails> check() {
-        return Result.all(() -> single("delimiter", delimiter), () -> single("quote", quote),
-                () -> single("escape", escape), () -> Patterns.check("date", date),
+        return Result.all(() -> single("delimiter", delimiter), () -> optional("quote", quote),
+                () -> optional("escape", escape), () -> Patterns.check("date", date),
                 () -> Patterns.check("timestamp", timestamp), this::unquoted, this::types);
     }
 
     /**
-     * Whether the sentinel is one the writer never quotes, so it reads back as null.
+     * Whether the sentinel is one the writer never quotes, so it reads back as null: it holds no comment text either,
+     * which a written value is quoted for.
      */
     private Result<Void, ErrorDetails> unquoted() {
         if (sentinel != null && (sentinel.isEmpty() || Stream.of(delimiter, quote, escape, "\n", "\r")
-                .anyMatch(sentinel::contains))) {
+                .anyMatch(sentinel::contains) || comment != null && sentinel.contains(comment))) {
             return Result.fail(Kind.INVALID, "CSVOptions.sentinel \"" + sentinel + "\" must be non-empty and "
-                    + "contain no delimiter, quote, escape, or newline character");
+                    + "contain no delimiter, quote, escape, comment, or newline character");
         }
         return Result.ok(null);
     }

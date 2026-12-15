@@ -162,6 +162,14 @@ public final class Parts {
             case Statement.CreateTable table when table.query() != null -> out.add(table.query());
             // An explained query is walked too, as a CREATE TABLE's is.
             case Statement.Explain explain -> out.add(explain.query());
+            // A copied query is walked, and so are the options, as a call's arguments are.
+            case Statement.CopyFrom copy -> out.addAll(copy.options().values());
+            case Statement.CopyTo copy -> {
+                if (copy.query() != null) {
+                    out.add(copy.query());
+                }
+                out.addAll(copy.options().values());
+            }
             default -> {
             }
         }

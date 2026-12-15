@@ -2,6 +2,7 @@ package com.libdbm.bigdata.storage;
 
 import com.libdbm.bigdata.core.ErrorDetails;
 import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.storage.internal.Hold;
 import com.libdbm.bigdata.storage.internal.StorageAccess;
 
 import java.time.Duration;
@@ -21,5 +22,10 @@ final class Installer implements StorageAccess {
     public <T> Result<T, ErrorDetails> lock(final Location location, final Duration timeout,
             final Supplier<Result<T, ErrorDetails>> body) {
         return Locks.lock(location, timeout, body);
+    }
+
+    @Override
+    public Result<Hold, ErrorDetails> hold(final Location location, final Duration timeout) {
+        return Locks.hold(location, timeout);
     }
 }

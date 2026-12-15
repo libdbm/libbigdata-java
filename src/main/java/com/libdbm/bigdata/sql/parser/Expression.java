@@ -10,6 +10,25 @@ import java.util.Objects;
 public sealed interface Expression {
 
     /**
+     * The internal function {@code x[i]} is a call of, of x and i.
+     */
+    String ELEMENT = "[i]";
+    /**
+     * The internal function {@code x[a:b]} and {@code x[a:b:s]} are calls of, of x, the bounds, the step when written,
+     * and whether each bound was omitted.
+     */
+    String SLICE = "[:]";
+    /**
+     * The internal function {@code x.k} is a call of, of x and the name k.
+     */
+    String MEMBER = ".";
+    /**
+     * The internal function {@code (x).k} is a call of: {@link #MEMBER} of a value written in parentheses, which its
+     * column's name keeps.
+     */
+    String ENCLOSED = "().";
+
+    /**
      * A column reference.
      *
      * @param table  the qualifying table or alias; null when unqualified

@@ -817,7 +817,8 @@ class WriterTests {
                 final var location = at("t.parquet");
                 final var bad = table(List.of(boxed("l", DataType.LIST, List.of(List.of(1L)), true)),
                         Field.of("l", DataType.LIST, true));
-                failsWith(write(location, bad), Kind.INVALID, "No element");
+                failsWith(write(location, bad), Kind.INVALID,
+                        "Parquet cannot write column \"l\": a LIST has one element field, and it has 0");
                 assertEquals(List.of(), temps());
                 assertFalse(Files.exists(Path.of(location.path())));
             }

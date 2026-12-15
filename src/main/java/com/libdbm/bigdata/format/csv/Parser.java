@@ -16,20 +16,25 @@ import java.util.List;
 final class Parser {
 
     private final CSVOptions options;
-    private final char quote;
+    private final int quote;
     private final char delimiter;
-    private final char escape;
+    private final int escape;
     private final boolean doubled;
 
     Parser(final CSVOptions options) {
         this.options = options;
-        this.quote = options.quote().charAt(0);
+        this.quote = unit(options.quote());
         this.delimiter = options.delimiter().charAt(0);
-        this.escape = options.escape().charAt(0);
+        this.escape = unit(options.escape());
         this.doubled = escape == quote;
     }
 
-    char quote() {
+    // An empty quote or escape is none: -1 matches no character, and indexOf(-1) finds none.
+    private static int unit(final String value) {
+        return value.isEmpty() ? -1 : value.charAt(0);
+    }
+
+    int quote() {
         return quote;
     }
 
@@ -193,7 +198,7 @@ final class Parser {
                 position += 2;
             } else if (c == quote) {
                 if (doubled && position + 1 < length && line.charAt(position + 1) == quote) {
-                    value.append(quote);
+                    value.append((char) quote);
                     position += 2;
                 } else {
                     return position + 1;

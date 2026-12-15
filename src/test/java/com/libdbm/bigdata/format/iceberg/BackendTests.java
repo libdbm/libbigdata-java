@@ -196,6 +196,19 @@ class BackendTests {
         }
 
         @Test
+        @Timeout(20)
+        void testACommitToAReservedTableWaitsAndTimesOut() {
+            ok(registry.guarded(root.toString(), transaction -> {
+                transaction.reserve(root.toString(), "tx1", 0);
+                return Result.ok(null);
+            }));
+            final var error = failsWith(IcebergBackend.catalog(registry, QUICK, Duration.ofMillis(200))
+                    .commit(local, root, build(root), false), Kind.TIMEOUT);
+            assertTrue(error.message().contains("reserved by transaction tx1"), error::message);
+            assertEquals(Optional.empty(), ok(registry.lookup(root.toString())));
+        }
+
+        @Test
         void testAFreshTableHasNoCurrent() {
             assertTrue(ok(IcebergCatalog.catalog(registry).current(local, root, false)).isEmpty());
         }

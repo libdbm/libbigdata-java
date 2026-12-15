@@ -8,11 +8,13 @@ import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Schema;
 import com.libdbm.bigdata.core.internal.Limits;
 import com.libdbm.bigdata.core.internal.Malformed;
+import com.libdbm.bigdata.format.parquet.ParquetWriter;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Builds and parses the Arrow IPC metadata messages, FlatBuffers of Arrow's {@code Message.fbs}, {@code Schema.fbs} and
@@ -190,6 +192,11 @@ public final class Messages {
         return builder.offsets(pairs);
     }
 
+    // Whether field is a local timestamp, marked ParquetWriter.LOCAL.
+    private static boolean local(final Field field) {
+        return Boolean.TRUE.equals(field.metadata().get(ParquetWriter.LOCAL));
+    }
+
     // The extension type a field's custom metadata names, or null.
     private static String extension(final Flat flat, final long table) {
         for (var i = 0; i < flat.length(table, 6); i++) {
@@ -201,7 +208,8 @@ public final class Messages {
         return null;
     }
 
-    // The Arrow type of field: a date is written in days, a timestamp in microseconds with no zone, a time as
+    // The Arrow type of field: a date is written in days, a timestamp in microseconds, zoned "UTC" unless its field is
+    // marked ParquetWriter.LOCAL, a time as
     // time64[us], an interval as interval[month_day_nano], a UUID as fixed_size_binary[16], the storage of the
     // arrow.uuid extension its field's metadata names.
     private static Typed type(final Builder builder, final Field field) {
@@ -234,9 +242,14 @@ public final class Messages {
                 yield new Typed(Declared.DATE, builder.end());
             }
             case TIMESTAMP -> {
+                // Field 1 is the timezone: "UTC" for an instant, as DuckDB reads it a timestamp with time zone; omitted
+                // for a local timestamp, which has none.
+                final var zone = local(field) ? 0 : builder.string("UTC");
                 builder.start(2);
                 builder.i16(0, Declared.MICROSECOND, 0);
-                // Field 1 is the timezone, omitted: the UTC instant with no zone.
+                if (zone != 0) {
+                    builder.offset(1, zone);
+                }
                 yield new Typed(Declared.TIMESTAMP, builder.end());
             }
             case TIME -> {
@@ -468,7 +481,10 @@ public final class Messages {
         }
         // A fixed_size_binary[16] of the arrow.uuid extension type is a UUID.
         final var uuid = code == Declared.FIXED_BINARY && parsed.width() == 16 && UUID.equals(extension(flat, table));
-        final var field = new Field(name, uuid ? DataType.UUID : parsed.type(), nullable, null, null,
+        // A timestamp with no zone is local, marked as Parquet marks one, so it is written back local.
+        final var zoned = code != Declared.TIMESTAMP || typed != 0 && flat.string(typed, 1) != null;
+        final var field = new Field(name, uuid ? DataType.UUID : parsed.type(), nullable,
+                zoned ? null : Map.of(ParquetWriter.LOCAL, true), null,
                 children.stream().map(Declared::field).toList(), parsed.precision(), parsed.scale(), null);
         return new Declared(field, code, parsed.width(), parsed.unit(), parsed.signed(), children, encoding);
     }
@@ -532,8 +548,8 @@ public final class Messages {
                 yield Parsed.timed(DataType.TIME, bits, unit);
             }
             case Declared.TIMESTAMP -> {
-                // The unit, SECOND by default. The timezone (field 1) is dropped; the value is the UTC
-                // instant.
+                // The unit, SECOND by default. The value is the UTC instant whatever the timezone (field 1); a
+                // timestamp with none is marked local where its field is made.
                 final var unit = bare ? Declared.SECOND : flat.i16(table, 0, Declared.SECOND);
                 yield new Parsed(DataType.TIMESTAMP, null, null, 0, unit, false);
             }

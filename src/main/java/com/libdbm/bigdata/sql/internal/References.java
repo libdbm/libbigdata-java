@@ -8,9 +8,11 @@ import com.libdbm.bigdata.sql.parser.Statement;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -22,8 +24,9 @@ import java.util.Set;
  * @param tables the names of non-file table references, in the order first reached
  * @param reads  every non-file table reference, once for each time it is written, leaving out those that name a CTE of
  *               a nested WITH: the planner reads them from that WITH alone
+ * @param calls  the {@code read_*} table function calls, once for each key, in the order first reached
  */
-public record References(Set<String> files, Set<String> tables, List<String> reads) {
+public record References(Set<String> files, Set<String> tables, List<String> reads, List<Relation.Call> calls) {
 
     /**
      * Wraps the sets, which keep their order, and copies the reads.
@@ -31,11 +34,13 @@ public record References(Set<String> files, Set<String> tables, List<String> rea
      * @param files  the file paths
      * @param tables the table names
      * @param reads  the table references as written
+     * @param calls  the {@code read_*} calls
      */
     public References {
         files = Collections.unmodifiableSet(new LinkedHashSet<>(files));
         tables = Collections.unmodifiableSet(new LinkedHashSet<>(tables));
         reads = List.copyOf(reads);
+        calls = List.copyOf(calls);
     }
 
     /**
@@ -85,11 +90,13 @@ public record References(Set<String> files, Set<String> tables, List<String> rea
         private final Set<String> files = new LinkedHashSet<>();
         private final Set<String> tables = new LinkedHashSet<>();
         private final List<String> reads = new ArrayList<>();
+        // The read_* calls by key, the first written of each.
+        private final Map<String, Relation.Call> calls = new LinkedHashMap<>();
         // The lower-case names nested WITH clauses define around the node walked.
         private Set<String> hidden = Set.of();
 
         private References done() {
-            return new References(files, tables, reads);
+            return new References(files, tables, reads, List.copyOf(calls.values()));
         }
 
         private void select(final Statement.Select select) {
@@ -151,6 +158,13 @@ public record References(Set<String> files, Set<String> tables, List<String> rea
                     }
                 }
                 case Relation.Derived derived -> select(derived.select());
+                case Relation.Call call -> {
+                    if (!Calls.made(call.name())) {
+                        calls.putIfAbsent(call.key(), call);
+                    }
+                    all(call.arguments());
+                    all(List.copyOf(call.options().values()));
+                }
                 case Relation.Sampled sampled -> relation(sampled.table());
                 case Relation.Values values -> {
                     for (final var row : values.rows()) {

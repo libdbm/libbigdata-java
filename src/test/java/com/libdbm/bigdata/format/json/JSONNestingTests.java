@@ -245,6 +245,7 @@ class JSONNestingTests {
         assertEquals("l:list<string> m:list<int64> n:list<decimal>", types(table));
         assertEquals(List.of(List.of("1", "a"), List.of("2")), values(table, "l"));
         assertEquals(List.of(List.of(1L, 2L), List.of(3L)), values(table, "m"));
-        assertEquals(Arrays.asList(List.of(1L, 2.5), null), values(table, "n"));
+        // A decimal inside a nested value is held unscaled, at the element's scale of 1.
+        assertEquals(Arrays.asList(List.of(BigInteger.TEN, BigInteger.valueOf(25)), null), values(table, "n"));
     }
 }

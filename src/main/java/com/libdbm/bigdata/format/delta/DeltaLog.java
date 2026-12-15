@@ -9,6 +9,7 @@ import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.format.delta.internal.Actions;
 import com.libdbm.bigdata.format.delta.internal.Checkpoints;
 import com.libdbm.bigdata.format.delta.internal.Features;
+import com.libdbm.bigdata.format.delta.internal.Logs;
 import com.libdbm.bigdata.format.delta.internal.Replay;
 import com.libdbm.bigdata.format.delta.internal.Schemas;
 import com.libdbm.bigdata.format.delta.internal.Vacuum;
@@ -16,9 +17,7 @@ import com.libdbm.bigdata.storage.Entry;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Storage;
-import com.libdbm.bigdata.util.JSON;
 
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -29,6 +28,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 /**
@@ -45,9 +45,16 @@ public final class DeltaLog {
 
     private static final Pattern COMMIT = Pattern.compile("^(\\d{20})\\.json$");
 
+    static {
+        Logs.install(DeltaLog::new);
+    }
+
     private final Storage storage;
     private final Location root;
     private final Location log;
+
+    // A transaction's view of the table: the snapshot its statements read, in place of the latest; null for none.
+    private final Supplier<Snapshot> pinned;
 
     // The listing memoized for the current operation: dropped by refresh and after a commit.
     private volatile Listing cached;
@@ -63,9 +70,18 @@ public final class DeltaLog {
      * @param root    the table's root
      */
     public DeltaLog(final Storage storage, final Location root) {
+        this(storage, root, null);
+    }
+
+    /**
+     * The log as a transaction reads it ({@link Logs#pinned}): present, its latest version and snapshot those of
+     * {@code pinned}.
+     */
+    private DeltaLog(final Storage storage, final Location root, final Supplier<Snapshot> pinned) {
         this.storage = Objects.requireNonNull(storage, "storage");
         this.root = Objects.requireNonNull(root, "root");
         this.log = root.child("_delta_log").value();
+        this.pinned = pinned;
     }
 
     /**
@@ -115,6 +131,9 @@ public final class DeltaLog {
      * @return whether the log exists, or the storage's failure
      */
     public Result<Boolean, ErrorDetails> exists() {
+        if (pinned != null) {
+            return Result.ok(true);
+        }
         return Malformed.capture(this::present);
     }
 
@@ -135,6 +154,9 @@ public final class DeltaLog {
      * @return the versions, or MISSING "Not a Delta table (no _delta_log): &lt;root&gt;" without a log
      */
     public Result<List<Long>, ErrorDetails> versions() {
+        if (pinned != null) {
+            return Result.ok(List.of(pinned.get().version()));
+        }
         return Malformed.capture(() -> listing().versions());
     }
 
@@ -225,6 +247,9 @@ public final class DeltaLog {
      * V2 checkpoint sidecar, or no {@code metaData}
      */
     public Result<Snapshot, ErrorDetails> snapshot(final Long version, final Instant asOf) {
+        if (pinned != null && version == null && asOf == null) {
+            return Result.ok(pinned.get());
+        }
         return Malformed.capture(() -> fold(version, asOf));
     }
 
@@ -318,12 +343,7 @@ public final class DeltaLog {
         if (Malformed.capture(() -> domains(version, actions)) instanceof Err<Void, ErrorDetails> failure) {
             return failure.cast();
         }
-        final var text = new StringBuilder();
-        text.append(JSON.write(Map.of("commitInfo", Map.of("timestamp", System.currentTimeMillis())))).append('\n');
-        for (final var action : actions) {
-            text.append(Actions.write(action)).append('\n');
-        }
-        final var result = storage.publish(commit(version), text.toString().getBytes(StandardCharsets.UTF_8));
+        final var result = storage.publish(commit(version), Actions.commit(Map.of(), actions));
         // A new commit file may now exist: the memoized listing is stale.
         refresh();
         return switch (result) {

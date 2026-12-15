@@ -6,6 +6,7 @@ import com.libdbm.bigdata.core.Ok;
 import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.core.internal.Backoff;
 import com.libdbm.bigdata.core.internal.Durations;
+import com.libdbm.bigdata.storage.internal.Hold;
 
 import java.io.IOException;
 import java.nio.channels.FileChannel;
@@ -18,6 +19,7 @@ import java.util.Random;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 
 /**
@@ -48,6 +50,25 @@ final class Locks {
      */
     static <T> Result<T, ErrorDetails> lock(final Location location, final Duration timeout,
             final Supplier<Result<T, ErrorDetails>> body) {
+        final var held = hold(location, timeout);
+        if (!(held instanceof Ok<Hold, ErrorDetails>(var hold))) {
+            return held.cast();
+        }
+        try (hold) {
+            return body.get();
+        }
+    }
+
+    /**
+     * Takes the exclusive lock on {@code location} (created if absent), held until the returned hold is closed, from
+     * this thread or any other.
+     *
+     * @param location the lock file
+     * @param timeout  how long to wait for the lock in all; null to wait as long as it takes
+     * @return the hold, or an Err of kind TIMEOUT when the lock was not acquired in time, or of kind IO when the lock
+     * file cannot be opened or locked
+     */
+    static Result<Hold, ErrorDetails> hold(final Location location, final Duration timeout) {
         if (!location.scheme().equals("file")) {
             return Result.fail(Kind.INVALID, "Location " + location + " is not served by file storage");
         }
@@ -71,27 +92,71 @@ final class Locks {
             Thread.currentThread().interrupt();
             return Result.fail(Kind.TIMEOUT, "Interrupted waiting for the lock on \"" + location + "\"", error);
         }
+        FileChannel channel = null;
         try {
             final var parent = path.toAbsolutePath().getParent();
             if (parent != null) {
                 Files.createDirectories(parent);
             }
             // Opened without truncating: locking is on the handle, independent of the content.
-            try (var channel = FileChannel.open(path, StandardOpenOption.CREATE, StandardOpenOption.WRITE)) {
-                final var acquired = acquire(channel, location, timeout, deadline);
-                if (!(acquired instanceof Ok<FileLock, ErrorDetails>(var held))) {
-                    return acquired.cast();
-                }
-                try {
-                    return body.get();
-                } finally {
-                    held.release();
-                }
+            channel = FileChannel.open(path, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+            final var acquired = acquire(channel, location, timeout, deadline);
+            if (!(acquired instanceof Ok<FileLock, ErrorDetails>(var lock))) {
+                close(channel);
+                permit.release();
+                return acquired.cast();
             }
-        } catch (final IOException error) {
-            return Result.err(LocalStorage.map(error, location));
-        } finally {
+            return Result.ok(new Held(lock, channel, permit));
+        } catch (final IOException | RuntimeException error) {
+            close(channel);
             permit.release();
+            if (error instanceof IOException failure) {
+                return Result.err(LocalStorage.map(failure, location));
+            }
+            throw (RuntimeException) error;
+        }
+    }
+
+    private static void close(final FileChannel channel) {
+        if (channel == null) {
+            return;
+        }
+        try {
+            channel.close();
+        } catch (final IOException ignored) {
+            // Closing releases the OS lock; nothing else is held.
+        }
+    }
+
+    /**
+     * An OS lock on its channel, under this process's permit for the file.
+     */
+    private static final class Held implements Hold {
+
+        private final FileLock lock;
+        private final FileChannel channel;
+        private final Semaphore permit;
+        private final AtomicBoolean closed = new AtomicBoolean();
+
+        Held(final FileLock lock, final FileChannel channel, final Semaphore permit) {
+            this.lock = lock;
+            this.channel = channel;
+            this.permit = permit;
+        }
+
+        @Override
+        public void close() {
+            if (!closed.compareAndSet(false, true)) {
+                return;
+            }
+            try {
+                lock.release();
+            } catch (final IOException ignored) {
+                // Closing the channel releases it too.
+            } finally {
+                Locks.close(channel);
+                permit.release();
+            }
         }
     }
 

@@ -1,10 +1,14 @@
 package com.libdbm.bigdata.sql.parser;
 
 import com.libdbm.bigdata.core.Conversions;
+import com.libdbm.bigdata.core.Err;
+import com.libdbm.bigdata.core.ErrorDetails;
 import com.libdbm.bigdata.core.Interval;
+import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.internal.Calendar;
 import com.libdbm.bigdata.core.internal.Doubles;
 import com.libdbm.bigdata.core.internal.Text;
+import com.libdbm.bigdata.sql.internal.Deadline;
 import com.libdbm.bigdata.sql.parser.Expression.Binary;
 import com.libdbm.bigdata.sql.parser.Expression.Unary;
 import com.libdbm.bigdata.sql.parser.Statement.Select;
@@ -12,11 +16,12 @@ import com.libdbm.bigdata.sql.parser.Statement.Select;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.Supplier;
 
 /**
@@ -98,15 +103,30 @@ final class Grammar {
 
     private final String text;
     /**
+     * The most expressions and tables the parse may read, {@link Long#MAX_VALUE} for no limit.
+     */
+    private final long budget;
+    /**
+     * The expressions and tables read so far, retries included.
+     */
+    private long work;
+    /**
      * The join read at each position, so each is read once.
      */
     private final Map<Integer, Read> joins = new HashMap<>();
+    /**
+     * The expression read at each position, so each is read once: a keyword form that fails after its first
+     * argument ({@code TRIM(x)} is no {@code TRIM(... FROM x)}) and the plain call tried next read it once between
+     * them, where reading it again at each level would double the work with every level of nesting.
+     */
+    private final Map<Integer, Parsed> expressions = new HashMap<>();
     private int position;
     private int failed;
     private String reason = "";
 
-    Grammar(final String text) {
+    Grammar(final String text, final long budget) {
         this.text = text;
+        this.budget = budget;
     }
 
     /**
@@ -346,8 +366,266 @@ final class Grammar {
     }
 
     private Statement statement() {
-        return first(this::update, this::delete, this::insert, this::merge, this::create, this::drop, this::explain,
-                this::query);
+        return first(this::update, this::delete, this::insert, this::merge, this::create, this::drop, this::alter,
+                this::explain, this::copy, this::transaction, this::query);
+    }
+
+    /**
+     * {@code ALTER TABLE target action}, the target written as a DML target is, in one of six forms; {@code ALTER
+     * [COLUMN] name}, changing a column, is refused once its name is read (UNSUPPORTED).
+     */
+    private Statement alter() {
+        final var start = position;
+        if (!both("ALTER", "TABLE")) {
+            return null;
+        }
+        final var target = target();
+        final Statement.AlterTable.Action action = target == null ? null : first(this::added, this::dropped,
+                this::retitled, this::renamed, this::properties, this::unset, this::changed);
+        if (action == null) {
+            return back(start);
+        }
+        return new Statement.AlterTable(target.name(), target.registered(), action);
+    }
+
+    /**
+     * {@code ADD [COLUMN] [IF NOT EXISTS] name type}. A nested name, and {@code NOT NULL} or {@code DEFAULT} after
+     * the type, are refused once read (UNSUPPORTED): an added column is nullable, NULL in every row the table holds.
+     */
+    private Statement.AlterTable.Action added() {
+        final var start = position;
+        if (keyword("ADD") == null) {
+            return null;
+        }
+        keyword("COLUMN");
+        final var guarded = all("IF", "NOT", "EXISTS");
+        final var path = separated(this::identifier, () -> symbol("."));
+        final var type = path == null ? null : datatype();
+        if (type == null) {
+            return back(start);
+        }
+        String constraint = null;
+        while (true) {
+            if (both("NOT", "NULL")) {
+                constraint = constraint == null ? "NOT NULL" : constraint;
+            } else if (keyword("DEFAULT") != null && expression() != null) {
+                constraint = constraint == null ? "DEFAULT" : constraint;
+            } else {
+                break;
+            }
+        }
+        if (path.size() > 1) {
+            throw new Abort(Kind.UNSUPPORTED, "ALTER TABLE ADD COLUMN " + String.join(".", path)
+                    + ": adding a nested field is not supported");
+        }
+        if (constraint != null) {
+            throw new Abort(Kind.UNSUPPORTED, "ALTER TABLE ADD COLUMN " + path.getFirst() + " " + constraint
+                    + ": an added column takes no " + constraint + " (it is nullable, and NULL in every row the "
+                    + "table holds)");
+        }
+        return new Statement.AlterTable.Add(new Statement.Definition(path.getFirst(), type, true), guarded);
+    }
+
+    /**
+     * {@code DROP [COLUMN] [IF EXISTS] name}.
+     */
+    private Statement.AlterTable.Action dropped() {
+        final var start = position;
+        if (keyword("DROP") == null) {
+            return null;
+        }
+        keyword("COLUMN");
+        final var guarded = both("IF", "EXISTS");
+        final var name = identifier();
+        return name == null ? back(start) : new Statement.AlterTable.Drop(name, guarded);
+    }
+
+    /**
+     * {@code RENAME TO name}: the table's new name.
+     */
+    private Statement.AlterTable.Action retitled() {
+        final var start = position;
+        if (!both("RENAME", "TO")) {
+            return null;
+        }
+        final var name = identifier();
+        return name == null ? back(start) : new Statement.AlterTable.RenameTable(name);
+    }
+
+    /**
+     * {@code RENAME [COLUMN] old TO name}.
+     */
+    private Statement.AlterTable.Action renamed() {
+        final var start = position;
+        if (keyword("RENAME") == null) {
+            return null;
+        }
+        keyword("COLUMN");
+        final var old = identifier();
+        if (old == null || keyword("TO") == null) {
+            return back(start);
+        }
+        final var name = identifier();
+        return name == null ? back(start) : new Statement.AlterTable.RenameColumn(old, name);
+    }
+
+    /**
+     * {@code SET TBLPROPERTIES ('key' = 'value', ...)}, Spark's clause, each key and value a string literal.
+     */
+    private Statement.AlterTable.Action properties() {
+        final var start = position;
+        if (!both("SET", "TBLPROPERTIES")) {
+            return null;
+        }
+        final var pairs = enclosed(() -> separated(() -> {
+            final var at = position;
+            final var key = property();
+            if (key == null || symbol("=") == null) {
+                return back(at);
+            }
+            final var value = property();
+            return value == null ? back(at) : List.of(key, value);
+        }, () -> symbol(",")));
+        if (pairs == null) {
+            return back(start);
+        }
+        final var properties = new LinkedHashMap<String, String>();
+        pairs.forEach(pair -> properties.put(pair.getFirst(), pair.getLast()));
+        return new Statement.AlterTable.Set(properties);
+    }
+
+    /**
+     * {@code UNSET TBLPROPERTIES [IF EXISTS] ('key', ...)}, Spark's clause.
+     */
+    private Statement.AlterTable.Action unset() {
+        final var start = position;
+        if (!both("UNSET", "TBLPROPERTIES")) {
+            return null;
+        }
+        final var guarded = both("IF", "EXISTS");
+        final var keys = enclosed(() -> separated(this::property, () -> symbol(",")));
+        return keys == null ? back(start) : new Statement.AlterTable.Unset(keys, guarded);
+    }
+
+    /**
+     * {@code ALTER [COLUMN] name ...}, refused once its name is read: a column's type, default and nullability do not
+     * change.
+     */
+    private Statement.AlterTable.Action changed() {
+        final var start = position;
+        if (keyword("ALTER") == null) {
+            return null;
+        }
+        keyword("COLUMN");
+        final var name = identifier();
+        if (name == null) {
+            return back(start);
+        }
+        throw new Abort(Kind.UNSUPPORTED, "ALTER TABLE ALTER COLUMN " + name + ": changing a column is not supported");
+    }
+
+    /**
+     * A {@code '...'} string literal's text, trimmed around it, for a table property.
+     */
+    private String property() {
+        return trimmed(() -> quoted('\''));
+    }
+
+    /**
+     * {@code COPY (query) TO 'file' [[WITH] (options)]}, or {@code COPY target TO ...} for a registered table or a
+     * path, as a DML target is written; or {@code COPY target [(columns)] FROM 'file' [[WITH] (options)]}.
+     */
+    private Statement copy() {
+        final var start = position;
+        if (keyword("COPY") == null) {
+            return null;
+        }
+        final var query = enclosed(this::query);
+        final var source = query == null ? target() : null;
+        final var columns = source == null ? null : names();
+        if (query == null && source == null) {
+            return back(start);
+        }
+        final var from = keyword("FROM") != null;
+        if (!from && (columns != null || keyword("TO") == null) || from && query != null) {
+            return back(start);
+        }
+        final var verb = from ? "COPY FROM" : "COPY TO";
+        final var file = named(trimmed(() -> quoted('\'')));
+        if (file == null) {
+            return back(start);
+        }
+        final var mark = position;
+        keyword("WITH");
+        final var options = enclosed(() -> separated(this::option, () -> symbol(",")));
+        if (options == null) {
+            position = mark;
+        }
+        final var map = new LinkedHashMap<String, Expression>();
+        for (final var option : options == null ? List.<Option>of() : options) {
+            if (map.putIfAbsent(option.name(), option.value()) != null) {
+                throw new Abort(verb + ": the option " + option.name() + " is given twice");
+            }
+        }
+        if (from) {
+            return new Statement.CopyFrom(source.name(), source.registered(), columns == null ? List.of() : columns,
+                    file, map);
+        }
+        return new Statement.CopyTo(query, source == null ? null : source.name(),
+                source != null && source.registered(), file, map);
+    }
+
+    /**
+     * {@code NAME [value]}: a COPY option, its name upper-cased, its value a literal, a parameter, a parenthesized
+     * list of words, a bare word, or TRUE when none is written.
+     */
+    private Option option() {
+        final var name = trimmed(this::word);
+        if (name == null) {
+            return null;
+        }
+        final var value = first(this::nothing, this::truth, this::numeric, this::string, this::parameter, this::words,
+                () -> {
+                    final var word = trimmed(this::word);
+                    return word == null ? null : new Expression.Literal(word);
+                });
+        return new Option(name.toUpperCase(Locale.ROOT), value == null ? new Expression.Literal(true) : value);
+    }
+
+    /**
+     * {@code (word, ...)}, a COPY option's list ({@code PARTITION_BY (a, b)}), as a {@code []} call of strings.
+     */
+    private Expression words() {
+        final List<String> words = enclosed(
+                () -> separated(() -> first(() -> trimmed(this::word), () -> symbol("*")), () -> symbol(",")));
+        return words == null ? null
+                : new Expression.Call("[]", words.stream().<Expression>map(Expression.Literal::new).toList(), false,
+                        null);
+    }
+
+    /**
+     * {@code BEGIN [TRANSACTION]}, {@code START TRANSACTION}, {@code COMMIT [TRANSACTION]}, {@code END [TRANSACTION]},
+     * {@code ROLLBACK [TRANSACTION]} or {@code ABORT}. None of the words is reserved.
+     */
+    private Statement transaction() {
+        if (both("START", "TRANSACTION")) {
+            return new Statement.Begin();
+        }
+        if (keyword("ABORT") != null) {
+            return new Statement.Rollback();
+        }
+        final Statement statement;
+        if (keyword("BEGIN") != null) {
+            statement = new Statement.Begin();
+        } else if (keyword("COMMIT") != null || keyword("END") != null) {
+            statement = new Statement.Commit();
+        } else if (keyword("ROLLBACK") != null) {
+            statement = new Statement.Rollback();
+        } else {
+            return null;
+        }
+        keyword("TRANSACTION");
+        return statement;
     }
 
     /**
@@ -574,16 +852,15 @@ final class Grammar {
         for (final var pair : equalities) {
             // Each pair is (target, source): one written the other way round names the source's qualifier first,
             // or the target's last.
-            final var swapped = Objects.equals(pair.left().qualifier(), named)
-                    || (Objects.equals(pair.right().qualifier(), target)
-                            && !Objects.equals(pair.left().qualifier(), target));
+            final var swapped = same(pair.left().qualifier(), named)
+                    || (same(pair.right().qualifier(), target) && !same(pair.left().qualifier(), target));
             keys.add(swapped ? pair.right().column() : pair.left().column());
             sourceKeys.add(swapped ? pair.left().column() : pair.right().column());
         }
         final var assignments = new ArrayList<Statement.Assignment>();
         for (final var setting : action.settings()) {
             final var qualifier = setting.column().qualifier();
-            if (qualifier != null && !qualifier.equals(target)) {
+            if (qualifier != null && !same(qualifier, target)) {
                 throw new Abort("MERGE sets " + qualifier + "." + setting.column().column()
                         + "; a SET column is a column of the target (" + target + ")");
             }
@@ -594,6 +871,14 @@ final class Grammar {
                 inserted != null, assignments, matched == null ? null : matched.condition(),
                 inserted == null ? List.of() : inserted.columns(), inserted == null ? null : inserted.values(),
                 target, named);
+    }
+
+    /**
+     * Whether {@code qualifier} names the table {@code name}, in any case, as the catalog folds table names; two nulls
+     * are the same.
+     */
+    private static boolean same(final String qualifier, final String name) {
+        return qualifier == null || name == null ? qualifier == name : qualifier.equalsIgnoreCase(name);
     }
 
     /**
@@ -986,7 +1271,9 @@ final class Grammar {
      * tree, and a {@code TABLESAMPLE} after it.
      */
     private Relation table() {
-        final var table = first(this::file, this::lateral, this::name, this::enclosure, this::derived, this::values,
+        tick();
+        final var table = first(this::file, this::lateral, this::function, this::name, this::enclosure, this::derived,
+                this::values,
                 () -> enclosed(this::relation));
         if (table == null) {
             return null;
@@ -1118,6 +1405,87 @@ final class Grammar {
         final var alias = suffix();
         return new Relation.Named(parts.getLast(), alias == null ? null : alias.name(), false,
                 alias == null ? List.of() : alias.columns());
+    }
+
+    /**
+     * {@code range(3)}: a table function, any name followed by {@code (}. Its positional arguments are expressions; a
+     * named option is {@code name = value} or {@code name := value}, tried first at each position, its name any word
+     * ({@code null}, {@code header}). An alias with column names may follow.
+     */
+    private Relation function() {
+        final var start = position;
+        final var name = identifier();
+        if (name == null || symbol("(") == null) {
+            return back(start);
+        }
+        final var arguments = new ArrayList<Expression>();
+        final var options = new LinkedHashMap<String, Expression>();
+        // Each value's text for the key: a literal or a list of them by its value, any other by its text.
+        final var texts = new ArrayList<String>();
+        final var named = new TreeMap<String, String>();
+        if (symbol(")") == null) {
+            do {
+                final var mark = position;
+                skip();
+                final var word = word();
+                final var option = word == null ? null : first(() -> symbol(":="), () -> symbol("="));
+                if (option == null) {
+                    position = mark;
+                }
+                skip();
+                final var at = position;
+                final var value = expression();
+                if (value == null) {
+                    return back(start);
+                }
+                final var written = keyed(value, text.substring(at, position));
+                if (option == null) {
+                    arguments.add(value);
+                    texts.add(written);
+                } else {
+                    final var lower = word.toLowerCase(Locale.ROOT);
+                    options.put(lower, value);
+                    named.put(lower, written);
+                }
+            } while (symbol(",") != null);
+            if (symbol(")") == null) {
+                return back(start);
+            }
+        }
+        named.forEach((option, written) -> texts.add(option + "=" + written));
+        final var lower = name.toLowerCase(Locale.ROOT);
+        final var key = "\u0001" + lower + "(" + String.join(", ", texts) + ")";
+        final var alias = suffix();
+        return new Relation.Call(lower, arguments, options, key, alias == null ? null : alias.name(),
+                alias == null ? List.of() : alias.columns());
+    }
+
+    /**
+     * {@code value} as a call's key writes it: a literal, or a list of literals, by its value; any other by
+     * {@code written}, its text, trimmed.
+     */
+    private static String keyed(final Expression value, final String written) {
+        final var literal = literal(value);
+        return literal != null ? literal : written.trim();
+    }
+
+    private static String literal(final Expression value) {
+        return switch (value) {
+            case Expression.Literal(String string) -> "'" + string.replace("'", "''") + "'";
+            case Expression.Literal(var other) -> String.valueOf(other);
+            case Expression.Call call when call.name().equals("[]") && call.window() == null -> {
+                final var texts = new ArrayList<String>();
+                for (final var element : call.arguments()) {
+                    final var text = literal(element);
+                    if (text == null) {
+                        yield null;
+                    }
+                    texts.add(text);
+                }
+                yield "[" + String.join(", ", texts) + "]";
+            }
+            default -> null;
+        };
     }
 
     /**
@@ -1581,8 +1949,16 @@ final class Grammar {
      * An expression, from {@code OR} down.
      */
     Expression expression() {
+        final var start = position;
+        final var known = expressions.get(start);
+        if (known != null) {
+            position = known.end();
+            return known.expression();
+        }
         final var operands = separated(this::conjunction, () -> keyword("OR"));
-        return operands == null ? null : fold(operands, Binary.Operator.OR);
+        final var expression = operands == null ? null : fold(operands, Binary.Operator.OR);
+        expressions.put(start, new Parsed(expression, position));
+        return expression;
     }
 
     private Expression conjunction() {
@@ -1712,8 +2088,9 @@ final class Grammar {
 
     /**
      * {@code x [NOT] LIKE p [ESCAPE e]}, {@code [NOT] ILIKE} and the operators {@code ~~}, {@code !~~}, {@code ~~*} and
-     * {@code !~~*}. ILIKE is LIKE of the lower case of both sides, and with ESCAPE the call is the function
-     * {@code LIKE_ESCAPE}, under NOT when negated, as in DuckDB.
+     * {@code !~~*}. ILIKE is LIKE of the lower case of both sides. With ESCAPE the call is the function
+     * {@code LIKE_ESCAPE}, or {@code ILIKE_ESCAPE} of the sides as written (which reads the escape before lowering,
+     * as PostgreSQL does), under NOT when negated, as in DuckDB.
      */
     private Expression like(final Expression left) {
         final var start = position;
@@ -1756,12 +2133,12 @@ final class Grammar {
                 position = mark;
             }
         }
-        final var value = caseless ? lower(left) : left;
-        final var written = caseless ? lower(pattern) : pattern;
         if (escape == null) {
-            return new Binary(value, negated ? Binary.Operator.UNLIKE : Binary.Operator.LIKE, written);
+            return new Binary(caseless ? lower(left) : left, negated ? Binary.Operator.UNLIKE : Binary.Operator.LIKE,
+                    caseless ? lower(pattern) : pattern);
         }
-        final var call = new Expression.Call("LIKE_ESCAPE", List.of(value, written, escape), false, null);
+        final var call = new Expression.Call(caseless ? "ILIKE_ESCAPE" : "LIKE_ESCAPE", List.of(left, pattern, escape),
+                false, null);
         return negated ? new Expression.Unary(Expression.Unary.Operator.NOT, call) : call;
     }
 
@@ -1790,7 +2167,10 @@ final class Grammar {
     }
 
     /**
-     * {@code x [NOT] BETWEEN lo AND hi}, rewritten as {@code x >= lo AND x <= hi}.
+     * {@code x [NOT] BETWEEN lo AND hi}: of a column, a literal or a parameter, rewritten as
+     * {@code x >= lo AND x <= hi} (or {@code x < lo OR x > hi}), which pruning reads; of anything else, the call
+     * {@code BETWEEN(x, lo, hi)} (or {@code NOT BETWEEN}), which reads x once, as a rewrite reading it twice would
+     * double the tree at every level of nesting.
      */
     private Expression between(final Expression left) {
         final var start = position;
@@ -1805,6 +2185,10 @@ final class Grammar {
         final var high = concat();
         if (high == null) {
             return back(start);
+        }
+        if (!(left instanceof Expression.Column || left instanceof Expression.Literal
+                || left instanceof Expression.Parameter)) {
+            return new Expression.Call(negated ? "NOT BETWEEN" : "BETWEEN", List.of(left, low, high), false, null);
         }
         return negated
                 ? new Binary(new Binary(left, Binary.Operator.LESS, low), Binary.Operator.OR,
@@ -2051,7 +2435,7 @@ final class Grammar {
      * {@code x::TYPE}, as many times as written: a CAST binding tighter than a sign, as in DuckDB and PostgreSQL.
      */
     private Expression casted() {
-        var operand = primary();
+        var operand = indexed();
         if (operand == null) {
             return null;
         }
@@ -2066,11 +2450,185 @@ final class Grammar {
         }
     }
 
+    /**
+     * A primary expression indexed as many times as written, left to right, as in DuckDB: {@code x[i]}, a call of
+     * the internal {@code [i]}; {@code x[a:b]} and {@code x[a:b:s]}, either bound and the step omitted, a call of
+     * {@code [:]} of the value, the bounds (an omitted one 0 or the greatest BIGINT), the step when written, and
+     * whether each bound was omitted; and {@code x.k}, a call of {@code .} of the value and the name, or of
+     * {@link Expression#ENCLOSED} when the value is written in parentheses, for its column's name. A slice's colons are two
+     * tokens, so {@code x[::2]} (a {@code ::}) is refused, as DuckDB refuses it, and {@code x[: :2]} reads.
+     */
+    private Expression indexed() {
+        var at = position;
+        while (at < text.length() && blank(text.charAt(at))) {
+            at++;
+        }
+        var enclosed = at < text.length() && text.charAt(at) == '(';
+        var operand = primary();
+        if (operand == null) {
+            return null;
+        }
+        while (true) {
+            final var mark = position;
+            final var index = index(operand);
+            if (index != null) {
+                operand = index;
+                enclosed = false;
+                continue;
+            }
+            position = mark;
+            // A number takes no member: `1.e` is the number 1. named e, as in DuckDB.
+            if (!(!enclosed && operand instanceof Expression.Literal(var value) && value instanceof Number)
+                    && symbol(".") != null) {
+                final var name = first(this::identifier, () -> trimmed(this::unquoted));
+                if (name != null) {
+                    operand = new Expression.Call(enclosed ? Expression.ENCLOSED : Expression.MEMBER, List.of(operand,
+                            new Expression.Literal(name)), false, null);
+                    enclosed = false;
+                    continue;
+                }
+            }
+            position = mark;
+            return operand;
+        }
+    }
+
+    // `[i]`, `[a:b]` or `[a:b:s]` after `operand`, or null.
+    private Expression index(final Expression operand) {
+        if (symbol("[") == null) {
+            return null;
+        }
+        final var begin = expression();
+        if (colon() == null) {
+            return begin != null && symbol("]") != null
+                    ? new Expression.Call(Expression.ELEMENT, List.of(operand, begin),
+                            false, null)
+                    : null;
+        }
+        final var end = expression();
+        // `[a:b:]` has no step.
+        final var step = colon() == null ? null : expression();
+        if (symbol("]") == null) {
+            return null;
+        }
+        final var arguments = new ArrayList<Expression>();
+        arguments.add(operand);
+        arguments.add(begin == null ? new Expression.Literal(0L) : begin);
+        arguments.add(end == null ? new Expression.Literal(Long.MAX_VALUE) : end);
+        if (step != null) {
+            arguments.add(step);
+        }
+        arguments.add(new Expression.Literal(begin == null));
+        arguments.add(new Expression.Literal(end == null));
+        return new Expression.Call(Expression.SLICE, arguments, false, null);
+    }
+
+    // A slice's `:`, never the first of a `::`.
+    private String colon() {
+        final var mark = position;
+        skip();
+        if (text.startsWith("::", position)) {
+            position = mark;
+            return null;
+        }
+        return symbol(":");
+    }
+
     private Expression primary() {
+        tick();
         // Neither `*` nor `t.*` is an expression (see item()): the column takes `t` and leaves `.*`.
-        return first(this::literal, this::parameter, this::extract, this::current, this::trim, this::substring,
+        return first(this::literal, this::bracketed, this::braced, this::mapped, this::parameter, this::extract,
+                this::current, this::trim, this::substring,
                 this::locate, this::call, this::branches, this::cast, this::exists, this::column, this::subquery,
                 this::parenthesized);
+    }
+
+    /**
+     * {@code [a, b, ...]}, a LIST: a call of the internal function {@code []} of the elements, a comma allowed after
+     * the last.
+     */
+    private Expression bracketed() {
+        final var start = position;
+        if (symbol("[") == null) {
+            return null;
+        }
+        final var elements = new ArrayList<Expression>();
+        while (symbol("]") == null) {
+            final var element = expression();
+            if (element == null) {
+                return back(start);
+            }
+            elements.add(element);
+            if (symbol(",") == null) {
+                if (symbol("]") == null) {
+                    return back(start);
+                }
+                break;
+            }
+        }
+        return new Expression.Call("[]", elements, false, null);
+    }
+
+    /**
+     * {@code {'k': v, ...}}, a STRUCT of one member at least, each key a string or a name: a call of the internal
+     * function {@code {}} of each key, as a string literal, and value in turn, a comma allowed after the last.
+     */
+    private Expression braced() {
+        final var start = position;
+        if (symbol("{") == null || symbol("}") != null) {
+            return back(start);
+        }
+        final var members = new ArrayList<Expression>();
+        while (true) {
+            var key = trimmed(() -> quoted('\''));
+            if (key == null) {
+                key = identifier();
+            }
+            final var value = key == null || symbol(":") == null ? null : expression();
+            if (value == null) {
+                return back(start);
+            }
+            members.add(new Expression.Literal(key));
+            members.add(value);
+            if (symbol(",") == null) {
+                if (symbol("}") == null) {
+                    return back(start);
+                }
+                break;
+            }
+            if (symbol("}") != null) {
+                break;
+            }
+        }
+        return new Expression.Call("{}", members, false, null);
+    }
+
+    /**
+     * {@code MAP {k: v, ...}}, a MAP, each key any expression: a call of the internal function {@code MAP {}} of each
+     * key and value in turn, a comma allowed after the last.
+     */
+    private Expression mapped() {
+        final var start = position;
+        if (keyword("MAP") == null || symbol("{") == null) {
+            return back(start);
+        }
+        final var entries = new ArrayList<Expression>();
+        while (symbol("}") == null) {
+            final var key = expression();
+            final var value = key == null || symbol(":") == null ? null : expression();
+            if (value == null) {
+                return back(start);
+            }
+            entries.add(key);
+            entries.add(value);
+            if (symbol(",") == null) {
+                if (symbol("}") == null) {
+                    return back(start);
+                }
+                break;
+            }
+        }
+        return new Expression.Call("MAP {}", entries, false, null);
     }
 
     /**
@@ -2365,12 +2923,12 @@ final class Grammar {
         }
         final var mark = position;
         final var distinct = keyword("DISTINCT") != null;
-        List<Expression> listed = null;
+        List<Argument> listed = null;
         // `COUNT(t.*)` counts rows, as `COUNT(*)`: either star is read as no argument.
         if (symbol("*") != null || star() != null) {
             listed = List.of();
         } else {
-            listed = separated(this::expression, () -> symbol(","));
+            listed = separated(this::argument, () -> symbol(","));
         }
         if (listed == null) {
             position = mark;
@@ -2390,17 +2948,69 @@ final class Grammar {
         final var filter = filter();
         final var window = over();
         final var ordering = orders == null ? List.<Statement.Order>of() : orders;
-        if (listed == null) {
-            return new Expression.Call(name, List.of(), false, filter, ordering, window);
+        final var upper = name.toUpperCase(Locale.ROOT);
+        if (upper.equals("STRUCT_PACK")) {
+            return packed(listed == null ? List.of() : listed);
         }
-        var arguments = listed;
-        if (!listed.isEmpty() && listed.getFirst() instanceof Expression.Column column && column.table() == null
-                && PARTED.contains(name.toUpperCase(Locale.ROOT))) {
-            final var replaced = new ArrayList<Expression>(listed);
+        // DuckDB's `list_value(...)` is the LIST literal, and `MAP()` the empty MAP literal.
+        final var internal = upper.equals("LIST_VALUE") ? "[]" : upper.equals("MAP") && listed == null ? "MAP {}"
+                : name;
+        if (listed == null) {
+            return new Expression.Call(internal, List.of(), false, filter, ordering, window);
+        }
+        // Another function's argument names are ignored, as in DuckDB.
+        var arguments = listed.stream().map(Argument::value).toList();
+        if (!arguments.isEmpty() && arguments.getFirst() instanceof Expression.Column column && column.table() == null
+                && PARTED.contains(upper)) {
+            final var replaced = new ArrayList<Expression>(arguments);
             replaced.set(0, new Expression.Literal(column.name()));
             arguments = replaced;
         }
-        return new Expression.Call(name, arguments, distinct, filter, ordering, window);
+        return new Expression.Call(internal, arguments, distinct, filter, ordering, window);
+    }
+
+    /**
+     * A call's argument: its value, and its name when written {@code name := value}, else null.
+     */
+    private record Argument(String name, Expression value) {
+    }
+
+    /**
+     * {@code name := value} or {@code value}; or null, with nothing read.
+     */
+    private Argument argument() {
+        final var start = position;
+        var name = identifier();
+        // A keyword names an argument too (`recursive := true`), as `:=` follows it.
+        skip();
+        if (name == null && position < text.length() && letter(text.charAt(position))) {
+            name = word();
+        }
+        if (name != null && symbol(":=") != null) {
+            final var value = expression();
+            return value == null ? back(start) : new Argument(name, value);
+        }
+        position = start;
+        final var value = expression();
+        return value == null ? null : new Argument(null, value);
+    }
+
+    /**
+     * DuckDB's {@code struct_pack(a := x, ...)}: the STRUCT literal {@code {'a': x, ...}}, each argument named.
+     */
+    private Expression packed(final List<Argument> arguments) {
+        if (arguments.isEmpty()) {
+            throw new Abort("Can't pack nothing into a struct");
+        }
+        final var members = new ArrayList<Expression>();
+        for (final var argument : arguments) {
+            if (argument.name() == null) {
+                throw new Abort("Need named argument for struct pack, e.g. STRUCT_PACK(a := b)");
+            }
+            members.add(new Expression.Literal(argument.name()));
+            members.add(argument.value());
+        }
+        return new Expression.Call("{}", members, false, null);
     }
 
     /**
@@ -2595,9 +3205,100 @@ final class Grammar {
     }
 
     /**
-     * A {@code CAST} type with its optional {@code (p[,s])}, the name as written.
+     * A {@code CAST} or column type as written: a scalar type ({@link #scalar}), {@code STRUCT(name type, ...)},
+     * {@code MAP(type, type)} or {@code LIST(type)}, nested, then any number of {@code []}, each a LIST of the type
+     * before it. A member name is written bare when it is a plain name, else in double quotes.
      */
     private String datatype() {
+        var type = structure();
+        if (type == null) {
+            type = mapping();
+        }
+        if (type == null) {
+            type = listing();
+        }
+        if (type == null) {
+            type = scalar();
+        }
+        if (type == null) {
+            return null;
+        }
+        while (true) {
+            final var mark = position;
+            if (symbol("[") == null || symbol("]") == null) {
+                position = mark;
+                return type;
+            }
+            type += "[]";
+        }
+    }
+
+    /**
+     * {@code STRUCT(name type, ...)}, one member at least.
+     */
+    private String structure() {
+        final var start = position;
+        if (keyword("STRUCT") == null || symbol("(") == null) {
+            position = start;
+            return null;
+        }
+        final var members = new ArrayList<String>();
+        do {
+            final var name = identifier();
+            final var type = name == null ? null : datatype();
+            if (type == null) {
+                position = start;
+                return null;
+            }
+            members.add((name.matches("[A-Za-z_][A-Za-z0-9_]*") ? name : "\"" + name.replace("\"", "\"\"") + "\"") + " "
+                    + type);
+        } while (symbol(",") != null);
+        if (symbol(")") == null) {
+            position = start;
+            return null;
+        }
+        return "STRUCT(" + String.join(", ", members) + ")";
+    }
+
+    /**
+     * {@code MAP(key, value)}.
+     */
+    private String mapping() {
+        final var start = position;
+        if (keyword("MAP") == null || symbol("(") == null) {
+            position = start;
+            return null;
+        }
+        final var key = datatype();
+        final var value = key == null || symbol(",") == null ? null : datatype();
+        if (value == null || symbol(")") == null) {
+            position = start;
+            return null;
+        }
+        return "MAP(" + key + ", " + value + ")";
+    }
+
+    /**
+     * {@code LIST(type)}, which is {@code type[]}.
+     */
+    private String listing() {
+        final var start = position;
+        if (keyword("LIST") == null || symbol("(") == null) {
+            position = start;
+            return null;
+        }
+        final var element = datatype();
+        if (element == null || symbol(")") == null) {
+            position = start;
+            return null;
+        }
+        return "LIST(" + element + ")";
+    }
+
+    /**
+     * A scalar type with its optional {@code (p[,s])}, the name as written.
+     */
+    private String scalar() {
         String name = null;
         for (final var type : TYPES) {
             name = keyword(type);
@@ -2880,10 +3581,10 @@ final class Grammar {
             return back(start);
         }
         skip();
+        // Precision counts the digits written, leading zeros included (0.000 is DECIMAL(4,3)), as DuckDB does.
         final var point = value.indexOf('.');
-        final var whole = value.substring(0, point).replaceFirst("^0+", "");
         final var scale = value.length() - point - 1;
-        final var precision = whole.length() + scale;
+        final var precision = point + scale;
         if (precision > 38) {
             return new Expression.Literal(Double.parseDouble(value));
         }
@@ -3043,7 +3744,7 @@ final class Grammar {
             position = at;
             return null;
         }
-        return name;
+        return named(name);
     }
 
     /**
@@ -3104,10 +3805,21 @@ final class Grammar {
      * A {@code '...'} or {@code "..."} path, trimmed, for a DML target.
      */
     private String path() {
-        return trimmed(() -> {
+        return named(trimmed(() -> {
             final var single = quoted('\'');
             return single != null ? single : quoted('"');
-        });
+        }));
+    }
+
+    /**
+     * {@code name}, a name a query writes (or null), refused when it holds a NUL: every name the planner makes for
+     * itself starts with one, so no query can write one of them. DuckDB and PostgreSQL refuse a NUL in a query too.
+     */
+    private static String named(final String name) {
+        if (name != null && name.indexOf('\0') >= 0) {
+            throw new Abort("A name cannot hold a NUL character");
+        }
+        return name;
     }
 
     /**
@@ -3162,7 +3874,8 @@ final class Grammar {
             return null;
         }
         final var after = at + word.length();
-        if (after < text.length() && wordy(text.charAt(after))) {
+        // A keyword ends where a name would: a Unicode letter, mark or number continues it into a name.
+        if (after < text.length() && Text.part(text.codePointAt(after))) {
             fail(after, "success not expected");
             position = start;
             return null;
@@ -3306,6 +4019,20 @@ final class Grammar {
         return null;
     }
 
+    /**
+     * Count one expression or table read: past the budget the parse ends INVALID, and the query's deadline is
+     * checked ({@link Deadline#tick}), so a parse under a deadline ends at it.
+     */
+    private void tick() {
+        work++;
+        if (work > budget) {
+            throw new Abort("SQL takes too much work to parse: more than " + budget + " expressions and tables read");
+        }
+        if (Deadline.tick() instanceof Err<Void, ErrorDetails>(var error)) {
+            throw new Stopped(error);
+        }
+    }
+
     private <T> T back(final int start) {
         position = start;
         return null;
@@ -3330,8 +4057,47 @@ final class Grammar {
 
         private static final long serialVersionUID = 1L;
 
+        private final Kind kind;
+
+        /**
+         * A parse error: INVALID.
+         */
         Abort(final String message) {
+            this(Kind.INVALID, message);
+        }
+
+        /**
+         * A form read and refused, of {@code kind}.
+         */
+        Abort(final Kind kind, final String message) {
             super(message, null, false, false);
+            this.kind = kind;
+        }
+
+        /**
+         * The failure's kind: INVALID for a parse error.
+         */
+        Kind kind() {
+            return kind;
+        }
+    }
+
+    /**
+     * The query's deadline passed, or the query was cancelled, during the parse: the parse ends with its details.
+     */
+    static final class Stopped extends RuntimeException {
+
+        private static final long serialVersionUID = 1L;
+
+        private final transient ErrorDetails details;
+
+        Stopped(final ErrorDetails details) {
+            super(details.message(), null, false, false);
+            this.details = details;
+        }
+
+        ErrorDetails details() {
+            return details;
         }
     }
 
@@ -3340,6 +4106,13 @@ final class Grammar {
      * parse that fails records another after it, which is the one reported.
      */
     private record Read(Relation.Join join, int end) {
+    }
+
+    /**
+     * An expression read at a position, or null for none, and the position after it; a failure it recorded is not
+     * kept, as for {@link Read}.
+     */
+    private record Parsed(Expression expression, int end) {
     }
 
     /**
@@ -3390,6 +4163,12 @@ final class Grammar {
      * One {@code LIMIT} or {@code FETCH} part: its count, null for none, and whether it is a percentage.
      */
     private record Count(Expression count, boolean percent) {
+    }
+
+    /**
+     * One COPY option: its upper-case name and its value.
+     */
+    private record Option(String name, Expression value) {
     }
 
     /**

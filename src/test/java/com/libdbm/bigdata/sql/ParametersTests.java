@@ -170,7 +170,7 @@ class ParametersTests {
             types.add((String) run("SELECT TYPEOF($1)", value).column(0).value(0));
         }
         assertEquals(List.of("INTEGER", "BIGINT", "DOUBLE", "VARCHAR", "BOOLEAN", "TIMESTAMP", "DECIMAL(4,3)",
-                "INTERVAL", "TIME", "BINARY", "\"NULL\""), types);
+                "INTERVAL", "TIME", "BLOB", "\"NULL\""), types);
         assertEquals(List.of(List.of(Duration.ofMinutes(62))), rows("SELECT ? AS t", Duration.ofMinutes(62)));
     }
 

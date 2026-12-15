@@ -9,6 +9,7 @@ import com.libdbm.bigdata.core.FloatColumn;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.ListColumn;
 import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
 import com.libdbm.bigdata.core.StringColumn;
 import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Counters;
@@ -24,6 +25,7 @@ import com.libdbm.bigdata.sql.EngineOptions;
 import com.libdbm.bigdata.sql.SQLEngine;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
+import com.libdbm.bigdata.storage.MemoryStorage;
 import com.libdbm.bigdata.storage.Storage;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -39,6 +41,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.IntStream;
@@ -553,6 +556,30 @@ class PruningTests {
             assertEquals(9, Counters.current().pruned.get() - before);
             assertEquals(100, batches.stream().mapToLong(Table::size).sum());
             assertEquals(900L, values(batches.getFirst(), "id").getFirst());
+        }
+    }
+
+    /**
+     * A list leaf's {@code null_count} counts null elements, not rows, so its statistics prune nothing: a group of
+     * {@code [null, 7]} and {@code [null]} holds two nulls in two rows, which read as all NULL, and was skipped.
+     */
+    @Test
+    void testAListLeafsStatisticsPruneNoGroup() {
+        final var list = Field.nested("l", DataType.LIST, List.of(Field.of("element", DataType.INT32, true)));
+        final var one = new HashMap<String, Object>(Map.of("id", 1L));
+        one.put("l", Arrays.asList(null, 7));
+        final var two = new HashMap<String, Object>(Map.of("id", 2L));
+        two.put("l", Arrays.asList((Object) null));
+        final var table = ok(Table.rows("t", List.of(one, two), new Schema(List.of(Field.of("id", DataType.INT64,
+                false), list))));
+        final var storage = new MemoryStorage();
+        final var location = ok(Location.parse("mem://pruning/lists.parquet"));
+        ok(new ParquetWriter(ParquetOptions.defaults()).write(storage, location, table));
+        final var options = ScanOptions.builder().filter(RowFilter.compare("l.list.element", FilterOp.EQ, 7)).build();
+        final var reader = new ParquetReader(ParquetOptions.defaults());
+        assertEquals(2, ok(reader.read(storage, location, options)).size());
+        try (var batches = reader.batches(storage, location, 1, options)) {
+            assertEquals(2, batches.mapToInt(batch -> ok(batch).size()).sum());
         }
     }
 }

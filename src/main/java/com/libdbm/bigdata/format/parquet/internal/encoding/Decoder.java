@@ -37,6 +37,8 @@ public final class Decoder {
     private final int widthOfDefinitions;
     private final int widthOfRepetitions;
     private final boolean tolerant;
+    // The bytes a dictionary may take once decoded, or null for no limit (ParquetOptions.page).
+    private final Long limit;
     private Dictionary dictionary;
 
     /**
@@ -56,6 +58,23 @@ public final class Decoder {
      */
     public Decoder(final ParquetType type, final SchemaElement schema, final int definition, final int repetition,
             final boolean tolerant) {
+        this(type, schema, definition, repetition, tolerant, null);
+    }
+
+    /**
+     * A decoder for a column of {@code type} whose dictionary may take at most {@code limit} bytes once decoded.
+     *
+     * @param type       the physical type
+     * @param schema     the column's element, for the type length and the text annotation; may be null
+     * @param definition the column's maximum definition level
+     * @param repetition the column's maximum repetition level
+     * @param tolerant   whether a page that holds fewer values than it declares is read best-effort, padded with
+     *                   nulls, rather than CORRUPT
+     * @param limit      the bytes a dictionary may take once decoded, or null for no limit
+     */
+    public Decoder(final ParquetType type, final SchemaElement schema, final int definition, final int repetition,
+            final boolean tolerant, final Long limit) {
+        this.limit = limit;
         this.type = type;
         this.schema = schema;
         this.definition = definition;
@@ -116,6 +135,16 @@ public final class Decoder {
      * @param count the number of values
      */
     public void dictionary(final byte[] data, final int count) {
+        // A BYTE_ARRAY that is not text decodes each entry to an array of its own (its header, its slot in the list and
+        // its bytes), so it is charged before any is made, since a page of empty entries is millions of arrays. Text
+        // needs no charge: the text path holds its entries as offsets into the page.
+        if (limit != null && type == ParquetType.BYTE_ARRAY && !Plain.text(schema)) {
+            final var bytes = 24L * count + data.length - 4L * count;
+            if (bytes > limit) {
+                throw new Malformed(new ErrorDetails(Kind.LIMIT, "Parquet dictionary of " + count
+                        + " entries exceeds maxPageBytes=" + limit + " once decoded; raise ParquetOptions.page"));
+            }
+        }
         dictionary = new Dictionary(type, schema, data, 0, data.length, count);
     }
 

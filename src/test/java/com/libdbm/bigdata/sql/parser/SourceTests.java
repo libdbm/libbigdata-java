@@ -102,6 +102,44 @@ class SourceTests {
         assertEquals("SQL nesting too deep: 300 levels", Source.prepare(sql).error().message());
     }
 
+    /**
+     * A column named {@code end} closes no level: 300 parentheses each holding {@code t.end} are 300 levels.
+     */
+    @Test
+    void testAColumnNamedEndClosesNoLevel() {
+        final var sql = "SELECT " + "(t.end + ".repeat(300) + "1" + ")".repeat(300) + " FROM t";
+        assertEquals("SQL nesting too deep: 300 levels", Source.prepare(sql).error().message());
+    }
+
+    /**
+     * END closes a CASE only: a bare {@code end} inside parentheses, as a column of no table, closes none of them.
+     */
+    @Test
+    void testEndClosesOnlyACase() {
+        final var sql = "SELECT " + "(end + ".repeat(300) + "1" + ")".repeat(300) + " FROM t";
+        assertEquals("SQL nesting too deep: 300 levels", Source.prepare(sql).error().message());
+    }
+
+    /**
+     * A CASE whose condition reads {@code t.end} still counts once: 300 nested are 300 levels.
+     */
+    @Test
+    void testACaseReadingAColumnNamedEndCountsOnce() {
+        final var sql = "SELECT " + "CASE WHEN t.end THEN ".repeat(300) + "1" + " END".repeat(300) + " FROM t";
+        assertEquals("SQL nesting too deep: 300 levels", Source.prepare(sql).error().message());
+    }
+
+    /**
+     * CASE inside parentheses inside CASE, to the limit, passes, and closes back to no depth.
+     */
+    @Test
+    void testMixedNestingAtTheLimitPasses() {
+        final var level = "(CASE WHEN a THEN ";
+        final var sql = "SELECT " + level.repeat(128) + "1" + " END)".repeat(128) + " FROM t";
+        assertTrue(Source.prepare(sql).ok());
+        assertTrue(Source.prepare(sql + " WHERE " + sql.substring(7)).ok());
+    }
+
     @Test
     void testAWordOnlyCountsWhole() {
         // CASES, ENDS and a_case are words of their own, not CASE or END.

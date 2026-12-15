@@ -10,7 +10,9 @@ import com.libdbm.bigdata.format.delta.DeltaLog.Add;
 import com.libdbm.bigdata.scan.internal.Changes;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Stream;
 
@@ -25,6 +27,7 @@ public final class Run implements Changes.Adapter<Add> {
     private final Commits commits;
     private final DeltaLog.Snapshot snapshot;
     private final Schema physical;
+    private final Schema mapped;
     private final boolean marks;
     private final boolean checks;
     private final Function<Add, Changes.Decision> decider;
@@ -32,6 +35,7 @@ public final class Run implements Changes.Adapter<Add> {
     private final Parts parts;
     private final Vectors.Pack pack;
     private final List<Action> actions = new ArrayList<>();
+    private final Set<String> read = new LinkedHashSet<>();
     private boolean marked;
 
     /**
@@ -41,6 +45,8 @@ public final class Run implements Changes.Adapter<Add> {
      * @param log      the table's log
      * @param snapshot the snapshot the statement reads
      * @param physical the log's schema
+     * @param mapped   the same schema as the data files are written ({@link Commits#written}), null for a table that
+     *                 does not map its columns by name
      * @param written  the files the run writes, relative to the root: its deletion vectors as they are written, and
      *                 its data files once the caller adds {@link #written}
      * @param marks    whether matched rows go into deletion vectors, rather than their files being rewritten
@@ -49,17 +55,20 @@ public final class Run implements Changes.Adapter<Add> {
      * @param decider  whether a file can be passed over, has every row matching, or must be read
      */
     public Run(final Commits commits, final DeltaLog log, final DeltaLog.Snapshot snapshot, final Schema physical,
-            final List<String> written, final boolean marks, final boolean checks,
+            final Schema mapped, final List<String> written, final boolean marks, final boolean checks,
             final Function<Add, Changes.Decision> decider) {
         this.commits = commits;
         this.snapshot = snapshot;
         this.physical = physical;
+        this.mapped = mapped;
         this.marks = marks;
         this.checks = checks;
         this.decider = decider;
         final var version = Malformed.unwrap(log.versions()).getLast() + 1;
         this.parts = new Parts(commits.storage(), commits.root(), commits.options().parquet(),
-                snapshot.metadata().partitions(), version, now, commits.options().maxPartitions());
+                mapped == null ? snapshot.metadata().partitions() : Files.written(snapshot.metadata().partitions(),
+                        physical, mapped),
+                version, now, commits.options().maxPartitions());
         this.pack = commits.pack(written);
     }
 
@@ -75,12 +84,25 @@ public final class Run implements Changes.Adapter<Add> {
 
     @Override
     public Changes.Decision decide(final Add add) {
-        return decider.apply(add);
+        final var decision = decider.apply(add);
+        if (decision != Changes.Decision.PASS) {
+            read.add(add.path());
+        }
+        return decision;
+    }
+
+    /**
+     * The paths of the files the run read or decided by their partition values: those it did not pass over.
+     *
+     * @return the paths
+     */
+    public Set<String> read() {
+        return read;
     }
 
     @Override
     public Stream<Live> live(final Add add) {
-        return commits.live(add, physical, commits.deleted(add));
+        return commits.live(add, physical, mapped, commits.deleted(add));
     }
 
     @Override
@@ -100,7 +122,9 @@ public final class Run implements Changes.Adapter<Add> {
     @Override
     public void write(final Stream<Table> rows) {
         final var stored = rows.map(table -> Parts.stored(table, physical));
-        actions.addAll(parts.write(checks ? stored.map(table -> commits.checked(snapshot, table)) : stored));
+        final var checked = checks ? stored.map(table -> commits.checked(snapshot, table)) : stored;
+        actions.addAll(parts.write(mapped == null ? checked : checked.map(table -> Files.written(table, physical,
+                mapped))));
     }
 
     /**

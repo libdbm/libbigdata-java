@@ -69,7 +69,7 @@ class CancelTests {
     }
 
     /**
-     * A sort that spills, cancelled while it runs, ends with TIMEOUT; a dispose then removes the spill session.
+     * A sort that spills, cancelled while it runs, ends with CANCELLED; a dispose then removes the spill session.
      */
     @Test
     void testACancelledSpillingSortEndsAndDisposeRemovesTheSession() throws Exception {
@@ -77,7 +77,7 @@ class CancelTests {
         final var running = CompletableFuture.supplyAsync(() -> engine.execute("SELECT v FROM b ORDER BY v"));
         spilling();
         engine.cancel();
-        failsWith(running.get(10, TimeUnit.SECONDS), Kind.TIMEOUT, "Query was cancelled");
+        failsWith(running.get(10, TimeUnit.SECONDS), Kind.CANCELLED, "Query was cancelled");
         ok(engine.dispose(Duration.ofMillis(500)));
         assertEquals(0, sessions());
     }
@@ -93,7 +93,7 @@ class CancelTests {
             final var first = CompletableFuture.supplyAsync(iterator::next);
             spilling();
             engine.cancel();
-            failsWith(first.get(10, TimeUnit.SECONDS), Kind.TIMEOUT, "Query was cancelled");
+            failsWith(first.get(10, TimeUnit.SECONDS), Kind.CANCELLED, "Query was cancelled");
             assertFalse(iterator.hasNext());
         }
         ok(engine.dispose(Duration.ofMillis(500)));

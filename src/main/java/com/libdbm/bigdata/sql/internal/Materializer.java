@@ -1,10 +1,15 @@
 package com.libdbm.bigdata.sql.internal;
 
 import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Ok;
 import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.Schema;
 import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Limits;
 import com.libdbm.bigdata.core.internal.Malformed;
+import com.libdbm.bigdata.core.internal.Profile;
+import com.libdbm.bigdata.scan.Scan;
 import com.libdbm.bigdata.sql.EngineOptions;
 import com.libdbm.bigdata.sql.internal.expression.Functions;
 import com.libdbm.bigdata.sql.internal.logical.LogicalPlan;
@@ -12,23 +17,38 @@ import com.libdbm.bigdata.sql.internal.planner.Constants;
 import com.libdbm.bigdata.sql.internal.planner.LogicalPlanBuilder;
 import com.libdbm.bigdata.sql.internal.planner.Pushdown;
 import com.libdbm.bigdata.sql.internal.planner.QueryPlanner;
+import com.libdbm.bigdata.sql.internal.spill.Codec;
+import com.libdbm.bigdata.sql.internal.spill.Rows;
+import com.libdbm.bigdata.sql.internal.spill.Session;
 import com.libdbm.bigdata.sql.parser.Expression;
 import com.libdbm.bigdata.sql.parser.Relation;
 import com.libdbm.bigdata.sql.parser.Statement;
 import com.libdbm.bigdata.storage.Location;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
+import java.util.Spliterator;
+import java.util.Spliterators;
 import java.util.function.Function;
+import java.util.function.Supplier;
+import java.util.stream.Stream;
+import java.util.stream.StreamSupport;
 
 /**
  * Runs one query, its CTEs and the views it reads planned as derived tables where they are read. One instance serves
@@ -43,8 +63,15 @@ import java.util.function.Function;
  */
 public final class Materializer {
 
+    // The phase a TIMEOUT names while a statement is prepared and planned, its constants and shared CTEs run included.
+    private static final String PLANNING = "while planning";
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(Materializer.class);
+
     private final Catalog catalog;
     private final EngineOptions options;
+    // The rows of the definitions read more than once, held while spilling is on, released when the statement ends.
+    private final List<Rows> spooled = new ArrayList<>();
 
     /**
      * A materializer for one statement.
@@ -221,7 +248,7 @@ public final class Materializer {
      */
     public Result<Void, ErrorDetails> check(final Statement.CreateView definition) {
         final var scope = catalog.copy();
-        return prepare(scope, definition.ctes(), definition.select(), true)
+        return prepare(scope, definition.ctes(), definition.select(), true, false)
                 .then(prepared -> new LogicalPlanBuilder(scope, prepared.shared(), prepared.constants())
                         .view(definition.name(), definition))
                 .then(new QueryPlanner(scope, options)::lower).then(_ -> Result.ok(null));
@@ -256,10 +283,15 @@ public final class Materializer {
     public Result<Table, ErrorDetails> run(final List<Statement.CTE> ctes, final Statement.Select select,
             final Long rows, final Long bytes) {
         final var scope = catalog.copy();
-        final var value = Malformed.unwrap(prepare(scope, ctes, select, false));
-        return plan(scope, ctes, select, value).then(plan -> gather(plan, "result",
-                Limits.tighter(rows, value.rows()), Limits.tighter(bytes, value.bytes()), "query result"))
-                .then(Kernels::number);
+        try {
+            final var value = Malformed
+                    .unwrap(Deadline.during(PLANNING, () -> prepare(scope, ctes, select, false, true)));
+            return Deadline.during(PLANNING, () -> plan(scope, ctes, select, value)).then(plan -> gather(plan,
+                    "result", Limits.tighter(rows, value.rows()), Limits.tighter(bytes, value.bytes()),
+                    "query result")).then(Kernels::number);
+        } finally {
+            release();
+        }
     }
 
     /**
@@ -270,12 +302,24 @@ public final class Materializer {
      * @param ctes   the WITH tables, empty for none
      * @param select the query
      * @return the open operators, read and closed under the spill session and budget in force, which the caller
-     * closes, or an Err as {@link #run} gives
+     * closes, releasing the definitions held for it, or an Err as {@link #run} gives
      */
     public Result<Cursor, ErrorDetails> open(final List<Statement.CTE> ctes, final Statement.Select select) {
         final var scope = catalog.copy();
-        return prepare(scope, ctes, select, false)
-                .then(prepared -> plan(scope, ctes, select, prepared)).map(Cursor::open);
+        final Result<PhysicalPlan, ErrorDetails> planned;
+        try {
+            planned = Deadline.during(PLANNING, () -> prepare(scope, ctes, select, false, true)
+                    .then(prepared -> plan(scope, ctes, select, prepared)));
+        } catch (final RuntimeException error) {
+            release();
+            throw error;
+        }
+        if (!(planned instanceof Ok<PhysicalPlan, ErrorDetails>(var plan))) {
+            release();
+            return planned.cast();
+        }
+        final var cursor = Cursor.open(plan);
+        return Result.ok(spooled.isEmpty() ? cursor : new Cursor(cursor.scope(), new Releasing(cursor.operator())));
     }
 
     /**
@@ -289,9 +333,140 @@ public final class Materializer {
         final var ctes = query instanceof Statement.Query(var list, var _) ? list : List.<Statement.CTE>of();
         final var select = query instanceof Statement.Query(var _, var body) ? body : (Statement.Select) query;
         final var scope = catalog.copy();
-        return prepare(scope, ctes, select, false).then(prepared -> new LogicalPlanBuilder(scope, prepared.shared(),
-                prepared.constants()).plan(new Statement.Query(ctes, select)))
-                .then(new QueryPlanner(scope, options)::explain);
+        try {
+            // EXPLAIN reads no rows, so a definition is held as a table, as it shows.
+            return Deadline.during(PLANNING, () -> prepare(scope, ctes, select, false, false)
+                    .then(prepared -> new LogicalPlanBuilder(scope, prepared.shared(), prepared.constants())
+                            .plan(new Statement.Query(ctes, select)))
+                    .then(new QueryPlanner(scope, options)::explain));
+        } finally {
+            release();
+        }
+    }
+
+    /**
+     * Drop the rows held for the statement, and any spill run they went to. A failure is logged: the session's
+     * directory is removed with the execution, or by a later sweep.
+     */
+    private void release() {
+        final var released = Operator.release(spooled.stream()
+                .<Supplier<Result<Void, ErrorDetails>>>map(rows -> rows::release).toList());
+        spooled.clear();
+        if (!released.ok()) {
+            LOGGER.debug("Failed to release the rows of a definition read more than once: {}", released.error());
+        }
+    }
+
+    /**
+     * The operators of a stream, which release the rows held for its statement when closed.
+     */
+    private final class Releasing implements Operator {
+
+        private final Operator operator;
+
+        Releasing(final Operator operator) {
+            this.operator = operator;
+        }
+
+        @Override
+        public Schema schema() {
+            return operator.schema();
+        }
+
+        @Override
+        public Result<Optional<Batch>, ErrorDetails> next() {
+            return operator.next();
+        }
+
+        @Override
+        public void close() {
+            try {
+                operator.close();
+            } finally {
+                release();
+            }
+        }
+    }
+
+    /**
+     * The rows of {@code plan}, a definition read more than once, held in {@link Rows} under {@code session}: in
+     * memory within the partition budget and their reservation, spilled to one run past either. They are registered
+     * as a source each reference streams, and released when the statement ends.
+     */
+    private Result<Catalog.Source, ErrorDetails> spool(final PhysicalPlan plan, final String name,
+            final Session session) {
+        final var schema = Kernels.number(Table.empty(name, plan.schema())).value().schema();
+        final var rows = Rows.of(plan.schema(), session, options.partition());
+        spooled.add(rows);
+        try (var cursor = Cursor.open(plan)) {
+            while (true) {
+                final var next = Malformed.unwrap(cursor.next());
+                if (next.isEmpty()) {
+                    break;
+                }
+                Malformed.unwrap(rows.add(next.get()));
+            }
+        }
+        final var count = OptionalLong.of(rows.count());
+        final Scan scan = new Scan() {
+            @Override
+            public Result<Optional<Schema>, ErrorDetails> schema() {
+                return Result.ok(Optional.of(schema));
+            }
+
+            @Override
+            public Result<OptionalLong, ErrorDetails> rows() {
+                return Result.ok(count);
+            }
+
+            @Override
+            public Result<OptionalLong, ErrorDetails> count() {
+                return Result.ok(count);
+            }
+
+            @Override
+            public Stream<Result<Table, ErrorDetails>> batches(final int size, final List<String> projection,
+                    final RowFilter filter) {
+                final var opened = rows.read();
+                if (!(opened instanceof Ok<Codec.Reader, ErrorDetails>(var reader))) {
+                    return Stream.of(opened.cast());
+                }
+                // A pushed filter is advice: the plan filters above the scan.
+                final var iterator = new Iterator<Result<Table, ErrorDetails>>() {
+                    private Result<Table, ErrorDetails> pending;
+                    private boolean done;
+
+                    @Override
+                    public boolean hasNext() {
+                        if (pending == null && !done) {
+                            final var next = reader.next();
+                            if (!(next instanceof Ok<Optional<Batch>, ErrorDetails>(var batch))) {
+                                done = true;
+                                pending = next.cast();
+                            } else if (batch.isEmpty()) {
+                                done = true;
+                            } else {
+                                pending = Table.of(name, batch.get().columns(), schema);
+                            }
+                        }
+                        return pending != null;
+                    }
+
+                    @Override
+                    public Result<Table, ErrorDetails> next() {
+                        if (!hasNext()) {
+                            throw new NoSuchElementException();
+                        }
+                        final var value = pending;
+                        pending = null;
+                        return value;
+                    }
+                };
+                return StreamSupport.stream(Spliterators.spliteratorUnknownSize(iterator, Spliterator.ORDERED), false)
+                        .onClose(reader::close);
+            }
+        };
+        return Result.ok(new Catalog.Source(name, schema, () -> Result.ok(scan), count, _ -> Profile.NONE));
     }
 
     /**
@@ -312,15 +487,16 @@ public final class Materializer {
      *
      * <p>Each body is planned once: inlined at its one reference, or run here into a table its references scan, so
      * planning is linear in the references however the definitions nest. Such a table is an intermediate held in
-     * memory, bounded by the materialization caps as a MERGE source is; when {@code dry}, it is an empty table of
-     * the result's schema and nothing runs.
+     * memory, bounded by the materialization caps as a MERGE source is; when {@code spool} and spilling is on, its
+     * rows are instead reserved and spill past the budget ({@link #spool}), with no cap; when {@code dry}, it is an
+     * empty table of the result's schema and nothing runs.
      *
      * <p>Before any is planned, each uncorrelated scalar subquery and EXISTS of the statement and the views it reads
      * runs once ({@link Constants#run}): every later plan reads its value. When {@code dry} none runs, and each is
      * planned as a join.
      */
     private Result<Prepared, ErrorDetails> prepare(final Catalog scope, final List<Statement.CTE> ctes,
-            final Statement.Select select, final boolean dry) {
+            final Statement.Select select, final boolean dry, final boolean spool) {
         Malformed.unwrap(LogicalPlanBuilder.checked(ctes));
         final var reads = new Reads();
         reads.read(select, ctes);
@@ -333,6 +509,12 @@ public final class Materializer {
             }
             Malformed.unwrap(Sources.resolve(path, options).then(target -> Sources.register(scope, key, target,
                     Location.parse(path).value().stem(), options)));
+        }
+        // Each read_* call, keyed by its folded text, as a file is: two calls written alike share the table.
+        for (final var call : reads.calls.values()) {
+            if (scope.table(call.key()).isEmpty()) {
+                Malformed.unwrap(Calls.register(scope, call, options));
+            }
         }
         // Uncorrelated subqueries first: every later plan reads their values.
         var constants = Constants.NONE;
@@ -382,15 +564,23 @@ public final class Materializer {
                 return body.cast();
             }
         }
+        // With spilling on, the rows are reserved and spill past the budget, so no materialization cap applies.
+        final var session = spool && options.spills() ? Session.current().orElse(null) : null;
         for (final var read : held) {
             final var key = shared.remove(read.definition());
-            final var value = Malformed
+            final var plan = Malformed
                     .unwrap(new LogicalPlanBuilder(scope, shared, constants).read(read.name(), read.ctes())
-                            .map(plan -> QueryPlanner.narrowed(plan, needs.containsKey(key) ? needs.get(key) : null))
-                            .then(new QueryPlanner(scope, options)::lower)
-                            .then(plan -> gather(plan, read.name(), rows, bytes, "The result of " + read.name()
-                                    + ", read more than once,").then(Kernels::number)));
-            scope.register(key, value);
+                            .map(logical -> QueryPlanner.narrowed(logical,
+                                    needs.containsKey(key) ? needs.get(key) : null))
+                            .then(new QueryPlanner(scope, options)::lower));
+            if (session == null) {
+                scope.register(key, Malformed.unwrap(gather(plan, read.name(), rows, bytes, "The result of "
+                        + read.name() + ", read more than once,").then(Kernels::number)));
+            } else {
+                final var source = Malformed.unwrap(spool(plan, read.name(), session));
+                scope.register(key, Table.empty(read.name(), source.schema()));
+                scope.register(key, source);
+            }
             shared.put(read.definition(), key);
         }
         return Result.ok(new Prepared(reads.rows, reads.bytes, shared, constants));
@@ -416,6 +606,8 @@ public final class Materializer {
     private final class Reads {
 
         private final Set<String> files = new LinkedHashSet<>();
+        // The read_* calls, by key.
+        private final Map<String, Relation.Call> calls = new LinkedHashMap<>();
         // How many times each CTE or view (its definition, by identity) is read.
         private final Map<Object, Integer> uses = new IdentityHashMap<>();
         // Each CTE or view read, after those its body reads.
@@ -431,6 +623,7 @@ public final class Materializer {
         void read(final Statement.Select select, final List<Statement.CTE> ctes) {
             final var references = References.of(select);
             files.addAll(references.files());
+            references.calls().forEach(call -> calls.putIfAbsent(call.key(), call));
             for (final var name : references.reads()) {
                 final var key = name.toLowerCase(Locale.ROOT);
                 var index = -1;

@@ -256,7 +256,7 @@ class InteropTests {
         out.put("s", "string");
         out.put("bin", "binary");
         out.put("d", "date32[day]");
-        out.put("ts", "timestamp[us]");
+        out.put("ts", "timestamp[us, tz=UTC]");
         out.put("t", "time64[us]");
         out.put("dec", "decimal128(10, 2)");
         out.put("wide", "decimal256(40, 3)");
@@ -599,7 +599,7 @@ class InteropTests {
                 ok(new ArrowWriter(ArrowOptions.defaults()).write(LOCAL, Location.file(file), table));
             }
             assertEquals(List.of("date32[day] ['2020-01-01', '1969-12-31']",
-                    "['2020-01-01T10:30:05', '1969-12-31T23:59:59']"), python("""
+                    "['2020-01-01T10:30:05+00:00', '1969-12-31T23:59:59+00:00']"), python("""
                             import sys, pyarrow.ipc as ipc
                             t = ipc.open_file(sys.argv[1]).read_all()
                             print(t.schema.field("d").type, [str(v) for v in t.column("d").to_pylist()])

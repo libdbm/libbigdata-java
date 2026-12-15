@@ -265,6 +265,26 @@ class SpecTests {
                     + "\"transform\":\"identity\",\"name\":\"region\"}]}"), resolved.specs().getLast());
         }
 
+        /**
+         * Field ids never go backwards: a new spec takes ids above {@code last-partition-id} when a removed spec used
+         * ids above every remaining one, and a reused spec leaves {@code last-partition-id} where it was.
+         */
+        @Test
+        void testPartitionFieldIdsNeverGoBackwards() {
+            final var previous = json("{\"last-partition-id\":1005,\"partition-specs\":[{\"spec-id\":0,\"fields\":["
+                    + field("i", 1, 1000, "identity") + "]},{\"spec-id\":1,\"fields\":[" + field("d", 3, 1001,
+                            "day")
+                    + "]}]}");
+            final var resolved = Specs.resolve(previous, region, TABLE);
+            assertEquals(1006, resolved.fields().getFirst().id());
+            assertEquals(1006, resolved.last());
+            final var reused = Specs.resolve(previous, List.of(source("i", "i", 1, new Transform.Identity(),
+                    DataType.INT64)), TABLE);
+            assertEquals(0, reused.id());
+            assertEquals(1000, reused.fields().getFirst().id());
+            assertEquals(1005, reused.last());
+        }
+
         @Test
         void testASpecMatchesBySourceTransformAndNameInOrder() {
             final var previous = json("{\"partition-specs\":[{\"spec-id\":0,\"fields\":[" + field("region", 2, 1000,

@@ -167,6 +167,18 @@ class JoinTests {
         engine.close();
     }
 
+    /**
+     * Two FROM entries under one alias that both hold a column of one name are refused in DuckDB's words; two under
+     * one alias with different columns answer.
+     */
+    @Test
+    void testTwoFROMEntriesUnderOneAliasAreAmbiguous() {
+        ok(engine.register("t", ok(Table.rows("t", List.of(Map.of("x", 1L))))));
+        failsWith(engine.execute("SELECT * FROM t, t"), Kind.INVALID, "Ambiguous reference to table \"t\" (duplicate "
+                + "alias \"t\", explicitly alias one of the tables using \"AS my_alias\")");
+        assertEquals("[[1, 2]]", values(engine, "SELECT * FROM (SELECT 1 AS a) q, (SELECT 2 AS b) q").toString());
+    }
+
     // decimal join keys
 
     private void register(final String name, final List<Map<String, Object>> rows) {
@@ -524,8 +536,9 @@ class JoinTests {
                 "Ambiguous column \"id\" (qualify it, e.g. alias.id)");
         failsWith(engine.execute("SELECT * FROM t JOIN u ON t.s = u.id"), Kind.INVALID,
                 "Join key s (string) cannot match id (int64); CAST one side to the other's type");
-        // Without aliases a self-join repeats every qualified name.
-        failsWith(engine.execute("SELECT * FROM t JOIN t ON t.id = t.id"), Kind.INVALID, "Duplicate field name: t.a");
+        // Without aliases a self-join repeats every qualified name, refused in DuckDB's words.
+        failsWith(engine.execute("SELECT * FROM t JOIN t ON t.id = t.id"), Kind.INVALID,
+                "Ambiguous reference to table \"t\" (duplicate alias \"t\"");
         assertEquals(3, query("SELECT * FROM t x JOIN t y ON x.id = y.id").size());
     }
 

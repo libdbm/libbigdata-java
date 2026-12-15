@@ -10,7 +10,9 @@ import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.MemoryStorage;
 import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
@@ -461,5 +463,37 @@ class ReaderTests {
             assertThrows(NullPointerException.class, () -> READER.read(null));
             assertThrows(NullPointerException.class, () -> AvroOptions.builder().codec(null).build());
         }
+    }
+
+    /**
+     * A record of a field naming the next record twice, 31 deep: 2 KB of schema that expands to 2^30 columns. A
+     * table read refuses it before any column is built, in linear time.
+     */
+    @Test
+    @Tag("hostile")
+    @Timeout(value = 10, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void testASchemaExpandingPastTheColumnCapIsALimit() {
+        var schema = "{\"type\":\"record\",\"name\":\"L30\",\"fields\":[{\"name\":\"v\",\"type\":\"int\"}]}";
+        for (var i = 29; i >= 0; i--) {
+            schema = "{\"type\":\"record\",\"name\":\"L" + i + "\",\"fields\":[{\"name\":\"a\",\"type\":" + schema
+                    + "},{\"name\":\"b\",\"type\":\"L" + (i + 1) + "\"}]}";
+        }
+        final var storage = new MemoryStorage();
+        final var location = ok(Location.parse("mem://avro/wide.avro"));
+        ok(storage.publish(location, file(schema, "null", 0, new byte[0])));
+        failsWith(READER.read(storage, location, ScanOptions.defaults()), Kind.LIMIT,
+                "Avro schema expands to more than the 65536 fields a table read allows");
+        // A records read maps no columns; the schema's least value size is counted once a type.
+        assertEquals(List.of(), ok(READER.read(file(schema, "null", 0, new byte[0]))));
+    }
+
+    /**
+     * A fixed type of negative size is refused as the schema is read, with or without rows.
+     */
+    @Test
+    void testAFixedOfNegativeSizeIsCorrupt() {
+        final var schema = "{\"type\":\"record\",\"name\":\"r\",\"fields\":[{\"name\":\"f\",\"type\":"
+                + "{\"type\":\"fixed\",\"name\":\"n\",\"size\":-1}}]}";
+        failsWith(READER.read(file(schema, "null", 0, new byte[0])), Kind.CORRUPT, "Avro fixed n has size -1");
     }
 }

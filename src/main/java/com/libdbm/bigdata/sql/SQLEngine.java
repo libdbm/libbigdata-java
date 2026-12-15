@@ -15,10 +15,14 @@ import com.libdbm.bigdata.dataframe.DataFrame;
 import com.libdbm.bigdata.dataframe.internal.Views;
 import com.libdbm.bigdata.scan.Caches;
 import com.libdbm.bigdata.scan.ScanOptions;
+import com.libdbm.bigdata.scan.internal.Followed;
+import com.libdbm.bigdata.scan.internal.Pins;
+import com.libdbm.bigdata.sql.internal.Alter;
 import com.libdbm.bigdata.sql.internal.Batch;
 import com.libdbm.bigdata.sql.internal.Bindings;
 import com.libdbm.bigdata.sql.internal.Catalog;
 import com.libdbm.bigdata.sql.internal.Cleanup;
+import com.libdbm.bigdata.sql.internal.Copy;
 import com.libdbm.bigdata.sql.internal.Cursor;
 import com.libdbm.bigdata.sql.internal.DML;
 import com.libdbm.bigdata.sql.internal.Deadline;
@@ -29,14 +33,16 @@ import com.libdbm.bigdata.sql.internal.Runner;
 import com.libdbm.bigdata.sql.internal.Sources;
 import com.libdbm.bigdata.sql.internal.Started;
 import com.libdbm.bigdata.sql.internal.Worker;
+import com.libdbm.bigdata.sql.internal.planner.Bodies;
 import com.libdbm.bigdata.sql.internal.planner.Converter;
 import com.libdbm.bigdata.sql.internal.planner.LogicalPlanBuilder;
 import com.libdbm.bigdata.sql.internal.planner.QueryPlanner;
-import com.libdbm.bigdata.sql.internal.spill.Session;
 import com.libdbm.bigdata.sql.internal.spill.SpillBudget;
 import com.libdbm.bigdata.sql.parser.SQLParser;
 import com.libdbm.bigdata.sql.parser.Statement;
 import com.libdbm.bigdata.storage.Location;
+import com.libdbm.bigdata.storage.Resolution;
+import com.libdbm.bigdata.storage.TransactionLog;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -52,6 +58,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.Spliterator;
 import java.util.Spliterators;
+import java.util.UUID;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
@@ -72,7 +79,7 @@ import java.util.stream.StreamSupport;
  * <p>SQL is untrusted input, so every failure is an Err, none thrown: {@link Kind#INVALID} for SQL that does not
  * parse or type-check, {@link Kind#UNSUPPORTED} for SQL the engine does not implement, {@link Kind#MISSING} for an
  * unknown table, {@link Kind#DENIED} for a write on a read-only engine or a path outside the sandbox,
- * {@link Kind#LIMIT} past a cap, {@link Kind#TIMEOUT} past a deadline, and the writer's kinds for UPDATE, DELETE,
+ * {@link Kind#LIMIT} past a cap, {@link Kind#TIMEOUT} past a deadline, {@link Kind#CANCELLED} after {@link #cancel}, and the writer's kinds for UPDATE, DELETE,
  * INSERT and MERGE. Only using a disposed engine throws.
  *
  * <p>UPDATE, DELETE, INSERT and MERGE write through the {@code scan.Mutations} of the format that holds their target
@@ -113,15 +120,20 @@ public final class SQLEngine implements AutoCloseable {
 
     private final EngineOptions options;
     private final Catalog catalog = new Catalog();
-    private final SQLParser parser = new SQLParser();
+    private final SQLParser parser;
     // A fair lock, so queries run in the order they arrive.
     private final ReentrantLock lock = new ReentrantLock(true);
     // The budget every blocking operator of the engine's queries shares, or null for none.
     private final MemoryManager memory;
     // The engine's spill directory and the budget of its spill files.
-    private final Session session;
+    // The spill session: a public Session of this package shares its simple name.
+    private final com.libdbm.bigdata.sql.internal.spill.Session spill;
     // The session and, while spilling is on, the budget every query and stream of the engine runs under.
     private final Runner.Scope scope;
+    // Finishes or undoes what a stopped engine left in the transaction log; null without a log.
+    private final Recovery recovery;
+    // The pass started when the engine opened, which dispose waits for; null for none.
+    private final Thread recovering;
     private final Object idle = new Object();
     // True for the engine of shared(), which lasts as long as the process.
     private final boolean shared;
@@ -129,18 +141,26 @@ public final class SQLEngine implements AutoCloseable {
     private final Set<Deadline> running = ConcurrentHashMap.newKeySet();
     // The streams read but not closed, which cancel() closes: weakly, so a stream dropped unclosed is still collected.
     private final Set<Batches> streams = Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
+    // The sessions open, which dispose closes.
+    private final Set<Session> sessions = ConcurrentHashMap.newKeySet();
     private int active;
     private volatile boolean disposed;
 
-    private SQLEngine(final EngineOptions options, final Session session, final boolean shared) {
+    private SQLEngine(final EngineOptions options, final com.libdbm.bigdata.sql.internal.spill.Session spill,
+            final boolean shared) {
         // What formats keep for this engine's later queries (an Iceberg table's metadata and manifests); another
         // engine starts empty.
         this.options = options.toBuilder().context(options.context().with(new Caches())).build();
-        this.session = session;
+        this.parser = new SQLParser(this.options.work());
+        this.spill = spill;
         this.shared = shared;
         final var budget = options.budget();
         this.memory = budget == null ? null : new MemoryManager(budget, options.strict());
-        this.scope = new Runner.Scope(session, options.spills() ? memory : null, false);
+        this.scope = new Runner.Scope(spill, options.spills() ? memory : null, false);
+        final var log = options.transactions();
+        this.recovery = log == null ? null : new Recovery(log, this.options);
+        this.recovering = log == null || options.readOnly() ? null : Thread.ofVirtual().name("transaction-recovery")
+                .start(recovery::pass);
     }
 
     /**
@@ -169,11 +189,14 @@ public final class SQLEngine implements AutoCloseable {
 
     private static Result<SQLEngine, ErrorDetails> open(final EngineOptions options, final boolean shared) {
         Objects.requireNonNull(options, "options");
-        final var base = options.directory() != null ? options.directory() : Session.base();
+        final var base = options.directory() != null ? options.directory()
+                : com.libdbm.bigdata.sql.internal.spill.Session.base();
         final var disk = options.disk();
-        final var session = Malformed.unwrap(Session.open(base, new SpillBudget(disk == null ? Long.MAX_VALUE : disk)));
-        session.sweeper();
-        return Result.ok(new SQLEngine(options, session, shared));
+        final var spill = Malformed.unwrap(
+                com.libdbm.bigdata.sql.internal.spill.Session.open(base, new SpillBudget(disk == null ? Long.MAX_VALUE
+                        : disk)));
+        spill.sweeper();
+        return Result.ok(new SQLEngine(options, spill, shared));
     }
 
     /**
@@ -194,6 +217,27 @@ public final class SQLEngine implements AutoCloseable {
     private static Result<Table, ErrorDetails> status(final String message) {
         return StringColumn.of("result", List.of(message), false).then(column -> Table.of("result",
                 List.of(column), new Schema(List.of(Field.of("result", DataType.STRING, false)))));
+    }
+
+    /**
+     * A session of this engine, which alone runs {@code BEGIN}, {@code COMMIT} and {@code ROLLBACK}. Close it when
+     * done; {@link #dispose} closes it, rolling back its open transaction. Throws {@link IllegalStateException} once
+     * the engine is disposed.
+     *
+     * @return the session
+     */
+    public Session session() {
+        check();
+        final var made = new Session(this);
+        sessions.add(made);
+        return made;
+    }
+
+    /**
+     * Forget {@code session}, which is closed.
+     */
+    void closed(final Session session) {
+        sessions.remove(session);
     }
 
     /**
@@ -269,17 +313,251 @@ public final class SQLEngine implements AutoCloseable {
         Objects.requireNonNull(parameters, "parameters");
         Objects.requireNonNull(caps, "caps");
         final var values = Collections.unmodifiableList(new ArrayList<>(parameters));
+        return perform(deadline(timeout), () -> run(sql, values, caps));
+    }
+
+    /**
+     * A deadline of {@code timeout} from now, or of the options' timeout for null.
+     */
+    Deadline deadline(final Duration timeout) {
+        return new Deadline(timeout != null ? timeout : options.timeout());
+    }
+
+    /**
+     * Parse {@code sql} under {@code deadline}, on a thread of its own, without waiting for the statement in flight:
+     * the first step of a session's statement. Throws {@link IllegalStateException} once the engine is disposed.
+     */
+    Result<Statement, ErrorDetails> parse(final String sql, final Deadline deadline) {
+        Objects.requireNonNull(sql, "sql");
         if (!enter()) {
             throw new IllegalStateException(DISPOSED);
         }
         final var worker = new Worker("sql-engine");
-        final var deadline = new Deadline(timeout != null ? timeout : options.timeout());
         running.add(deadline);
         try {
-            return deep(worker, deadline, locked -> Runner.report(() -> deadline.run(() -> serialized(locked, () -> {
-                final var at = options.clock().instant();
-                return scoped(at, () -> run(sql, values, caps));
-            }))), null);
+            return deep(worker, deadline, locked -> {
+                locked.run();
+                return Runner.report(() -> deadline.run(() -> Deadline.during("while parsing", () -> parser.parse(
+                        sql))));
+            }, null);
+        } finally {
+            running.remove(deadline);
+            worker.end();
+            leave();
+        }
+    }
+
+    /**
+     * Run {@code statement}, parsed, with {@code parameters}, under {@code deadline}, against {@code catalog} (null for the
+     * engine's), as {@link #execute} runs a statement: a session's statement.
+     */
+    Result<Table, ErrorDetails> execute(final Catalog catalog, final Statement statement, final List<?> parameters,
+            final ScanOptions caps, final Deadline deadline) {
+        final var values = Collections.unmodifiableList(new ArrayList<>(parameters));
+        final var against = catalog != null ? catalog : this.catalog;
+        return perform(deadline, () -> bound(against, statement, values, caps));
+    }
+
+    /**
+     * The catalog of a transaction: an overlay of the engine's.
+     */
+    Catalog overlay() {
+        return catalog.overlay();
+    }
+
+    /**
+     * The log a session's transaction that writes a lake table commits through.
+     *
+     * @return the log, or null for none
+     */
+    TransactionLog transactions() {
+        return options.transactions();
+    }
+
+    /**
+     * The writes in the transaction log a statement's reads follow, listed at its first read of a lake table.
+     *
+     * @return them, or null on an engine with no log
+     */
+    private Followed followed() {
+        final var log = options.transactions();
+        return log == null ? null : new Followed(log);
+    }
+
+    /**
+     * Waits for the recovery pass started when the engine opened, if any.
+     *
+     * @throws InterruptedException when interrupted
+     */
+    void opened() throws InterruptedException {
+        if (recovering != null) {
+            recovering.join();
+        }
+    }
+
+    /**
+     * What finishes or undoes the transactions the log holds.
+     *
+     * @return the recovery, or null without a log
+     */
+    Recovery recovery() {
+        return recovery;
+    }
+
+    /**
+     * Finish or undo each transaction the engine's log holds that is not finished: a committed one is rolled forward,
+     * one undecided past its lease is aborted, and an aborted one is undone. One undecided within its lease is left
+     * alone: it may still be preparing. A transaction that cannot be recovered now is logged and left for the next
+     * pass. An engine with a log runs a pass when it opens, in the background, and before each commit that writes a
+     * lake table.
+     *
+     * @return Ok, also when the engine has no log or is read-only, which recover nothing, or the failure reading the
+     * log
+     */
+    public Result<Void, ErrorDetails> recover() {
+        check();
+        if (recovery == null || options.readOnly()) {
+            return Result.ok(null);
+        }
+        return recovery.pass();
+    }
+
+    /**
+     * Resolve the table {@code key} (its location, as the record names it) that a commit made outside the transaction
+     * log blocked in the committed transaction {@code id}: records {@code resolution} in the log, the first resolution
+     * recorded holding, and carries it out now. {@link Resolution#COMMIT} writes the transaction's change at the
+     * table's next version, over the outside commit, without the conflict rule; {@link Resolution#ABANDON} drops it
+     * and deletes what the transaction staged in the table. The record is finished once every table of it is applied,
+     * which frees its locks.
+     *
+     * <p>{@link Resolution#COMMIT} is tried before it is recorded: one the table refuses (an Iceberg table whose
+     * schema, partitioning or manifests changed, CONFLICT) records nothing, so the table can still be abandoned. A
+     * recorded resolution that fails for another reason stays recorded, and recovery tries it again.
+     *
+     * @param id         the transaction
+     * @param key        the blocked table
+     * @param resolution what to do with the transaction's change to it
+     * @return Ok, or an Err of kind UNSUPPORTED on an engine with no log, DENIED on a read-only one, MISSING when
+     * {@code id} is not pending, INVALID when {@code key} is not blocked in it, or the failure carrying it out
+     */
+    public Result<Void, ErrorDetails> resolve(final String id, final String key, final Resolution resolution) {
+        Objects.requireNonNull(id, "id");
+        Objects.requireNonNull(key, "key");
+        Objects.requireNonNull(resolution, "resolution");
+        check();
+        if (recovery == null) {
+            return Result.fail(Kind.UNSUPPORTED, "This engine has no transaction log");
+        }
+        if (options.readOnly()) {
+            return Result.fail(Kind.DENIED, "A read-only engine resolves nothing");
+        }
+        return recovery.resolve(id, key, resolution);
+    }
+
+    /**
+     * Run {@code body} under the engine lock and {@code deadline} (null for none), as a statement runs.
+     */
+    <T> Result<T, ErrorDetails> locked(final Deadline deadline, final Supplier<Result<T, ErrorDetails>> body) {
+        return perform(deadline != null ? deadline : deadline(null), body);
+    }
+
+    /**
+     * Run {@code body} on the calling thread, not under the engine lock, with {@code deadline} in force and
+     * reachable by {@link #cancel}, as work of the engine that {@link #dispose} waits for.
+     */
+    <T> T tracked(final Deadline deadline, final Supplier<T> body) {
+        if (!enter()) {
+            throw new IllegalStateException(DISPOSED);
+        }
+        running.add(deadline);
+        try {
+            return deadline.run(body);
+        } finally {
+            running.remove(deadline);
+            leave();
+        }
+    }
+
+    /**
+     * {@code body}, a DML statement outside a transaction that writes a lake table, run holding the table's lock in the
+     * engine's transaction log, so its commit never lands between a transaction's prepare and its commit. The wait is
+     * bounded by the statement's deadline, which fails it as TIMEOUT naming the lock, and {@code body} never starts
+     * past it; the lock's lease is renewed while it runs, and the lock is released when it ends. Without a log, in a
+     * transaction, or for a statement that writes a registered table, {@code body} runs as it is.
+     */
+    private Result<Table, ErrorDetails> held(final Catalog catalog, final Statement statement,
+            final Supplier<Result<Table, ErrorDetails>> body) {
+        final var log = options.transactions();
+        final var path = switch (statement) {
+            case Statement.Insert insert when !insert.registered() -> insert.target();
+            case Statement.Update update when !update.registered() -> update.target();
+            case Statement.Delete delete when !delete.registered() -> delete.target();
+            case Statement.Merge merge when !merge.registered() -> merge.target();
+            case Statement.CopyFrom copy when !copy.registered() -> copy.target();
+            case Statement.AlterTable alter when !alter.registered() -> alter.target();
+            default -> null;
+        };
+        if (log == null || path == null || catalog.transactional()) {
+            return body.get();
+        }
+        final var key = Malformed.unwrap(Sources.resolve(path, options)).location().toString();
+        recovery.pass();
+        final var id = UUID.randomUUID().toString();
+        Malformed.unwrap(log.intend(id, Map.of("keys", List.of(key))));
+        try (var lease = new Lease(log, id)) {
+            final var phase = "while waiting for the lock of " + key;
+            final var remaining = Deadline.current().flatMap(Deadline::remaining).orElse(null);
+            final var locked = Deadline.during(phase, () -> log.lock(id, List.of(key), remaining,
+                    recovery::forward));
+            if (!locked.ok()) {
+                return Deadline.check().ok() ? locked.cast() : Result.fail(Kind.TIMEOUT, "Query exceeded its "
+                        + "deadline " + phase);
+            }
+            // A caller answered at its deadline must not see its write land after.
+            Malformed.unwrap(Deadline.check());
+            lease.start();
+            return body.get();
+        } finally {
+            final var finished = log.finish(id);
+            if (!finished.ok()) {
+                LOGGER.warn("The lock of {} stays held until its lease runs out: {}", key, finished.error()
+                        .message());
+            }
+        }
+    }
+
+    /**
+     * Commit a transaction's catalog, under the engine lock and {@code deadline}: CONFLICT when the transaction changed
+     * a name and another session has changed a name it read or changed since; otherwise its changes become the
+     * engine's, as one change. A transaction that changed nothing commits whatever changed elsewhere.
+     */
+    Result<Void, ErrorDetails> commit(final Catalog overlay, final Deadline deadline) {
+        return perform(deadline, () -> {
+            if (overlay.changed()) {
+                final var stale = overlay.stale();
+                if (stale.isPresent()) {
+                    return Result.fail(Kind.CONFLICT, "Another session changed " + stale.get() + " after this "
+                            + "transaction read it; the transaction was rolled back");
+                }
+                overlay.apply();
+            }
+            return Result.ok(null);
+        });
+    }
+
+    /**
+     * Run {@code body} on a thread of its own once every earlier statement has finished, under {@code deadline},
+     * counted as in flight. Throws {@link IllegalStateException} once the engine is disposed.
+     */
+    private <T> Result<T, ErrorDetails> perform(final Deadline deadline, final Supplier<Result<T, ErrorDetails>> body) {
+        if (!enter()) {
+            throw new IllegalStateException(DISPOSED);
+        }
+        final var worker = new Worker("sql-engine");
+        running.add(deadline);
+        try {
+            return deep(worker, deadline, locked -> Runner.report(() -> deadline.run(() -> serialized(locked,
+                    () -> scoped(options.clock().instant(), body)))), null);
         } finally {
             running.remove(deadline);
             worker.end();
@@ -380,8 +658,26 @@ public final class SQLEngine implements AutoCloseable {
         Objects.requireNonNull(parameters, "parameters");
         // Here, not when first read, so the check and the deadline both count from the call.
         check();
-        final var batches = new Batches(sql, Collections.unmodifiableList(new ArrayList<>(parameters)),
-                new Deadline(timeout != null ? timeout : options.timeout()), planned);
+        final var values = Collections.unmodifiableList(new ArrayList<>(parameters));
+        return batches(() -> open(sql, values), deadline(timeout), planned, null);
+    }
+
+    /**
+     * The batches of {@code statement}, parsed, with {@code parameters}, under {@code deadline}, against
+     * {@code catalog} (null for the engine's), as {@link #stream} gives them, telling {@code planned} (when not null)
+     * the schema of a query's result as {@link #streamed} does: a session's stream.
+     */
+    Stream<Result<Table, ErrorDetails>> stream(final Catalog catalog, final Statement statement,
+            final List<?> parameters, final Deadline deadline, final Consumer<Schema> planned) {
+        check();
+        final var values = Collections.unmodifiableList(new ArrayList<>(parameters));
+        final var against = catalog != null ? catalog : this.catalog;
+        return batches(() -> open(against, statement, values), deadline, planned, against.lakes());
+    }
+
+    private Stream<Result<Table, ErrorDetails>> batches(final Supplier<Result<Opened, ErrorDetails>> setup,
+            final Deadline deadline, final Consumer<Schema> planned, final Pins pins) {
+        final var batches = new Batches(setup, deadline, planned, pins);
         return StreamSupport.stream(batches, false).onClose(batches::close);
     }
 
@@ -404,7 +700,7 @@ public final class SQLEngine implements AutoCloseable {
         // As one change too, so a query copying the catalog meanwhile sees the name's old entry or its new one.
         return Runner.report(() -> serialized(() -> {
         }, () -> {
-            put(name, table);
+            put(catalog, name, table);
             return Result.ok(null);
         }));
     }
@@ -413,7 +709,7 @@ public final class SQLEngine implements AutoCloseable {
      * Puts {@code table} in the catalog as {@code name}, in place of whatever the name held, as one change: a query
      * copying the catalog meanwhile sees the name's old entry or its new one. The caller holds the engine lock.
      */
-    private void put(final String name, final Table table) {
+    private static void put(final Catalog catalog, final String name, final Table table) {
         synchronized (catalog) {
             catalog.removeFrame(name);
             // A file registered lazily under the name would otherwise still be scanned in place of the table.
@@ -580,7 +876,9 @@ public final class SQLEngine implements AutoCloseable {
 
     /**
      * Dispose of the engine: refuse new queries, wait at most {@code timeout} for those in flight to finish, then
-     * remove the spill session directory. Idempotent. The engine of {@link #shared} is left open.
+     * remove the spill session directory. Idempotent. The engine of {@link #shared} is left open. Each open
+     * {@link Session} is closed first, rolling back its transaction; then the recovery of the transaction log takes on
+     * no transaction after the one it is on, and is waited for within the same {@code timeout}.
      *
      * @param timeout the longest to wait
      * @return Ok, or an Err of kind TIMEOUT naming the operations still in flight, a stream read but not closed or
@@ -594,6 +892,23 @@ public final class SQLEngine implements AutoCloseable {
             return Result.ok(null);
         }
         final var end = System.nanoTime() + Durations.nanos(timeout);
+        synchronized (idle) {
+            disposed = true;
+        }
+        // Each rolls back its open transaction; one with a call in flight closes once that call returns.
+        List.copyOf(sessions).forEach(Session::close);
+        // Recovery takes on no transaction after the one it is on; the wait for it counts against the timeout.
+        if (recovery != null) {
+            recovery.close();
+        }
+        if (recovering != null) {
+            try {
+                recovering.join(Duration.ofNanos(Math.max(0, end - System.nanoTime())));
+            } catch (final InterruptedException error) {
+                Thread.currentThread().interrupt();
+                return Result.fail(Kind.TIMEOUT, "SQLEngine.dispose() was interrupted waiting for recovery", error);
+            }
+        }
         synchronized (idle) {
             // Under the lock an operation is counted under, so none starts once this has seen none in flight.
             disposed = true;
@@ -613,13 +928,13 @@ public final class SQLEngine implements AutoCloseable {
                 }
             }
         }
-        return session.remove();
+        return spill.remove();
     }
 
     /**
      * End the statements and streams in flight, so a {@link #dispose} after it finds nothing running. Each statement
-     * or stream read running now fails with {@link Kind#TIMEOUT} {@code Query was cancelled} at its next deadline
-     * check, as past its deadline, and a spilling operator removes its files as it does then. A stream read but not
+     * or stream read running now fails with {@link Kind#CANCELLED} {@code Query was cancelled} at its next
+     * deadline check, as past its deadline, and a spilling operator removes its files as it does then. A stream read but not
      * closed and not being read now is closed: it gives no more batches. The engine stays open, and a statement or
      * stream started after the call runs as usual. A wait that checks no deadline (a slow read) ends only when it
      * returns, as a timeout does.
@@ -686,21 +1001,13 @@ public final class SQLEngine implements AutoCloseable {
      * {@code deadline} is given, the wait after the body has run the action it is passed (once it holds the engine
      * lock) lasts at most until the deadline. Operators check the deadline themselves, but a
      * wait that makes no operator progress, such as a slow read, does not; past the deadline the caller is answered
-     * with {@link Kind#TIMEOUT}, and the body, which cannot be stopped, runs on: it keeps the engine lock until it
+     * with {@link Kind#TIMEOUT} naming the deadline's {@link Deadline#phase}, and the body, which cannot be stopped, runs on: it keeps the engine lock until it
      * ends, counts as in flight for {@link #dispose}, and {@code late} disposes of a result it gives after that. An
      * interrupt of the waiting thread is passed on to the body's thread, whose lock wait then ends, and is kept on
      * the waiting thread. An {@link Error} the body throws while waited for is rethrown here.
      */
     private <T> Result<T, ErrorDetails> deep(final Worker worker, final Deadline deadline,
             final Function<Runnable, Result<T, ErrorDetails>> body, final Consumer<T> late) {
-        return deep(worker, deadline, body, late, "during setup");
-    }
-
-    /**
-     * {@link #deep}, answering past the deadline with TIMEOUT {@code Query exceeded its deadline <stage>}.
-     */
-    private <T> Result<T, ErrorDetails> deep(final Worker worker, final Deadline deadline,
-            final Function<Runnable, Result<T, ErrorDetails>> body, final Consumer<T> late, final String stage) {
         final var result = new AtomicReference<Result<T, ErrorDetails>>();
         final var failure = new AtomicReference<Throwable>();
         // RUNNING until the body returns to a waiting caller (DONE) or the caller stops waiting (ABANDONED).
@@ -751,7 +1058,7 @@ public final class SQLEngine implements AutoCloseable {
                     if (interrupted) {
                         Thread.currentThread().interrupt();
                     }
-                    return Result.fail(Kind.TIMEOUT, "Query exceeded its deadline " + stage);
+                    return Result.fail(Kind.TIMEOUT, "Query exceeded its deadline " + deadline.phase());
                 }
                 leave();
                 finished.await();
@@ -842,29 +1149,51 @@ public final class SQLEngine implements AutoCloseable {
      * Parse, bind, check, plan and run one statement: the body of {@code execute}.
      */
     private Result<Table, ErrorDetails> run(final String sql, final List<?> parameters, final ScanOptions caps) {
-        final var statement = Malformed.unwrap(parser.parse(sql));
+        final var statement = Malformed.unwrap(Deadline.during("while parsing", () -> parser.parse(sql)));
+        return bound(catalog, statement, parameters, caps);
+    }
+
+    /**
+     * Bind {@code parameters} to {@code statement}, then check, plan and run it.
+     */
+    private Result<Table, ErrorDetails> bound(final Catalog catalog, final Statement statement,
+            final List<?> parameters, final ScanOptions caps) {
         final var values = Malformed.unwrap(Bindings.of(statement, parameters));
-        return Bindings.run(values, () -> run(statement, caps));
+        return Followed.run(Followed.current().orElseGet(this::followed), () -> Pins.run(catalog.lakes(),
+                () -> Bindings.run(values, () -> Bodies.run(options.bodies(),
+                        () -> run(catalog, statement, caps)))));
     }
 
     /**
      * Check, plan and run one parsed statement, its parameters bound.
      */
-    private Result<Table, ErrorDetails> run(final Statement statement, final ScanOptions caps) {
+    private Result<Table, ErrorDetails> run(final Catalog catalog, final Statement statement,
+            final ScanOptions caps) {
         Malformed.unwrap(writable(statement));
         return switch (statement) {
             case Statement.Select select -> new Materializer(catalog, options).run(List.of(), select,
                     caps.maxRows(), caps.maxBytes());
             case Statement.Query query -> new Materializer(catalog, options).run(query.ctes(),
                     query.select(), caps.maxRows(), caps.maxBytes());
-            case Statement.Insert _,Statement.Update _,Statement.Delete _,Statement.Merge _ -> new DML(catalog, options)
-                    .run(statement);
-            case Statement.CreateView view -> create(view);
-            case Statement.DropView view -> drop(view);
-            case Statement.CreateTable table -> create(table);
-            case Statement.DropTable table -> drop(table);
+            case Statement.Insert _,Statement.Update _,Statement.Delete _,Statement.Merge _ -> held(catalog,
+                    statement, () -> new DML(catalog, options).run(statement));
+            case Statement.CreateView view -> create(catalog, view);
+            case Statement.DropView view -> drop(catalog, view);
+            case Statement.CreateTable table -> create(catalog, table);
+            case Statement.DropTable table -> drop(catalog, table);
             case Statement.Explain explain -> new Materializer(catalog, options).explain(explain.query());
+            case Statement.CopyTo copy -> new Copy(catalog, options).run(copy);
+            case Statement.CopyFrom copy -> held(catalog, statement, () -> new Copy(catalog, options).run(copy));
+            case Statement.AlterTable alter -> held(catalog, statement, () -> new Alter(catalog, options).run(alter));
+            case Statement.Begin _,Statement.Commit _,Statement.Rollback _ -> sessional();
         };
+    }
+
+    /**
+     * The answer to a transaction statement run outside a session.
+     */
+    private static <T> Result<T, ErrorDetails> sessional() {
+        return Result.fail(Kind.UNSUPPORTED, "use SQLEngine.session() for transactions");
     }
 
     /**
@@ -873,29 +1202,45 @@ public final class SQLEngine implements AutoCloseable {
      * parameters bound, so its operators hold their values as literals.
      */
     private Result<Opened, ErrorDetails> open(final String sql, final List<?> parameters) {
-        final var statement = Malformed.unwrap(parser.parse(sql));
+        final var statement = Malformed.unwrap(Deadline.during("while parsing", () -> parser.parse(sql)));
+        return open(catalog, statement, parameters);
+    }
+
+    /**
+     * Bind {@code parameters} to {@code statement}, then run it or open its operators, as {@link #open(String, List)}.
+     */
+    private Result<Opened, ErrorDetails> open(final Catalog catalog, final Statement statement,
+            final List<?> parameters) {
         final var values = Malformed.unwrap(Bindings.of(statement, parameters));
-        return Bindings.run(values, () -> open(statement));
+        return Followed.run(Followed.current().orElseGet(this::followed), () -> Pins.run(catalog.lakes(),
+                () -> Bindings.run(values, () -> Bodies.run(options.bodies(),
+                        () -> open(catalog, statement)))));
     }
 
     /**
      * Check one parsed statement, its parameters bound, and run it or open its operators, as {@link #open}.
      */
-    private Result<Opened, ErrorDetails> open(final Statement statement) {
+    private Result<Opened, ErrorDetails> open(final Catalog catalog, final Statement statement) {
         Malformed.unwrap(writable(statement));
         return switch (statement) {
             case Statement.Select select -> new Materializer(catalog, options).open(List.of(), select)
                     .map(cursor -> new Opened(null, cursor));
             case Statement.Query query -> new Materializer(catalog, options).open(query.ctes(),
                     query.select()).map(cursor -> new Opened(null, cursor));
-            case Statement.Insert _,Statement.Update _,Statement.Delete _,Statement.Merge _ -> new DML(catalog, options)
-                    .run(statement).map(table -> new Opened(table, null));
-            case Statement.CreateView view -> create(view).map(table -> new Opened(table, null));
-            case Statement.DropView view -> drop(view).map(table -> new Opened(table, null));
-            case Statement.CreateTable table -> create(table).map(created -> new Opened(created, null));
-            case Statement.DropTable table -> drop(table).map(dropped -> new Opened(dropped, null));
+            case Statement.Insert _,Statement.Update _,Statement.Delete _,Statement.Merge _ -> held(catalog,
+                    statement, () -> new DML(catalog, options).run(statement)).map(table -> new Opened(table, null));
+            case Statement.CreateView view -> create(catalog, view).map(table -> new Opened(table, null));
+            case Statement.DropView view -> drop(catalog, view).map(table -> new Opened(table, null));
+            case Statement.CreateTable table -> create(catalog, table).map(created -> new Opened(created, null));
+            case Statement.DropTable table -> drop(catalog, table).map(dropped -> new Opened(dropped, null));
             case Statement.Explain explain -> new Materializer(catalog, options).explain(explain.query())
                     .map(table -> new Opened(table, null));
+            case Statement.CopyTo copy -> new Copy(catalog, options).run(copy).map(table -> new Opened(table, null));
+            case Statement.CopyFrom copy -> held(catalog, statement, () -> new Copy(catalog, options).run(copy))
+                    .map(table -> new Opened(table, null));
+            case Statement.AlterTable alter -> held(catalog, statement, () -> new Alter(catalog, options).run(alter))
+                    .map(table -> new Opened(table, null));
+            case Statement.Begin _,Statement.Commit _,Statement.Rollback _ -> sessional();
         };
     }
 
@@ -907,7 +1252,7 @@ public final class SQLEngine implements AutoCloseable {
             return Result.ok(null);
         }
         return switch (statement) {
-            case Statement.Insert _,Statement.Update _,Statement.Delete _,Statement.Merge _,Statement.CreateView _,Statement.DropView _,Statement.CreateTable _,Statement.DropTable _ -> Result
+            case Statement.Insert _,Statement.Update _,Statement.Delete _,Statement.Merge _,Statement.CreateView _,Statement.DropView _,Statement.CreateTable _,Statement.DropTable _,Statement.CopyTo _,Statement.CopyFrom _,Statement.AlterTable _ -> Result
                     .fail(Kind.DENIED,
                             "Access denied: " + LogicalPlanBuilder.name(statement) + " on a read-only engine");
             default -> Result.ok(null);
@@ -919,7 +1264,7 @@ public final class SQLEngine implements AutoCloseable {
      * is checked by planning its body when created ({@link Materializer#check}), stored unplanned, and planned again
      * each time a query references it.
      */
-    private Result<Table, ErrorDetails> create(final Statement.CreateView statement) {
+    private Result<Table, ErrorDetails> create(final Catalog catalog, final Statement.CreateView statement) {
         final var exists = catalog.view(statement.name()).isPresent();
         if (exists && statement.ifNotExists()) {
             return status("view exists: " + statement.name());
@@ -942,7 +1287,7 @@ public final class SQLEngine implements AutoCloseable {
     /**
      * As {@link #create}, for DROP VIEW.
      */
-    private Result<Table, ErrorDetails> drop(final Statement.DropView statement) {
+    private Result<Table, ErrorDetails> drop(final Catalog catalog, final Statement.DropView statement) {
         if (catalog.view(statement.name()).isEmpty()) {
             if (statement.ifExists()) {
                 return status("view absent: " + statement.name());
@@ -959,9 +1304,9 @@ public final class SQLEngine implements AutoCloseable {
      * the statement's name as {@link #register(String, Table)} registers a table. A view's
      * name is not taken, as in DuckDB; a registered table, file or DataFrame's only with OR REPLACE.
      */
-    private Result<Table, ErrorDetails> create(final Statement.CreateTable statement) {
+    private Result<Table, ErrorDetails> create(final Catalog catalog, final Statement.CreateTable statement) {
         if (!statement.registered()) {
-            return created(statement);
+            return created(catalog, statement);
         }
         final var name = statement.name();
         if (catalog.view(name).isPresent()) {
@@ -987,7 +1332,7 @@ public final class SQLEngine implements AutoCloseable {
         }
         // The statement holds the engine lock, so the table goes in directly: taking the lock again would fail on an
         // interrupted worker after the query ran.
-        put(name, table);
+        put(catalog, name, table);
         return status("CREATE TABLE " + name);
     }
 
@@ -996,8 +1341,12 @@ public final class SQLEngine implements AutoCloseable {
      * or an empty directory ({@link Sources#create}). A table a table format holds there is an error, or with IF NOT
      * EXISTS a status that changes nothing. OR REPLACE and a column list on a path are UNSUPPORTED.
      */
-    private Result<Table, ErrorDetails> created(final Statement.CreateTable statement) {
+    private Result<Table, ErrorDetails> created(final Catalog catalog, final Statement.CreateTable statement) {
         final var path = statement.name();
+        if (catalog.transactional()) {
+            return Result.fail(Kind.UNSUPPORTED, "CREATE TABLE of the lake table " + path + " in a transaction is not "
+                    + "supported: create it before BEGIN");
+        }
         if (statement.orReplace()) {
             return Result.fail(Kind.UNSUPPORTED, "CREATE OR REPLACE TABLE is not supported on a path: " + path);
         }
@@ -1016,10 +1365,14 @@ public final class SQLEngine implements AutoCloseable {
     /**
      * {@code DROP TABLE}: the name, a registered table, file or DataFrame, is no longer registered.
      */
-    private Result<Table, ErrorDetails> drop(final Statement.DropTable statement) {
+    private Result<Table, ErrorDetails> drop(final Catalog catalog, final Statement.DropTable statement) {
         final var name = statement.name();
         if (catalog.view(name).isPresent()) {
             return Result.fail(Kind.INVALID, name + " is a view: use DROP VIEW");
+        }
+        if (catalog.transactional() && catalog.source(name).isPresent()) {
+            return Result.fail(Kind.UNSUPPORTED, "DROP TABLE " + name + " in a transaction: " + name + " is attached "
+                    + "from a table, and the engine's attachments change outside a transaction only");
         }
         synchronized (catalog) {
             if (catalog.table(name).isPresent() || catalog.source(name).isPresent()) {
@@ -1066,11 +1419,15 @@ public final class SQLEngine implements AutoCloseable {
      */
     private final class Batches extends Spliterators.AbstractSpliterator<Result<Table, ErrorDetails>> {
 
-        private final String sql;
-        private final List<?> parameters;
+        // Parses and binds the statement, then runs it or opens its operators, under the engine lock.
+        private final Supplier<Result<Opened, ErrorDetails>> setup;
         private final Deadline deadline;
         // Told the planned schema of a query, or null.
         private final Consumer<Schema> planned;
+        // The pins of the transaction the stream reads in, or null: a scan opens at its first batch.
+        private final Pins pins;
+        // The writes in the transaction log its reads follow, listed once for the stream; null without a log.
+        private final Followed followed = followed();
         // Held while a read or the close runs, so a cancel closes the stream only between reads.
         private final ReentrantLock guard = new ReentrantLock();
         // Set while a pull's read runs on the worker; a pull answered at the deadline leaves it set.
@@ -1086,12 +1443,13 @@ public final class SQLEngine implements AutoCloseable {
         // A pull was answered at the deadline while its read ran on: the worker is busy until the read returns.
         private boolean stalled;
 
-        Batches(final String sql, final List<?> parameters, final Deadline deadline, final Consumer<Schema> planned) {
+        Batches(final Supplier<Result<Opened, ErrorDetails>> setup, final Deadline deadline,
+                final Consumer<Schema> planned, final Pins pins) {
             super(Long.MAX_VALUE, Spliterator.ORDERED | Spliterator.NONNULL);
-            this.sql = sql;
-            this.parameters = parameters;
+            this.setup = setup;
             this.deadline = deadline;
             this.planned = planned;
+            this.pins = pins;
         }
 
         @Override
@@ -1159,10 +1517,11 @@ public final class SQLEngine implements AutoCloseable {
                 // Planned under the engine lock, released before the first batch. The plan binds its sources when
                 // built and no operator reads the catalog afterwards, so a stream read slowly, or never, cannot hold
                 // up later queries.
-                final var setup = deep(worker, deadline, locked -> Runner.report(() -> deadline.run(() -> serialized(
-                        locked, () -> scoped(options.clock().instant(), () -> open(sql, parameters))))), Opened::close);
-                if (!(setup instanceof Ok<Opened, ErrorDetails>(var value))) {
-                    return Optional.of(setup.cast());
+                final var made = deep(worker, deadline, locked -> Runner.report(() -> deadline.run(() -> serialized(
+                        locked, () -> Followed.run(followed, () -> scoped(options.clock().instant(), setup))))),
+                        Opened::close);
+                if (!(made instanceof Ok<Opened, ErrorDetails>(var value))) {
+                    return Optional.of(made.cast());
                 }
                 opened = value;
                 cleanup.hold(() -> {
@@ -1193,11 +1552,12 @@ public final class SQLEngine implements AutoCloseable {
             final var pulled = deep(worker, deadline, locked -> {
                 try {
                     locked.run();
-                    return Runner.report(() -> deadline.run(cursor::next));
+                    return Runner.report(() -> deadline.run(() -> Deadline.during("reading a batch",
+                            () -> Followed.run(followed, () -> Pins.run(pins, cursor::next)))));
                 } finally {
                     reading.set(false);
                 }
-            }, null, "reading a batch");
+            }, null);
             if (!(pulled instanceof Ok<Optional<Batch>, ErrorDetails>(var next))) {
                 // Still reading: abandoned at the deadline, so the close leaves the operators to the worker.
                 stalled = reading.get();

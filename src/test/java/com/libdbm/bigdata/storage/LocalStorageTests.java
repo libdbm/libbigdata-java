@@ -1,18 +1,22 @@
 package com.libdbm.bigdata.storage;
 
+import com.libdbm.bigdata.core.ErrorDetails;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Result;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.lang.ProcessBuilder.Redirect;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -21,16 +25,19 @@ import java.nio.file.attribute.FileTime;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
 import static com.libdbm.bigdata.sql.Results.failsWith;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -302,11 +309,14 @@ class LocalStorageTests {
 
     @Test
     @DisabledOnOs(OS.WINDOWS)
-    void testARecursiveListingFollowsALinkInsideTheRootUnderItsOwnName() throws IOException {
-        Files.createDirectories(directory.resolve("t/real"));
-        Files.writeString(directory.resolve("t/real/a.bin"), "a");
-        Files.createSymbolicLink(directory.resolve("t/alias"), directory.resolve("t/real"));
-        assertEquals(Set.of("t/real/a.bin", "t/alias/a.bin"), listed(at("t"), true));
+    void testARecursiveListingListsALinkedDirectoryOnceUnderItsLinksName() throws IOException {
+        // The directory's own name sorts first, so a walk in name order reaches it before either link.
+        Files.createDirectories(directory.resolve("t/a"));
+        Files.writeString(directory.resolve("t/a/f.bin"), "f");
+        Files.createSymbolicLink(directory.resolve("t/z"), directory.resolve("t/a"));
+        Files.createSymbolicLink(directory.resolve("t/y"), directory.resolve("t/a"));
+        // Under the first link in sorted order, and neither again under the other link nor under its own path.
+        assertEquals(Set.of("t/y/f.bin"), listed(at("t"), true));
     }
 
     @Test
@@ -744,5 +754,97 @@ class LocalStorageTests {
     private interface Body {
 
         void run() throws IOException;
+    }
+
+    // LocalStorage paths the file system refuses
+
+    @Test
+    void testAPathHoldingANULIsInvalid() {
+        // A NUL reaches a location through a child name or a table's reference; the JDK refuses the path.
+        final var location = at("a\0b");
+        final var message = "A path cannot hold a NUL character";
+        failsWith(storage.open(location), Kind.INVALID, message);
+        failsWith(storage.create(location), Kind.INVALID, message);
+        failsWith(storage.publish(location, bytes("x")), Kind.INVALID, message);
+        failsWith(storage.stat(location), Kind.INVALID, message);
+        failsWith(storage.delete(location), Kind.INVALID, message);
+        failsWith(storage.recover(location), Kind.INVALID, message);
+        failsWith(storage.confine(root, location), Kind.INVALID, message);
+        try (var entries = storage.list(location, true)) {
+            failsWith(entries.findFirst().orElseThrow(), Kind.INVALID, message);
+        }
+    }
+
+    // LocalStorage listing through links
+
+    /**
+     * The files a recursive listing of the root gives, by name below the root, one element for each entry.
+     */
+    private List<String> files() {
+        try (var entries = storage.list(root, true)) {
+            return entries.map(Result::value).filter(entry -> !entry.directory())
+                    .map(entry -> root.within(entry.location()).orElseThrow()).sorted().toList();
+        }
+    }
+
+    @Test
+    @Tag("hostile")
+    @Timeout(30)
+    @DisabledOnOs(OS.WINDOWS)
+    void testATreeOfLinksToSharedDirectoriesIsListedInLinearTime() throws IOException {
+        // n0 to n13, each holding a file and two links to the next: 2^13 routes reach n13.
+        final var levels = 14;
+        for (var level = 0; level < levels; level++) {
+            Files.createDirectories(directory.resolve("n" + level));
+            Files.writeString(directory.resolve("n" + level + "/f.txt"), "x");
+        }
+        for (var level = 0; level < levels - 1; level++) {
+            final var next = directory.resolve("n" + (level + 1));
+            Files.createSymbolicLink(directory.resolve("n" + level + "/a"), next);
+            Files.createSymbolicLink(directory.resolve("n" + level + "/b"), next);
+        }
+        final var started = System.nanoTime();
+        final var files = files();
+        final var elapsed = Duration.ofNanos(System.nanoTime() - started);
+        assertEquals(levels, files.size(), () -> files.size() + " files listed, such as " + files.getFirst());
+        assertTrue(elapsed.compareTo(Duration.ofSeconds(5)) < 0, () -> "listed in " + elapsed);
+    }
+
+    // LocalStorage stream reads after a fault
+
+    /**
+     * The bytes a stream of {@code input} from {@code offset} gives, or the Err that ends it.
+     */
+    private static Result<byte[], ErrorDetails> streamed(final Input input, final long offset) {
+        final var bytes = new ByteArrayOutputStream();
+        try (var chunks = input.stream(offset)) {
+            for (final var chunk : (Iterable<Result<byte[], ErrorDetails>>) chunks::iterator) {
+                if (!chunk.ok()) {
+                    return chunk;
+                }
+                bytes.writeBytes(chunk.value());
+            }
+        }
+        return Result.ok(bytes.toByteArray());
+    }
+
+    @Test
+    void testAFailedStreamReadLeavesNoStaleCursor() throws IOException {
+        final var content = new byte[200];
+        for (var i = 0; i < content.length; i++) {
+            content[i] = (byte) i;
+        }
+        Files.write(directory.resolve("f.bin"), content);
+        final var armed = new AtomicBoolean();
+        final var faulty = new LocalStorage(path -> new Faulty(FileChannel.open(path, StandardOpenOption.READ), armed));
+        try (var input = faulty.open(at("f.bin")).value()) {
+            assertArrayEquals(content, streamed(input, 0).value());
+            // The channel moves to 100, then its read fails: where it stands is unknown, not the 200 the last read
+            // left.
+            armed.set(true);
+            assertFalse(streamed(input, 100).ok());
+            assertArrayEquals(new byte[0], streamed(input, 200).value());
+            assertArrayEquals(Arrays.copyOfRange(content, 10, 200), streamed(input, 10).value());
+        }
     }
 }

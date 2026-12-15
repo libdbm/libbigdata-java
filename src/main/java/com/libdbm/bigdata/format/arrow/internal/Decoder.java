@@ -232,15 +232,16 @@ public final class Decoder {
         }
         final var offsets = ByteBuffer.wrap(body, (int) positions.offset(), (rows + 1) * size).slice()
                 .order(ByteOrder.LITTLE_ENDIAN);
+        // Every row's offsets are checked, a null row's included, so the rows never share values.
         for (var i = 0; i < rows; i++) {
-            if (bitmap != null && missing(bitmap, i)) {
-                out.add(null);
-                continue;
-            }
             final var start = offset(offsets, wide, i);
             final var end = offset(offsets, wide, i + 1);
             if (start < 0 || end < start || end > items.size()) {
                 throw Malformed.corrupt("Arrow " + name + ": invalid list offsets [" + start + ", " + end + ")");
+            }
+            if (bitmap != null && missing(bitmap, i)) {
+                out.add(null);
+                continue;
             }
             final var slice = items.subList((int) start, (int) end);
             out.add(code == Declared.MAP ? map(declared, slice) : Collections.unmodifiableList(new ArrayList<>(slice)));
@@ -343,7 +344,8 @@ public final class Decoder {
     }
 
     // A Utf8 or Binary column from its offsets and data buffers; a LargeUtf8 or LargeBinary from 64-bit
-    // offsets. Each valid row's range must lie within the data buffer; a null row's range is not read.
+    // offsets. Every row's range, a null row's included, must lie within the data buffer, so the offsets never fall
+    // and the values together fit the buffer, as Arrow's ValidateFull requires; a null row's range is not read.
     private static Column variable(final Declared declared, final int rows, final byte[] body,
             final List<Slice> slices, final byte[] bitmap, final Access access) {
         final var name = declared.field().name();
@@ -358,20 +360,14 @@ public final class Decoder {
                 .order(ByteOrder.LITTLE_ENDIAN);
         var total = 0L;
         for (var i = 0; i < rows; i++) {
-            if (bitmap != null && missing(bitmap, i)) {
-                continue;
-            }
             final var start = offset(offsets, wide, i);
             final var end = offset(offsets, wide, i + 1);
             if (start < 0 || end < start || end > data.length()) {
                 throw Malformed.corrupt("Arrow " + name + ": invalid byte offsets [" + start + ", " + end + ")");
             }
-            total += end - start;
-        }
-        // Ranges may overlap, so the values together can exceed what an array holds.
-        if (total > LONGEST) {
-            throw new Malformed(new ErrorDetails(Kind.LIMIT, "Arrow column \"" + name + "\" holds " + total
-                    + " bytes, more than a column can hold"));
+            if (bitmap == null || !missing(bitmap, i)) {
+                total += end - start;
+            }
         }
         final var base = (int) data.offset();
         if (declared.field().type() != DataType.STRING) {

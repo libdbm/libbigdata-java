@@ -12,6 +12,7 @@ import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.sql.internal.BinaryOperator;
 import com.libdbm.bigdata.sql.internal.Bindings;
+import com.libdbm.bigdata.sql.internal.Deadline;
 import com.libdbm.bigdata.sql.internal.expression.Functions;
 import com.libdbm.bigdata.sql.internal.logical.LogicalExpression;
 import com.libdbm.bigdata.sql.parser.Expression;
@@ -22,11 +23,14 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 
 /**
  * Converts parsed expressions to logical ones.
@@ -43,6 +47,23 @@ public final class Converter {
      * The calls lowered to CASE or COALESCE before planning.
      */
     private static final Set<String> LOWERED = Set.of("NULLIF", "IFNULL", "IF", "IIF");
+
+    /**
+     * The forms whose rewrite reads their first argument twice: {@code x BETWEEN lo AND hi} is
+     * {@code x >= lo AND x <= hi}, {@code NULLIF(a, b)} is {@code CASE WHEN a = b THEN NULL ELSE a END}, and
+     * {@code x IS TRUE} is {@code x IS NOT NULL AND x = TRUE}. Of a column or a literal they are planned rewritten,
+     * which scan pruning reads; of anything else as a call of the name, whose arguments are each evaluated once and
+     * the rewrite run over their values (the physical builder's {@code shared}), so nesting one in another does not
+     * double the plan, and its run, at every level.
+     */
+    public static final Map<String, Function<List<LogicalExpression>, LogicalExpression>> SHARED = Map.of(
+            "BETWEEN", operands -> between(operands.get(0), operands.get(1), operands.get(2), false),
+            "NOT BETWEEN", operands -> between(operands.get(0), operands.get(1), operands.get(2), true),
+            "NULLIF", operands -> nullif(operands.get(0), operands.get(1)),
+            "IS TRUE", operands -> is(operands.getFirst(), true, true),
+            "IS NOT TRUE", operands -> is(operands.getFirst(), false, true),
+            "IS FALSE", operands -> is(operands.getFirst(), true, false),
+            "IS NOT FALSE", operands -> is(operands.getFirst(), false, false));
     /**
      * A day, which a TIME parameter is within.
      */
@@ -51,6 +72,11 @@ public final class Converter {
      * DuckDB 1.5.5's HUGEINT minimum, -2^127: the lowest negated whole literal past 38 digits kept exact.
      */
     private static final BigInteger LOWEST = BigInteger.ONE.shiftLeft(127).negate();
+
+    /**
+     * The text of a decimal literal, which a negation folds into.
+     */
+    private static final Pattern DECIMAL = Pattern.compile("^-?(\\d+\\.?\\d*|\\.\\d+)$");
     private final Function<Expression, Result<LogicalExpression, ErrorDetails>> subqueries;
 
     /**
@@ -133,6 +159,19 @@ public final class Converter {
     }
 
     /**
+     * The refusal of {@code type} as written when it gives two numbers to a type other than DECIMAL and NUMERIC
+     * ({@code VARCHAR(3,1)}), as DuckDB refuses it; null when it does not.
+     */
+    private static ErrorDetails numbers(final String type) {
+        if (!type.contains(",") || type(type) == DataType.DECIMAL) {
+            return null;
+        }
+        final var written = type.toUpperCase(Locale.ROOT);
+        final var base = written.replaceAll("\\s*\\(.*\\)$", "");
+        return new ErrorDetails(Kind.INVALID, "Invalid " + written + ": " + base + " takes one precision");
+    }
+
+    /**
      * The precision and scale of the DECIMAL {@code type} as written: {@code DECIMAL(p,s)} carries an explicit
      * precision and scale, {@code DECIMAL(p)} scale 0, as in standard SQL; a bare DECIMAL is DECIMAL(18,3), as
      * DuckDB has it. The NUMERIC synonym reads as DECIMAL. Users: CAST and a CREATE TABLE column.
@@ -155,10 +194,127 @@ public final class Converter {
      * @return the field, or INVALID for a decimal precision or scale no column takes
      */
     public static Result<Field, ErrorDetails> field(final Statement.Definition definition) {
-        final var target = type(definition.type());
-        final var field = Field.of(definition.name(), target, definition.nullable());
+        return field(definition.name(), definition.type(), definition.nullable());
+    }
+
+    /**
+     * The field the SQL type {@code type} names, as written: a type {@link #type} names, a DECIMAL with its precision
+     * and scale, and {@code T[]}, {@code LIST(T)}, {@code STRUCT(name T, ...)} and {@code MAP(K, V)} at any nesting.
+     * The children are named as the Parquet reader names them: a list's {@code element}, and a map's non-null
+     * {@code key_value} entry of a non-null {@code key} and a {@code value}. A member name is matched as written, a
+     * quoted one with its doubled quotes read as one.
+     *
+     * @param name     the field's name
+     * @param type     the type as written
+     * @param nullable whether the field holds NULL
+     * @return the field, or INVALID for a decimal precision or scale no column takes, two numbers for a type that
+     * takes one, and a STRUCT naming a member twice regardless of case
+     */
+    public static Result<Field, ErrorDetails> field(final String name, final String type, final boolean nullable) {
+        final var text = type.strip();
+        final var upper = text.toUpperCase(Locale.ROOT);
+        if (text.endsWith("[]")) {
+            return field("element", text.substring(0, text.length() - 2), true).map(element -> Field.nested(name,
+                    DataType.LIST, List.of(element)).withNullable(nullable));
+        }
+        if (upper.startsWith("LIST(") && text.endsWith(")")) {
+            return field(name, text.substring(5, text.length() - 1) + "[]", nullable);
+        }
+        if (upper.startsWith("MAP(") && text.endsWith(")")) {
+            final var parts = parts(text.substring(4, text.length() - 1));
+            if (parts.size() != 2) {
+                return Result.fail(Kind.INVALID, "MAP takes a key type and a value type, not " + text);
+            }
+            return field("key", parts.getFirst(), false).then(key -> field("value", parts.get(1), true).map(
+                    value -> Field.nested(name, DataType.MAP, List.of(Field.nested("key_value", DataType.STRUCT,
+                            List.of(key, value)).withNullable(false))).withNullable(nullable)));
+        }
+        if (upper.startsWith("STRUCT(") && text.endsWith(")")) {
+            final var members = new ArrayList<Field>();
+            final var seen = new HashSet<String>();
+            for (final var part : parts(text.substring(7, text.length() - 1))) {
+                final var member = member(part);
+                if (!seen.add(member.getKey().toLowerCase(Locale.ROOT))) {
+                    return Result.fail(Kind.INVALID, "Duplicate struct entry name \"" + member.getKey() + "\"");
+                }
+                final var field = field(member.getKey(), member.getValue(), true);
+                if (!field.ok()) {
+                    return field;
+                }
+                members.add(field.value());
+            }
+            return Result.ok(Field.nested(name, DataType.STRUCT, members).withNullable(nullable));
+        }
+        final var refused = numbers(text);
+        if (refused != null) {
+            return Result.fail(refused.kind(), refused.message());
+        }
+        final var target = type(text);
+        final var field = Field.of(name, target, nullable);
         return target != DataType.DECIMAL ? Result.ok(field)
-                : decimal(definition.type()).map(meta -> field.withDecimal(meta.precision(), meta.scale()));
+                : decimal(text).map(meta -> field.withDecimal(meta.precision(), meta.scale()));
+    }
+
+    /**
+     * Whether {@code type}, as written, names a LIST, STRUCT or MAP.
+     *
+     * @param type the type as written
+     * @return true for a nested type
+     */
+    public static boolean nested(final String type) {
+        final var upper = type.strip().toUpperCase(Locale.ROOT);
+        return upper.endsWith("[]") || upper.startsWith("LIST(") || upper.startsWith("MAP(")
+                || upper.startsWith("STRUCT(");
+    }
+
+    /**
+     * The comma-separated parts of {@code text} outside parentheses and double quotes, each stripped.
+     */
+    private static List<String> parts(final String text) {
+        final var parts = new ArrayList<String>();
+        var depth = 0;
+        var quoted = false;
+        var start = 0;
+        for (var i = 0; i < text.length(); i++) {
+            final var c = text.charAt(i);
+            if (c == '"') {
+                quoted = !quoted;
+            } else if (!quoted && c == '(') {
+                depth++;
+            } else if (!quoted && c == ')') {
+                depth--;
+            } else if (!quoted && depth == 0 && c == ',') {
+                parts.add(text.substring(start, i).strip());
+                start = i + 1;
+            }
+        }
+        parts.add(text.substring(start).strip());
+        return parts;
+    }
+
+    /**
+     * A STRUCT member as written, {@code name type}: its name, unquoted, and its type.
+     */
+    private static Map.Entry<String, String> member(final String part) {
+        if (part.startsWith("\"")) {
+            var end = 1;
+            final var name = new StringBuilder();
+            while (end < part.length()) {
+                final var c = part.charAt(end);
+                if (c == '"' && end + 1 < part.length() && part.charAt(end + 1) == '"') {
+                    name.append('"');
+                    end += 2;
+                } else if (c == '"') {
+                    break;
+                } else {
+                    name.append(c);
+                    end++;
+                }
+            }
+            return Map.entry(name.toString(), part.substring(end + 1).strip());
+        }
+        final var space = part.indexOf(' ');
+        return Map.entry(part.substring(0, space), part.substring(space + 1).strip());
     }
 
     /**
@@ -237,6 +393,10 @@ public final class Converter {
      * subquery function's Err
      */
     public Result<LogicalExpression, ErrorDetails> convert(final Expression expression) {
+        final var ticked = Deadline.tick();
+        if (!ticked.ok()) {
+            return ticked.cast();
+        }
         return switch (expression) {
             case Expression.Column(var table, var name, var _) -> Result
                     .ok(new LogicalExpression.Column(name, table, DataType.STRING, true));
@@ -256,6 +416,10 @@ public final class Converter {
             // A window call is lifted out of the SELECT list and ORDER BY before conversion, so one here is misplaced.
             case Expression.Call call when call.window() != null -> Result.fail(Kind.INVALID, "A window function is "
                     + "not allowed here (" + call.name() + "): it may be in the SELECT list and ORDER BY");
+            // The SELECT list's unnest calls are lifted out before conversion ({@link Unnests}), so one here is
+            // misplaced.
+            case Expression.Call call when Unnests.unnest(call) -> Result.fail(Kind.INVALID,
+                    "UNNEST not supported here");
             case Expression.Call call when !call.orders().isEmpty() && !Functions.aggregate(call.name()) -> Result
                     .fail(Kind.INVALID, "ORDER BY inside a call applies to an aggregate function, not "
                             + call.name());
@@ -313,9 +477,8 @@ public final class Converter {
             return Result.fail(Kind.INVALID, name + " takes " + count + " arguments, not " + call.arguments().size());
         }
         return all(call.arguments()).map(values -> switch (name) {
-            case "NULLIF" -> new LogicalExpression.Case(List.of(new LogicalExpression.Case.When(
-                    new LogicalExpression.Binary(values.getFirst(), BinaryOperator.EQUAL, values.get(1)),
-                    new LogicalExpression.Literal(null, DataType.NULL))), values.getFirst());
+            case "NULLIF" -> simple(values.getFirst()) ? nullif(values.getFirst(), values.get(1))
+                    : new LogicalExpression.Call("NULLIF", values, DataType.STRING);
             case "IFNULL" -> new LogicalExpression.Call("COALESCE", values, DataType.STRING);
             default -> new LogicalExpression.Case(List.of(new LogicalExpression.Case.When(values.getFirst(),
                     values.get(1))), values.get(2));
@@ -407,14 +570,51 @@ public final class Converter {
             return Result.fail(Kind.UNSUPPORTED, "the operand of IS" + (positive ? "" : " NOT")
                     + " must be NULL, TRUE, or FALSE");
         }
-        return convert(binary.left()).map(left -> {
-            final LogicalExpression nulls = new LogicalExpression.Binary(left,
-                    positive ? BinaryOperator.NOTNULL : BinaryOperator.ISNULL,
-                    new LogicalExpression.Literal(null, DataType.BOOLEAN));
-            final LogicalExpression compare = new LogicalExpression.Binary(left, BinaryOperator.EQUAL,
-                    new LogicalExpression.Literal(positive == wanted, DataType.BOOLEAN));
-            return new LogicalExpression.Binary(nulls, positive ? BinaryOperator.AND : BinaryOperator.OR, compare);
-        });
+        return convert(binary.left()).map(left -> simple(left) ? is(left, positive, wanted)
+                : new LogicalExpression.Call("IS " + (positive ? "" : "NOT ") + (wanted ? "TRUE" : "FALSE"),
+                        List.of(left), DataType.BOOLEAN));
+    }
+
+    /**
+     * Whether {@code expression} is a column or a literal: read twice by a rewrite at no cost, and seen by pruning.
+     */
+    private static boolean simple(final LogicalExpression expression) {
+        return expression instanceof LogicalExpression.Column || expression instanceof LogicalExpression.Literal;
+    }
+
+    /**
+     * {@code x IS [NOT] TRUE/FALSE}: {@code x IS NOT NULL AND x = wanted}, or, negated,
+     * {@code x IS NULL OR x = NOT wanted}.
+     */
+    private static LogicalExpression is(final LogicalExpression left, final boolean positive, final boolean wanted) {
+        final LogicalExpression nulls = new LogicalExpression.Binary(left,
+                positive ? BinaryOperator.NOTNULL : BinaryOperator.ISNULL,
+                new LogicalExpression.Literal(null, DataType.BOOLEAN));
+        final LogicalExpression compare = new LogicalExpression.Binary(left, BinaryOperator.EQUAL,
+                new LogicalExpression.Literal(positive == wanted, DataType.BOOLEAN));
+        return new LogicalExpression.Binary(nulls, positive ? BinaryOperator.AND : BinaryOperator.OR, compare);
+    }
+
+    /**
+     * {@code NULLIF(a, b)}: {@code CASE WHEN a = b THEN NULL ELSE a END}, as DuckDB defines it.
+     */
+    private static LogicalExpression nullif(final LogicalExpression first, final LogicalExpression second) {
+        return new LogicalExpression.Case(List.of(new LogicalExpression.Case.When(
+                new LogicalExpression.Binary(first, BinaryOperator.EQUAL, second),
+                new LogicalExpression.Literal(null, DataType.NULL))), first);
+    }
+
+    /**
+     * {@code x BETWEEN lo AND hi}: {@code x >= lo AND x <= hi}, or, negated, {@code x < lo OR x > hi}.
+     */
+    private static LogicalExpression between(final LogicalExpression operand, final LogicalExpression low,
+            final LogicalExpression high, final boolean negated) {
+        return negated
+                ? new LogicalExpression.Binary(new LogicalExpression.Binary(operand, BinaryOperator.LESS, low),
+                        BinaryOperator.OR, new LogicalExpression.Binary(operand, BinaryOperator.GREATER, high))
+                : new LogicalExpression.Binary(
+                        new LogicalExpression.Binary(operand, BinaryOperator.GREATEREQUAL, low), BinaryOperator.AND,
+                        new LogicalExpression.Binary(operand, BinaryOperator.LESSEQUAL, high));
     }
 
     private Result<LogicalExpression, ErrorDetails> choice(final Expression.Case node) {
@@ -437,6 +637,15 @@ public final class Converter {
     }
 
     private Result<LogicalExpression, ErrorDetails> cast(final Expression.Cast cast) {
+        if (nested(cast.type())) {
+            final var shape = Malformed.unwrap(field("expr", cast.type(), true));
+            return convert(cast.operand()).map(operand -> new LogicalExpression.Cast(operand, shape.type(), null, null,
+                    cast.lenient(), shape.children()));
+        }
+        final var refused = numbers(cast.type());
+        if (refused != null) {
+            return Result.fail(refused.kind(), refused.message());
+        }
         final var target = type(cast.type());
         Integer precision = null;
         Integer scale = null;
@@ -449,10 +658,6 @@ public final class Converter {
         // holds is 6, so it rounds nothing.
         if (target == DataType.TIMESTAMP && cast.type().contains("(")) {
             final var written = cast.type().replaceFirst("^[^(]*\\(", "").replaceFirst("\\)$", "");
-            if (!written.matches("\\d+")) {
-                return Result.fail(Kind.INVALID, "Invalid TIMESTAMP type '" + cast.type().toUpperCase(Locale.ROOT)
-                        + "': it takes one precision");
-            }
             // The parser writes the digits as a number, so more than one digit is past 6.
             if (written.length() == 1 && Integer.parseInt(written) < 6) {
                 precision = Integer.parseInt(written);
@@ -464,25 +669,41 @@ public final class Converter {
                 cast.lenient()));
     }
 
+    /**
+     * {@code -operand}. A numeric literal folds to its negation, of the literal's own type, as DuckDB types a
+     * negation: {@code -1.5} is a DECIMAL(2,1), {@code - -1} an INTEGER, and {@code -2147483648} a BIGINT, the type
+     * of {@code 2147483648}. Anything else is {@code 0 - operand}, which keeps the operand's type, as the literal 0
+     * takes the other side's, and whose overflow is a negation's.
+     */
+    private static LogicalExpression negated(final LogicalExpression operand) {
+        return switch (operand) {
+            case LogicalExpression.Literal(Long whole, DataType type) when whole != Long.MIN_VALUE -> new LogicalExpression.Literal(
+                    -whole, type);
+            case LogicalExpression.Literal(Double number, DataType type) -> new LogicalExpression.Literal(-number,
+                    type);
+            case LogicalExpression.Cast(LogicalExpression.Literal(String digits, var kind), DataType type, var precision, var scale, var lenient, var _) when type == DataType.DECIMAL
+                    && !lenient
+                    && DECIMAL.matcher(digits).matches() -> new LogicalExpression.Cast(
+                            new LogicalExpression.Literal(
+                                    digits.startsWith("-") ? digits.substring(1) : "-" + digits, kind),
+                            type, precision, scale, false);
+            default -> new LogicalExpression.Binary(new LogicalExpression.Literal(0L, DataType.INT64),
+                    BinaryOperator.MINUS, operand);
+        };
+    }
+
     private Result<LogicalExpression, ErrorDetails> unary(final Expression.Unary unary) {
         return switch (unary.operator()) {
             case PLUS -> convert(unary.operand());
             case MINUS -> {
-                // Fold a numeric literal, so `-5` is a value rather than `0 - 5`, typed by its value, so `-2147483648`
-                // is an INTEGER. A whole literal past 38 digits stays exact down to DuckDB's HUGEINT minimum, -2^127,
-                // and is a double below it, as DuckDB has it.
+                // A whole literal past 38 digits stays exact down to DuckDB's HUGEINT minimum, -2^127, and is a
+                // double below it, as DuckDB has it.
                 if (unary.operand() instanceof Expression.Literal(BigInteger value)) {
                     final var negated = value.negate();
                     yield Result.ok(negated.compareTo(LOWEST) >= 0 ? exact(negated)
                             : new LogicalExpression.Literal(negated.doubleValue(), DataType.FLOAT64));
                 }
-                if (unary.operand() instanceof Expression.Literal(var value) && value instanceof Number number) {
-                    final Object negated = number instanceof Long whole ? (Object) (-whole) : -number.doubleValue();
-                    yield Result.ok(new LogicalExpression.Literal(negated, infer(negated)));
-                }
-                // `0 - x` keeps x's type, as the literal 0 takes the other side's, and its overflow is a negation's.
-                yield convert(unary.operand()).map(operand -> new LogicalExpression.Binary(
-                        new LogicalExpression.Literal(0L, DataType.INT64), BinaryOperator.MINUS, operand));
+                yield convert(unary.operand()).map(Converter::negated);
             }
             // Bitwise NOT is the internal function `~`.
             case COMPLEMENT -> convert(unary.operand()).map(operand -> new LogicalExpression.Call("~",

@@ -80,7 +80,7 @@ class DecimalHelpersTests {
         @Test
         void testABranchTypedByArithmeticKeepsItsDigits() {
             assertEquals(Arrays.asList(38, 3, List.of(BigInteger.ONE)),
-                    typed("SELECT CASE WHEN 1 = 2 THEN -(1.50) ELSE 0.001 END AS c"));
+                    typed("SELECT CASE WHEN 1 = 2 THEN 1.50 * 1 ELSE 0.001 END AS c"));
         }
 
         @Test

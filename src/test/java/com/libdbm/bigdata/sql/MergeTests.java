@@ -101,6 +101,23 @@ class MergeTests {
         invalid("name = name", "Ambiguous");
     }
 
+    /**
+     * MERGE matches its qualifiers in any case, in ON and SET, as names are matched elsewhere; a target and source
+     * whose names differ only in case are refused, as they cannot be told apart.
+     */
+    @Test
+    void testMERGEQualifiersMatchInAnyCase() {
+        final var t = new TestMutations(rows(IntStream.range(0, 8).toArray()));
+        final var engine = engine(Map.of("t", t, "source", new TestMutations(keyed())));
+        ok(engine.execute("MERGE INTO 't' m USING 'source' s ON M.id = S.key "
+                + "WHEN MATCHED THEN UPDATE SET M.name = S.name, p = S.p"));
+        assertEquals(List.of("0 n0 0", "1 n1 1", "2 a 7", "3 n3 0", "4 n4 1", "5 b 8", "6 n6 0", "7 n7 1"),
+                lines(t.table()));
+        failsWith(engine.execute("MERGE INTO 't' m USING 'source' M ON m.id = M.key "
+                + "WHEN MATCHED THEN UPDATE SET p = 1"), Kind.INVALID,
+                "MERGE target and source are both named m; alias one to tell their columns apart");
+    }
+
     // MERGE over a mutable table
 
     @Test

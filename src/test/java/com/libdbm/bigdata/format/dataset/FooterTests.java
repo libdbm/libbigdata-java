@@ -115,7 +115,7 @@ class FooterTests {
             }
         }));
         assertEquals(0, footers(() -> ok(reader.schema(storage, root))));
-        final var listing = ok(Listing.of(storage, root, DatasetOptions.defaults().formats()));
+        final var listing = ok(Listing.of(storage, root, DatasetOptions.defaults().formats(), null));
         assertEquals(0, footers(() -> ok(reader.count(storage, listing, Hive.of(listing.root(), listing.files()),
                 null))));
         assertEquals(10, footers(() -> ok(reader(1).read(storage, root, PRUNED))));

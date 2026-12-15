@@ -57,7 +57,8 @@ class AttemptTests {
      * A {@code HEAD}'s answer: an object of 5 bytes.
      */
     private static boolean found(final OutputStream out) throws IOException {
-        out.write("HTTP/1.1 200 OK\r\nContent-Length: 5\r\nETag: \"x\"\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
+        out.write(("HTTP/1.1 200 OK\r\nContent-Length: 5\r\nETag: \"x\"\r\n"
+                + "Last-Modified: Mon, 01 Jan 2024 00:00:00 GMT\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
         return true;
     }
 

@@ -46,8 +46,12 @@ final class Aggregation {
     /**
      * The aggregates an ORDER BY inside the call changes.
      */
-    private static final Set<String> ORDERED_CALLS = Set.of("STRING_AGG", "GROUP_CONCAT", "LISTAGG", "FIRST",
+    private static final Set<String> ORDERED_CALLS = Set.of("STRING_AGG", "GROUP_CONCAT", "LISTAGG", "LIST",
+            "ARRAY_AGG", "FIRST",
             "ANY_VALUE");
+
+    // The aggregates that keep a NULL argument, which the lanes would feed them ({@link #lanes}).
+    private static final Set<String> NULLED = Set.of("FIRST", "LIST", "ARRAY_AGG");
 
     private final Converter converter;
     private final Subqueries subqueries;
@@ -181,7 +185,7 @@ final class Aggregation {
      * match {@code PhysicalAggregate.name}.
      */
     private static String key(final LogicalExpression key, final int index) {
-        return key instanceof LogicalExpression.Column column ? column.name() : "group" + index;
+        return key instanceof LogicalExpression.Column column ? column.name() : LogicalPlan.own("group" + index);
     }
 
     /**
@@ -230,15 +234,16 @@ final class Aggregation {
      * outer keys read as the query wrote them ({@code t.cat}). Where the lanes would fail, with
      * {@code Duplicate field name}, or have no lane to give, the one aggregate is left: group keys of different tables,
      * or of one name, over a join, and an aggregate with a FILTER, whose lane would need the condition, or with extras
-     * (a second argument) or an ORDER BY. FIRST is left too: it would read the NULL of a slot another lane fills, so
-     * {@code FIRST(s), COUNT(DISTINCT x)} would be NULL where DuckDB gives the first {@code s}.
+     * (a second argument) or an ORDER BY. FIRST, LIST and ARRAY_AGG are left too: each would read the NULL of a slot
+     * another lane fills, so {@code FIRST(s), COUNT(DISTINCT x)} would be NULL where DuckDB gives the first {@code s},
+     * and {@code LIST(s)} would hold a NULL for each distinct {@code x}.
      */
     private static LogicalPlan lanes(final LogicalPlan input, final List<LogicalExpression> groups,
             final List<LogicalExpression.Aggregate> aggregates, final List<String> aliases) {
         if (aggregates.stream().noneMatch(LogicalExpression.Aggregate::distinct)
                 || aggregates.stream().anyMatch(aggregate -> aggregate.filter() != null
                         || !aggregate.extras().isEmpty() || !aggregate.order().isEmpty()
-                        || aggregate.function().name().equals("FIRST"))) {
+                        || NULLED.contains(aggregate.function().name()))) {
             return null;
         }
         // As in distinct: a DISTINCT over a group key stays in the one aggregate.
@@ -264,7 +269,7 @@ final class Aggregation {
         }
         final var slots = new ArrayList<String>(aggregates.size());
         for (var i = 0; i < aggregates.size(); i++) {
-            slots.add("__d$" + i);
+            slots.add(LogicalPlan.own("d$" + i));
         }
         final var columns = new ArrayList<>(names);
         columns.addAll(slots);
@@ -360,7 +365,7 @@ final class Aggregation {
 
     private static LogicalExpression reference(final LogicalExpression expression, final int index) {
         return expression instanceof LogicalExpression.Column ? expression
-                : new LogicalExpression.Column("group" + index, null, expression.type(), true);
+                : new LogicalExpression.Column(LogicalPlan.own("group" + index), null, expression.type(), true);
     }
 
     /**
@@ -483,8 +488,8 @@ final class Aggregation {
         return switch (expression) {
             case LogicalExpression.Binary(var left, var operator, var right) -> new LogicalExpression.Binary(
                     replace(left, swap), operator, replace(right, swap));
-            case LogicalExpression.Cast(var operand, var type, var precision, var scale, var lenient) -> new LogicalExpression.Cast(
-                    replace(operand, swap), type, precision, scale, lenient);
+            case LogicalExpression.Cast(var operand, var type, var precision, var scale, var lenient, var children) -> new LogicalExpression.Cast(
+                    replace(operand, swap), type, precision, scale, lenient, children);
             case LogicalExpression.Call(var name, var arguments, var type) -> new LogicalExpression.Call(name,
                     arguments.stream().map(argument -> replace(argument, swap)).toList(),
                     type);
@@ -528,8 +533,8 @@ final class Aggregation {
                     .equals(value, value2) && type == type2;
             case LogicalExpression.Binary(var left, var operator, var right) when b instanceof LogicalExpression.Binary(LogicalExpression left1, com.libdbm.bigdata.sql.internal.BinaryOperator operator1, LogicalExpression right1) -> operator == operator1
                     && equal(left, left1) && equal(right, right1);
-            case LogicalExpression.Cast(var operand, var type, var precision, var scale, var lenient) when b instanceof LogicalExpression.Cast(LogicalExpression expression, DataType type1, Integer precision1, Integer scale1, boolean lenient1) -> type == type1
-                    && Objects.equals(precision, precision1)
+            case LogicalExpression.Cast(var operand, var type, var precision, var scale, var lenient, var children) when b instanceof LogicalExpression.Cast(LogicalExpression expression, DataType type1, Integer precision1, Integer scale1, boolean lenient1, List<Field> children1) -> type == type1
+                    && Objects.equals(precision, precision1) && children.equals(children1)
                     && Objects.equals(scale, scale1) && lenient == lenient1
                     && equal(operand, expression);
             case LogicalExpression.Call(var name, var arguments, var _) when b instanceof LogicalExpression.Call call ->
@@ -719,6 +724,21 @@ final class Aggregation {
         if (qualify != null) {
             final var value = Malformed.unwrap(over.apply(qualify));
             plan = new LogicalPlan.Filter(plan, value);
+        }
+        // unnest calls, after the windows and QUALIFY: each becomes a column of an Unnest node, its list read over
+        // the step's output.
+        final var unnested = new ArrayList<Unnests.Lifted>();
+        for (var i = 0; i < selections.size(); i++) {
+            final var value = Malformed.unwrap(Unnests.lift(selections.get(i), unnested));
+            selections.set(i, value);
+        }
+        for (var i = 0; i < orderings.size(); i++) {
+            final var value = Malformed.unwrap(Unnests.lift(orderings.get(i), unnested));
+            orderings.set(i, value);
+        }
+        if (!unnested.isEmpty()) {
+            final var value = Malformed.unwrap(Unnests.plan(plan, unnested, over));
+            plan = value;
         }
 
         if (!star) {
@@ -1031,7 +1051,7 @@ final class Aggregation {
                 }
             }
             expressions.add(aggregate);
-            aliases.add("__agg$" + aliases.size());
+            aliases.add(LogicalPlan.own("agg$" + aliases.size()));
             return aliases.getLast();
         }
     }

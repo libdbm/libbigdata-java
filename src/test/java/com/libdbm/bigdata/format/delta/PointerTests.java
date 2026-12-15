@@ -24,6 +24,7 @@ import static com.libdbm.bigdata.format.delta.FixtureTests.read;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@code _last_checkpoint} is a hint. A part count past the
@@ -45,6 +46,22 @@ class PointerTests {
                     List.of(Map.of("id", i))))));
         }
         Files.writeString(directory.resolve("_delta_log").resolve(Checkpoints.POINTER), text);
+    }
+
+    /**
+     * An older checkpoint leaves a pointer that names a later one; a pointer that cannot be read is overwritten.
+     */
+    @Test
+    void testAnOlderCheckpointLeavesThePointer() throws IOException {
+        table("not json");
+        final var pointer = directory.resolve("_delta_log").resolve(Checkpoints.POINTER);
+        final var log = new DeltaLog(LOCAL, location(directory));
+        ok(log.checkpoint(1));
+        assertTrue(Files.readString(pointer).startsWith("{\"version\":1,"), Files.readString(pointer));
+        ok(log.checkpoint(2));
+        ok(log.checkpoint(1));
+        assertTrue(Files.readString(pointer).startsWith("{\"version\":2,"), Files.readString(pointer));
+        assertEquals(List.of(0L, 1L, 2L), ids(read(directory, null)));
     }
 
     @ParameterizedTest

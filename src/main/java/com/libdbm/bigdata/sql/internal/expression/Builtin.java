@@ -3,6 +3,7 @@ package com.libdbm.bigdata.sql.internal.expression;
 import com.libdbm.bigdata.core.Column;
 import com.libdbm.bigdata.core.DataType;
 import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.sql.internal.Batch;
@@ -104,23 +105,58 @@ public record Builtin(String name, List<String> aliases, int least, int most, Ru
     }
 
     /**
-     * The result type of a call, with its decimal precision and scale.
+     * The result type of a call, with its decimal precision and scale and its nested shape.
      *
      * @param type      the type
      * @param precision the decimal precision, or null when the result is not a decimal
      * @param scale     the decimal scale, or null when the result is not a decimal
+     * @param children  the list element, struct members or map entry of a nested result; empty otherwise
      */
-    public record Signature(DataType type, Integer precision, Integer scale) {
+    public record Signature(DataType type, Integer precision, Integer scale, List<Field> children) {
 
         /**
-         * Checks the type.
+         * Checks the type and copies the children.
+         *
+         * @param type      the type
+         * @param precision the precision, or null
+         * @param scale     the scale, or null
+         * @param children  the nested shape, empty for none
+         */
+        public Signature {
+            Objects.requireNonNull(type, "type");
+            children = List.copyOf(children);
+        }
+
+        /**
+         * A result that is not nested.
          *
          * @param type      the type
          * @param precision the precision, or null
          * @param scale     the scale, or null
          */
-        public Signature {
-            Objects.requireNonNull(type, "type");
+        public Signature(final DataType type, final Integer precision, final Integer scale) {
+            this(type, precision, scale, List.of());
+        }
+
+        /**
+         * The signature of a value of {@code expression}'s type, scale and shape.
+         *
+         * @param expression the expression
+         * @return the signature
+         */
+        public static Signature of(final PhysicalExpression expression) {
+            return new Signature(expression.type(), expression.precision(), expression.scale(),
+                    expression.children());
+        }
+
+        /**
+         * The signature of a value of {@code field}'s type, scale and shape.
+         *
+         * @param field the field
+         * @return the signature
+         */
+        public static Signature of(final Field field) {
+            return new Signature(field.type(), field.precision(), field.scale(), field.children());
         }
 
         /**

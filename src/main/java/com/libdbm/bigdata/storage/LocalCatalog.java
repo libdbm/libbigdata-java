@@ -145,10 +145,19 @@ public record LocalCatalog(Location registry) {
     private Result<Optional<CatalogEntry>, ErrorDetails> entry(final Map<String, Object> map, final String key) {
         final var value = map.get(key);
         final var entry = decode(value);
-        if (value != null && entry.isEmpty()) {
+        if (value != null && entry.isEmpty() && !reserved(value)) {
             return corrupt("the entry for \"" + key + "\" is not {version, pointer?}");
         }
         return Result.ok(entry);
+    }
+
+    /**
+     * Whether {@code value} is the entry of a table reserved before its first version is recorded: no version, and
+     * nothing but a reservation, if that.
+     */
+    private static boolean reserved(final Object value) {
+        return value instanceof Map<?, ?> map && !map.containsKey("version")
+                && map.keySet().stream().allMatch("reserved"::equals);
     }
 
     private <T> Result<T, ErrorDetails> corrupt(final String detail) {

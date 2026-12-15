@@ -1,5 +1,6 @@
 package com.libdbm.bigdata.cli;
 
+import com.libdbm.bigdata.core.internal.Version;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
@@ -47,8 +48,14 @@ class SignalTests {
      * terminal.
      */
     private static List<String> terminal(final List<String> command) {
-        final var shell = Stream.concat(Stream.of("/bin/sh", "-c", "exec \"$@\" < /dev/null", "sh"), command.stream())
-                .toList();
+        return pseudo(Stream.concat(Stream.of("/bin/sh", "-c", "exec \"$@\" < /dev/null", "sh"), command.stream())
+                .toList());
+    }
+
+    /**
+     * {@code shell} run by {@code script} on a pseudo-terminal, which is its stdin and stdout.
+     */
+    private static List<String> pseudo(final List<String> shell) {
         final var mac = System.getProperty("os.name").toLowerCase(Locale.ROOT).contains("mac");
         if (mac) {
             return Stream.concat(Stream.of("script", "-q", "/dev/null"), shell.stream()).toList();
@@ -105,6 +112,25 @@ class SignalTests {
                 .replace("\r\n", "\n");
         assertTrue(process.waitFor(60, TimeUnit.SECONDS), "the CLI did not end");
         assertTrue(output.contains("\n999\n... (5 more rows)\n\n(1005 rows)\n"), output.substring(0, 200));
+    }
+
+    /**
+     * With stdin a terminal, the REPL prints its banner and prompts.
+     */
+    @Test
+    void testATerminalStdinGetsTheBannerAndPrompts() throws IOException, InterruptedException {
+        assumeTrue(Files.isExecutable(Path.of("/usr/bin/script")), "script(1) is needed for a pseudo-terminal");
+        final var process = new ProcessBuilder(pseudo(command())).directory(directory.toFile())
+                .redirectErrorStream(true).start();
+        final var input = process.getOutputStream();
+        input.write(".quit\n".getBytes(StandardCharsets.UTF_8));
+        input.flush();
+        final var output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8)
+                .replace("\r\n", "\n");
+        input.close();
+        assertTrue(process.waitFor(60, TimeUnit.SECONDS), "the CLI did not end");
+        assertTrue(output.contains("BigData SQL Interactive Mode v" + Version.VALUE + "\n"), output);
+        assertTrue(output.contains("sql> Goodbye!\n"), output);
     }
 
     /**

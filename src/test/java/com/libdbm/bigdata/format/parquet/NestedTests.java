@@ -849,7 +849,8 @@ class NestedTests {
                     Field.of("value", DataType.INT64))).withNullable(false);
             final var column = ok(ListColumn.of("m", DataType.MAP, List.of(map("a", 1L)), false));
             failsWith(write("guard.parquet", ok(Table.of("t", List.of(column), new Schema(List.of(bad))))),
-                    Kind.INVALID, "must have a single key_value struct child");
+                    Kind.INVALID,
+                    "Parquet cannot write column \"m\": a MAP has one entries STRUCT of a key and a value");
             nothing("guard.parquet");
         }
 
@@ -861,7 +862,7 @@ class NestedTests {
             final var bad = Field.nested("l", DataType.LIST, List.of(Field.of("a", DataType.INT64),
                     Field.of("b", DataType.INT64)));
             failsWith(write("two.parquet", one(bad, List.of(list(1L)))), Kind.INVALID,
-                    "list field \"l\" must have exactly one element child; got 2");
+                    "Parquet cannot write column \"l\": a LIST has one element field, and it has 2");
             nothing("two.parquet");
         }
     }
@@ -886,19 +887,19 @@ class NestedTests {
             final var field = Field.nested("m", DataType.MAP, List.of(Field.nested("key_value", DataType.STRUCT,
                     List.of(Field.of("key", DataType.STRING), Field.of("value", DataType.INT64)))));
             failsWith(write("key.parquet", one(field, List.of(map(null, 1L)))), Kind.INVALID,
-                    "Field m.key_value.key is required but holds a null");
+                    "Parquet cannot write column \"m.key\": a MAP key is NOT NULL, and row 0 holds a NULL key");
             nothing("key.parquet");
         }
 
         @Test
         void testAValueOfTheWrongClassIsInvalid() {
             failsWith(write("class.parquet", one(Written.tags("l"), List.of("text"))), Kind.INVALID,
-                    "Field l of type list holds a String where it needs a List");
+                    "Parquet cannot write column \"l\": it is LIST, and row 0 holds 'text'");
             final var struct = Field.nested("s", DataType.STRUCT, List.of(Field.of("a", DataType.INT64)));
             failsWith(write("class.parquet", one(struct, List.of(list(1L)))), Kind.INVALID,
-                    "Field s of type struct holds a");
+                    "Parquet cannot write column \"s\": it is STRUCT, and row 0 holds");
             failsWith(write("class.parquet", one(Written.tags("l"), List.of(list("x")))), Kind.INVALID,
-                    "where it needs a integer");
+                    "Parquet cannot write column \"l.element\": it is");
             nothing("class.parquet");
         }
 

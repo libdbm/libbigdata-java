@@ -355,6 +355,45 @@ class AggregateTests {
         assertEquals(2.0, one("SELECT AVG(v) AS r FROM d"));
     }
 
+    /**
+     * AVG of a DECIMAL divides its exact sum once, by the count and the scale together, as DuckDB does: three rows
+     * of 100.1 average 100.1, not 100.10000000000001, in a global aggregate, a GROUP BY, a whole window partition and
+     * a moving frame (spilled in WindowSpillTests).
+     */
+    @Test
+    void testAVGOfADECIMALDividesItsExactSumOnce() {
+        register(List.of(1001L, 1001L, 1001L), 1);
+        assertEquals(100.1, one("SELECT AVG(v) AS r FROM d"));
+        assertEquals(100.1, one("SELECT AVG(DISTINCT v) + 0 * COUNT(*) AS r FROM d"));
+        assertEquals(List.of(List.of(100.1)), JoinTests.values(engine, "SELECT AVG(v) FROM d GROUP BY v % 1"));
+        assertEquals(List.of(List.of(100.1), List.of(100.1), List.of(100.1)), JoinTests.values(engine,
+                "SELECT AVG(v) OVER () FROM d"));
+        final var moving = "SELECT AVG(v) OVER (ORDER BY v ROWS BETWEEN 1 PRECEDING AND 1 FOLLOWING) FROM d";
+        assertEquals(List.of(List.of(100.1), List.of(100.1), List.of(100.1)), JoinTests.values(engine, moving));
+    }
+
+    /**
+     * A column named as the planner once named its own ({@code __agg$0}, {@code __d$0}, {@code group0}, {@code __g0})
+     * answers beside an aggregate, a DISTINCT aggregate, an expression key and a grouping set: every name the planner
+     * makes starts with a NUL, which no query can write.
+     */
+    @Test
+    void testAColumnNamedAsThePlannersOwnAnswers() {
+        final var from = " FROM (VALUES (1, 2), (1, 3)) v(\"__agg$0\", x)";
+        assertEquals("[[1, 5]]", JoinTests.values(engine, "SELECT \"__agg$0\", SUM(x)" + from
+                + " GROUP BY \"__agg$0\"").toString());
+        assertEquals("[[1, 2]]", JoinTests.values(engine,
+                "SELECT \"__d$0\", COUNT(DISTINCT x) FROM (VALUES (1, 2), (1, 3)) v(\"__d$0\", x) GROUP BY \"__d$0\"")
+                .toString());
+        assertEquals("[[1, 0, 2]]", JoinTests.values(engine,
+                "SELECT group0, x % 2 AS m, COUNT(*) FROM (VALUES (1, 2), (1, 4)) v(group0, x) GROUP BY x % 2, group0")
+                .toString());
+        assertEquals("[[1, 5], [null, 5]]", JoinTests.values(engine,
+                "SELECT \"__g0\", SUM(x) FROM (VALUES (1, 2), (1, 3)) v(\"__g0\", x) GROUP BY ROLLUP (\"__g0\") "
+                        + "ORDER BY \"__g0\" NULLS LAST")
+                .toString());
+    }
+
     @Test
     void testSUMStaysExactPast263() {
         register(List.of(8000000000000000000L, 8000000000000000000L, 8000000000000000000L), 0);

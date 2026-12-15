@@ -17,7 +17,12 @@ import com.libdbm.bigdata.format.arrow.internal.Messages;
 import com.libdbm.bigdata.format.arrow.internal.Messages.Block;
 import com.libdbm.bigdata.format.arrow.internal.Messages.Node;
 import com.libdbm.bigdata.format.arrow.internal.Messages.Slice;
+import com.libdbm.bigdata.format.parquet.ParquetOptions;
+import com.libdbm.bigdata.format.parquet.ParquetReader;
+import com.libdbm.bigdata.format.parquet.ParquetWriter;
 import com.libdbm.bigdata.scan.ScanOptions;
+import com.libdbm.bigdata.storage.Location;
+import com.libdbm.bigdata.storage.MemoryStorage;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
@@ -355,5 +360,31 @@ class FileTests {
                 }
             }
         }
+    }
+
+    /**
+     * A UTC timestamp is written with the "UTC" zone and a local one, marked {@link ParquetWriter#LOCAL}, without a
+     * zone; a timestamp read without a zone is marked local. So each keeps what it is through Arrow, and on through
+     * Parquet.
+     */
+    @Test
+    void testATimestampKeepsWhetherItIsLocal() {
+        final var utc = Field.of("utc", DataType.TIMESTAMP, true);
+        final var local = Field.of("local", DataType.TIMESTAMP, true).withMetadata(Map.of(ParquetWriter.LOCAL, true));
+        final var at = Instant.parse("2024-01-02T03:04:05Z");
+        final var table = ok(Table.rows("t", List.of(Map.of("utc", at, "local", at)), new Schema(List.of(utc,
+                local))));
+        final var storage = new MemoryStorage();
+        final var arrow = ok(Location.parse("mem://zones/t.arrow"));
+        ok(WRITER.write(storage, arrow, table));
+        final var back = ok(READER.read(storage, arrow, ScanOptions.defaults()));
+        assertEquals(Map.of(), back.schema().field("utc").orElseThrow().metadata());
+        assertEquals(Map.of(ParquetWriter.LOCAL, true), back.schema().field("local").orElseThrow().metadata());
+        final var parquet = ok(Location.parse("mem://zones/t.parquet"));
+        ok(new ParquetWriter(ParquetOptions.defaults()).write(storage, parquet, back));
+        final var again = ok(new ParquetReader(ParquetOptions.defaults()).read(storage, parquet,
+                ScanOptions.defaults()));
+        assertEquals(Map.of(ParquetWriter.LOCAL, true), again.schema().field("local").orElseThrow().metadata());
+        assertEquals(at, ok(again.column("local")).orElseThrow().value(0));
     }
 }

@@ -160,6 +160,39 @@ class DMLTests {
         assertEquals(List.of("1 n1 9223372036854775807", "2 n2 2", "3 n3 0"), lines(t.table()));
     }
 
+    /**
+     * UPDATE of a column the table lacks is refused before anything is written, naming the column and the table, as
+     * MERGE's SET is.
+     */
+    @Test
+    void testUPDATEOfAMissingColumnSaysSo() {
+        final var t = new TestMutations(rows(1, 2));
+        final var engine = engine(Map.of("t", t));
+        failsWith(engine.execute("UPDATE 't' SET c = 1"), Kind.INVALID,
+                "UPDATE sets \"c\", which is not a column of t");
+        assertEquals(List.of("1 n1 1", "2 n2 2"), lines(t.table()));
+    }
+
+    /**
+     * A DOUBLE past the float32 range is refused by INSERT and UPDATE into a float32 column, nothing written, as
+     * DuckDB refuses the CAST; a value within it is stored, and an infinity or NaN stays one.
+     */
+    @Test
+    void testADOUBLEPastTheFloat32RangeIsRefused() {
+        final var schema = new Schema(List.of(Field.of("id", DataType.INT64, false), Field.of("f", DataType.FLOAT32,
+                true)));
+        final var t = new TestMutations(ok(Table.rows("t", List.of(Map.of("id", 1L, "f", 1.5)), schema)));
+        final var engine = engine(Map.of("t", t));
+        failsWith(engine.execute("INSERT INTO 't' VALUES (2, CAST(1e300 AS DOUBLE))"), Kind.INVALID,
+                "CAST value 1e+300 is out of range for float32");
+        failsWith(engine.execute("UPDATE 't' SET f = -1e300"), Kind.INVALID, "out of range for float32");
+        assertEquals("[{id=1, f=1.5}]", t.table().rows().toString());
+        ok(engine.execute("INSERT INTO 't' VALUES (2, 3.0e38), (3, CAST('Infinity' AS DOUBLE)), "
+                + "(4, CAST('NaN' AS DOUBLE))"));
+        final var stored = t.table().rows().stream().map(row -> String.valueOf(row.get("f"))).toList();
+        assertEquals(List.of("1.5", String.valueOf((double) 3.0e38f), "Infinity", "NaN"), stored);
+    }
+
     // Iceberg statements
 
     @Test

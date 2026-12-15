@@ -684,11 +684,11 @@ parquet-testing/data/data_index_bloom_encoding_with_length.parquet	tolerate	read
 parquet-testing/data/data_index_bloom_encoding_with_length.parquet	tolerate	batches	OK	1	14	61
 parquet-testing/data/data_index_bloom_encoding_with_length.parquet	tolerate	batches	column	String	string	true	14	c6966eb4c15e5ab6
 parquet-testing/data/datapage_v1-corrupt-checksum.parquet	default	schema	OK	a:int32:false:null:null:null b:int32:false:null:null:null
-parquet-testing/data/datapage_v1-corrupt-checksum.parquet	default	read	CORRUPT	Parquet page CRC mismatch at offset 10272
-parquet-testing/data/datapage_v1-corrupt-checksum.parquet	default	batches	CORRUPT	Parquet page CRC mismatch at offset 10272	0
+parquet-testing/data/datapage_v1-corrupt-checksum.parquet	default	read	CORRUPT	Parquet page CRC mismatch at offset 4
+parquet-testing/data/datapage_v1-corrupt-checksum.parquet	default	batches	CORRUPT	Parquet page CRC mismatch at offset 4	0
 parquet-testing/data/datapage_v1-corrupt-checksum.parquet	tolerate	schema	OK	a:int32:true:null:null:null b:int32:true:null:null:null
-parquet-testing/data/datapage_v1-corrupt-checksum.parquet	tolerate	read	CORRUPT	Parquet page CRC mismatch at offset 10272
-parquet-testing/data/datapage_v1-corrupt-checksum.parquet	tolerate	batches	CORRUPT	Parquet page CRC mismatch at offset 10272	0
+parquet-testing/data/datapage_v1-corrupt-checksum.parquet	tolerate	read	CORRUPT	Parquet page CRC mismatch at offset 4
+parquet-testing/data/datapage_v1-corrupt-checksum.parquet	tolerate	batches	CORRUPT	Parquet page CRC mismatch at offset 4	0
 parquet-testing/data/datapage_v1-snappy-compressed-checksum.parquet	default	schema	OK	a:int32:false:null:null:null b:int32:false:null:null:null
 parquet-testing/data/datapage_v1-snappy-compressed-checksum.parquet	default	read	OK	5120	a:int32:false:null:null:null b:int32:false:null:null:null
 parquet-testing/data/datapage_v1-snappy-compressed-checksum.parquet	default	read	column	a	int32	false	5120	62fd16df311dc545	50462976 117835012 185207048
@@ -1852,11 +1852,11 @@ parquet-testing/data/rle-dict-snappy-checksum.parquet	tolerate	batches	OK	17	100
 parquet-testing/data/rle-dict-snappy-checksum.parquet	tolerate	batches	column	long_field	int64	true	1000	64a67299fe09fe0d
 parquet-testing/data/rle-dict-snappy-checksum.parquet	tolerate	batches	column	binary_field	binary	true	1000	b5ce37e729c4f64d
 parquet-testing/data/rle-dict-uncompressed-corrupt-checksum.parquet	default	schema	OK	long_field:int64:false:null:null:null binary_field:binary:false:null:null:null
-parquet-testing/data/rle-dict-uncompressed-corrupt-checksum.parquet	default	read	CORRUPT	Parquet page CRC mismatch at offset 31
-parquet-testing/data/rle-dict-uncompressed-corrupt-checksum.parquet	default	batches	CORRUPT	Parquet page CRC mismatch at offset 31	0
+parquet-testing/data/rle-dict-uncompressed-corrupt-checksum.parquet	default	read	CORRUPT	Parquet page CRC mismatch at offset 4
+parquet-testing/data/rle-dict-uncompressed-corrupt-checksum.parquet	default	batches	CORRUPT	Parquet page CRC mismatch at offset 4	0
 parquet-testing/data/rle-dict-uncompressed-corrupt-checksum.parquet	tolerate	schema	OK	long_field:int64:true:null:null:null binary_field:binary:true:null:null:null
-parquet-testing/data/rle-dict-uncompressed-corrupt-checksum.parquet	tolerate	read	CORRUPT	Parquet page CRC mismatch at offset 31
-parquet-testing/data/rle-dict-uncompressed-corrupt-checksum.parquet	tolerate	batches	CORRUPT	Parquet page CRC mismatch at offset 31	0
+parquet-testing/data/rle-dict-uncompressed-corrupt-checksum.parquet	tolerate	read	CORRUPT	Parquet page CRC mismatch at offset 4
+parquet-testing/data/rle-dict-uncompressed-corrupt-checksum.parquet	tolerate	batches	CORRUPT	Parquet page CRC mismatch at offset 4	0
 parquet-testing/data/rle_boolean_encoding.parquet	default	schema	OK	datatype_boolean:boolean:true:null:null:1
 parquet-testing/data/rle_boolean_encoding.parquet	default	read	OK	68	datatype_boolean:boolean:true:null:null:1
 parquet-testing/data/rle_boolean_encoding.parquet	default	read	column	datatype_boolean	boolean	true	68	206a54aa9b0f1441	true false null

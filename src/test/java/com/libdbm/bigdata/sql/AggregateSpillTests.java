@@ -272,7 +272,7 @@ class AggregateSpillTests {
         try (var engine = engine(256, directory)) {
             ok(engine.register("t", ok(Table.rows("t", rows))));
             failsWith(engine.execute(SETS), Kind.LIMIT, "An aggregate holds more than its 1048576-byte budget across "
-                    + "all groups (DISTINCT, STRING_AGG, MEDIAN, a quantile or MODE); raise spillThresholdBytes or "
+                    + "all groups (DISTINCT, STRING_AGG, LIST, MEDIAN, a quantile or MODE); raise spillThresholdBytes or "
                     + "reduce the query");
         }
     }
@@ -298,7 +298,7 @@ class AggregateSpillTests {
                 .build()))) {
             ok(engine.register("t", big(6000)));
             failsWith(engine.execute(SETS), Kind.LIMIT, "An aggregate holds more than maxOutputRows=100 values "
-                    + "across all groups (DISTINCT, STRING_AGG, MEDIAN, a quantile or MODE); pass "
+                    + "across all groups (DISTINCT, STRING_AGG, LIST, MEDIAN, a quantile or MODE); pass "
                     + "EngineOptions.builder().maxOutputRows(null) to allow it (risking OOM) or reduce the query");
         }
     }

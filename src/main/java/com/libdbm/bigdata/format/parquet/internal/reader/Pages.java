@@ -283,7 +283,7 @@ public final class Pages {
         // CRC32 over the compressed bytes; the Thrift i32 is signed, so both sides are read as unsigned.
         if (verify && header.crc() != null
                 && Checksums.crc32(compressed) != Integer.toUnsignedLong(header.crc())) {
-            throw Malformed.corrupt("Parquet page CRC mismatch at offset " + (offset + position));
+            throw Malformed.corrupt("Parquet page CRC mismatch at offset " + start);
         }
         return new Page(header, decompress(header, compressed));
     }

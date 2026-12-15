@@ -1,6 +1,7 @@
 package com.libdbm.bigdata.sql.internal.physical;
 
 import com.libdbm.bigdata.core.Column;
+import com.libdbm.bigdata.core.DataType;
 import com.libdbm.bigdata.core.ErrorDetails;
 import com.libdbm.bigdata.core.Field;
 import com.libdbm.bigdata.core.Kind;
@@ -19,6 +20,7 @@ import com.libdbm.bigdata.sql.internal.Runner.Scope;
 import com.libdbm.bigdata.sql.internal.expression.Builtin;
 import com.libdbm.bigdata.sql.internal.expression.PhysicalAggregateExpression;
 import com.libdbm.bigdata.sql.internal.expression.PhysicalExpression;
+import com.libdbm.bigdata.sql.internal.expression.PhysicalLiteralExpression;
 import com.libdbm.bigdata.sql.internal.logical.LogicalPlan;
 import com.libdbm.bigdata.sql.internal.spill.Codec;
 import com.libdbm.bigdata.sql.internal.spill.Rows;
@@ -109,9 +111,11 @@ public record PhysicalWindow(PhysicalPlan input, List<PhysicalExpression> partit
 
     @Override
     public Schema schema() {
-        final var fields = new ArrayList<>(input.schema().fields());
+        // The input's schema read once: read twice, stacked windows would read the innermost 2^depth times.
+        final var below = input.schema();
+        final var fields = new ArrayList<>(below.fields());
         calls.forEach(call -> fields.add(call.field()));
-        return new Schema(fields, input.schema().metadata());
+        return new Schema(fields, below.metadata());
     }
 
     @Override
@@ -191,13 +195,30 @@ public record PhysicalWindow(PhysicalPlan input, List<PhysicalExpression> partit
         }
 
         /**
+         * The rows a LAG or LEAD reaches back or ahead when its offset is a constant of 0 or more (1 when it has
+         * none): over a spilled partition it reads the run a second time that far apart ({@link Shifted}).
+         *
+         * @return the offset, or null for any other call
+         */
+        public Long offset() {
+            if (!function.equals("LAG") && !function.equals("LEAD")) {
+                return null;
+            }
+            if (arguments.size() < 2) {
+                return 1L;
+            }
+            return arguments.get(1) instanceof PhysicalLiteralExpression literal && literal.type().integer()
+                    && literal.value() instanceof Number number && number.longValue() >= 0 ? number.longValue() : null;
+        }
+
+        /**
          * The output column's field, under the window scope.
          *
          * @return the field
          */
         public Field field() {
             return Field.of(name, signature.type(), true).withQualifier(LogicalPlan.Window.SCOPE)
-                    .withDecimal(signature.precision(), signature.scale());
+                    .withDecimal(signature.precision(), signature.scale()).withChildren(signature.children());
         }
     }
 
@@ -486,6 +507,10 @@ public record PhysicalWindow(PhysicalPlan input, List<PhysicalExpression> partit
         private final Accumulator[] running;
         private final Long[] buckets;
         private final Object[] ranged;
+        // Each LAG and LEAD of a constant offset, reading the partition a second time, by the call's index.
+        private final Shifted[] shifted;
+        // Each other value function and moving-frame aggregate read by frame cursors, by the call's index.
+        private final Moving[] moving;
         // The rows before the peer group in hand, those of it emitted and the groups before it.
         private long before;
         private long emitted;
@@ -515,6 +540,8 @@ public record PhysicalWindow(PhysicalPlan input, List<PhysicalExpression> partit
             this.running = new Accumulator[calls.size()];
             this.buckets = new Long[calls.size()];
             this.ranged = new Object[calls.size()];
+            this.shifted = new Shifted[calls.size()];
+            this.moving = new Moving[calls.size()];
         }
 
         /**
@@ -589,15 +616,28 @@ public record PhysicalWindow(PhysicalPlan input, List<PhysicalExpression> partit
                     }
                 }
             }
-            if (calls.stream().anyMatch(Call::general)) {
+            for (var i = 0; i < calls.size(); i++) {
+                final var offset = calls.get(i).offset();
+                if (offset != null) {
+                    final var reader = Malformed.unwrap(partition.read());
+                    shifted[i] = new Shifted(calls.get(i), reader, offset, partition.count());
+                } else if (calls.get(i).general() && Moving.supports(plan, calls.get(i))) {
+                    moving[i] = new Moving(plan, calls.get(i), partition);
+                }
+            }
+            final var whole = new ArrayList<Integer>();
+            for (var i = 0; i < calls.size(); i++) {
+                if (calls.get(i).general() && shifted[i] == null && moving[i] == null) {
+                    whole.add(i);
+                }
+            }
+            if (!whole.isEmpty()) {
                 final var all = Malformed.unwrap(materialized());
                 final var held = new Partition(plan, all);
                 Malformed.unwrap(held.peers());
-                for (var i = 0; i < calls.size(); i++) {
-                    if (calls.get(i).general()) {
-                        final var list = Malformed.unwrap(held.values(calls.get(i)));
-                        general.set(i, list);
-                    }
+                for (final var i : whole) {
+                    final var list = Malformed.unwrap(held.values(calls.get(i)));
+                    general.set(i, list);
                 }
             }
             // Without an ORDER BY the partition is one peer group.
@@ -755,7 +795,11 @@ public record PhysicalWindow(PhysicalPlan input, List<PhysicalExpression> partit
                         Arrays.setAll(out, r -> bucket(at + r, size, count));
                     }
                     default -> {
-                        if (general.get(i) != null) {
+                        if (shifted[i] != null) {
+                            Malformed.unwrap(shifted[i].fill(out, batch, at));
+                        } else if (moving[i] != null) {
+                            Malformed.unwrap(moving[i].fill(out, batch, at, before, before + peers - 1));
+                        } else if (general.get(i) != null) {
                             final var values = general.get(i);
                             Arrays.setAll(out, r -> values.get((int) (at + r)));
                         } else if (call.whole()) {
@@ -815,7 +859,15 @@ public record PhysicalWindow(PhysicalPlan input, List<PhysicalExpression> partit
             reader = null;
             members = null;
             group = null;
+            final var shifts = Arrays.stream(shifted).filter(Objects::nonNull).toList();
+            final var moves = Arrays.stream(moving).filter(Objects::nonNull).toList();
+            Arrays.fill(shifted, null);
+            Arrays.fill(moving, null);
             return Operator.release(List.of(() -> {
+                shifts.forEach(Shifted::close);
+                moves.forEach(Moving::close);
+                return Result.ok(null);
+            }, () -> {
                 if (open != null) {
                     open.close();
                 }
@@ -826,6 +878,568 @@ public record PhysicalWindow(PhysicalPlan input, List<PhysicalExpression> partit
                 }
                 return Result.ok(null);
             }, () -> held == null ? Result.ok(null) : held.release(), partition::release));
+        }
+    }
+
+    /**
+     * A LAG or LEAD of a constant offset over one spilled partition of {@code size} rows: its argument read
+     * {@code offset} rows behind or ahead of the rows emitted, by a second read of the partition that holds only the
+     * batches the rows being emitted reach, so the partition is never held whole.
+     */
+    private static final class Shifted {
+
+        private final Call call;
+        private final Codec.Reader reader;
+        private final long size;
+        // The rows from a row to the one it reads: negative for LAG.
+        private final long step;
+        // The batches read and still reached: each its first row's place in the partition and its argument's values.
+        private final ArrayDeque<Reached> held = new ArrayDeque<>();
+        // The rows read so far.
+        private long read;
+
+        Shifted(final Call call, final Codec.Reader reader, final long offset, final long size) {
+            this.call = call;
+            this.reader = reader;
+            this.size = size;
+            final var reach = Math.min(offset, size);
+            this.step = call.function().equals("LAG") ? -reach : reach;
+        }
+
+        /**
+         * Fill {@code out} with the call's values for {@code batch}, whose first row is row {@code at} of the
+         * partition.
+         */
+        Result<Void, ErrorDetails> fill(final Object[] out, final Batch batch, final long at) {
+            final var n = batch.rows();
+            final var low = Math.max(at + step, 0);
+            final var high = Math.min(at + n + step, size);
+            while (!held.isEmpty() && held.peekFirst().first() + held.peekFirst().values().size() <= low) {
+                held.removeFirst();
+            }
+            while (read < high) {
+                final var next = Malformed.unwrap(reader.next());
+                if (next.isEmpty()) {
+                    break;
+                }
+                final var count = next.get().rows();
+                if (count > 0 && read + count > low) {
+                    final var values = Malformed.unwrap(call.arguments().getFirst().column(next.get()));
+                    held.add(new Reached(read, values));
+                }
+                read += count;
+            }
+            final var scale = Partition.scale(call.arguments().getFirst());
+            final var fallback = call.arguments().size() > 2 ? Partition.scale(call.arguments().get(2)) : 0;
+            final var defaults = call.arguments().size() > 2
+                    ? Malformed.unwrap(call.arguments().get(2).column(batch)) : null;
+            final var type = call.signature().type();
+            final var target = call.signature().scale() == null ? 0 : call.signature().scale();
+            final var iterator = held.iterator();
+            var reached = held.isEmpty() ? null : iterator.next();
+            for (var r = 0; r < n; r++) {
+                final var j = at + r + step;
+                final var inside = j >= 0 && j < size;
+                Object picked = null;
+                if (inside) {
+                    while (reached.first() + reached.values().size() <= j) {
+                        reached = iterator.next();
+                    }
+                    picked = reached.values().value((int) (j - reached.first()));
+                } else if (defaults != null) {
+                    picked = defaults.value(r);
+                }
+                final var value = Malformed.unwrap(Kernels.coerce(picked, inside ? scale : fallback, type, target));
+                out[r] = value;
+            }
+            return Result.ok(null);
+        }
+
+        /**
+         * Close the second read.
+         */
+        void close() {
+            held.clear();
+            reader.close();
+        }
+
+        /**
+         * A batch read and still reached: its first row's place in the partition and its argument's values.
+         */
+        private record Reached(long first, Column values) {
+        }
+    }
+
+    /**
+     * Rows of a spilled partition read in order by a reader of their own: the values of {@code expressions} over each
+     * batch read, held from the lowest row still asked for. A frame's start and end only move forward, so each
+     * reads the run once, holding the batches between the rows it reads.
+     */
+    private static final class Trail {
+
+        private final Codec.Reader reader;
+        private final List<PhysicalExpression> expressions;
+        private final ArrayDeque<Reached> held = new ArrayDeque<>();
+        // The rows read so far.
+        private long read;
+        private boolean done;
+
+        Trail(final Codec.Reader reader, final List<PhysicalExpression> expressions) {
+            this.reader = reader;
+            this.expressions = expressions;
+        }
+
+        /**
+         * Read the batches up to and including row {@code j}, or to the partition's end.
+         */
+        private void reach(final long j) {
+            while (read <= j && !done) {
+                final var next = Malformed.unwrap(reader.next());
+                if (next.isEmpty()) {
+                    done = true;
+                    return;
+                }
+                final var batch = next.get();
+                if (batch.rows() == 0) {
+                    continue;
+                }
+                final var columns = new ArrayList<Column>(expressions.size());
+                for (final var expression : expressions) {
+                    columns.add(Malformed.unwrap(expression.column(batch)));
+                }
+                held.add(new Reached(read, batch.rows(), columns));
+                read += batch.rows();
+            }
+        }
+
+        /**
+         * Drop the batches wholly before row {@code low}, which is not asked for again.
+         */
+        void drop(final long low) {
+            while (!held.isEmpty() && held.peekFirst().first() + held.peekFirst().rows() <= low) {
+                held.removeFirst();
+            }
+        }
+
+        /**
+         * Expression {@code k}'s value at row {@code j}, at or after the rows dropped.
+         */
+        Object value(final int k, final long j) {
+            reach(j);
+            for (final var batch : held) {
+                if (j < batch.first() + batch.rows()) {
+                    return batch.columns().get(k).value((int) (j - batch.first()));
+                }
+            }
+            throw new IllegalStateException("Row " + j + " is past the partition's " + read + " rows");
+        }
+
+        /**
+         * Feed rows {@code from} to {@code to} (exclusive) to {@code accumulator}, as {@link Partition#feed} does.
+         */
+        void feed(final Accumulator accumulator, final long from, final long to) {
+            if (from >= to) {
+                return;
+            }
+            reach(to - 1);
+            for (final var batch : held) {
+                final var low = Math.max(from, batch.first());
+                final var high = Math.min(to, batch.first() + batch.rows());
+                if (low < high) {
+                    Partition.feed(accumulator, batch.columns(), (int) (low - batch.first()),
+                            (int) (high - batch.first()));
+                }
+            }
+        }
+
+        void close() {
+            held.clear();
+            reader.close();
+        }
+
+        /**
+         * A batch read and still held: its first row's place in the partition, its rows and the expressions' values.
+         */
+        private record Reached(long first, int rows, List<Column> columns) {
+        }
+    }
+
+    /**
+     * A RANGE bound's search of a spilled partition, moving forward only, as each row's bound does over the sorted
+     * keys: the first row from the start of the keys that are not NULL whose key is not before the bound the frame's
+     * way (at or after it for a start, after it for an end), stopping at the keys' end.
+     */
+    private static final class Seek {
+
+        private final Trail keys;
+        private final long size;
+        private final boolean start;
+        private final boolean ascending;
+        // The row the search stands at.
+        private long at;
+        private boolean begun;
+
+        Seek(final Trail keys, final long size, final boolean start, final boolean ascending) {
+            this.keys = keys;
+            this.size = size;
+            this.start = start;
+            this.ascending = ascending;
+        }
+
+        /**
+         * The row found for {@code target}, a bound at or past the last one asked for.
+         */
+        long find(final Object target) {
+            if (!begun) {
+                // The leading NULL keys (NULLS FIRST) are no part of the run searched.
+                begun = true;
+                while (at < size && keys.value(0, at) == null) {
+                    at++;
+                }
+            }
+            while (at < size) {
+                final var key = keys.value(0, at);
+                // A trailing NULL key (NULLS LAST) ends the run.
+                if (key == null) {
+                    break;
+                }
+                final var sign = Kernels.compare(key, target);
+                final var before = ascending ? start ? sign < 0 : sign <= 0 : start ? sign > 0 : sign >= 0;
+                if (!before) {
+                    break;
+                }
+                at++;
+            }
+            keys.drop(at);
+            return at;
+        }
+    }
+
+    /**
+     * A FIRST_VALUE, LAST_VALUE or NTH_VALUE of a constant position, or an aggregate over a moving frame, over one
+     * spilled partition: each row's frame found as {@link Partition#bounds} finds it, from the peer group in hand and
+     * by {@link Seek}s for a RANGE offset, and its value read by cursors at the frame's start and end, which only move
+     * forward, so the partition is never held whole. COUNT, SUM and AVG add each row as the frame's end passes it and
+     * take it away as its start does (a double's sum is compensated, NaNs and infinities counted apart); MIN and MAX
+     * keep a monotonic queue; any other aggregate is fed row by row while the frame starts at the partition's start,
+     * else recomputed over each frame within {@code maxJoinPairs} rows fed, as in memory.
+     */
+    private static final class Moving {
+
+        private final PhysicalWindow plan;
+        private final Call call;
+        private final String function;
+        private final long size;
+        private final long before;
+        private final long after;
+        private final Seek low;
+        private final Seek high;
+        // The value cursors: the end's, adding rows, and the start's, taking them away or reading the frame.
+        private final Trail head;
+        private final Trail tail;
+        private final Accumulator.Budget budget;
+        private final Long nth;
+        // The rows [first, last) added.
+        private long first;
+        private long last;
+        private long count;
+        private BigInteger ints = BigInteger.ZERO;
+        private boolean floats;
+        // The doubles added: their plain sum while none was taken away, and a compensated sum.
+        private double plain;
+        private double sum;
+        private double compensation;
+        private long nans;
+        private long positive;
+        private long negative;
+        // MIN and MAX: the rows that may yet be the frame's extreme, each its row and value.
+        private final ArrayDeque<Object[]> queue = new ArrayDeque<>();
+        private Accumulator running;
+        private long fed;
+
+        Moving(final PhysicalWindow plan, final Call call, final Rows partition) {
+            this.plan = plan;
+            this.call = call;
+            this.function = call.aggregate() == null ? call.function() : call.aggregate().function();
+            this.size = partition.count();
+            final var frame = call.frame();
+            // An offset past the partition reaches as far as one just past it.
+            this.before = Math.min(frame.before() == null ? 0 : frame.before().longValue(), size + 1);
+            this.after = Math.min(frame.after() == null ? 0 : frame.after().longValue(), size + 1);
+            final var ascending = plan.orders().isEmpty() || plan.orders().getFirst().ascending();
+            this.low = call.low() == null ? null : new Seek(trail(partition, List.of(call.low().key())), size, true,
+                    ascending);
+            this.high = call.high() == null ? null : new Seek(trail(partition, List.of(call.high().key())), size,
+                    false, ascending);
+            final var arguments = call.function().equals("NTH_VALUE") ? call.arguments().subList(0, 1)
+                    : call.arguments();
+            this.head = trail(partition, arguments);
+            this.tail = trail(partition, arguments);
+            final var options = plan.options();
+            this.budget = new Accumulator.Budget(options.rows(), options.spills() ? options.partition()
+                    : Long.MAX_VALUE);
+            this.nth = call.function().equals("NTH_VALUE") ? position(call) : null;
+        }
+
+        /**
+         * Whether {@code call} is read by frame cursors: FIRST_VALUE, LAST_VALUE, NTH_VALUE of a constant position
+         * of 1 or more, or an aggregate over a moving frame with no DISTINCT or FILTER; never over a RANGE offset of a
+         * TIME, whose bound may wrap past midnight, so the bounds do not only move forward.
+         */
+        static boolean supports(final PhysicalWindow plan, final Call call) {
+            final var range = call.low() != null ? call.low() : call.high();
+            if (range != null && range.key().type() == DataType.TIME) {
+                return false;
+            }
+            return switch (call.function()) {
+                case "FIRST_VALUE", "LAST_VALUE" -> true;
+                case "NTH_VALUE" -> position(call) != null;
+                default -> call.aggregate() != null && !call.aggregate().distinct()
+                        && call.aggregate().filter() == null;
+            };
+        }
+
+        /**
+         * NTH_VALUE's position when it is a constant of 1 or more, else null.
+         */
+        private static Long position(final Call call) {
+            return call.arguments().get(1) instanceof PhysicalLiteralExpression literal && literal.type().integer()
+                    && literal.value() instanceof Number number && number.longValue() >= 1 ? number.longValue()
+                            : null;
+        }
+
+        private static Trail trail(final Rows partition, final List<PhysicalExpression> expressions) {
+            return new Trail(Malformed.unwrap(partition.read()), expressions);
+        }
+
+        /**
+         * Fill {@code out} with the call's values for {@code batch}, whose first row is row {@code at} of the
+         * partition, in the peer group of rows {@code group} to {@code end}.
+         */
+        Result<Void, ErrorDetails> fill(final Object[] out, final Batch batch, final long at, final long group,
+                final long end) {
+            final var range = call.low() != null ? call.low() : call.high();
+            final var keys = range == null ? null : Malformed.unwrap(range.key().column(batch));
+            final var lows = call.low() == null ? null : Malformed.unwrap(call.low().value().column(batch));
+            final var highs = call.high() == null ? null : Malformed.unwrap(call.high().value().column(batch));
+            final var frame = call.frame();
+            for (var r = 0; r < batch.rows(); r++) {
+                final var i = at + r;
+                final long start;
+                final long stop;
+                if (keys != null && keys.isNull(r)) {
+                    start = frame.start() == LogicalPlan.Window.Bound.UNBOUNDED_PRECEDING ? 0 : group;
+                    stop = frame.end() == LogicalPlan.Window.Bound.UNBOUNDED_FOLLOWING ? size - 1 : end;
+                } else {
+                    // A RANGE bound on the far side of the current row stops at it, as in DuckDB.
+                    start = switch (frame.start()) {
+                        case UNBOUNDED_PRECEDING -> 0;
+                        case CURRENT -> frame.rows() ? i : group;
+                        case PRECEDING -> frame.rows() ? i - before : Math.min(low.find(lows.value(r)), i);
+                        case FOLLOWING -> frame.rows() ? i + before : low.find(lows.value(r));
+                        case UNBOUNDED_FOLLOWING -> size;
+                    };
+                    stop = switch (frame.end()) {
+                        case UNBOUNDED_FOLLOWING -> size - 1;
+                        case CURRENT -> frame.rows() ? i : end;
+                        case PRECEDING -> frame.rows() ? i - after : high.find(highs.value(r)) - 1;
+                        case FOLLOWING -> frame.rows() ? i + after : Math.max(high.find(highs.value(r)) - 1, i);
+                        case UNBOUNDED_PRECEDING -> -1;
+                    };
+                }
+                final var value = Malformed.unwrap(value(Math.max(start, 0), Math.min(stop, size - 1)));
+                out[r] = value;
+            }
+            return Result.ok(null);
+        }
+
+        /**
+         * The call's value over the frame of rows {@code a} to {@code b}, empty when {@code a} is past {@code b}.
+         */
+        private Result<Object, ErrorDetails> value(final long a, final long b) {
+            switch (function) {
+                case "FIRST_VALUE" -> {
+                    tail.drop(a);
+                    return Result.ok(a <= b ? tail.value(0, a) : null);
+                }
+                case "LAST_VALUE" -> {
+                    head.drop(b);
+                    return Result.ok(a <= b ? head.value(0, b) : null);
+                }
+                case "NTH_VALUE" -> {
+                    final var j = a + Math.min(nth, size + 1) - 1;
+                    tail.drop(Math.min(j, size));
+                    return Result.ok(j <= b ? tail.value(0, j) : null);
+                }
+                case "COUNT", "SUM", "AVG" -> {
+                    slide(a, b);
+                    if (function.equals("COUNT")) {
+                        return Result.ok(count);
+                    }
+                    if (count == 0) {
+                        return Result.ok(null);
+                    }
+                    final var real = nans > 0 || positive > 0 && negative > 0 ? Double.NaN
+                            : positive > 0 ? Double.POSITIVE_INFINITY : negative > 0 ? Double.NEGATIVE_INFINITY
+                                    : first == 0 ? plain : sum + compensation;
+                    if (function.equals("AVG")) {
+                        final var scale = call.arguments().isEmpty() ? 0 : Partition.scale(call.arguments()
+                                .getFirst());
+                        return Result.ok(Accumulator.average(ints, scale, real, count));
+                    }
+                    return floats ? Result.ok(ints.doubleValue() + real) : Accumulator.Sum.exact(ints);
+                }
+                case "MIN", "MAX" -> {
+                    final var greatest = function.equals("MAX");
+                    while (last <= b) {
+                        final var v = head.value(0, last);
+                        if (v != null) {
+                            while (!queue.isEmpty()) {
+                                final var c = Kernels.compare(queue.peekLast()[1], v);
+                                if (greatest ? c <= 0 : c >= 0) {
+                                    queue.pollLast();
+                                } else {
+                                    break;
+                                }
+                            }
+                            queue.addLast(new Object[]{last, v});
+                        }
+                        last++;
+                        head.drop(last);
+                    }
+                    while (!queue.isEmpty() && (long) queue.peekFirst()[0] < a) {
+                        queue.pollFirst();
+                    }
+                    return Result.ok(a <= b && !queue.isEmpty() ? queue.peekFirst()[1] : null);
+                }
+                default -> {
+                    return recomputed(a, b);
+                }
+            }
+        }
+
+        /**
+         * Move the rows added to those of the frame {@code a} to {@code b}: the end first, then the start.
+         */
+        private void slide(final long a, final long b) {
+            final var end = Math.max(a, b + 1);
+            // COUNT(*) reads no column: each row counts.
+            final var star = call.arguments().isEmpty();
+            while (last < end) {
+                add(star ? null : head.value(0, last), 1);
+                last++;
+                head.drop(last);
+            }
+            while (first < a) {
+                add(star ? null : tail.value(0, first), -1);
+                first++;
+                tail.drop(first);
+            }
+        }
+
+        /**
+         * Add {@code value} to the sums, or with a {@code sign} of -1 take it away. COUNT counts values of any type
+         * (COUNT(*) every row); only SUM and AVG read them as numbers.
+         */
+        private void add(final Object value, final int sign) {
+            final var v = call.arguments().isEmpty() ? Boolean.TRUE : value;
+            if (v == null) {
+                return;
+            }
+            count += sign;
+            if (function.equals("COUNT")) {
+                return;
+            }
+            switch (v) {
+                case BigInteger unscaled -> ints = sign > 0 ? ints.add(unscaled) : ints.subtract(unscaled);
+                case Double real -> real(real, sign);
+                case Float real -> real(real, sign);
+                case Number whole -> ints = sign > 0 ? ints.add(BigInteger.valueOf(whole.longValue()))
+                        : ints.subtract(BigInteger.valueOf(whole.longValue()));
+                case Boolean truth -> ints = truth ? ints.add(BigInteger.valueOf(sign)) : ints;
+                default -> throw new IllegalArgumentException("Not a number: " + v);
+            }
+        }
+
+        /**
+         * Add a double to the sums, or take it away: a NaN or an infinity counted apart, so it leaves with its row.
+         */
+        private void real(final double value, final int sign) {
+            floats = true;
+            if (Double.isNaN(value)) {
+                nans += sign;
+                return;
+            }
+            if (Double.isInfinite(value)) {
+                if (value > 0) {
+                    positive += sign;
+                } else {
+                    negative += sign;
+                }
+                return;
+            }
+            final var term = sign * value;
+            plain += term;
+            // Neumaier's compensated sum, so the frame's sum does not drift as its rows come and go.
+            final var total = sum + term;
+            compensation += Math.abs(sum) >= Math.abs(term) ? sum - total + term : term - total + sum;
+            sum = total;
+        }
+
+        /**
+         * Any other aggregate over the frame of rows {@code a} to {@code b}: fed row by row while the frame starts at
+         * the partition's start, whose end only moves forward; else recomputed over the frame, within
+         * {@code maxJoinPairs} rows fed.
+         */
+        private Result<Object, ErrorDetails> recomputed(final long a, final long b) {
+            if (call.frame().start() == LogicalPlan.Window.Bound.UNBOUNDED_PRECEDING) {
+                if (running == null) {
+                    running = Accumulator.of(call.aggregate(), budget);
+                }
+                final var end = b + 1;
+                if (last < end) {
+                    head.feed(running, last, end);
+                    last = end;
+                    head.drop(last);
+                }
+                return Partition.result(running, budget);
+            }
+            tail.drop(a);
+            final var accumulator = Accumulator.of(call.aggregate(), budget);
+            tail.feed(accumulator, a, b + 1);
+            final var previous = fed;
+            fed += Math.max(0, b - a + 1);
+            // The deadline, checked once every 65,536 rows fed: a frame is recomputed for each row.
+            if ((previous >>> 16) != (fed >>> 16)) {
+                Malformed.unwrap(Deadline.check());
+            }
+            final var cap = plan.options().pairs();
+            if (cap != null && fed > cap) {
+                return Result.fail(Kind.LIMIT, function + " over its window frame read more than " + cap
+                        + " rows (maxJoinPairs)");
+            }
+            return Partition.result(accumulator, budget);
+        }
+
+        void close() {
+            queue.clear();
+            Operator.release(List.of(() -> {
+                head.close();
+                return Result.ok(null);
+            }, () -> {
+                tail.close();
+                return Result.ok(null);
+            }, () -> {
+                if (low != null) {
+                    low.keys.close();
+                }
+                return Result.ok(null);
+            }, () -> {
+                if (high != null) {
+                    high.keys.close();
+                }
+                return Result.ok(null);
+            }));
         }
     }
 
@@ -1220,7 +1834,7 @@ public record PhysicalWindow(PhysicalPlan input, List<PhysicalExpression> partit
                         final var sum = ints[b + 1].subtract(ints[a]);
                         final var real = a == 0 || tree == null ? doubles[b + 1] - doubles[a] : tree.sum(a, b);
                         if (function.equals("AVG")) {
-                            out[i] = (sum.doubleValue() / Math.pow(10.0, scale) + real) / count;
+                            out[i] = Accumulator.average(sum, scale, real, count);
                         } else if (floats) {
                             out[i] = sum.doubleValue() + real;
                         } else {

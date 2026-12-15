@@ -694,7 +694,8 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
         private final List<Reference> leftKeys;
         private final List<Reference> rightKeys;
         // The key columns' decimal scales, from the plan's schemas, null where a key is not a decimal; an integer or
-        // float key against a decimal one takes scale 0, so both key as decimals.
+        // float key against a decimal one takes scale 0, so both key as decimals, and an integer against a float
+        // {@link #WIDE}.
         private final Integer[] lefts;
         // Whether each key part matches NULL with NULL, and each part whose NULL gives a row no match.
         private final boolean[] safe;
@@ -724,6 +725,11 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
         private List<Integer> reads;
         private long emitted;
         private long compared;
+
+        /**
+         * The scale of an integer key against a float one, which keys as the DOUBLE it is: no decimal has it.
+         */
+        static final Integer WIDE = Integer.MIN_VALUE;
 
         Joiner(final PhysicalHashJoin plan, final Operator left, final Operator right, final IntConsumer hook) {
             this.plan = plan;
@@ -757,11 +763,37 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
                 } else if (rights[j] != null && lefts[j] == null && number(left.schema(), key.left())) {
                     lefts[j] = 0;
                 }
+                // An integer key against a float one keys as DOUBLE, as `=` compares them: 2^53 + 1 matches 2^53.0.
+                if (lefts[j] == null && rights[j] == null) {
+                    final var one = type(left.schema(), key.left());
+                    final var other = type(right.schema(), key.right());
+                    if (one != null && other != null && one.integer() && other.floating()) {
+                        lefts[j] = WIDE;
+                    } else if (one != null && other != null && one.floating() && other.integer()) {
+                        rights[j] = WIDE;
+                    }
+                }
             }
             this.boxed = boxed(left.schema(), right.schema());
             this.leftEmpty = Columns.empty(left.schema());
             this.rightEmpty = Columns.empty(right.schema());
             this.cap = plan.options().rows();
+        }
+
+        /**
+         * The type of the key column {@code reference} names in {@code schema}, or null when it is not found.
+         */
+        private static DataType type(final Schema schema, final Reference reference) {
+            final var index = index(schema, reference);
+            return index < 0 ? null : schema.get(index).type();
+        }
+
+        /**
+         * A key part's canonical value at {@code scale}, an integer {@link #WIDE} keying as the DOUBLE it is.
+         */
+        private static Object canonical(final Object value, final Integer scale) {
+            return WIDE.equals(scale) ? Key.canonical(((Number) value).doubleValue(), null)
+                    : Key.canonical(value, scale);
         }
 
         /**
@@ -925,7 +957,7 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
                 if (value == null) {
                     return safe[0] ? new Key(Collections.singletonList(null)) : null;
                 }
-                return Key.canonical(value, scales[0]);
+                return canonical(value, scales[0]);
             }
             final var parts = new ArrayList<Object>(columns.size());
             for (var j = 0; j < columns.size(); j++) {
@@ -933,7 +965,7 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
                 if (value == null && !safe[j]) {
                     return null;
                 }
-                parts.add(value == null ? null : Key.canonical(value, scales[j]));
+                parts.add(value == null ? null : canonical(value, scales[j]));
             }
             return new Key(parts);
         }
@@ -945,7 +977,7 @@ public record PhysicalHashJoin(PhysicalPlan left, PhysicalPlan right, List<Equal
          */
         private String boxed(final Schema a, final Schema b) {
             for (var j = 0; j < lefts.length; j++) {
-                if (lefts[j] != null || rights[j] != null) {
+                if (lefts[j] != null && !WIDE.equals(lefts[j]) || rights[j] != null && !WIDE.equals(rights[j])) {
                     return "a decimal key";
                 }
             }

@@ -3,6 +3,7 @@ package com.libdbm.bigdata.sql.internal.expression;
 import com.libdbm.bigdata.core.Column;
 import com.libdbm.bigdata.core.DataType;
 import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
 import com.libdbm.bigdata.core.FloatColumn;
 import com.libdbm.bigdata.core.IntegerColumn;
 import com.libdbm.bigdata.core.Ok;
@@ -127,6 +128,11 @@ public record PhysicalCaseExpression(List<When> whens, PhysicalExpression otherw
     @Override
     public Integer precision() {
         return type == DataType.DECIMAL ? PhysicalExpression.decimal(results()).precision() : null;
+    }
+
+    @Override
+    public List<Field> children() {
+        return type.nested() ? PhysicalExpression.children(results()) : List.of();
     }
 
     @Override

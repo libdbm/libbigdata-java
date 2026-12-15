@@ -29,6 +29,21 @@ public sealed interface PhysicalExpression
         PhysicalMarkedExpression {
 
     /**
+     * The nested shape of a CASE or COALESCE over {@code branches}: the first branch's that has one.
+     *
+     * @param branches the results, a NULL among them
+     * @return the children, empty when no branch is nested
+     */
+    static List<Field> children(final List<PhysicalExpression> branches) {
+        for (final var branch : branches) {
+            if (!branch.children().isEmpty()) {
+                return branch.children();
+            }
+        }
+        return List.of();
+    }
+
+    /**
      * The precision and scale of a decimal CASE or COALESCE over {@code branches}, as DuckDB types them. The widest
      * scale, and the widest integer part beside it, at most 38 digits: a decimal branch has its own precision and
      * scale, an integer its width's digits (3, 5, 10 or 19) at scale 0, and a NULL none. A decimal of unknown precision

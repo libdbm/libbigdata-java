@@ -297,7 +297,8 @@ class TerminalTests {
             row.put("bin", new byte[]{97, (byte) 255});
             row.put("l", values);
             row.put("m", Map.of("k", "v"));
-            assertEquals("[{\"bin\":\"a\\\\xFF\",\"l\":[1,2.5,null],\"m\":{\"k\":\"v\"}}]",
+            // A list of an integer and a decimal is a list of decimals, written at their scale as DuckDB writes them.
+            assertEquals("[{\"bin\":\"a\\\\xFF\",\"l\":[1.0,2.5,null],\"m\":{\"k\":\"v\"}}]",
                     ok(ok(DataFrame.rows(List.of(row))).json()));
         }
 

@@ -1,5 +1,7 @@
 package com.libdbm.bigdata.format.iceberg.internal;
 
+import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.internal.Limits;
 import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.core.internal.Roaring;
@@ -61,7 +63,8 @@ public final class Puffin {
      * @param cardinality the count of deleted positions it must hold
      * @return the deleted positions
      * @throws Malformed CORRUPT for a bad magic, footer, blob length or checksum, a blob the footer does not list, or
-     *                   a vector of another cardinality; UNSUPPORTED for a compressed footer; or the storage's failure
+     *                   a vector of another cardinality; LIMIT for a footer over the metadata cap; UNSUPPORTED for a
+     *                   compressed footer; or the storage's failure
      */
     public static Roaring vector(final Storage storage, final Location location, final long offset,
             final long length, final long cardinality) {
@@ -114,9 +117,14 @@ public final class Puffin {
         }
         // The footer payload's length is checked against the file and the metadata cap before it is read.
         final var start = size - TAIL - payload - MAGIC.length;
-        if (start < MAGIC.length || payload > Limits.METADATA) {
+        if (start < MAGIC.length) {
             throw Malformed.corrupt("Iceberg Puffin file " + location + " declares a " + payload + "-byte footer "
                     + "that does not fit its " + size + " bytes");
+        }
+        // One that fits its file is capped before it is read.
+        if (payload > Limits.METADATA) {
+            throw new Malformed(new ErrorDetails(Kind.LIMIT, "Iceberg Puffin file " + location + " declares a "
+                    + payload + "-byte footer, over the " + Limits.METADATA + "-byte cap"));
         }
         if ((tail.get(4) & 1) != 0) {
             throw Malformed.unsupported("Iceberg Puffin file " + location + " has an LZ4-compressed footer, which "

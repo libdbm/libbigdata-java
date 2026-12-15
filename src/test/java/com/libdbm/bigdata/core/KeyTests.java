@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Objects;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -106,17 +107,22 @@ class KeyTests {
                 Key.canonical(new byte[]{1, 2, 3}, null).hashCode());
     }
 
+    // Maps compare entry by entry in order, as DuckDB compares them.
     @Test
-    void testKeyComparesMapsByValueInAnyOrder() {
+    void testKeyComparesMapsByValueInOrder() {
         final var first = new LinkedHashMap<String, Object>();
         first.put("a", 1L);
         first.put("b", 2L);
+        final var again = new LinkedHashMap<String, Object>();
+        again.put("a", 1L);
+        again.put("b", 2L);
         final var second = new LinkedHashMap<String, Object>();
         second.put("b", 2L);
         second.put("a", 1L);
-        assertEquals(key(first), key(second));
-        assertEquals(key(first).hashCode(), key(second).hashCode());
-        assertTrue(Objects.equals(key(first), key(second)));
+        assertEquals(key(first), key(again));
+        assertEquals(key(first).hashCode(), key(again).hashCode());
+        assertNotEquals(key(first), key(second));
+        assertFalse(Objects.equals(key(first), key(second)));
         assertEquals(Key.canonical(Map.of("x", 1L), null), Key.canonical(Map.of("x", 1L), null));
         assertNotEquals(key(Map.of("a", 1L)), key(Map.of("a", 2L)));
     }

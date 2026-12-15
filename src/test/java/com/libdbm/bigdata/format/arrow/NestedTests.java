@@ -310,6 +310,18 @@ class NestedTests {
         }
 
         @Test
+        void testANullListRowsOffsetsAreChecked() {
+            // Rows valid, null, valid over offsets 0, 3, 0, 3: the null row falls, so the last row would read the
+            // first row's values again.
+            final var body = new byte[48];
+            body[0] = 0b101;
+            System.arraycopy(little(4, 0, 3, 0, 3), 0, body, 8, 16);
+            final var laid = new Laid(List.of(new Node(3, 1), new Node(3, 0)), slices(0, 1, 8, 16, 0, 0, 24, 24),
+                    body);
+            failsWith(tree(declared(field), laid), Kind.CORRUPT, "Arrow l: invalid list offsets [3, 0)");
+        }
+
+        @Test
         void testAListOffsetsBufferTooShortIsCorrupt() {
             failsWith(tree(declared(field), offsets(0, 3, 4)), Kind.CORRUPT, "Arrow l: offsets buffer too short");
         }

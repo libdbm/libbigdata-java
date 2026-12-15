@@ -7,7 +7,6 @@ import com.libdbm.bigdata.core.Result;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Locale;
 
 /**
  * Regular expressions as DuckDB's RE2 reads them, matched in time linear in the text. A Pike VM: every thread advances
@@ -117,29 +116,11 @@ public final class Regex {
     }
 
     /**
-     * {@code ranges} with the other case of each ASCII and Latin letter in them.
+     * {@code ranges} with every code point of the case-folding orbit of each code point in them, as RE2 folds a
+     * {@code (?i)} pattern ({@link Casefold}).
      */
     private static int[] folded(final int[] ranges) {
-        final var out = new ArrayList<Integer>();
-        for (final var value : ranges) {
-            out.add(value);
-        }
-        for (var i = 0; i < ranges.length; i += 2) {
-            final var low = ranges[i];
-            final var high = ranges[i + 1];
-            // Wide ranges are folded by their ASCII part, the rest by value.
-            final var to = high - low > 0x2FF ? low + 0x2FF : high;
-            for (var c = low; c <= to; c++) {
-                final var text = Character.toString(c);
-                for (final var other : List.of(text.toLowerCase(Locale.ROOT), text.toUpperCase(Locale.ROOT))) {
-                    if (other.codePointCount(0, other.length()) == 1 && other.codePointAt(0) != c) {
-                        out.add(other.codePointAt(0));
-                        out.add(other.codePointAt(0));
-                    }
-                }
-            }
-        }
-        return normal(out.stream().mapToInt(Integer::intValue).toArray());
+        return normal(Casefold.folded(ranges));
     }
 
     /**
@@ -214,8 +195,6 @@ public final class Regex {
         if (untracked != null) {
             Arrays.fill(untracked, -1);
         }
-        // A long text against a large program runs a long time in this one call: its steps check the deadline.
-        var steps = 0L;
         var current = new Threads(program.size());
         var next = new Threads(program.size());
         int[] matched = null;
@@ -238,7 +217,7 @@ public final class Regex {
             }
             final var character = at < text.length ? text[at] : -1;
             for (var thread = 0; thread < current.size(); thread++) {
-                Deadline.step(++steps);
+                Deadline.step(++stack.steps);
                 final var counter = current.counters[thread];
                 final var captures = current.captures[thread];
                 switch (program.get(counter)) {
@@ -274,6 +253,8 @@ public final class Regex {
             final Stack stack, final boolean track) {
         stack.push(start, initial);
         while (stack.size > 0) {
+            // Instructions that consume nothing are work too: a program of empty groups walks 100,000 at a position.
+            Deadline.step(++stack.steps);
             stack.size--;
             final var counter = stack.counters[stack.size];
             final var captures = stack.captures[stack.size];
@@ -289,6 +270,7 @@ public final class Regex {
                 }
                 case Save save -> {
                     if (track) {
+                        Deadline.step(++stack.steps);
                         final var copy = captures.clone();
                         copy[save.slot()] = at;
                         stack.push(counter + 1, copy);
@@ -349,6 +331,9 @@ public final class Regex {
         private final int[] counters;
         private final int[][] captures;
         private int size;
+        // The run's steps, every thread and instruction it visits and capture it copies: a long text against a large
+        // program runs a long time in one call, so its steps check the deadline.
+        private long steps;
 
         Stack(final int length) {
             counters = new int[length];

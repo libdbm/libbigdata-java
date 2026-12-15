@@ -94,6 +94,38 @@ class ProcessTests {
     }
 
     /**
+     * Statements on a piped stdin print only their results.
+     */
+    @Test
+    void testAPipedStdinPrintsOnlyTheResults() throws IOException, InterruptedException {
+        final var process = new ProcessBuilder(LaunchTests.command("-o", "csv")).directory(directory.toFile())
+                .start();
+        try (final var input = process.getOutputStream()) {
+            input.write("SELECT 1 AS x;\n".getBytes(StandardCharsets.UTF_8));
+        }
+        final var output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        final var error = new String(process.getErrorStream().readAllBytes(), StandardCharsets.UTF_8);
+        assertEquals(0, code(process), error);
+        assertEquals("x\n1\n", output);
+    }
+
+    /**
+     * A failed statement on a piped stdin exits 1 once every statement has run.
+     */
+    @Test
+    void testAFailedStatementOnAPipedStdinExits1() throws IOException, InterruptedException {
+        final var process = new ProcessBuilder(LaunchTests.command("-o", "csv")).directory(directory.toFile())
+                .start();
+        try (final var input = process.getOutputStream()) {
+            input.write("SELECT nope;\nSELECT 1 AS x;\n".getBytes(StandardCharsets.UTF_8));
+        }
+        final var output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        final var error = new String(process.getErrorStream().readAllBytes(), StandardCharsets.UTF_8);
+        assertEquals(1, code(process), error);
+        assertEquals("x\n1\n", output);
+    }
+
+    /**
      * With stderr on stdout, each error follows the results printed before it.
      */
     @Test

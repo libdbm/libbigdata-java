@@ -15,6 +15,7 @@ import com.libdbm.bigdata.sql.internal.Kernels;
 import com.libdbm.bigdata.sql.internal.Operator;
 import com.libdbm.bigdata.sql.internal.PhysicalPlan;
 import com.libdbm.bigdata.sql.internal.Runner.Scope;
+import com.libdbm.bigdata.sql.internal.expression.PhysicalCastExpression;
 
 import java.math.BigInteger;
 import java.util.ArrayList;
@@ -67,8 +68,8 @@ public record PhysicalUnion(List<PhysicalPlan> inputs, Schema schema) implements
     }
 
     /**
-     * {@code column} as field {@code to}. A decimal or integer restates to a decimal target at
-     * the target's scale, so 5 and 5.00 are one value and 5 and 0.05 two; anything else casts to the target type.
+     * {@code column} as field {@code to}. A nested value converts part by part to the target's shape. A decimal or
+     * integer restates to a decimal target at the target's scale, so 5 and 5.00 are one value and 5 and 0.05 two; anything else casts to the target type.
      *
      * @param column the column
      * @param from   its field
@@ -76,6 +77,18 @@ public record PhysicalUnion(List<PhysicalPlan> inputs, Schema schema) implements
      * @return the column as {@code to}, or an Err of kind INVALID for a value the target cannot hold exactly
      */
     static Result<Column, ErrorDetails> align(final Column column, final Field from, final Field to) {
+        // A nested value converts part by part to the reconciled shape.
+        if (to.type().nested() && from.type() == to.type() && !from.children().equals(to.children())) {
+            final var values = new ArrayList<Object>(column.size());
+            for (var i = 0; i < column.size(); i++) {
+                final var value = PhysicalCastExpression.convert(column.value(i), from, to);
+                if (!value.ok()) {
+                    return value.cast();
+                }
+                values.add(value.value());
+            }
+            return Column.of(Field.of(to.name(), to.type(), column.nullable()), values);
+        }
         if (to.type() == DataType.DECIMAL && to.scale() != null) {
             final Integer scale = from.type() == DataType.DECIMAL ? from.scale() : from.type().integer() ? 0 : null;
             if (scale != null) {

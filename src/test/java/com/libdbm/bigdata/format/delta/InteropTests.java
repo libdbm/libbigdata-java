@@ -11,10 +11,14 @@ import com.libdbm.bigdata.dataframe.DataFrame;
 import com.libdbm.bigdata.format.delta.internal.Checkpoints;
 import com.libdbm.bigdata.format.delta.internal.Replay;
 import com.libdbm.bigdata.scan.ScanOptions;
+import com.libdbm.bigdata.sql.EngineOptions;
+import com.libdbm.bigdata.sql.SQLEngine;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.util.JSON;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -28,6 +32,7 @@ import java.io.UncheckedIOException;
 import java.lang.ProcessBuilder.Redirect;
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -990,5 +995,285 @@ class InteropTests {
         assertEquals(lines.subList(1, 4), rows(table));
         assertEquals(Instant.parse("2021-01-02T03:04:05.678901Z"), table.rows().stream()
                 .filter(row -> row.get("id").equals(1L)).findFirst().orElseThrow().get("ts"));
+    }
+
+    /**
+     * Prints each row delta-rs 1.6.0 reads, through its query engine (it reads a table that maps its columns by name
+     * only there), of the table at {@code sys.argv[1]}: id, label, info.ex and part, by id, a JSON list a line.
+     */
+    private static final String MAPPED = """
+            import json, sys
+            import pyarrow as pa
+            from deltalake import DeltaTable, QueryBuilder
+            table = QueryBuilder().register("t", DeltaTable(sys.argv[1])).execute(
+                "select id, label, info['ex'] as ex, part from t order by id").read_all()
+            for r in pa.table(table).to_pylist():
+                print(json.dumps([r["id"], r["label"], r["ex"], r["part"]]))
+            """;
+
+    /**
+     * The rows DuckDB 1.5.5 reads from the table at {@code root}: id, label and info.ex, by id. It reads a mapped
+     * partition column as NULL, so the partition is left out.
+     */
+    private static List<List<Object>> duckdb(final Path root) {
+        available("duckdb", "-c", "SET autoinstall_known_extensions = false; LOAD delta;");
+        try {
+            final var process = new ProcessBuilder("duckdb", "-json", "-c", "SET autoinstall_known_extensions = "
+                    + "false; LOAD delta; SELECT id, label, info.ex AS ex FROM delta_scan('" + root + "') ORDER BY id")
+                    .redirectErrorStream(true).start();
+            final var out = new String(drain(process.getInputStream()), StandardCharsets.UTF_8).strip();
+            assertTrue(process.waitFor(120, TimeUnit.SECONDS), "duckdb did not finish");
+            assertEquals(0, process.exitValue(), out);
+            return ((List<?>) ok(JSON.parse(out))).stream().map(row -> (Map<?, ?>) row).map(row -> List.<Object>of(
+                    row.get("id"), row.get("label"), row.get("ex"))).toList();
+        } catch (final IOException error) {
+            throw new UncheckedIOException(error);
+        } catch (final InterruptedException error) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(error);
+        }
+    }
+
+    /**
+     * Asserts that delta-rs reads {@code rows} (id, label, info.ex and part) from the table at {@code root}, and DuckDB
+     * the same rows without the partition.
+     */
+    private static void engines(final Path root, final List<List<Object>> rows, final String after) {
+        assertEquals(rows, python(MAPPED, root.toString()).stream().map(line -> (List<?>) ok(JSON.parse(line)))
+                .map(List::<Object>copyOf).toList(), "delta-rs after " + after);
+        assertEquals(rows.stream().map(row -> row.subList(0, 3)).toList(), duckdb(root), "DuckDB after " + after);
+    }
+
+    /**
+     * delta-rs and DuckDB read a table that maps its columns by name (a copy of Spark's {@code spark_mapped}) after
+     * each UPDATE, DELETE and MERGE, the last two marking rows in deletion vectors once DELETE has turned them on.
+     */
+    @Test
+    void testEnginesReadAColumnMappedTableAfterEachMutation() throws IOException, URISyntaxException {
+        deltalake();
+        final var root = MappingTests.named(temporary.resolve("mapped"));
+        final var steps = new LinkedHashMap<String, List<List<Object>>>();
+        steps.put("UPDATE '" + root + "' SET label = 'x' WHERE id = 2", List.of(List.of(1L, "n1", 10L, "a"), List.of(
+                2L, "x", 20L, "a"), List.of(3L, "n3", 30L, "b"), List.of(4L, "n4", 40L, "b")));
+        steps.put("DELETE FROM '" + root + "' WHERE id = 3", List.of(List.of(1L, "n1", 10L, "a"), List.of(2L, "x",
+                20L, "a"), List.of(4L, "n4", 40L, "b")));
+        steps.put("MERGE INTO '" + root + "' AS t USING (SELECT 4 AS id, 'm' AS label UNION ALL SELECT 9, 'k') AS s "
+                + "ON t.id = s.id WHEN MATCHED THEN UPDATE SET label = s.label WHEN NOT MATCHED THEN INSERT VALUES "
+                + "(s.id, s.label, {'ex': 90, 'y': 'v9'}, NULL, 'c')",
+                List.of(List.of(1L, "n1", 10L, "a"), List.of(
+                        2L, "x", 20L, "a"), List.of(4L, "m", 40L, "b"), List.of(9L, "k", 90L, "c")));
+        try (var engine = ok(SQLEngine.open(EngineOptions.builder().readOnly(false).external(true).build()))) {
+            for (final var step : steps.entrySet()) {
+                // DELETE turns deletion vectors on first, as Spark's table property does, so it and MERGE mark rows.
+                if (step.getKey().startsWith("DELETE")) {
+                    VectorRuleTests.vectors(root);
+                }
+                ok(engine.execute(step.getKey()));
+                engines(root, step.getValue(), step.getKey());
+            }
+        }
+        assertTrue(Files.readString(root.resolve("_delta_log").resolve(String.format("%020d.json", 7))).contains(
+                "deletionVector"));
+    }
+
+    /**
+     * delta-rs and DuckDB read a table that maps its columns by name after this library appends to it, by physical
+     * name. delta-rs 1.6.0 does not write such a table ("column mapping writes are not supported").
+     */
+    @Test
+    void testEnginesReadAColumnMappedTableThisLibraryAppendedTo() throws IOException, URISyntaxException {
+        deltalake();
+        final var root = MappingTests.named(temporary.resolve("mapped"));
+        ok(new DeltaWriter(DeltaOptions.builder().partitions(List.of("part")).build()).write(LOCAL,
+                Location.file(root.toString()),
+                MappingTests.more(List.of(5L, 6L))));
+        engines(root, List.of(List.of(1L, "n1", 10L, "a"), List.of(2L, "n2", 20L, "a"), List.of(3L, "n3", 30L, "b"),
+                List.of(4L, "n4", 40L, "b"), List.of(5L, "n5", 50L, "c"), List.of(6L, "n6", 60L, "b")), "an append");
+    }
+    /**
+     * delta-rs and DuckDB read a Delta table after {@code ALTER TABLE}, and Spark reads and appends to one renamed
+     * and dropped from, as Dart's {@code alter_interop_test.dart} has them.
+     */
+    @Nested
+    class Alter {
+
+        /**
+         * Prints the rows delta-rs 1.6.0 reads through its query engine with the query argv[2] over the table argv[1],
+         * registered as {@code t}: a JSON list of objects.
+         */
+        private static final String QUERY = """
+                import json, sys
+                import pyarrow as pa
+                from deltalake import DeltaTable, QueryBuilder
+                table = QueryBuilder().register("t", DeltaTable(sys.argv[1])).execute(sys.argv[2]).read_all()
+                print(json.dumps(pa.table(table).to_pylist()))
+                """;
+
+        /**
+         * Spark 4.1 with delta-spark, argv[2] its JDK and argv[3] its jars, reads the table argv[1] by i and appends
+         * the row (4, 'd'); prints the (i, t) pairs it read.
+         */
+        private static final String APPEND = """
+                import glob, json, os, sys
+                os.environ["JAVA_HOME"] = sys.argv[2]
+                jars = ",".join(glob.glob(os.path.expanduser(name))[0] for name in json.loads(sys.argv[3]))
+                from pyspark.sql import SparkSession
+                spark = (SparkSession.builder.master("local[1]").config("spark.jars", jars)
+                         .config("spark.ui.enabled", "false")
+                         .config("spark.sql.extensions", "io.delta.sql.DeltaSparkSessionExtension")
+                         .config("spark.sql.catalog.spark_catalog",
+                                 "org.apache.spark.sql.delta.catalog.DeltaCatalog").getOrCreate())
+                spark.sparkContext.setLogLevel("ERROR")
+                root = sys.argv[1]
+                seen = [[r.i, r.t] for r in spark.sql(f"SELECT * FROM delta.`{root}` ORDER BY i").collect()]
+                spark.sql(f"INSERT INTO delta.`{root}` VALUES (4, 'd')")
+                spark.stop()
+                print("RESULT " + json.dumps(seen))
+                """;
+
+        private SQLEngine engine;
+
+        @BeforeEach
+        void setup() {
+            engine = ok(SQLEngine.open(EngineOptions.builder().readOnly(false).external(true).build()));
+        }
+
+        @AfterEach
+        void teardown() {
+            engine.close();
+        }
+
+        private Table sql(final String text) {
+            return ok(engine.execute(text));
+        }
+
+        /**
+         * A row of {@code pairs}, NULLs allowed.
+         */
+        private static Map<String, Object> pairs(final Object... pairs) {
+            final var row = new LinkedHashMap<String, Object>();
+            for (var i = 0; i < pairs.length; i += 2) {
+                row.put((String) pairs[i], pairs[i + 1]);
+            }
+            return row;
+        }
+
+        /**
+         * Asserts that delta-rs and DuckDB's {@code delta_scan} read {@code rows} with {@code query} over the table
+         * at {@code root}, registered as {@code t}.
+         */
+        private static void engines(final Path root, final String query, final List<Map<String, Object>> rows) {
+            assertEquals(rows, ok(JSON.parse(python(QUERY, root.toString(), query).getLast())), "delta-rs");
+            available("duckdb", "-c", "SET autoinstall_known_extensions = false; LOAD delta;");
+            try {
+                final var process = new ProcessBuilder("duckdb", "-json", "-c", "SET autoinstall_known_extensions = "
+                        + "false; LOAD delta; WITH t AS (SELECT * FROM delta_scan('" + root + "')) " + query)
+                        .redirectErrorStream(true).start();
+                final var out = new String(drain(process.getInputStream()), StandardCharsets.UTF_8).strip();
+                assertTrue(process.waitFor(120, TimeUnit.SECONDS), "duckdb did not finish");
+                assertEquals(0, process.exitValue(), out);
+                assertEquals(rows, ok(JSON.parse(out)), "DuckDB");
+            } catch (final IOException error) {
+                throw new UncheckedIOException(error);
+            } catch (final InterruptedException error) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException(error);
+            }
+        }
+
+        @Test
+        void testEnginesReadATableThisLibraryAddedAColumnTo() {
+            deltalake();
+            final var root = temporary.resolve("lake");
+            ok(WRITER.write(LOCAL, Location.file(root.toString()), table(List.of(field("i", DataType.INT64)), List.of(
+                    row("i", 1L)))));
+            sql("ALTER TABLE '" + root + "' ADD COLUMN c VARCHAR");
+            sql("INSERT INTO '" + root + "' VALUES (2, 'two')");
+            engines(root, "select i, c from t order by i", List.of(pairs("i", 1L, "c", null), pairs("i", 2L, "c",
+                    "two")));
+        }
+
+        @Test
+        void testEnginesReadAColumnMappedTableThisLibraryAddedAColumnTo() throws IOException, URISyntaxException {
+            deltalake();
+            final var root = MappingTests.named(temporary.resolve("mapped"));
+            sql("ALTER TABLE '" + root + "' ADD COLUMN extra VARCHAR");
+            sql("INSERT INTO '" + root + "' VALUES (9, 'n9', {'ex': 90, 'y': 'v9'}, TIMESTAMP '2024-01-09 00:00:00', "
+                    + "'c', 'more')");
+            engines(root, "select id, extra from t where id in (1, 9) order by id", List.of(pairs("id", 1L, "extra",
+                    null), pairs("id", 9L, "extra", "more")));
+        }
+
+        @Test
+        void testDeltaRsReadsThePropertiesAndProtocolThisLibrarySet() {
+            deltalake();
+            final var root = temporary.resolve("lake");
+            ok(WRITER.write(LOCAL, Location.file(root.toString()), table(List.of(field("i", DataType.INT64)), List.of(
+                    row("i", 1L), row("i", 2L), row("i", 3L)))));
+            sql("ALTER TABLE '" + root + "' SET TBLPROPERTIES ('delta.enableDeletionVectors' = 'true', "
+                    + "'delta.logRetentionDuration' = 'interval 60 days', 'delta.isolationLevel' = "
+                    + "'WriteSerializable', 'owner' = 'a')");
+            sql("ALTER TABLE '" + root + "' UNSET TBLPROPERTIES ('owner')");
+            sql("DELETE FROM '" + root + "' WHERE i = 2");
+            final var read = json("""
+                    import json, sys
+                    import pyarrow as pa
+                    from deltalake import DeltaTable, QueryBuilder
+                    table = DeltaTable(sys.argv[1])
+                    protocol = table.protocol()
+                    print(json.dumps({
+                        "configuration": table.metadata().configuration,
+                        "protocol": [protocol.min_reader_version, protocol.min_writer_version,
+                            sorted(protocol.reader_features or []), sorted(protocol.writer_features or [])],
+                        "rows": sorted(r["i"] for r in pa.table(QueryBuilder().register(
+                            "t", table).execute("select i from t").read_all()).to_pylist()),
+                    }))
+                    """, root.toString());
+            assertEquals(Map.of("configuration", Map.of("delta.enableDeletionVectors", "true",
+                    "delta.logRetentionDuration", "interval 60 days", "delta.isolationLevel", "WriteSerializable"),
+                    "protocol", List.of(3L, 7L, List.of("deletionVectors"), List.of("appendOnly", "deletionVectors",
+                            "invariants")),
+                    "rows", List.of(1L, 3L)), read);
+        }
+
+        @Test
+        void testEnginesReadATableThisLibraryTurnedMappingOnFor() {
+            deltalake();
+            final var root = temporary.resolve("lake");
+            ok(WRITER.write(LOCAL, Location.file(root.toString()), sql("SELECT 1::BIGINT AS i, {'ex': 10, 'y': 'a'} "
+                    + "AS info")));
+            sql("ALTER TABLE '" + root + "' SET TBLPROPERTIES ('delta.columnMapping.mode' = 'name')");
+            sql("ALTER TABLE '" + root + "' ADD COLUMN c VARCHAR");
+            sql("INSERT INTO '" + root + "' VALUES (2, {'ex': 20, 'y': 'b'}, 'two')");
+            engines(root, "select i, info.ex as ex, c from t order by i", List.of(pairs("i", 1L, "ex", 10L, "c", null),
+                    pairs("i", 2L, "ex", 20L, "c", "two")));
+        }
+
+        @Test
+        void testEnginesReadATableAfterRenameAndDropColumn() {
+            deltalake();
+            final var root = temporary.resolve("lake");
+            ok(WRITER.write(LOCAL, Location.file(root.toString()), sql("SELECT 1::BIGINT AS i, 'a' AS s, 10::BIGINT "
+                    + "AS n")));
+            sql("ALTER TABLE '" + root + "' SET TBLPROPERTIES ('delta.columnMapping.mode' = 'name')");
+            sql("ALTER TABLE '" + root + "' RENAME COLUMN s TO t");
+            sql("INSERT INTO '" + root + "' VALUES (2, 'b', 20)");
+            engines(root, "select * from t order by i", List.of(pairs("i", 1L, "t", "a", "n", 10L), pairs("i", 2L, "t",
+                    "b", "n", 20L)));
+            sql("ALTER TABLE '" + root + "' DROP COLUMN n");
+            sql("INSERT INTO '" + root + "' VALUES (3, 'c')");
+            engines(root, "select * from t order by i", List.of(pairs("i", 1L, "t", "a"), pairs("i", 2L, "t", "b"),
+                    pairs("i", 3L, "t", "c")));
+            // delta-rs 1.6 does not write a table that maps its columns: Spark reads it and appends to it.
+            final var home = spark();
+            available("python3", "-I", "-c", "import glob, os, sys, json; sys.exit(0 if all(glob.glob(os.path"
+                    + ".expanduser(name)) for name in json.loads(sys.argv[1])) else 1)", JSON.write(DELTA));
+            final var lines = python(APPEND, root.toString(), home, JSON.write(DELTA));
+            final var seen = lines.stream().filter(line -> line.startsWith("RESULT ")).findFirst().orElseThrow();
+            assertEquals(List.of(List.of(1L, "a"), List.of(2L, "b"), List.of(3L, "c")), ok(JSON.parse(seen
+                    .substring(7))));
+            assertEquals(List.of(pairs("i", 1L, "t", "a"), pairs("i", 2L, "t", "b"), pairs("i", 3L, "t", "c"),
+                    pairs("i", 4L, "t", "d")), sql("SELECT * FROM '" + root + "' ORDER BY i").rows());
+        }
     }
 }

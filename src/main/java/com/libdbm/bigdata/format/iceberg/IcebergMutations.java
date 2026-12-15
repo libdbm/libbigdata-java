@@ -24,6 +24,7 @@ import com.libdbm.bigdata.format.iceberg.internal.Planner;
 import com.libdbm.bigdata.format.iceberg.internal.Rewrites;
 import com.libdbm.bigdata.format.iceberg.internal.Schemas;
 import com.libdbm.bigdata.format.iceberg.internal.Specs;
+import com.libdbm.bigdata.format.iceberg.internal.Stager;
 import com.libdbm.bigdata.scan.Context;
 import com.libdbm.bigdata.scan.External;
 import com.libdbm.bigdata.scan.Mutations;
@@ -111,8 +112,11 @@ public final class IcebergMutations implements Mutations {
 
     /**
      * The options {@code context} holds, with its backend and external paths.
+     *
+     * @param context what the caller passes the format
+     * @return the options
      */
-    private static IcebergOptions options(final Context context) {
+    public static IcebergOptions options(final Context context) {
         final var options = context.find(IcebergOptions.class).orElse(IcebergOptions.defaults()).toBuilder();
         context.find(IcebergBackend.class).ifPresent(options::backend);
         context.find(External.class).ifPresent(_ -> options.external(true));
@@ -193,14 +197,14 @@ public final class IcebergMutations implements Mutations {
     @Override
     public Result<OptionalLong, ErrorDetails> delete(final Where where, final Reads reads) {
         Objects.requireNonNull(where, "where");
-        return statement(staged -> {
+        return read(where, statement(staged -> {
             final var scan = scan(reads == null ? null : reads.filter());
             if (scan.snapshot() == null) {
                 return Result.ok(OptionalLong.empty());
             }
             return drive(staged, new Run(scan, "write.delete.mode", file -> decide(scan, file, where, reads), where),
                     new Changes.Deletion(where));
-        });
+        }));
     }
 
     /**
@@ -225,7 +229,7 @@ public final class IcebergMutations implements Mutations {
             final Reads reads) {
         Objects.requireNonNull(where, "where");
         Objects.requireNonNull(set, "set");
-        return statement(staged -> {
+        return read(where, statement(staged -> {
             final var scan = scan(reads == null ? null : reads.filter());
             Rows.assignable(set.keySet(), scan.schema(), root.toString());
             if (scan.snapshot() == null) {
@@ -233,7 +237,7 @@ public final class IcebergMutations implements Mutations {
             }
             return drive(staged, new Run(scan, "write.update.mode", file -> decide(scan, file, where, reads), where),
                     new Changes.Update(where, set));
-        });
+        }));
     }
 
     /**
@@ -295,7 +299,7 @@ public final class IcebergMutations implements Mutations {
         Objects.requireNonNull(source, "source");
         Objects.requireNonNull(on, "on");
         Objects.requireNonNull(caps, "caps");
-        return statement(staged -> {
+        return read(null, statement(staged -> {
             final var name = root.toString();
             final var metadata = head();
             final var schema = Planner.bind(metadata.json(), null, null, name).schema();
@@ -308,7 +312,20 @@ public final class IcebergMutations implements Mutations {
             // An empty table's every source row is an insert, whatever the strategy.
             return drive(staged, new Run(scan, scan.snapshot() == null ? null : "write.merge.mode", null, null),
                     lookup);
-        });
+        }));
+    }
+
+    /**
+     * {@code outcome}, a statement's, recording what it read in the pin of a transaction's staged statement
+     * ({@link Stager}): {@code where}, or null for a MERGE, which read the whole table. One that changed nothing still
+     * read the table.
+     */
+    private Result<OptionalLong, ErrorDetails> read(final Where where,
+            final Result<OptionalLong, ErrorDetails> outcome) {
+        if (outcome.ok() && options.backend() instanceof Stager stager) {
+            stager.pin().read(where);
+        }
+        return outcome;
     }
 
     /**
@@ -335,6 +352,9 @@ public final class IcebergMutations implements Mutations {
                     ? done : outcome.<OptionalLong>cast();
             if (result instanceof Err<OptionalLong, ErrorDetails>(var error) && error.kind() != Kind.INDETERMINATE) {
                 return commits.cleanup(error, staged).cast();
+            }
+            if (result.ok() && options.backend() instanceof Stager stager) {
+                stager.settled(staged);
             }
             return result;
         });
@@ -472,9 +492,10 @@ public final class IcebergMutations implements Mutations {
             return scan.data();
         }
 
+        // A file every row of which matches is replaced in either mode, its position deletes removed with it.
         @Override
         public boolean marks(final boolean every) {
-            return marks;
+            return marks && !every;
         }
 
         @Override

@@ -70,15 +70,18 @@ final class Source {
     }
 
     /**
-     * {@code sql} unchanged, unless parentheses and {@code CASE ... END} outside the quoted forms nest deeper than
-     * {@link #NESTING}, run before parsing so a deep input never reaches the recursion.
+     * {@code sql} unchanged, unless parentheses, brackets, braces and {@code CASE ... END} outside the quoted forms
+     * nest deeper than {@link #NESTING}, run before parsing so a deep input never reaches the recursion. Each opener
+     * is kept on a stack: {@code )}, {@code ]} and <code>}</code> close the nearest of their kind, and {@code END} closes a {@code CASE} on top only, never when
+     * qualified ({@code t.end} is a column), so a column named {@code end} cannot hide a level.
      *
      * @param sql the text, with comments blanked
      * @return {@code sql}; or INVALID with the depth reached
      */
     static Result<String, ErrorDetails> nesting(final String sql) {
-        // The depth and the deepest it went, counted over the code outside the quoted forms (Scanner).
-        final var depth = new int[2];
+        // The openers in hand, ( or C for a CASE, counted over the code outside the quoted forms (Scanner).
+        final var open = new StringBuilder();
+        final var deepest = new int[1];
         new Scanner().scan(sql, (kind, text, from, to) -> {
             if (kind != Scanner.Kind.CODE) {
                 return;
@@ -94,24 +97,28 @@ final class Source {
                 }
                 if (word >= 0) {
                     final var token = text.substring(word, i);
+                    final var qualified = word > 0 && text.charAt(word - 1) == '.';
                     word = -1;
-                    if (token.equalsIgnoreCase("CASE")) {
-                        depth[0]++;
-                        depth[1] = Math.max(depth[1], depth[0]);
-                    } else if (token.equalsIgnoreCase("END") && depth[0] > 0) {
-                        depth[0]--;
+                    if (token.equalsIgnoreCase("CASE") && !qualified) {
+                        open.append('C');
+                    } else if (token.equalsIgnoreCase("END") && !qualified && !open.isEmpty()
+                            && open.charAt(open.length() - 1) == 'C') {
+                        open.setLength(open.length() - 1);
                     }
                 }
-                if (c == '(') {
-                    depth[0]++;
-                    depth[1] = Math.max(depth[1], depth[0]);
-                } else if (c == ')' && depth[0] > 0) {
-                    depth[0]--;
+                if (c == '(' || c == '[' || c == '{') {
+                    open.append(c);
+                } else if (c == ')' || c == ']' || c == '}') {
+                    final var nearest = open.lastIndexOf(c == ')' ? "(" : c == ']' ? "[" : "{");
+                    if (nearest >= 0) {
+                        open.setLength(nearest);
+                    }
                 }
+                deepest[0] = Math.max(deepest[0], open.length());
             }
         });
-        if (depth[1] > NESTING) {
-            return Result.fail(Kind.INVALID, "SQL nesting too deep: " + depth[1] + " levels");
+        if (deepest[0] > NESTING) {
+            return Result.fail(Kind.INVALID, "SQL nesting too deep: " + deepest[0] + " levels");
         }
         return Result.ok(sql);
     }

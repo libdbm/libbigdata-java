@@ -29,8 +29,17 @@ public final class CatalogTransaction {
     }
 
     /**
-     * Records {@code key}'s new current {@code version} and optional metadata {@code pointer}, written when the
-     * transaction's body returns Ok.
+     * A transaction's reservation of a table: a commit through the registry to the table waits until it is cleared.
+     *
+     * @param id      the transaction holding it
+     * @param version the version it reserved
+     */
+    public record Reservation(String id, long version) {
+    }
+
+    /**
+     * Records {@code key}'s new current {@code version} and optional metadata {@code pointer}, clearing its
+     * reservation, written when the transaction's body returns Ok.
      *
      * @param key     the table key
      * @param version the new current version
@@ -44,6 +53,71 @@ public final class CatalogTransaction {
         }
         map.put(key, value);
         dirty = true;
+    }
+
+    /**
+     * {@code key}'s recorded current version.
+     *
+     * @param key the table key
+     * @return the version, or empty when none is recorded
+     */
+    public Optional<Long> version(final String key) {
+        return map.get(key) instanceof Map<?, ?> entry && entry.get("version") instanceof Long version
+                ? Optional.of(version) : Optional.empty();
+    }
+
+    /**
+     * The transaction holding {@code key}'s reservation, and the version it reserved.
+     *
+     * @param key the table key
+     * @return the reservation, or empty when none is held
+     */
+    public Optional<Reservation> reservation(final String key) {
+        if (map.get(key) instanceof Map<?, ?> entry && entry.get("reserved") instanceof Map<?, ?> reserved
+                && reserved.get("id") instanceof String id && reserved.get("version") instanceof Long version) {
+            return Optional.of(new Reservation(id, version));
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * Reserves {@code version} of {@code key} for transaction {@code id}, keeping its recorded version: a commit
+     * through the registry to {@code key} waits until the reservation is cleared.
+     *
+     * @param key     the table key
+     * @param id      the transaction
+     * @param version the version it will commit
+     */
+    public void reserve(final String key, final String id, final long version) {
+        final var value = copy(key);
+        final var reserved = new LinkedHashMap<String, Object>();
+        reserved.put("id", id);
+        reserved.put("version", version);
+        value.put("reserved", reserved);
+        map.put(key, value);
+        dirty = true;
+    }
+
+    /**
+     * Clears {@code key}'s reservation, keeping its recorded version.
+     *
+     * @param key the table key
+     */
+    public void unreserve(final String key) {
+        if (map.get(key) instanceof Map<?, ?>) {
+            final var value = copy(key);
+            value.remove("reserved");
+            map.put(key, value);
+            dirty = true;
+        }
+    }
+
+    private LinkedHashMap<String, Object> copy(final String key) {
+        final var value = new LinkedHashMap<String, Object>();
+        if (map.get(key) instanceof Map<?, ?> entry) {
+            entry.forEach((name, field) -> value.put((String) name, field));
+        }
+        return value;
     }
 
     boolean dirty() {

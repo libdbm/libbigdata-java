@@ -7,6 +7,7 @@ import com.libdbm.bigdata.core.ErrorDetails;
 import com.libdbm.bigdata.core.Field;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Schema;
+import com.libdbm.bigdata.core.internal.Ids;
 import com.libdbm.bigdata.core.internal.Limits;
 import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.format.parquet.ParquetWriter;
@@ -21,6 +22,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * The mapping between core types and Delta (Spark) type names, and the Delta {@code schemaString} (a Spark
@@ -39,6 +41,16 @@ public final class Schemas {
      * The field metadata key holding a column-mapped field's physical name, its column in the data files.
      */
     public static final String PHYSICAL = "delta.columnMapping.physicalName";
+
+    /**
+     * The field metadata key holding a column-mapped field's column id, its data files' field id.
+     */
+    public static final String ID = "delta.columnMapping.id";
+
+    /**
+     * The table property holding the highest column id a table that maps its columns has given.
+     */
+    public static final String MAX = "delta.columnMapping.maxColumnId";
 
     /**
      * The field metadata key marking a {@code binary} field an INTERVAL: its data files hold the 16-byte form this
@@ -64,16 +76,140 @@ public final class Schemas {
      * @return the physical schema, its fields in the same order
      */
     public static Schema physical(final Schema schema) {
-        return new Schema(physical(schema.fields()), schema.metadata());
+        return new Schema(physical(schema.fields(), false), schema.metadata());
     }
 
-    private static List<Field> physical(final List<Field> fields) {
+    /**
+     * {@code schema} (the log's) as a column-mapped table's data files are written: {@link #physical}, each field at
+     * any depth also given its column id ({@link #ID}) as its field id, as Spark writes them.
+     *
+     * @param schema the logical schema
+     * @return the written schema, its fields in the same order
+     */
+    public static Schema written(final Schema schema) {
+        return new Schema(physical(schema.fields(), true), schema.metadata());
+    }
+
+    /**
+     * {@code schema} (a {@code schemaString}) with {@code field} added after its last field, nullable. Every other
+     * field is kept as written.
+     *
+     * @param schema the committed {@code schemaString}
+     * @param field  the field to add
+     * @return the {@code schemaString}
+     */
+    public static String added(final String schema, final Field field) {
+        final var root = new LinkedHashMap<Object, Object>((Map<?, ?>) Malformed.unwrap(JSON.parse(schema, true)));
+        final var fields = new ArrayList<Object>((List<?>) root.get("fields"));
+        fields.add(((List<?>) struct(List.of(field.withNullable(true))).get("fields")).getFirst());
+        root.put("fields", fields);
+        return JSON.write(root);
+    }
+
+    /**
+     * {@code field} as a table that maps its columns by name holds a new one: it, and each struct field within it at
+     * any depth (in a list or map too), takes the next column id after {@code last} ({@link #ID}) and a
+     * {@code col-<uuid>} physical name ({@link #PHYSICAL}), as Spark gives them. A list's element and a map's key and
+     * value are no fields of their own, so take neither.
+     *
+     * @param field the field to add
+     * @param last  the highest column id the table has given
+     * @return the field and the last id given
+     */
+    public static Mapped mapped(final Field field, final int last) {
+        final var next = new AtomicInteger(last);
+        final var given = mapped(field, true, next);
+        return new Mapped(given, next.get());
+    }
+
+    private static Field mapped(final Field field, final boolean named, final AtomicInteger next) {
+        var given = field;
+        if (named) {
+            final var metadata = new LinkedHashMap<>(field.metadata());
+            metadata.put(ID, next.incrementAndGet());
+            metadata.put(PHYSICAL, "col-" + Ids.uuid());
+            given = field.withMetadata(metadata);
+        }
+        return switch (field.type()) {
+            case STRUCT -> given.withChildren(field.children().stream().map(child -> mapped(child, true, next))
+                    .toList());
+            case LIST -> given.withChildren(field.children().stream().map(child -> mapped(child, false, next))
+                    .toList());
+            case MAP -> given.withChildren(field.children().stream().map(entry -> entry.withChildren(entry.children()
+                    .stream().map(child -> mapped(child, false, next)).toList())).toList());
+            default -> given;
+        };
+    }
+
+    /**
+     * {@code schema} (a {@code schemaString}) as a table that turns name mapping on holds it: each field, struct
+     * fields at every depth (in a list or map too), takes the next column id from 1 ({@link #ID}) and its own name as
+     * its {@link #PHYSICAL} name, so the files already written read by it. Everything else is kept as written.
+     *
+     * @param schema the committed {@code schemaString}
+     * @return the {@code schemaString} and the last id given
+     */
+    public static Identified identified(final String schema) {
+        final var next = new AtomicInteger();
+        final var given = identified(Malformed.unwrap(JSON.parse(schema, true)), next);
+        return new Identified(JSON.write(given), next.get());
+    }
+
+    private static Object identified(final Object type, final AtomicInteger next) {
+        if (!(type instanceof Map<?, ?> map)) {
+            return type;
+        }
+        final var given = new LinkedHashMap<Object, Object>(map);
+        if (map.get("fields") instanceof List<?> fields) {
+            final var numbered = new ArrayList<Object>();
+            for (final var field : fields) {
+                final var object = new LinkedHashMap<Object, Object>((Map<?, ?>) field);
+                final var metadata = new LinkedHashMap<Object, Object>(object.get("metadata") instanceof Map<?, ?> own
+                        ? own : Map.of());
+                metadata.put(ID, next.incrementAndGet());
+                metadata.put(PHYSICAL, object.get("name"));
+                object.put("metadata", metadata);
+                object.put("type", identified(object.get("type"), next));
+                numbered.add(object);
+            }
+            given.put("fields", numbered);
+        }
+        for (final var key : List.of("elementType", "keyType", "valueType")) {
+            if (map.containsKey(key)) {
+                given.put(key, identified(map.get(key), next));
+            }
+        }
+        return given;
+    }
+
+    /**
+     * A {@code schemaString} as {@link #identified} gives it, and the last column id given.
+     *
+     * @param schema the {@code schemaString}
+     * @param last   the last column id given
+     */
+    public record Identified(String schema, int last) {
+    }
+
+    /**
+     * A field as {@link #mapped} gives it, and the last column id given.
+     *
+     * @param field the field, its ids and physical names given
+     * @param last  the last column id given
+     */
+    public record Mapped(Field field, int last) {
+    }
+
+    private static List<Field> physical(final List<Field> fields, final boolean numbered) {
         return fields.stream().map(field -> {
-            final var renamed = field.metadata().get(PHYSICAL) instanceof String name ? field.withName(name) : field;
+            var renamed = field.metadata().get(PHYSICAL) instanceof String name ? field.withName(name) : field;
+            if (numbered && field.metadata().get(ID) instanceof Number id) {
+                renamed = renamed.withId(id.intValue());
+            }
             return switch (field.type()) {
-                case STRUCT -> renamed.withChildren(physical(field.children()));
+                case STRUCT -> renamed.withChildren(physical(field.children(), numbered));
                 case LIST, MAP -> renamed.withChildren(field.children().stream().map(child -> child.withChildren(
-                        physical(child.children()))).toList());
+                        physical(child.children(), numbered))).toList());
                 default -> renamed;
             };
         }).toList();

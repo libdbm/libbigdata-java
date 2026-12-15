@@ -1,8 +1,10 @@
 package com.libdbm.bigdata.format.csv;
 
 import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.FilterOp;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.RowFilter;
 import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.Entry;
@@ -183,16 +185,29 @@ class CSVStorageTests {
         }
     }
 
+    // A custom terminator streams as the default does: read and batches split on it, a quoted field holding it is
+    // one field, and the caps stop a read.
     @Test
-    void testACustomTerminatorIsReadWholeAndCappedFirst() {
-        put("a;1;2");
-        final var reader = new CSVReader(CSVOptions.builder().terminator(";").build());
-        assertEquals(List.of(1L, 2L), column(reader.read(storage, file, ScanOptions.defaults()).value(), "a"));
-        final var capped = reader.read(storage, file, ScanOptions.builder().maxBytes(2L).build()).error();
-        assertEquals(Kind.LIMIT, capped.kind());
-        assertTrue(capped.message().startsWith("CSV file is 5 bytes, exceeding maxBytes=2"), capped.message());
-        try (var batches = reader.batches(storage, file, 10, ScanOptions.defaults())) {
-            assertEquals(Kind.UNSUPPORTED, batches.toList().getFirst().error().kind());
+    void testACustomTerminatorStreams() {
+        for (final var end : List.of(";", "||")) {
+            final var at = Location.parse("mem://n/" + end.length() + ".csv").value();
+            assertTrue(storage.publish(at, String.join(end, "a,b", "1,\"x" + end + "y\"", "3,z", "")
+                    .getBytes(StandardCharsets.UTF_8)).ok());
+            final var reader = new CSVReader(CSVOptions.builder().terminator(end).build());
+            final var table = reader.read(storage, at, ScanOptions.defaults()).value();
+            assertEquals(List.of(1L, 3L), column(table, "a"), end);
+            assertEquals(List.of("x" + end + "y", "z"), column(table, "b"), end);
+            try (var batches = reader.batches(storage, at, 1, ScanOptions.defaults())) {
+                final var sizes = batches.map(batch -> batch.value().size()).toList();
+                assertEquals(List.of(1, 1), sizes, end);
+            }
+            final var filtered = ScanOptions.builder().filter(RowFilter.compare("a", FilterOp.GE, 2L))
+                    .projection(List.of("b")).build();
+            try (var batches = reader.batches(storage, at, 1, filtered)) {
+                assertEquals(List.of(List.of("z")), batches.map(batch -> column(batch.value(), "b")).toList(), end);
+            }
+            assertEquals(Kind.LIMIT, reader.read(storage, at, ScanOptions.builder().maxRows(1L).build()).error()
+                    .kind(), end);
         }
     }
 

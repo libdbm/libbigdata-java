@@ -65,7 +65,8 @@ class ResultTests {
     @Test
     void testKindCoversEveryCategoryOfExpectedFailure() {
         assertEquals(List.of("conflict", "indeterminate", "blocked", "limit", "schema", "corrupt", "denied", "invalid",
-                "missing", "unsupported", "io", "timeout"), Arrays.stream(Kind.values()).map(Kind::toString).toList());
+                "missing", "unsupported", "io", "timeout", "cancelled"),
+                Arrays.stream(Kind.values()).map(Kind::toString).toList());
     }
 
     @Test

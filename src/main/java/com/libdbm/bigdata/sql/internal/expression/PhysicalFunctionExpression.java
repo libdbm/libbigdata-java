@@ -55,13 +55,15 @@ public record PhysicalFunctionExpression(String name, Builtin function, List<Phy
     }
 
     /**
-     * The element field of the list the function gives, none for a function that gives no list,
-     * so a list field has its element and a Parquet writer takes it.
+     * The nested shape of the function's result, so a list field has its element and a Parquet writer takes it.
      *
-     * @return {@code element}, a nullable string, for STRING_SPLIT; else empty
+     * @return the signature's children; {@code element}, a nullable string, for STRING_SPLIT; else empty
      */
     @Override
     public List<Field> children() {
+        if (!signature.children().isEmpty()) {
+            return signature.children();
+        }
         return function.name().equals("STRING_SPLIT") ? List.of(Field.of("element", DataType.STRING)) : List.of();
     }
 

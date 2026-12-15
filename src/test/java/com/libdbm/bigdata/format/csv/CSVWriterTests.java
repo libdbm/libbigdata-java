@@ -133,6 +133,18 @@ class CSVWriterTests {
                 new CSVWriter(options).text(table).value());
     }
 
+    // A value or header name holding the comment text is quoted, so it reads back as a value, not a comment.
+    @Test
+    void testAValueHoldingTheCommentIsQuoted() throws IOException {
+        final var options = CSVOptions.builder().comment("#").build();
+        final var content = write(options, rows(List.of(row("k", "#x", "v#", 1L), row("k", "y", "v#", 2L))),
+                "c.csv");
+        assertEquals("k,\"v#\"\n\"#x\",1\ny,2", content);
+        final var back = back(options, "c.csv");
+        assertEquals(List.of("#x", "y"), back.column("k").value().orElseThrow().values());
+        assertEquals(List.of(1L, 2L), back.column("v#").value().orElseThrow().values());
+    }
+
     @Test
     void testWritesBasicCSVFile() throws IOException {
         final var content = write(CSVOptions.defaults(), rows(List.of(row("id", 1L, "name", "Alice", "age", 30L),
@@ -270,7 +282,7 @@ class CSVWriterTests {
         for (final var sentinel : List.of("a,b", "x\"y", "")) {
             failsWith(new CSVWriter(CSVOptions.builder().sentinel(sentinel).build()).text(table), Kind.INVALID,
                     "CSVOptions.sentinel \"" + sentinel + "\" must be non-empty and contain no delimiter, quote, "
-                            + "escape, or newline character");
+                            + "escape, comment, or newline character");
         }
     }
 

@@ -11,6 +11,10 @@
 --   SQL-46c: D1, a quoted identifier matches exactly
 --   SQL-48a to SQL-48d: D9, division and modulo by zero raise an error (Postgres)
 -- deviations: SQL-04b, SQL-04c, SQL-04e, SQL-06c, SQL-31e, SQL-46c, SQL-48a, SQL-48b, SQL-48c, SQL-48d
+--   R-68h, R-68i: SET and UNSET TBLPROPERTIES (Spark's clauses, which DuckDB 1.5.5 does not parse) are
+--   UNSUPPORTED on an in-memory table; they change a Delta or Iceberg table's properties
+--   R-68l: DEFAULT on an added column is UNSUPPORTED, as Dart refuses it; DuckDB 1.5.5 fills the rows with it
+-- deviations: R-68h, R-68i, R-68l
 ;;
 -- CTL-01: a filter on a column outside the projection
 SELECT name
@@ -641,6 +645,18 @@ ORDER BY x.id, y.id
 -- deviations: ALN-R50_1, ALN-T03_7, ALN-T18_3, ALN-T19_2, ALN-T10_1, ALN-T10_4
 -- extensions: ALN-E03, ALN-R07b_2, ALN-R29_1, ALN-R33, ALN-R53_1, ALN-T03_4, ALN-T04_5, ALN-T11_2
 -- extensions: ALN-T17_1, ALN-T17_2, ALN-T17_3
+-- Documented type differences: the values agree and the column types differ from DuckDB's on purpose.
+--   COUNT_IF is BIGINT, DuckDB's HUGEINT
+-- types: ALN-R41_3
+--   a whole literal past BIGINT is DECIMAL(n,0) of its digits, DuckDB's HUGEINT
+-- types: SQL-41b, ALN-R18_1
+--   decimal arithmetic (+, -, *, /, %, MOD) and negation are DECIMAL(38,s)
+-- types: SQL-31f, SIMP-11b, ALN-R02_2, ALN-R34_1, ALN-R43_1, ALN-R43_2
+--   a USING or NATURAL join key takes the unified type of both sides
+-- types: ALN-P07b, ALN-E21_1
+--   DuckDB folds 'a' || NULL and ROUND(x, NULL) to a NULL-typed constant (DESCRIBE writes INTEGER); the engine
+--   keeps the operator's type
+-- types: ALN-R15, ALN-E04
 ;;
 -- ALN-P01: trailing whitespace after string
 SELECT id
@@ -2620,7 +2636,7 @@ FROM (SELECT 1 AS id, 2 AS x) t
 WHERE EXISTS (SELECT 1 FROM (SELECT 9 AS X) u WHERE "x" = 2 AND u.X = t.id + 8)
 ;;
 -- Probes that differ from DuckDB, and correlated shapes that stay unsupported (deviations).
--- deviations: REV-CAL25, REV-FRT023, REV-FRK006, REV-FRK008, REV-FRC001, REV-FRC003, REV-FRC004, REV-FRC005, REV-FRC007, REV-FRN067
+-- deviations: REV-CAL25, REV-FRK006, REV-FRK008, REV-FRC001, REV-FRC003, REV-FRC004, REV-FRC005, REV-FRC007, REV-FRN067
 -- deviations: REV-LMP001, REV-ROW001
 ;;
 -- REV-FRK003: QUALIFY, WINDOW or WITH in a decorrelated subquery
@@ -2763,7 +2779,7 @@ SELECT id, (SELECT max(u.id) FROM u WHERE u.tid = t.id QUALIFY false) m
 FROM t
 ORDER BY id
 ;;
--- REV-FRT023: LIST as an aggregate is not supported
+-- REV-FRT023: the types of STRING_AGG and of LIST as an aggregate
 SELECT typeof(string_agg(name, ',')) a, typeof(list(id)) b
 FROM t
 ;;
@@ -3190,4 +3206,857 @@ SELECT TRUNC(CAST(9000000000000000000 AS BIGINT), -20) AS a, TRUNC(CAST(90000000
 -- DEC-SC012: the spread aggregates of a decimal of scale 20
 SELECT STDDEV_SAMP(x) AS a, VAR_POP(x) AS b
 FROM (VALUES (CAST('1.5' AS DECIMAL(38, 20))), (CAST('2.5' AS DECIMAL(38, 20))), (CAST('3' AS DECIMAL(38, 20)))) t(x)
+;;
+-- Nested literals (B-66). The engine has no implicit coercion of a string
+-- or a boolean to a number (D3, D4), so a LIST of a string or a boolean with
+-- a number, and lists compared with no common element type, are errors,
+-- where DuckDB casts the string or the boolean.
+-- deviations: NST-B66w, NST-B66x, NST-B66zj
+-- Known: an outer column inside a correlated subquery, beyond an `inner = outer` WHERE, is refused
+-- (correlated-subquery); text cast to BLOB takes its UTF-8 bytes, where DuckDB refuses a byte past ASCII
+-- (blob-text). The entries of Dart's corpus that call the map functions (in the IDX-B77 and MAP-B103 groups)
+-- follow the nested functions' (FUN-B19) entries.
+-- known: NST-B66zd=correlated-subquery, IDX-B69u=correlated-subquery, IDX-B69v=correlated-subquery
+-- known: TYP-B78b=blob-text
+-- NST-B66a: LIST literals of integers of mixed widths [B-66]
+SELECT [1, 2] AS a, [1::TINYINT, 2::BIGINT] AS b, [1::TINYINT, 2] AS c, [1::TINYINT, 300] AS d, [1, 3000000000] AS e
+;;
+-- NST-B66b: an integer with a decimal and with a double [B-66]
+SELECT [1, 2.5] AS a, [1::BIGINT, 1.5] AS b, [1.5, 22.123] AS c, [1, 2.5::DOUBLE] AS d, [1.5::DOUBLE, 2::DECIMAL(10,2)] AS e, [1::DECIMAL(4,2), 100] AS f
+;;
+-- NST-B66c: NULL elements, an empty list and a list of NULL [B-66]
+SELECT [1, NULL, 3] AS a, [NULL] AS b, [] AS c, ['a', NULL] AS d
+;;
+-- NST-B66d: nested lists [B-66]
+SELECT [[1, 2], [3]] AS a, [[1], [2.5]] AS b, [[], [1]] AS c, [NULL, [1]] AS d, [[1], NULL, []] AS e
+;;
+-- NST-B66e: STRUCT literals, a quoted, a bare and a double-quoted key [B-66]
+SELECT {'a': 1, 'b': 'x'} AS a, {a: 1} AS b, {"a": [1.5]} AS c, {'x': NULL} AS d, {'a': {'b': {'c': 2}}} AS e
+;;
+-- NST-B66f: structs in a list, members unified, a missing member NULL [B-66]
+SELECT [{'a': 1}, {'a': 2.5}] AS a, [{'a': 1}, NULL] AS b, [{'a': 1}, {'b': 'x'}] AS c, [{'a': 1, 'b': 2}, {'b': 3, 'a': 4}] AS d, [{'a': 1}, {'A': 2}] AS e
+;;
+-- NST-B66g: MAP literals, a NULL value, an empty map, nested values [B-66]
+SELECT MAP {'k': 1, 'j': NULL} AS a, MAP {1: 'a', 2: NULL} AS b, MAP {} AS c, MAP {'a': 1, 'b': 2.5} AS d, MAP {'x': [1]} AS e, [MAP {'a': 1}, MAP {'b': 2.5}] AS f
+;;
+-- NST-B66h: a trailing comma, and an expression as a map key [B-66]
+SELECT [1, 2,] AS a, {'a': 1,} AS b, MAP {'a': 1,} AS c, MAP {1 + 1: 'a'} AS d
+;;
+-- NST-B66i: incompatible element types [B-66]
+SELECT [[1], 'a']
+;;
+-- NST-B66j: structs whose members have no common type [B-66]
+SELECT [{'a': 1}, {'a': [1]}]
+;;
+-- NST-B66k: a duplicate STRUCT key, regardless of case [B-66]
+SELECT {'a': 1, 'A': 2}
+;;
+-- NST-B66l: a NULL MAP key [B-66]
+SELECT MAP {NULL: 1}
+;;
+-- NST-B66m: a MAP key written twice [B-66]
+SELECT MAP {'a': 1, 'a': 2}
+;;
+-- NST-B66n: literals over columns in the SELECT list and WHERE [B-66]
+SELECT id, [id, age] AS l, {'n': name, 'a': age} AS s, MAP {name: salary} AS m FROM t WHERE [id, age] > [2, 0] ORDER BY id
+;;
+-- NST-B66o: comparison element-wise (RQ-1), across element types [B-66]
+SELECT [1, 2] < [1, 3] AS a, [1, 2] = [1, 2.0] AS b, [1, NULL] = [1, NULL] AS c, [1] < [1, 0] AS d, {'a': 1, 'b': 2} < {'a': 1, 'b': 3} AS e, MAP {'a': 1} = MAP {'a': 1} AS f, [[1, 2], [3]] = [[1, 2], [3]] AS g, MAP {'b': 1, 'a': 2} = MAP {'a': 2, 'b': 1} AS h
+;;
+-- NST-B66p: ORDER BY a list, NULL elements after values [B-66]
+SELECT x FROM (VALUES ([2, 1]), ([1, 2, 3]), ([1]), (NULL), ([NULL])) v(x) ORDER BY x
+;;
+-- NST-B66q: GROUP BY and DISTINCT on a struct [B-66]
+SELECT x, COUNT(*) AS n FROM (VALUES ({'a': 1}), ({'a': 1}), ({'a': 2})) v(x) GROUP BY x ORDER BY x
+;;
+-- NST-B66r: MIN and MAX of lists [B-66]
+SELECT MIN(x) AS lo, MAX(x) AS hi FROM (VALUES ([2, 1]), ([1, 2, 3])) v(x)
+;;
+-- NST-B66s: a list in IN, HAVING and a join condition [B-66]
+SELECT t.id FROM t JOIN u ON [t.id] = [u.tid] WHERE [t.id] IN ([1], [3]) GROUP BY t.id HAVING [COUNT(*)] >= [1] ORDER BY t.id
+;;
+-- NST-B66t: a list column through a subquery and a CTE [B-66]
+WITH c AS (SELECT id, [id, 2.5] AS l FROM t) SELECT l, TYPEOF(l) AS ty FROM (SELECT * FROM c) s WHERE id <= 2 ORDER BY l
+;;
+-- NST-B66u: TYPEOF of each form [B-66]
+SELECT TYPEOF([1, 2.5]) AS a, TYPEOF({'a': 1, 'my key': 'x'}) AS b, TYPEOF(MAP {'k': [1]}) AS c, TYPEOF([]) AS d, TYPEOF([[1], [2]]) AS e
+;;
+-- NST-B66v: DISTINCT and a window partitioned by a list [B-66]
+SELECT DISTINCT [age > 30] AS a, COUNT(*) OVER (PARTITION BY [age > 30]) AS n FROM t ORDER BY a
+;;
+-- NST-B66w: a string element with a number [B-66]
+SELECT [1, '2']
+;;
+-- NST-B66x: lists compared with no common type [B-66]
+SELECT [1] = ['a']
+;;
+-- NST-B66y: UNION ALL of lists [B-66]
+SELECT [1] AS l UNION ALL SELECT [2] ORDER BY l
+;;
+-- NST-B66z: CASE of lists [B-66]
+SELECT CASE WHEN id = 1 THEN [id] ELSE [2] END AS l FROM t ORDER BY id
+;;
+-- NST-B66za: CASE and COALESCE of lists of two element types [B-66]
+SELECT CASE WHEN id = 1 THEN [id] ELSE [2.5] END AS l, COALESCE(NULL, [1], [2.5]) AS c FROM t ORDER BY id
+;;
+-- NST-B66zb: UNION ALL of lists of two element types [B-66]
+SELECT [1] AS l UNION ALL SELECT [2.5] ORDER BY l
+;;
+-- NST-B66zc: VALUES of lists of two element types, and of structs of two shapes [B-66]
+SELECT * FROM (VALUES ([1], {'a': 1}), ([2.5], {'b': 'x'})) v(l, s) ORDER BY l
+;;
+-- NST-B66zd: a struct and a map in ORDER BY, and a nested literal in a subquery [B-66]
+SELECT id, (SELECT [t.id, 1]) AS l FROM t ORDER BY {'k': -id}, MAP {'a': id} LIMIT 3
+;;
+-- NST-B66ze: COUNT(DISTINCT) of lists, and a list in GROUP BY over a column [B-66]
+SELECT [dept] AS d, COUNT(DISTINCT [age]) AS n FROM t GROUP BY [dept] ORDER BY d
+;;
+-- NST-B66zf: INTERSECT and EXCEPT of lists of two element types [B-66]
+SELECT * FROM (SELECT [1] AS l INTERSECT SELECT [1.0]) a UNION ALL SELECT * FROM (SELECT [2] EXCEPT SELECT [3.5]) b ORDER BY l
+;;
+-- NST-B66zg: a struct compared with a column, sorted descending with NULLs [B-66]
+SELECT id, {'a': age} AS s FROM t WHERE {'a': age} <> {'a': 30} ORDER BY s DESC NULLS LAST, id
+;;
+-- NST-B66zh: a NULL branch with a list [B-66]
+SELECT NULL AS l UNION ALL SELECT [1] ORDER BY l NULLS FIRST
+;;
+-- NST-B66zi: lists of dates and timestamps, and of strings [B-66]
+SELECT [DATE '2020-01-01', TIMESTAMP '2020-01-01 10:00'] AS a, ['x', 'y''z'] AS b, [DATE '2021-02-03'] AS c
+;;
+-- NST-B66zj: a boolean with an integer element [B-66]
+SELECT [true, 1]
+;;
+-- NST-B66zk: CREATE TABLE AS of nested literals [B-66]
+CREATE TABLE n AS SELECT 1 AS id, [1, 2.5] AS l, {'a': 1, 'b': 'x'} AS s, MAP {'k': [1]} AS m;
+SELECT * FROM n ORDER BY id
+;;
+-- Indexing nested values: `l[i]` from 1, negative from
+-- the end, NULL out of range; `l[a:b]` with DuckDB 1.5.5's bounds; `s.k`
+-- and `s['k']` on a STRUCT (a member by name regardless of case); `m['k']`
+-- and `m.k` on a MAP, NULL when absent. A qualified name is a table's
+-- column first, then a struct member of a column.
+-- IDX-B69a: a LIST element from 1, from the end, out of range and at NULL [B-69]
+SELECT [1, 2, 3][1] AS a, [1, 2, 3][-1] AS b, [1, 2, 3][4] AS c, [1, 2, 3][0] AS d, [1, 2, 3][-3] AS e, [1, 2, 3][-4] AS f, [1, 2, 3][NULL] AS g, [1, 2, 3][1 + 1] AS h
+;;
+-- IDX-B69b: the element's type: a decimal, a list, a struct, text, a NULL, an empty list [B-69]
+SELECT [1.5, 2][2] AS a, [[1, 2], [3]][1] AS b, [[1, 2], [3]][1][2] AS c, [{'k': 1}][1] AS d, ['x', 'y'][2] AS e, [NULL][1] AS f, [][1] AS g, [1::TINYINT][1] AS h
+;;
+-- IDX-B69c: slices: both bounds, either omitted, negative, past the ends, reversed [B-69]
+SELECT [1, 2, 3][2:3] AS a, [1, 2, 3][:2] AS b, [1, 2, 3][2:] AS c, [1, 2, 3][-2:] AS d, [1, 2, 3][0:1] AS e, [1, 2, 3][3:1] AS f, [1, 2, 3][1:10] AS g, [1, 2, 3][-10:2] AS h, [1, 2, 3][:-1] AS i, [1, 2, 3][-2:-1] AS j, [1, 2, 3][:] AS k, [1, 2, 3][-5:-4] AS l
+;;
+-- IDX-B69d: slice bounds of NULL, decimal and DOUBLE are NULL or rounded as CAST to BIGINT rounds [B-69]
+SELECT [1, 2, 3][NULL:2] AS a, [1, 2, 3][2:NULL] AS b, [1, 2, 3][1.7:2.2] AS c, [1, 2, 3][2.5:3] AS d, [1, 2, 3][1.5::DOUBLE:2] AS e, [1, 2, 3][1:2.5::DOUBLE] AS f, [1, 2, 3][:2][1] AS g
+;;
+-- IDX-B69e: every slice of a three-element list from -5 to 5 [B-69]
+SELECT b, e, [1, 2, 3][b:e] AS s FROM (VALUES (-5), (-4), (-3), (-2), (-1), (0), (1), (2), (3), (4), (5)) x(b), (VALUES (-5), (-4), (-3), (-2), (-1), (0), (1), (2), (3), (4), (5)) y(e) ORDER BY b, e
+;;
+-- IDX-B69f: text indexed and sliced as a list of its characters, out of range empty [B-69]
+SELECT 'héllo'[2] AS a, 'héllo'[2:3] AS b, 'abc'[0] AS c, 'abc'[5] AS d, ''[1] AS e, 'abc'[NULL] AS f, 'abc'[-1] AS g, 'abc'[-2:] AS h
+;;
+-- IDX-B69g: an index that is not an integer is an error [B-69]
+SELECT [1, 2][1.5]
+;;
+-- IDX-B69h: STRUCT members by `.` and by `['k']`, regardless of case, nested, of their types [B-69]
+SELECT ({'a': 1, 'b': 'x'}).a AS a, ({'a': 1, 'b': 'x'})['b'] AS b, ({'a': 1}).A AS c, ({'a': 1})['A'] AS d, ({'a': {'b': 5}}).a.b AS e, ({'k': [1, 2]}).k[2] AS f, ({'k': 1.50}).k AS g, {'a': 1}.a AS h, [{'a': 1}][1].a AS i
+;;
+-- IDX-B69i: a STRUCT member no member names is an error [B-69]
+SELECT ({'a': 1}).z
+;;
+-- IDX-B69j: a STRUCT key that is not a string is an error [B-69]
+SELECT ({'a': 1})[1]
+;;
+-- IDX-B69k: MAP values by key: present, absent, a NULL key, by `.`, a list value indexed [B-69]
+SELECT MAP {'a': 1, 'b': 2}['a'] AS a, MAP {'a': 1}['z'] AS b, MAP {'a': 1}[NULL] AS c, (MAP {'k': 1}).k AS d, MAP {'a': [1, 2]}['a'][2] AS e, MAP {'a': [1, 2]}['a'] AS f
+;;
+-- IDX-B69l: MAP keys compared in the type both take: an integer key by a BIGINT, a decimal and a DOUBLE [B-69]
+SELECT MAP {1: 'x'}[1::BIGINT] AS a, MAP {1::BIGINT: 'y'}[1] AS b, MAP {1: 'x'}[1.5] AS c, MAP {1.5: 'x'}[1.5::DOUBLE] AS d, MAP {1: 'x'}[2] AS e
+;;
+-- IDX-B69m: a MAP key with no type in common with the map's keys is an error [B-69]
+SELECT MAP {'a': 1}[1]
+;;
+-- IDX-B69n: indexing columns: a list by a column, a struct member, a map value, NULL values [B-69]
+SELECT i, l[i] AS a, l[i:] AS b, s.k AS c, s['k'] AS d, m['x'] AS e FROM (SELECT 1 AS i, [10, 20] AS l, {'k': 1} AS s, MAP {'x': 5} AS m UNION ALL SELECT 2, [30], {'k': 2}, MAP {'y': 6} UNION ALL SELECT 3, NULL, NULL, NULL) r ORDER BY i
+;;
+-- IDX-B69o: a table alias that shadows the struct column: the alias has no column k, so `s.k` is the member [B-69]
+SELECT s.k AS a, s.s.k AS b FROM (SELECT {'k': 1} AS s) s
+;;
+-- IDX-B69p: a table's column comes first: `t.k` is the column k of t, not the member k of the struct t [B-69]
+SELECT t.k AS a, t.t.k AS b FROM (SELECT 1 AS k, {'k': 2} AS t) t
+;;
+-- IDX-B69q: `s.k` names table s's column k when a table s has one [B-69]
+SELECT s.k AS a FROM (SELECT {'k': 1} AS s) t, (SELECT 5 AS k) s
+;;
+-- IDX-B69r: three parts: table, struct column, member; and struct, member, member [B-69]
+SELECT r.s.k AS a, s.k.j AS b, S.K.J AS c FROM (SELECT {'k': {'j': 3}} AS s) r
+;;
+-- IDX-B69s: a struct column two tables have is ambiguous [B-69]
+SELECT s.k FROM (SELECT {'k': 1} AS s) t, (SELECT {'k': 2} AS s) u
+;;
+-- IDX-B69t: struct members and list elements in WHERE, GROUP BY, HAVING, ORDER BY and an aggregate [B-69]
+SELECT s.g AS g, COUNT(*) AS n, SUM(s.v) AS total, MAX(l[1]) AS top FROM (SELECT {'g': id % 2, 'v': age} AS s, [age, id] AS l FROM t) r WHERE s.v IS NOT NULL AND l[2] < 10 GROUP BY s.g HAVING SUM(s.v) > 0 ORDER BY s.g
+;;
+-- IDX-B69u: struct members in a join's ON and in a correlated subquery [B-69]
+SELECT a.s.k AS k, b.v AS v, (SELECT MAX(c.n) FROM (SELECT 1 AS n UNION ALL SELECT 2) c WHERE c.n <= a.s.k) AS m FROM (SELECT {'k': 1} AS s UNION ALL SELECT {'k': 2}) a JOIN (SELECT 1 AS k, 'x' AS v UNION ALL SELECT 2, 'y') b ON a.s.k = b.k ORDER BY k
+;;
+-- IDX-B69v: a struct member of a column used bare in a subquery's own FROM, and a member of an outer row [B-69]
+SELECT (SELECT s.k) AS a, (SELECT r.s.k + x.n FROM (SELECT 10 AS n) x) AS b FROM (SELECT {'k': 1} AS s) r
+;;
+-- IDX-B69w: TYPEOF of each form [B-69]
+SELECT TYPEOF([1, 2][1]) AS a, TYPEOF([1, 2][1:2]) AS b, TYPEOF(({'a': 1.5}).a) AS c, TYPEOF(MAP {'a': [1]}['a']) AS d, TYPEOF('abc'[1]) AS e
+;;
+-- IDX-B69x: indexing a number is an error [B-69]
+SELECT (1).k
+;;
+-- Nested types (B-70): CREATE TABLE and CAST take `T[]`,
+-- `STRUCT(name T, ...)` and `MAP(K, V)`, nested, as DuckDB 1.5.5 writes
+-- them, and text is read as a LIST, STRUCT or MAP as DuckDB parses it.
+-- The engine also takes `LIST(T)` for `T[]`, which DuckDB 1.5.5 refuses
+-- ("Expected a constant as type modifier"): TYP-B70r gives DuckDB `T[]`.
+-- TRY_CAST to one gives NULL for each part that does not convert, as
+-- DuckDB does (B-78, TYP-B78a to TYP-B78h).
+-- TYP-B70a: CREATE TABLE of nested column types, INSERT and the types [B-70]
+CREATE TABLE p (k INTEGER, l INTEGER[], v VARCHAR[], s STRUCT(a INTEGER, b VARCHAR), m MAP(VARCHAR, INTEGER), n STRUCT(x DECIMAL(4,1)[], y MAP(VARCHAR, STRUCT(z DATE)))[], g INTEGER[][]);
+INSERT INTO p VALUES (1, [1, 2], ['x'], {'a': 1, 'b': 'x'}, MAP {'k': 1}, [{'x': [1.5, 2], 'y': MAP {'q': {'z': DATE '2024-01-01'}}}], [[1], []]), (2, NULL, [], {'b': 'y'}, MAP {}, NULL, [NULL]);
+SELECT k, l, v, s, m, n, g, TYPEOF(l) AS tl, TYPEOF(v) AS tv, TYPEOF(s) AS ts, TYPEOF(m) AS tm, TYPEOF(n) AS tn, TYPEOF(g) AS tg FROM p ORDER BY k
+;;
+-- TYP-B70b: a nested column takes assignment casts on INSERT and UPDATE, and is indexed [B-70]
+CREATE TABLE p (k INTEGER, l DECIMAL(5,1)[], s STRUCT(a BIGINT, b DOUBLE));
+INSERT INTO p VALUES (1, [1, 2.25], {'b': 1, 'a': 2}), (2, [3], {'a': 4.5});
+UPDATE p SET l = [k * 1.5], s = {'a': s.a + 1, 'b': k} WHERE k = 2;
+SELECT k, l, s, l[1] AS f, s.a AS a, TYPEOF(l[1]) AS t FROM p ORDER BY k
+;;
+-- TYP-B70c: CAST of nested values to nested types, `::` and CAST, a NULL of each [B-70]
+SELECT [1, 2]::DOUBLE[] AS a, CAST([1] AS VARCHAR[]) AS b, {'a': 1}::STRUCT(a BIGINT, b VARCHAR) AS c, MAP {'k': 1}::MAP(VARCHAR, DECIMAL(4,1)) AS d, CAST(NULL AS INTEGER[]) AS e, NULL::STRUCT(a INTEGER) AS f, TYPEOF(CAST(NULL AS MAP(INTEGER, VARCHAR))) AS g, TYPEOF([[1]]::BIGINT[][]) AS h
+;;
+-- TYP-B70d: text read as a LIST: whitespace, NULL, an empty list, nested, decimals and dates [B-70]
+SELECT '[1,2]'::INTEGER[] AS a, ' [ 1 , 2 ] '::INTEGER[] AS b, '[]'::INTEGER[] AS c, '[NULL, null, 3]'::INTEGER[] AS d, '[[1],[2,3],[]]'::INTEGER[][] AS e, '[1.5, 2]'::DECIMAL(4,1)[] AS f, '[2020-01-01]'::DATE[] AS g, '[ ]'::INTEGER[] AS h, '[true, false]'::BOOLEAN[] AS i
+;;
+-- TYP-B70e: text read as a LIST of VARCHAR: quotes hold commas and spaces, a quoted NULL is text [B-70]
+SELECT '[a, "b c", ''d'', NULL, "NULL", '' x '']'::VARCHAR[] AS a, '["a,b"]'::VARCHAR[] AS b, '[{a}]'::VARCHAR[] AS c, '[[a]]'::VARCHAR[] AS d, '[a,]'::VARCHAR[] AS e, '["a""b"]'::VARCHAR[] AS f, '[ab cd]'::VARCHAR[] AS g
+;;
+-- TYP-B70f: text read as a STRUCT: unquoted and quoted keys, a member not written NULL, a repeated key the last, nested [B-70]
+SELECT '{a: 1, b: x}'::STRUCT(a INTEGER, b VARCHAR) AS a, '{''a'': 1}'::STRUCT(a INTEGER, b VARCHAR) AS b, '{"a": 2}'::STRUCT(a INTEGER) AS c, '{}'::STRUCT(a INTEGER) AS d, '{a: NULL}'::STRUCT(a INTEGER) AS e, '{a: "x, y"}'::STRUCT(a VARCHAR) AS f, '{a: 1, a: 2}'::STRUCT(a INTEGER) AS g, '{a: [1, 2]}'::STRUCT(a INTEGER[]) AS h, '[{a: 1}, {a: 2}]'::STRUCT(a INTEGER)[] AS i, '{a: 1}'::STRUCT(a INTEGER, b STRUCT(c INTEGER)) AS j
+;;
+-- TYP-B70g: text read as a MAP [B-70]
+SELECT '{a=1, b=2}'::MAP(VARCHAR, INTEGER) AS a, '{}'::MAP(VARCHAR, INTEGER) AS b, '{a=[1,2], b=NULL}'::MAP(VARCHAR, INTEGER[]) AS c, '{ k = v }'::MAP(VARCHAR, VARCHAR) AS d, '{1=x}'::MAP(INTEGER, VARCHAR) AS e
+;;
+-- TYP-B70h: text that is no LIST is an error [B-70]
+SELECT '1,2'::INTEGER[]
+;;
+-- TYP-B70i: an element that does not convert is an error [B-70]
+SELECT '[1,x]'::INTEGER[]
+;;
+-- TYP-B70j: text that does not close is an error [B-70]
+SELECT '[1,2'::INTEGER[]
+;;
+-- TYP-B70k: a STRUCT key that names no member, or in another case, is an error [B-70]
+SELECT '{A: 2}'::STRUCT(a INTEGER)
+;;
+-- TYP-B70l: a MAP key written twice is an error [B-70]
+SELECT '{a=1, a=2}'::MAP(VARCHAR, INTEGER)
+;;
+-- TYP-B70m: a NULL MAP key is an error [B-70]
+SELECT '{NULL=1}'::MAP(VARCHAR, INTEGER)
+;;
+-- TYP-B70n: TRY_CAST to a LIST gives NULL for each element that does not convert [B-70, B-78]
+SELECT TRY_CAST('[x]' AS INTEGER[])
+;;
+-- TYP-B70o: text inserted into nested columns is read as their types [B-70]
+CREATE TABLE p (k INTEGER, l INTEGER[], s STRUCT(a INTEGER), m MAP(VARCHAR, DATE));
+INSERT INTO p VALUES (1, '[1, 2]', '{a: 3}', '{d=2024-01-02}');
+SELECT k, l, s, m FROM p
+;;
+-- TYP-B70p: a duplicate STRUCT member name is an error [B-70]
+CREATE TABLE p (s STRUCT(a INTEGER, A VARCHAR))
+;;
+-- TYP-B70q: a nested value cast to text and back [B-70]
+SELECT CAST(CAST([1, 2] AS VARCHAR) AS INTEGER[]) AS a, CAST(CAST({'a': 1, 'b': 'x y'} AS VARCHAR) AS STRUCT(a INTEGER, b VARCHAR)) AS b, CAST(CAST(MAP {'k': 1} AS VARCHAR) AS MAP(VARCHAR, INTEGER)) AS c
+;;
+-- TYP-B70r: `LIST(T)` is `T[]`, in CREATE TABLE and CAST, nested [B-70]
+-- DUCK: CREATE TABLE p (l INTEGER[], n VARCHAR[][]);
+-- DUCK: INSERT INTO p VALUES ([1], [['x']]);
+-- DUCK: SELECT l, n, CAST([1] AS VARCHAR[]) AS c, TYPEOF(n) AS t FROM p;
+CREATE TABLE p (l LIST(INTEGER), n LIST(LIST(VARCHAR)));
+INSERT INTO p VALUES ([1], [['x']]);
+SELECT l, n, CAST([1] AS LIST(VARCHAR)) AS c, TYPEOF(n) AS t FROM p
+;;
+-- TYP-B79a: `LIST(T)` as a type, which DuckDB refuses ("Expected a constant as type modifier") [B-79]
+-- extensions: TYP-B79a
+SELECT CAST([1, 2] AS LIST(INTEGER)) AS a, CAST('[x]' AS LIST(VARCHAR)) AS b
+;;
+-- Text inside a nested value (B-74): CAST to VARCHAR quotes a string, or the
+-- text of any other type that is not nested, that is empty, starts or ends
+-- with whitespace, is NULL in any case, or holds one of " ' ( ) , : = [ ] { },
+-- with a ' or \ inside written \' and \; a STRUCT key is always quoted. The
+-- text reads back: in quotes \ takes the next character as it is.
+-- NST-B74a: strings inside a LIST that the text reader would split, and plain ones [B-74]
+SELECT CAST(['a:b', 'd,e', '', 'NULL', 'null', ' a', 'a ', 'a b', 'a\b', 'it''s', 'x"y', '[a]', '{a}', '(a)', 'a=b', 'é', NULL] AS VARCHAR) AS a, CAST([chr(9) || 'a', 'a' || chr(10), 'a' || chr(9) || 'b', 'NULLx', 'it''s\x'] AS VARCHAR) AS b
+;;
+-- NST-B74b: a timestamp, time and interval inside a nested value are quoted, a date and a number are not [B-74]
+SELECT CAST([[TIMESTAMP '2024-01-02 03:04:05.5']] AS VARCHAR) AS a, CAST([INTERVAL 25 HOUR, INTERVAL 1 DAY, INTERVAL '1 day 2 hours'] AS VARCHAR) AS b, CAST([TIME '01:02:03'] AS VARCHAR) AS c, CAST([DATE '2024-01-02'] AS VARCHAR) AS d, CAST([-1.5, 2] AS VARCHAR) AS e, CAST([true] AS VARCHAR) AS f
+;;
+-- NST-B74c: STRUCT keys are always quoted, MAP keys and values as list elements [B-74]
+SELECT CAST({'k': 'a,b', 'a b': 'y', 'it''s': 'z', 'q': {'z': 'a b', 'w': ''}} AS VARCHAR) AS a, CAST(MAP {'a,b': 'c:d', 'x': '', 'NULL': 'NULL', 'k=v': 'v=k', 'a b': ' '} AS VARCHAR) AS b, CAST(MAP {[1]: 'x'} AS VARCHAR) AS c, CAST([{'k': 'a:b'}] AS VARCHAR) AS d
+;;
+-- NST-B74d: awkward strings cast to text and back [B-74]
+SELECT CAST(CAST(['it''s', 'a\b', 'a\\b', '', 'NULL', ' a', 'a:b', 'x"y', '[a]', chr(9) || 'a'] AS VARCHAR) AS VARCHAR[]) = ['it''s', 'a\b', 'a\\b', '', 'NULL', ' a', 'a:b', 'x"y', '[a]', chr(9) || 'a'] AS a, CAST(CAST({'it''s': 'a,b', 'k': ''} AS VARCHAR) AS STRUCT("it's" VARCHAR, k VARCHAR)) AS b, CAST(CAST(MAP {'a=b': 'c\d', 'NULL': ' '} AS VARCHAR) AS MAP(VARCHAR, VARCHAR)) AS c, CAST(CAST([[TIMESTAMP '2024-01-02 03:04:05.5']] AS VARCHAR) AS TIMESTAMP[][]) AS d, CAST(CAST([INTERVAL '1 day 2 hours', INTERVAL 90 MINUTE] AS VARCHAR) AS INTERVAL[]) AS e
+;;
+-- NST-B74e: in quotes \ takes the next character as it is; outside it is kept [B-74]
+SELECT CAST('[''it\''s'', ''a\\b'', a\b, ''\x'', "q\"r", ''a''''b'']' AS VARCHAR[]) AS a, CAST('{''it\''s'': 1}' AS STRUCT("it's" INTEGER)) AS b, CAST('{''a\=b''=1}' AS MAP(VARCHAR, INTEGER)) AS c
+;;
+-- IDX-B75a: a member of a parenthesized value answers as the member [B-75]
+SELECT (s).k, ((s)).k, (s.z).q, (s).z.q, (t.s).k, (S).K FROM (SELECT {'k': 1, 'z': {'q': 2}} AS s) t
+;;
+-- IDX-B76a: an index of a column written in another case answers as the column's [B-76]
+SELECT L[1], L[1:2], T.L[1], S['K'], ST.a['b'] FROM (SELECT [1, 2] AS l, {'k': 1} AS s, {'a': {'b': 2}} AS st) t
+;;
+-- IDX-B81a: a slice with a positive step, omitted bounds and bounds past either end [B-81]
+SELECT [1,2,3,4,5][1:3:2] AS a, [1,2,3,4,5][1:5:2] AS b, [1,2,3,4,5][:4:3] AS c, [1,2,3,4,5][2: :2] AS d, [1,2,3,4,5][0:10:3] AS e, [1,2,3,4,5][-4:-2:2] AS f, [1,2,3,4,5][2:4:3] AS g, [1,2,3][1:3:9223372036854775807] AS h, [[1],[2],[3]][1:3:2] AS i, [1,2,3][1:3:] AS j
+;;
+-- IDX-B81b: a slice with a negative step walks back, an omitted begin the end and an omitted end the start [B-81]
+SELECT [1,2,3,4,5][5:1:-1] AS a, [1,2,3,4,5][5:1:-2] AS b, [1,2,3,4,5][1:5:-1] AS c, [1,2,3,4,5][: :-1] AS d, [1,2,3,4,5][:-1:-1] AS e, [1,2,3,4,5][-1: :-1] AS f, [1,2,3,4,5][3: :-1] AS g, [1,2,3,4,5][:3:-1] AS h, [1,2,3,4,5][10:0:-2] AS i, [1,2,3][3:1:-9223372036854775808] AS j, [1,2,3,4,5][0:5:-1] AS k
+;;
+-- IDX-B81c: a step per row, NULL, a zero step over no element, and the names DuckDB writes [B-81]
+SELECT l[a:b:s] AS r, l[1:3:2], l[:3:2], l[2: :2], l[: :-1], [l[1]][3:1:0] AS z FROM (VALUES ([1,2,3,4,5], 1, 5, 2), ([1,2,3,4,5], 5, 1, -2), ([1,2,3], 1, 3, NULL), (NULL, 1, 2, 1)) v(l, a, b, s)
+;;
+-- IDX-B81d: a zero step over an element is refused [B-81]
+SELECT [id, age][1:2:0] FROM t
+;;
+-- IDX-B81e: a step over text is refused [B-81]
+SELECT name[1:3:2] FROM t
+;;
+-- A string literal key into a MAP of another key type is cast to the key
+-- type, as DuckDB 1.5.5 casts a string literal (B-77); text that does not
+-- convert is an error, and a VARCHAR value that is no literal is refused
+-- in both.
+-- IDX-B77c: a string literal key that does not convert to the key type is an error [B-77]
+SELECT MAP {1: 2}['x']
+;;
+-- IDX-B77e: a string literal key past the key type's range is an error [B-77]
+SELECT MAP {1::TINYINT: 2}['300']
+;;
+-- IDX-B77f: a string literal key that is no LIST of the key's elements is an error [B-77]
+SELECT MAP {[1]: 2}['[x]']
+;;
+-- IDX-B77g: a VARCHAR value that is no literal is refused as a key of another type [B-77]
+SELECT MAP {1: 2}[name] FROM t
+;;
+-- TRY_CAST to a LIST, STRUCT or MAP (B-78) casts each part as TRY_CAST
+-- does, NULL where a part does not convert, at any depth, as DuckDB 1.5.5
+-- does; text that does not read as the shape is NULL at the level it fails.
+-- DuckDB gives a MAP whose key does not convert a NULL key (`{1=NULL,
+-- invalid}`, which its JSON output drops), a MAP no other path can make;
+-- the engine gives the map NULL, as both read text whose key does not
+-- convert (TYP-B78f).
+-- extensions: TYP-B78f
+-- TYP-B78a: TRY_CAST of nested values: a LIST, a STRUCT, a MAP's values, nested within nested, out of range, a bad date, NULL elements, the types [B-78]
+SELECT TRY_CAST(['1', 'x'] AS INTEGER[]) AS a, TRY_CAST({'a': '1', 'b': 'x'} AS STRUCT(a INTEGER, b INTEGER)) AS b, TRY_CAST(MAP {'1': 'x', '2': '3'} AS MAP(INTEGER, INTEGER)) AS c, TRY_CAST([['1', 'x'], ['2']] AS INTEGER[][]) AS d, TRY_CAST([{'a': 'x'}] AS STRUCT(a INTEGER)[]) AS e, TRY_CAST({'l': ['1', 'q']} AS STRUCT(l INTEGER[])) AS f, TRY_CAST([300, 1] AS TINYINT[]) AS g, TRY_CAST(['2020-13-01', '2020-01-02'] AS DATE[]) AS h, TRY_CAST(['1', NULL] AS INTEGER[]) AS i, TRY_CAST(MAP {'a': ['1', 'x']} AS MAP(VARCHAR, INTEGER[])) AS j, TRY_CAST({'a': {'b': 'x', 'c': '1'}} AS STRUCT(a STRUCT(b INTEGER, c INTEGER))) AS k, TRY_CAST([MAP {'1': 'x'}] AS MAP(INTEGER, INTEGER)[]) AS l, TRY_CAST([1.5, 1e300] AS INTEGER[]) AS m, TYPEOF(TRY_CAST(['1'] AS INTEGER[])) AS n, TRY_CAST(NULL AS INTEGER[]) AS o, TRY_CAST([1, 2] AS INTEGER[]) AS p
+;;
+-- TYP-B78b: TRY_CAST of text: a part that does not convert is NULL there, text that is no LIST, STRUCT or MAP NULL at its level [B-78]
+SELECT TRY_CAST('[1, x]' AS INTEGER[]) AS a, TRY_CAST('[[1,x],[2]]' AS INTEGER[][]) AS b, TRY_CAST('[1, 2' AS INTEGER[]) AS c, TRY_CAST('{a: x}' AS STRUCT(a INTEGER)) AS d, TRY_CAST('{b: 1}' AS STRUCT(a INTEGER)) AS e, TRY_CAST('[{a: x}, {b: 1}]' AS STRUCT(a INTEGER)[]) AS f, TRY_CAST('{x=1}' AS MAP(INTEGER, INTEGER)) AS g, TRY_CAST('{1=y, 2=3}' AS MAP(INTEGER, INTEGER)) AS h, TRY_CAST('[{x=1}, {1=2}]' AS MAP(INTEGER, INTEGER)[]) AS i, TRY_CAST(' x ' AS INTEGER[]) AS j, TRY_CAST('{NULL=1}' AS MAP(INTEGER, INTEGER)) AS k, TRY_CAST('[[1], x]' AS INTEGER[][]) AS l, TRY_CAST('[1, [2]]' AS INTEGER[]) AS m, TRY_CAST('{a: [1, 2}' AS STRUCT(a INTEGER[])) AS n, TRY_CAST('{1=[x]}' AS MAP(INTEGER, INTEGER[])) AS o, TRY_CAST('[1,é]' AS BLOB[]) AS p
+;;
+-- TYP-B78c: TRY_CAST with no conversion of the shape or of a part is NULL there [B-78]
+SELECT TRY_CAST(1 AS INTEGER[]) AS a, TRY_CAST([1] AS STRUCT(a INTEGER)) AS b, TRY_CAST(MAP {1: 2} AS INTEGER[]) AS c, TRY_CAST([DATE '2020-01-01'] AS INTEGER[]) AS d, TRY_CAST([true] AS DATE[]) AS e, TRY_CAST({'a': 1} AS INTEGER[]) AS f, TRY_CAST([1] AS MAP(INTEGER, INTEGER)) AS g, TRY_CAST({'a': 1, 'b': 'x'} AS STRUCT(a INTEGER, c INTEGER)) AS h
+;;
+-- TYP-B78d: under TRY_CAST, a MAP key read twice from text is still an error [B-78]
+SELECT TRY_CAST('{1=2, 01=3}' AS MAP(INTEGER, INTEGER))
+;;
+-- TYP-B78e: under TRY_CAST, a STRUCT with no member in common is still an error [B-78]
+SELECT TRY_CAST({'a': 1} AS STRUCT(b INTEGER))
+;;
+-- TYP-B78f: a MAP key that does not convert makes the map NULL, where DuckDB gives a NULL key [B-78]
+SELECT TRY_CAST(MAP {'1': 'x', 'y': '2'} AS MAP(INTEGER, INTEGER)) AS a, TRY_CAST(MAP {'1': '2'} AS MAP(INTEGER, INTEGER)) AS b
+;;
+-- TYP-B78g: TRY_CAST over a table's columns [B-78]
+SELECT id, TRY_CAST([name, CAST(age AS VARCHAR)] AS INTEGER[]) AS a, TRY_CAST({'n': name, 'a': CAST(age AS VARCHAR)} AS STRUCT(n INTEGER, a INTEGER)) AS b, TRY_CAST(MAP {'k': name} AS MAP(VARCHAR, DATE)) AS c FROM t ORDER BY id
+;;
+-- TYP-B78h: TRY_CAST in a WHERE and a GROUP BY [B-78]
+SELECT TRY_CAST([v] AS INTEGER[]) AS l, count(*) AS n FROM (VALUES ('1'), ('x'), ('1'), (NULL)) q(v) WHERE TRY_CAST([v] AS INTEGER[]) IS NOT NULL GROUP BY l ORDER BY l
+;;
+-- MAP keys that are LISTs, STRUCTs or BLOBs (B-103) are found and kept
+-- apart by value, as DuckDB 1.5.5 finds them: an index, map_extract, a
+-- key read twice, a cast, DISTINCT, GROUP BY and a join over such maps.
+-- MAP-B103a: an index finds a LIST, STRUCT or BLOB key by value: a LIST, a STRUCT, a STRUCT holding a LIST, a LIST holding NULL, a BLOB, a LIST of LISTs, absent, the second key, the types [B-103]
+SELECT MAP {[1, 2]: 'l'}[[1, 2]] AS a, MAP {{'a': 1}: 's'}[{'a': 1}] AS b, MAP {{'a': [1]}: 1}[{'a': [1]}] AS c, MAP {[1, NULL]: 1}[[1, NULL]] AS d, MAP {CAST('\x01' AS BLOB): 1}[CAST('\x01' AS BLOB)] AS e, MAP {[[1]]: 'n'}[[[1]]] AS f, MAP {[1, 2]: 'l'}[[1, 3]] AS g, MAP {[1]: 'a', [2]: 'b'}[[2]] AS h, TYPEOF(MAP {[1, 2]: 'l'}[[1, 2]]) AS i, TYPEOF(MAP {CAST('\x01' AS BLOB): 1}) AS j
+;;
+-- MAP-B103d: a map of a VALUES row looked up by a LIST key [B-103]
+SELECT m[[1]] AS a, m[[2]] AS b FROM (VALUES (MAP {[1]: 'a', [2]: 'b'}), (MAP {[2]: 'c'})) q(m) ORDER BY b
+;;
+-- MAP-B103e: a LIST key written twice is an error [B-103]
+SELECT MAP {[1]: 'a', [1]: 'b'}
+;;
+-- MAP-B103f: a STRUCT key written twice is an error [B-103]
+SELECT MAP {{'a': 1}: 'a', {'a': 1}: 'b'}
+;;
+-- MAP-B103h: a LIST key read twice from text is an error [B-103]
+SELECT CAST('{[1]=a, [1]=b}' AS MAP(INTEGER[], VARCHAR))
+;;
+-- MAP-B103i: a MAP cast to LIST keys of another type, looked up by value [B-103]
+SELECT CAST(MAP {['1']: 'a', ['2']: 'b'} AS MAP(INTEGER[], VARCHAR))[[2]] AS a, TRY_CAST(MAP {['1']: 'a'} AS MAP(INTEGER[], VARCHAR))[[1]] AS b
+;;
+-- MAP-B103j: maps with LIST keys compared, counted DISTINCT, grouped and joined by value [B-103]
+SELECT MAP {[1]: 'a'} = MAP {[1]: 'a'} AS a, MAP {[1]: 'a'} = MAP {[2]: 'a'} AS b, (SELECT count(DISTINCT m) FROM (VALUES (MAP {[1]: 'a'}), (MAP {[1]: 'a'}), (MAP {[2]: 'a'})) q(m)) AS c, (SELECT count(*) FROM (VALUES (MAP {[1]: 'a'})) x(m) JOIN (VALUES (MAP {[1]: 'a'})) y(m) ON x.m = y.m) AS d
+;;
+-- MAP-B110a: MAPs of the same entries in another order are two values for DISTINCT and GROUP BY, as DuckDB compares them in order
+SELECT count(DISTINCT m) AS a, (SELECT count(*) FROM (SELECT m FROM (VALUES (MAP {1: 'a', 2: 'b'}), (MAP {2: 'b', 1: 'a'})) r(m) GROUP BY m)) AS b FROM (VALUES (MAP {1: 'a', 2: 'b'}), (MAP {2: 'b', 1: 'a'})) q(m)
+;;
+-- The table functions range and generate_series, as DuckDB 1.5.5 makes them: BIGINT, TIMESTAMP and lateral.
+-- TF-01: range(stop) counts up from 0, the stop left out
+SELECT * FROM range(5)
+;;
+-- TF-02: range(start, stop, step)
+SELECT * FROM range(1, 10, 3)
+;;
+-- TF-03: generate_series keeps the stop
+SELECT * FROM generate_series(1, 10, 3)
+;;
+-- TF-04: a negative step counts down
+SELECT * FROM range(5, 0, -2)
+;;
+-- TF-05: an empty series
+SELECT count(*) AS n FROM range(0)
+;;
+-- TF-06: a TIMESTAMP series by a month, each value the previous shifted
+SELECT * FROM generate_series(TIMESTAMP '2024-01-31', TIMESTAMP '2024-05-31', INTERVAL 1 MONTH)
+;;
+-- TF-07: a series of an earlier entry's column, lateral
+SELECT v, r FROM (VALUES (1), (3)) q(v), range(v) s(r) ORDER BY v, r
+;;
+-- TF-08: two series joined, each under its alias and column name
+SELECT r, x FROM range(3) s(r) JOIN range(2) u(x) ON r = x ORDER BY r
+;;
+-- TF-09: a NULL argument gives no rows
+SELECT * FROM range(NULL)
+;;
+-- TF-10: a series past one batch, counted and its largest value
+SELECT count(*) AS n, max(range) AS m FROM range(1000000)
+;;
+-- TF-11: a filter on the series' column
+SELECT g FROM generate_series(1, 3) AS t(g) WHERE g > 1 ORDER BY g
+;;
+-- TF-12: a zero step is an error
+SELECT * FROM range(1, 5, 0)
+;;
+-- CSV-01: a ; file is sniffed: its delimiter and header; each entry selects its columns by name, so a
+-- header detected wrongly is an error
+SELECT id, name, score FROM '@FIXTURES/semicolon.csv' ORDER BY id
+;;
+-- CSV-02: a | file is sniffed
+SELECT id, name FROM '@FIXTURES/pipe.csv' ORDER BY id
+;;
+-- CSV-03: a tab file is sniffed
+SELECT id, name FROM '@FIXTURES/tab.csv' ORDER BY id
+;;
+-- CSV-04: a file quoting with ' is sniffed
+SELECT id, name FROM '@FIXTURES/single.csv' ORDER BY id
+;;
+-- CSV-05: a file escaping with \ is sniffed
+SELECT id, name FROM '@FIXTURES/escaped.csv' ORDER BY id
+;;
+-- CSV-06: a file of numbers has no header
+SELECT column0, column1 FROM '@FIXTURES/numbers.csv' ORDER BY column0
+;;
+-- CSV-07: a file of text alone takes its first line as a header
+SELECT ann, x FROM '@FIXTURES/text.csv'
+;;
+-- CSV-08: a text column over a number column has no header
+SELECT column0, column1 FROM '@FIXTURES/headless.csv' ORDER BY column0
+;;
+-- CSV-09: read_csv keeps a fixed header and still sniffs the delimiter
+SELECT column0, column1, column2 FROM read_csv('@FIXTURES/semicolon.csv', header = false) ORDER BY column0
+;;
+-- LENGTH, LEN and ARRAY_LENGTH of a LIST count its elements (B-112), as
+-- DuckDB 1.5.5 answers them; text LENGTH is unchanged; ARRAY_LENGTH's
+-- dimension other than 1 is DuckDB's Not implemented error; a STRUCT or a
+-- MAP is no argument of any of them.
+-- LEN-B112a: the element counts of a LIST: two, empty, nested, a NULL element, a NULL list, the dimension 1 and NULL, CHAR_LENGTH, the types [B-112]
+SELECT length([1, 2]) AS a, len([1, 2]) AS b, array_length([1, 2]) AS c, char_length([1, 2]) AS d, length([]) AS e, length([[1, 2], [3]]) AS f, array_length([[1, 2], [3]], 1) AS g, length([NULL]) AS h, length(CAST(NULL AS INTEGER[])) AS i, array_length([1, 2], NULL) AS j, array_length(CAST(NULL AS INTEGER[]), 1) AS k, array_length([], 1) AS l, TYPEOF(length([1])) AS m, TYPEOF(array_length([1], 1)) AS n
+;;
+-- LEN-B112b: the counts of a LIST column, a NULL row and an empty one [B-112]
+SELECT id, length(l) AS a, len(l) AS b, array_length(l) AS c, array_length(l, 1) AS d FROM (VALUES (1, [1, 2, 3]), (2, []), (3, NULL), (4, [NULL, NULL])) q(id, l) ORDER BY id
+;;
+-- LEN-B112c: text LENGTH and LEN count characters as before; NULL is a BIGINT NULL [B-112]
+SELECT id, length(name) AS a, len(name) AS b, length('héllo') AS c, len('abc') AS d, length(NULL) AS e, len(NULL) AS f, array_length(NULL) AS g, TYPEOF(len('abc')) AS h FROM t ORDER BY id
+;;
+-- LEN-B112d: a dimension other than 1 is an error [B-112]
+SELECT array_length([[1, 2], [3]], 2)
+;;
+-- LEN-B112e: a dimension of 0 is an error [B-112]
+SELECT array_length([1, 2], 0)
+;;
+-- LEN-B112f: a dimension of a column is checked on each row [B-112]
+SELECT array_length([1, 2], d) FROM (VALUES (1), (2)) q(d)
+;;
+-- LEN-B112g: a NULL dimension of a column is NULL [B-112]
+SELECT d, array_length([1, 2], d) AS a FROM (VALUES (1), (NULL)) q(d) ORDER BY d
+;;
+-- LEN-B112h: a decimal dimension is an error [B-112]
+SELECT array_length([1, 2], 1.5)
+;;
+-- LEN-B112i: LENGTH of a STRUCT is an error [B-112]
+SELECT length({'a': 1})
+;;
+-- LEN-B112j: LENGTH of a MAP is an error [B-112]
+SELECT length(MAP {1: 2})
+;;
+-- LEN-B112k: LEN of a STRUCT is an error [B-112]
+SELECT len({'a': 1})
+;;
+-- LEN-B112l: ARRAY_LENGTH of a MAP is an error [B-112]
+SELECT array_length(MAP {1: 2})
+;;
+-- LEN-B112m: ARRAY_LENGTH of text is an error [B-112]
+SELECT array_length('abc')
+;;
+-- LEN-B112n: LENGTH takes one argument [B-112]
+SELECT length([1, 2], 1)
+;;
+-- Nested functions (B-19): DuckDB 1.5.5's struct_extract, map_extract,
+-- map_keys, map_values and list_extract, and the map functions of the IDX-B77
+-- and MAP-B103 groups. map_extract is a LIST of the value (1.5.5), empty when
+-- there is none.
+-- FUN-B19a: struct_extract: a member by name regardless of case, of NULL, nested, its type [B-19]
+SELECT struct_extract({'a': 1, 'b': 'x'}, 'b') AS a, struct_extract({'a': 1}, 'A') AS b, struct_extract(NULL, 'a') AS c, struct_extract({'k': {'z': 2}}, 'k') AS d, TYPEOF(struct_extract({'a': 1.5}, 'a')) AS e
+;;
+-- FUN-B19b: struct_extract of a missing member is an error [B-19]
+SELECT struct_extract({'a': 1}, 'z')
+;;
+-- FUN-B19c: struct_extract of a LIST is an error [B-19]
+SELECT struct_extract([1], 1)
+;;
+-- FUN-B19d: struct_extract with an integer key of a named struct is an error [B-19]
+SELECT struct_extract({'a': 1}, 1 + 1)
+;;
+-- FUN-B19i: map_extract: a LIST of the value, empty when absent or the key NULL, of a NULL value, its type [B-19]
+SELECT map_extract(MAP {'a': 1}, 'a') AS a, map_extract(MAP {'a': 1}, 'z') AS b, map_extract(MAP {'a': 1}, NULL) AS c, map_extract(MAP {'a': NULL::INTEGER}, 'a') AS d, map_extract(NULL::MAP(INTEGER, INTEGER), 1) AS e, map_extract(MAP {1: 2}, 1.5) AS f, TYPEOF(map_extract(MAP {'a': 1}, 'a')) AS g, map_extract(MAP {1: 2}, 1::BIGINT) AS h
+;;
+-- FUN-B19j: map_keys and map_values: LISTs of the keys and the values, of an empty and a NULL map, their types [B-19]
+SELECT map_keys(MAP {'a': 1, 'b': 2}) AS a, map_values(MAP {'a': 1, 'b': 2}) AS b, map_keys(MAP {}) AS c, TYPEOF(map_keys(MAP {})) AS d, map_keys(NULL::MAP(INTEGER, INTEGER)) AS e, map_values(MAP {'a': [1]}) AS f, TYPEOF(map_values(MAP {'a': [1]})) AS g, TYPEOF(map_keys(MAP {1.5: 'x'})) AS h
+;;
+-- FUN-B19k: map_keys of a LIST is an error [B-19]
+SELECT map_keys([1])
+;;
+-- FUN-B19l: map_extract with one argument is an error [B-19]
+SELECT map_extract(MAP {'a': 1})
+;;
+-- FUN-B19m: list_extract: from 1, from the end, out of range, at NULL, of text and NULL, its type [B-19]
+SELECT list_extract([1, 2, 3], -1) AS a, list_extract([1, 2], 5) AS b, list_extract([1, 2], NULL) AS c, list_extract('abc', 2) AS d, list_extract(NULL, 1) AS e, TYPEOF(list_extract([1.5], 1)) AS f, list_extract([[1, 2]], 1) AS g
+;;
+-- FUN-B19n: list_extract with a decimal index is an error [B-19]
+SELECT list_extract([1, 2], 1.0)
+;;
+-- FUN-B19o: list_extract of a STRUCT is an error [B-19]
+SELECT list_extract({'a': 1}, 'a')
+;;
+-- FUN-B19s: the types of each function and index of NULL: text for an integer index, a LIST of NULLs for a map function [B-19]
+SELECT TYPEOF((NULL)[1]) AS a, TYPEOF(list_extract(NULL, 1)) AS b, TYPEOF(struct_extract(NULL, 'a')) AS c, TYPEOF(map_keys(NULL)) AS d, TYPEOF(map_extract(NULL, 1)) AS e, TYPEOF(map_values(NULL)) AS f, TYPEOF((NULL)['a']) AS g, TYPEOF((NULL)[1:2]) AS h, TYPEOF((NULL).a) AS i, TYPEOF((NULL)[NULL]) AS j, map_keys(NULL) AS k
+;;
+-- IDX-B77a: a string literal key read as the map's key type: integers, decimals, a DOUBLE, a timestamp, a boolean, absent, the types [B-77]
+SELECT MAP {1: 2}['1'] AS a, map_extract(MAP {1: 2}, '1') AS b, MAP {1: 2}['3'] AS c, map_extract(MAP {1: 2}, '3') AS d, MAP {1::BIGINT: 'x'}['-0'] AS e, MAP {1.5: 2}['1.5'] AS f, MAP {2.5::DOUBLE: 1}['2.5'] AS g, MAP {TIMESTAMP '2020-01-01 10:00:00': 1}['2020-01-01 10:00:00'] AS j, MAP {true: 1}['t'] AS k, TYPEOF(MAP {1: 2}['1']) AS l, TYPEOF(map_extract(MAP {1: 2}, '1')) AS m, MAP {1: 2}['  1 '] AS n, map_extract(MAP {1: 'a', 2: 'b'}, '2') AS o
+;;
+-- IDX-B77b: a string literal key into a map of a table's column [B-77]
+SELECT id, MAP {id: name}['2'] AS a, map_extract(MAP {id: age}, '3') AS b FROM t ORDER BY id
+;;
+-- IDX-B77d: map_extract of a string literal key that does not convert is an error [B-77]
+SELECT map_extract(MAP {1: 2}, 'x')
+;;
+-- IDX-B77h: text made by an expression is no literal, and is refused [B-77]
+SELECT map_extract(MAP {1: 2}, '1' || '')
+;;
+-- MAP-B103b: map_extract finds a LIST, STRUCT or BLOB key by value, an empty list when absent [B-103]
+SELECT map_extract(MAP {[1, 2]: 'l'}, [1, 2]) AS a, map_extract(MAP {{'a': 1, 'b': 'x'}: 2}, {'a': 1, 'b': 'x'}) AS b, map_extract(MAP {CAST('ab' AS BLOB): 3}, CAST('ab' AS BLOB)) AS c, map_extract(MAP {[1]: 'a'}, [2]) AS d, map_keys(MAP {[[1]]: 1}) AS e, map_values(MAP {[1]: 'a', [2]: 'b'}) AS f
+;;
+-- MAP-B103c: LIST keys of a table's columns, and a map from VALUES [B-103]
+SELECT id, MAP {[id]: name}[[id]] AS a, map_extract(MAP {[id, 1]: age}, [id, 1]) AS b, MAP {{'k': id}: name}[{'k': id}] AS c FROM t ORDER BY id
+;;
+-- MAP-B103g: text read as a MAP of LIST keys, looked up by value [B-103]
+SELECT CAST('{[1]=a, [2]=b}' AS MAP(INTEGER[], VARCHAR))[[2]] AS a, map_extract(CAST('{[1, 2]=x}' AS MAP(INTEGER[], VARCHAR)), [1, 2]) AS b
+;;
+-- MAP-B103k: maps with STRUCT keys grouped by value [B-103]
+SELECT map_keys(m) AS k, count(*) AS n FROM (VALUES (MAP {{'a': 1}: 'x'}), (MAP {{'a': 1}: 'x'}), (MAP {{'a': 2}: 'x'})) q(m) GROUP BY m ORDER BY n
+;;
+-- MAP-B103l: a LIST or STRUCT key of another element type is converted to the keys' type [B-103]
+SELECT MAP {[1::BIGINT]: 'a'}[[1]] AS a, map_extract(MAP {[1::BIGINT]: 'a'}, [1]) AS b, MAP {{'a': 1::BIGINT}: 'x'}[{'a': 1}] AS c, MAP {[1]: 'a'}[[1::BIGINT]] AS d, MAP {[1.5]: 'a'}[[1.5::DOUBLE]] AS e, TYPEOF(MAP {[1::BIGINT]: 'a'}[[1]]) AS f
+;;
+-- map_contains and element_at (B-111), as DuckDB 1.5.5 answers them.
+-- MAP-B111a: map_contains: present, absent, a NULL key, a NULL map, an empty map, a LIST key, a text literal key, a decimal key, the type [B-111]
+SELECT map_contains(MAP {1: 2}, 1) AS a, map_contains(MAP {1: 2}, 3) AS b, map_contains(MAP {1: 2}, NULL) AS c, map_contains(NULL, 1) AS d, map_contains(MAP {}, 1) AS e, map_contains(MAP {[1]: 2}, [1]) AS f, map_contains(MAP {1: 2}, '1') AS g, map_contains(MAP {1: 2}, 1.5) AS h, TYPEOF(map_contains(MAP {1: 2}, 1)) AS i
+;;
+-- MAP-B111b: map_contains of a column key, NULL on a NULL key [B-111]
+SELECT x, map_contains(MAP {1: 'a'}, x) AS a FROM (VALUES (1), (NULL), (5)) q(x) ORDER BY x
+;;
+-- MAP-B111c: map_contains of a text literal that does not convert is an error [B-111]
+SELECT map_contains(MAP {1: 2}, 'x')
+;;
+-- MAP-B111d: map_contains of a LIST is an error [B-111]
+SELECT map_contains([1], 1)
+;;
+-- MAP-B111e: map_contains takes two arguments [B-111]
+SELECT map_contains(MAP {1: 2})
+;;
+-- MAP-B111f: element_at is map_extract: present, absent, a NULL key, a NULL map, a text literal key, a LIST key, the type [B-111]
+SELECT element_at(MAP {1: 2}, 1) AS a, element_at(MAP {1: 2}, 3) AS b, element_at(MAP {1: 2}, NULL) AS c, element_at(NULL, 1) AS d, element_at(MAP {1: 2}, '1') AS e, element_at(MAP {[1, 2]: 'l'}, [1, 2]) AS f, TYPEOF(element_at(MAP {1: 2}, 1)) AS g
+;;
+-- MAP-B111g: element_at of a LIST is an error [B-111]
+SELECT element_at([1, 2], 1)
+;;
+-- The builders (B-19, B-111): struct_pack, list_value, MAP(keys, values) and
+-- map_from_entries, as DuckDB 1.5.5 answers them, with its errors for lists of
+-- other lengths, NULL keys and repeated keys. A row value is refused outside
+-- IN, where DuckDB reads it as an unnamed STRUCT (MAP-B111zb).
+-- deviations: MAP-B111zb
+-- FUN-B19e: struct_pack: named members, NULL, nested, the types, a member of it [B-19]
+SELECT struct_pack(k := 1, v := 'x') AS a, struct_pack(a := NULL) AS b, TYPEOF(struct_pack(k := 1, v := 'x')) AS c, TYPEOF(struct_pack(a := NULL)) AS d, struct_pack(a := [1, 2], b := struct_pack(c := 1.5)) AS e, struct_pack(a := 1).a AS f
+;;
+-- FUN-B19f: struct_pack of an unnamed argument is an error [B-19]
+SELECT struct_pack(1)
+;;
+-- FUN-B19g: struct_pack of a name twice regardless of case is an error [B-19]
+SELECT struct_pack(a := 1, A := 2)
+;;
+-- FUN-B19h: struct_pack of nothing is an error [B-19]
+SELECT struct_pack()
+;;
+-- FUN-B19p: list_value: the elements' common type, of nothing, nested, indexed [B-19]
+SELECT list_value(1, 2.5, NULL) AS a, list_value() AS b, TYPEOF(list_value()) AS c, list_value([1], [2.5]) AS d, TYPEOF(list_value(1, 2.5)) AS e, list_value(1)[1] AS f, list_value('x', NULL) AS g
+;;
+-- FUN-B19q: the functions over a table's columns [B-19]
+SELECT id, list_extract(list_value(id, age), 2) AS a, struct_extract(struct_pack(n := name, d := dept), 'n') AS b, map_extract(MAP {'x': id}, 'x') AS c, map_keys(MAP {name: age}) AS d, map_values(MAP {name: age}) AS e FROM t WHERE name IS NOT NULL ORDER BY id
+;;
+-- MAP-B111h: MAP(keys, values): a map, empty, of no arguments, a NULL list, a NULL value, LIST keys, keys differing in case, looked up, compared, the types [B-111]
+SELECT MAP([1, 2], ['a', 'b']) AS a, MAP([], []) AS b, MAP() AS c, MAP(NULL, ['a']) AS d, MAP([1], NULL) AS e, MAP([1, 2], [NULL, 3]) AS f, MAP([[1]], [2])[[1]] AS g, MAP(['a', 'A'], [1, 2]) AS h, MAP([1, 2], [3, 4])[2] AS i, MAP(['a'], [1]) = MAP {'a': 1} AS j, TYPEOF(MAP([1, 2], ['a', 'b'])) AS k, TYPEOF(MAP([1, 2], [1.5, 2])) AS l, TYPEOF(MAP()) AS m, TYPEOF(MAP(NULL, ['a'])) AS n, TYPEOF(MAP([], ['a'])) AS o
+;;
+-- MAP-B111i: MAP(keys, values) of columns, NULL where a list is [B-111]
+SELECT id, MAP(k, v) AS m FROM (VALUES (1, [1, 2], ['a', 'b']), (2, NULL, ['e']), (3, [3], NULL)) q(id, k, v) ORDER BY id
+;;
+-- MAP-B111j: MAP of lists of other lengths is an error [B-111]
+SELECT MAP([1, 2], ['a'])
+;;
+-- MAP-B111k: MAP of lists of other lengths in a column is an error [B-111]
+SELECT MAP(k, v) FROM (VALUES ([1, 2], ['a', 'b']), ([3], ['c', 'd'])) q(k, v)
+;;
+-- MAP-B111l: MAP with a key written twice is an error [B-111]
+SELECT MAP([1, 1], ['a', 'b'])
+;;
+-- MAP-B111m: MAP with a LIST key written twice is an error [B-111]
+SELECT MAP([[1], [1]], [1, 2])
+;;
+-- MAP-B111n: MAP with a NULL key is an error [B-111]
+SELECT MAP([1, NULL], ['a', 'b'])
+;;
+-- MAP-B111o: MAP of one argument is an error [B-111]
+SELECT MAP([1])
+;;
+-- MAP-B111p: MAP of two scalars is an error [B-111]
+SELECT MAP(1, 2)
+;;
+-- MAP-B111q: MAP of a STRUCT and a LIST is an error [B-111]
+SELECT MAP({'a': 1}, [1])
+;;
+-- MAP-B111r: map_from_entries of a LIST of two-member STRUCTs, whatever their names: a map, a NULL value, empty, looked up, the types [B-111]
+SELECT map_from_entries([{'k': 1, 'v': 'a'}, {'k': 2, 'v': 'b'}]) AS a, map_from_entries([{'x': 1, 'y': 'a'}]) AS b, map_from_entries([{'k': 1, 'v': 'a'}, {'k': 2, 'v': NULL}]) AS c, map_from_entries([]) AS d, map_from_entries([{'k': 1, 'v': 'a'}])[1] AS e, map_from_entries(NULL) AS f, TYPEOF(map_from_entries([{'k': 1, 'v': 'a'}])) AS g, TYPEOF(map_from_entries([])) AS h, TYPEOF(map_from_entries([{'k': CAST(1 AS BIGINT), 'v': 'a'}, {'k': 2, 'v': 'b'}])) AS i
+;;
+-- MAP-B111s: map_from_entries of a column, NULL where the list is [B-111]
+SELECT id, map_from_entries(e) AS m FROM (VALUES (1, [{'k': 1, 'v': 2}]), (2, NULL)) q(id, e) ORDER BY id
+;;
+-- MAP-B111t: map_from_entries with a key written twice is an error [B-111]
+SELECT map_from_entries([{'k': 1, 'v': 'a'}, {'k': 1, 'v': 'b'}])
+;;
+-- MAP-B111u: map_from_entries with a LIST key written twice is an error [B-111]
+SELECT map_from_entries([{'k': [1], 'v': 'a'}, {'k': [1], 'v': 'b'}])
+;;
+-- MAP-B111v: map_from_entries with a NULL key is an error [B-111]
+SELECT map_from_entries([{'k': NULL, 'v': 'a'}])
+;;
+-- MAP-B111w: map_from_entries with a NULL entry is an error [B-111]
+SELECT map_from_entries([{'k': 1, 'v': 'a'}, NULL])
+;;
+-- MAP-B111x: map_from_entries of three-member STRUCTs is an error [B-111]
+SELECT map_from_entries([{'a': 1, 'b': 'a', 'c': 3}])
+;;
+-- MAP-B111y: map_from_entries of a one-member STRUCT is an error [B-111]
+SELECT map_from_entries([{'k': 1}])
+;;
+-- MAP-B111z: map_from_entries of a LIST of scalars is an error [B-111]
+SELECT map_from_entries([1])
+;;
+-- MAP-B111za: map_from_entries of a STRUCT is an error [B-111]
+SELECT map_from_entries({'k': 1, 'v': 2})
+;;
+-- MAP-B111zb: map_from_entries of row values: DuckDB's unnamed STRUCT, a row value this engine refuses outside IN (doc/SQL.md) [B-111]
+SELECT map_from_entries([(1, 'a'), (2, 'b')])
+;;
+-- The LIST and ARRAY_AGG aggregates (B-94), as DuckDB 1.5.5 answers them: a
+-- group's values, NULLs kept, in input order or by an ORDER BY inside the
+-- call, typed T[], and NULL of no rows.
+-- LST-B94a: LIST and ARRAY_AGG keep NULLs in input order, typed T[] [B-94]
+SELECT LIST(age) AS a, ARRAY_AGG(name) AS b, LIST(salary) AS c, TYPEOF(LIST(age)) AS d, TYPEOF(ARRAY_AGG(name)) AS e, LIST(NULL) AS f, TYPEOF(LIST(NULL)) AS g FROM t
+;;
+-- LST-B94b: LIST by group, in input order and by an ORDER BY inside the call [B-94]
+SELECT dept, LIST(id) AS a, ARRAY_AGG(name ORDER BY name DESC) AS b, LIST(age ORDER BY salary) AS c FROM t GROUP BY dept ORDER BY dept NULLS FIRST
+;;
+-- LST-B94c: LIST of no rows is NULL, globally and in a group FILTER leaves empty [B-94]
+SELECT LIST(id) AS a, ARRAY_AGG(id) FILTER (WHERE id > 100) AS b, COUNT(*) AS c FROM t WHERE id > 100
+;;
+-- LST-B94d: ORDER BY inside the call: DESC, NULLS FIRST and LAST, two keys, ties in input order [B-94]
+SELECT LIST(age ORDER BY age) AS a, LIST(age ORDER BY age DESC) AS b, LIST(age ORDER BY age NULLS FIRST) AS c, LIST(age ORDER BY age DESC NULLS LAST) AS d, LIST(name ORDER BY dept, id DESC) AS e, LIST(id ORDER BY dept DESC NULLS FIRST) AS f FROM t
+;;
+-- LST-B94e: DISTINCT with an ORDER BY inside the call, NULL kept once [B-94]
+SELECT LIST(DISTINCT dept ORDER BY dept) AS a, LIST(DISTINCT tag ORDER BY tag DESC) AS b, ARRAY_AGG(DISTINCT tid ORDER BY tid NULLS FIRST) AS c FROM t, u WHERE t.id = 1
+;;
+-- LST-B94f: FILTER, by group, with an ORDER BY and with DISTINCT [B-94]
+SELECT dept, LIST(id) FILTER (WHERE age > 20) AS a, LIST(name ORDER BY id DESC) FILTER (WHERE id < 10) AS b, LIST(DISTINCT dept ORDER BY dept) FILTER (WHERE id > 1) AS c FROM t GROUP BY dept ORDER BY dept NULLS FIRST
+;;
+-- LST-B94g: LIST under grouping sets and ROLLUP [B-94]
+SELECT tid, tag, LIST(id ORDER BY id) AS a, LIST(amount ORDER BY id DESC) AS b FROM u GROUP BY GROUPING SETS ((tid), (tag), ()) ORDER BY tid NULLS FIRST, tag NULLS FIRST, a
+;;
+-- LST-B94h: LIST under ROLLUP and HAVING, and a query ordered by a LIST [B-94]
+SELECT dept, LIST(id ORDER BY id) AS a FROM t GROUP BY ROLLUP (dept) HAVING COUNT(*) > 0 ORDER BY a
+;;
+-- LST-B94l: LIST of nested values: lists, structs, a list of lists of structs [B-94]
+SELECT LIST([id, age]) AS a, LIST({'n': name, 'd': dept}) AS b, LIST([{'k': id}]) AS c, TYPEOF(LIST([id, age])) AS d, TYPEOF(LIST({'n': name, 'd': dept})) AS e, TYPEOF(LIST([{'k': id}])) AS f FROM t
+;;
+-- LST-B94m: LIST of a LIST and of a STRUCT column, by group [B-94]
+SELECT k, LIST(l ORDER BY l) AS a, LIST(s) AS b, TYPEOF(LIST(l)) AS c FROM (SELECT id % 2 AS k, [id, id * 2] AS l, {'a': name} AS s FROM t) q GROUP BY k ORDER BY k
+;;
+-- LST-B94n: LIST of decimals, dates, booleans and expressions [B-94]
+SELECT LIST(CAST(salary AS DECIMAL(10,2)) ORDER BY id) AS a, LIST(DATE '2024-01-01' + id ORDER BY id) AS b, LIST(age > 20 ORDER BY id) AS c, LIST(UPPER(name) ORDER BY id) AS d, TYPEOF(LIST(CAST(salary AS DECIMAL(10,2)))) AS e FROM t
+;;
+-- LST-B94o: LIST beside COUNT(DISTINCT) and SUM(DISTINCT), by group [B-94]
+SELECT dept, LIST(age ORDER BY id) AS a, COUNT(DISTINCT age) AS b, SUM(DISTINCT id) AS c FROM t GROUP BY dept ORDER BY dept NULLS FIRST
+;;
+-- LST-B94p: a LIST indexed, over a join, and stored by CREATE TABLE AS [B-94]
+CREATE TABLE p AS SELECT t.id, LIST(u.amount ORDER BY u.id) AS l FROM t LEFT JOIN u ON t.id = u.tid GROUP BY t.id;
+SELECT id, l, l[1], TYPEOF(l) FROM p ORDER BY id
+;;
+-- LST-B94q: LIST of one group's values when every value is NULL, and of a DISTINCT over NULLs [B-94]
+SELECT dept, LIST(age) AS a, LIST(DISTINCT age) AS b FROM t WHERE dept IS NULL OR id = 1 GROUP BY dept ORDER BY dept NULLS FIRST
+;;
+-- LIST as a window function (B-94): its partition and its frames.
+-- LST-B94i: LIST under DISTINCT ON [B-94]
+SELECT DISTINCT ON (tid) tid, LIST(amount ORDER BY amount NULLS FIRST) OVER (PARTITION BY tid) AS a FROM u ORDER BY tid NULLS FIRST
+;;
+-- LST-B94j: LIST as a window function: the partition, a running frame and sliding ROWS frames [B-94]
+SELECT id, LIST(age) OVER (PARTITION BY dept) AS a, LIST(id) OVER (ORDER BY id) AS b, LIST(name) OVER (ORDER BY id ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) AS c, LIST(age) OVER (ORDER BY id ROWS BETWEEN CURRENT ROW AND 2 FOLLOWING) AS d, LIST(id) OVER () AS e FROM t ORDER BY id
+;;
+-- LST-B94k: a running LIST over peers by RANGE (peers of one value, as DuckDB orders peers in no set order) and over partitions ordered by a column with NULLs [B-94]
+SELECT id, tid, LIST(id) OVER (PARTITION BY tag ORDER BY tid) AS a, LIST(tid) OVER (ORDER BY tid NULLS FIRST RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS b FROM u ORDER BY id
+;;
+-- unnest (R-63), as DuckDB 1.5.5 answers it: in FROM a row per element of one
+-- LIST, also over an earlier entry's list; in the SELECT list a row per element
+-- beside the row's other columns, two calls zipped, placed above the windows and
+-- below DISTINCT, ORDER BY and LIMIT.
+-- R-63w: unnest of a list with a NULL [R-63]
+SELECT * FROM unnest([1, 2, NULL])
+;;
+-- R-63x: unnest of an empty list and of a NULL list [R-63]
+SELECT (SELECT count(*) FROM unnest([])) AS a, (SELECT count(*) FROM unnest(CAST(NULL AS INT[]))) AS b
+;;
+-- R-63y: unnest of a list of lists unnests one level [R-63]
+SELECT * FROM unnest([[1, 2], [3]])
+;;
+-- R-63z: unnest of a value that is not a list [R-63]
+SELECT * FROM unnest(3)
+;;
+-- R-63aa: unnest aliased with a column name [R-63]
+SELECT u.x FROM unnest(['a', 'b']) AS u(x)
+;;
+-- R-63ad: unnest of an earlier entry's list, by a comma [R-63]
+SELECT t.n, u.x FROM (VALUES (1, [10, 20]), (2, []), (3, NULL), (0, [30])) t(n, l), unnest(t.l) AS u(x) ORDER BY n, x
+;;
+-- R-63af: unnest by CROSS JOIN [R-63]
+SELECT t.n, u.x FROM (VALUES (1, [10, 20]), (0, [30])) t(n, l) CROSS JOIN unnest(t.l) AS u(x) ORDER BY n, x
+;;
+-- R-63ag: unnest by JOIN ON a condition [R-63]
+SELECT t.n, u.x FROM (VALUES (1, [10, 20]), (0, [30])) t(n, l) JOIN unnest(t.l) AS u(x) ON u.x > 10 ORDER BY n, x
+;;
+-- R-63ah: an entry after a lateral call joins as usual [R-63]
+SELECT t.n, u.x, v.y FROM (VALUES (1, [10, 20]), (2, [])) t(n, l), unnest(t.l) AS u(x), (VALUES (1), (2)) v(y) WHERE v.y = t.n ORDER BY n, x, y
+;;
+-- R-63ai: a lateral call keeps its input's columns first [R-63]
+SELECT * FROM (VALUES (1, [10, 20]), (0, [30])) t(n, l), unnest(t.l) ORDER BY n, unnest
+;;
+-- R-63ak: unnest in the SELECT list beside a column [R-63]
+SELECT unnest(l) AS x, n FROM (VALUES (1, [10, 20]), (2, [])) t(n, l) ORDER BY x
+;;
+-- R-63al: two unnest calls zip and pad the shorter with NULL [R-63]
+SELECT unnest([1, 2]) AS a, unnest([1, 2, 3]) AS b
+;;
+-- R-63am: unnest beside a window function [R-63]
+SELECT n, unnest(l) AS x, row_number() OVER (ORDER BY n) AS r FROM (VALUES (1, [10, 20]), (2, [30])) t(n, l) ORDER BY n, x
+;;
+-- R-63an: unnest under DISTINCT [R-63]
+SELECT DISTINCT unnest(l) AS x FROM (VALUES (1, [10, 20]), (2, [10])) t(n, l) ORDER BY x
+;;
+-- R-63ao: unnest under ORDER BY and LIMIT [R-63]
+SELECT unnest(l) AS x FROM (VALUES (1, [10, 20]), (2, [30])) t(n, l) ORDER BY x DESC LIMIT 2
+;;
+-- R-63ap: unnest of an aggregate [R-63]
+SELECT n, unnest(list(n)) AS x FROM (VALUES (1), (2)) t(n) GROUP BY n ORDER BY n
+;;
+-- R-63aq: unnest in WHERE is refused [R-63]
+SELECT n FROM (VALUES (1, [10, 20])) t(n, l) WHERE unnest(l) > 1
+;;
+-- ALTER TABLE (R-68) of an in-memory table, as DuckDB 1.5.5 answers it.
+-- R-68a: ALTER TABLE ADD COLUMN gives every row a NULL [R-68]
+CREATE TABLE d AS SELECT id, name FROM t;
+ALTER TABLE d ADD COLUMN n INTEGER;
+SELECT * FROM d ORDER BY id
+;;
+-- R-68b: ADD COLUMN IF NOT EXISTS of a column there is a no-op [R-68]
+CREATE TABLE d AS SELECT id, name FROM t;
+ALTER TABLE d ADD COLUMN IF NOT EXISTS name INTEGER;
+SELECT * FROM d ORDER BY id
+;;
+-- R-68c: ALTER TABLE DROP COLUMN, and DROP IF EXISTS of an absent one [R-68]
+CREATE TABLE d AS SELECT id, name, age FROM t;
+ALTER TABLE d DROP COLUMN name;
+ALTER TABLE d DROP COLUMN IF EXISTS absent;
+SELECT * FROM d ORDER BY id
+;;
+-- R-68d: ALTER TABLE RENAME COLUMN, with and without COLUMN [R-68]
+CREATE TABLE d AS SELECT id, name, age FROM t;
+ALTER TABLE d RENAME COLUMN name TO who;
+ALTER TABLE d RENAME age TO years;
+SELECT * FROM d ORDER BY id
+;;
+-- R-68e: ALTER TABLE RENAME TO [R-68]
+CREATE TABLE d AS SELECT id, name FROM t;
+ALTER TABLE d RENAME TO e;
+SELECT * FROM e ORDER BY id
+;;
+-- R-68f: an added column takes values as the others do [R-68]
+CREATE TABLE d AS SELECT id FROM t;
+ALTER TABLE d ADD n DOUBLE;
+UPDATE d SET n = id / 2;
+SELECT id, n FROM d ORDER BY id
+;;
+-- R-68g: dropping a table's last column is refused [R-68]
+CREATE TABLE d AS SELECT id FROM t;
+ALTER TABLE d DROP COLUMN id
+;;
+-- R-68h: SET TBLPROPERTIES on an in-memory table is refused; DuckDB 1.5.5 does not parse it [R-68]
+CREATE TABLE d AS SELECT id FROM t;
+ALTER TABLE d SET TBLPROPERTIES ('k' = 'v')
+;;
+-- R-68i: UNSET TBLPROPERTIES on an in-memory table is refused; DuckDB 1.5.5 does not parse it [R-68]
+CREATE TABLE d AS SELECT id FROM t;
+ALTER TABLE d UNSET TBLPROPERTIES IF EXISTS ('k')
+;;
+-- R-68k: ALTER TABLE on a view is refused [R-68]
+CREATE VIEW dv AS SELECT id FROM t;
+ALTER TABLE dv ADD COLUMN n INTEGER
+;;
+-- R-68l: DEFAULT on an added column is refused; DuckDB 1.5.5 fills the rows with it [R-68]
+CREATE TABLE d AS SELECT id FROM t;
+ALTER TABLE d ADD COLUMN n INTEGER DEFAULT 1;
+SELECT * FROM d ORDER BY id
+;;
+-- R-68m: ADD COLUMN of a name the table has is refused [R-68]
+CREATE TABLE d AS SELECT id, name FROM t;
+ALTER TABLE d ADD COLUMN name INTEGER
+;;
+-- R-68n: RENAME COLUMN of a column the table lacks is refused [R-68]
+CREATE TABLE d AS SELECT id, name FROM t;
+ALTER TABLE d RENAME COLUMN absent TO other
 ;;

@@ -24,6 +24,7 @@ import com.libdbm.bigdata.sql.internal.expression.Functions;
 import com.libdbm.bigdata.sql.internal.expression.PhysicalAggregateExpression;
 import com.libdbm.bigdata.sql.internal.expression.PhysicalColumnExpression;
 import com.libdbm.bigdata.sql.internal.expression.PhysicalExpression;
+import com.libdbm.bigdata.sql.internal.logical.LogicalPlan;
 import com.libdbm.bigdata.sql.internal.spill.Codec;
 import com.libdbm.bigdata.sql.internal.spill.Run;
 import com.libdbm.bigdata.sql.internal.spill.Session;
@@ -119,7 +120,7 @@ public record PhysicalAggregate(PhysicalPlan input, List<PhysicalExpression> gro
      * @return the name
      */
     public static String name(final PhysicalExpression expression, final int index) {
-        return expression instanceof PhysicalColumnExpression column ? column.name() : "group" + index;
+        return expression instanceof PhysicalColumnExpression column ? column.name() : LogicalPlan.own("group" + index);
     }
 
     /**
@@ -142,12 +143,12 @@ public record PhysicalAggregate(PhysicalPlan input, List<PhysicalExpression> gro
             final var key = groups.get(i);
             final var qualifier = key instanceof PhysicalColumnExpression column ? column.qualifier() : null;
             fields.add(Field.of(name(key, i), key.type(), true).withQualifier(qualifier)
-                    .withDecimal(key.precision(), key.scale()));
+                    .withDecimal(key.precision(), key.scale()).withChildren(key.children()));
         }
         for (var i = 0; i < aggregates.size(); i++) {
             final var aggregate = aggregates.get(i);
             fields.add(Field.of(aliases.get(i), aggregate.type(), true)
-                    .withDecimal(aggregate.precision(), aggregate.scale()));
+                    .withDecimal(aggregate.precision(), aggregate.scale()).withChildren(aggregate.children()));
         }
         return fields;
     }

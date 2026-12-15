@@ -212,7 +212,9 @@ final class Patterns {
     }
 
     /**
-     * {@code s LIKE p ESCAPE e}, the function LIKE_ESCAPE: the escape is empty or one character.
+     * {@code s LIKE p ESCAPE e}, the function LIKE_ESCAPE, and {@code s ILIKE p ESCAPE e}, ILIKE_ESCAPE: the escape
+     * is empty or one character. ILIKE reads the escape from the pattern as written, then matches the lower case of
+     * the text against the lower case of each literal character, as PostgreSQL does.
      *
      * @param call   the call
      * @param values the row's argument values: the text, the pattern and the escape
@@ -227,8 +229,19 @@ final class Patterns {
             return Result.fail(Kind.INVALID,
                     "Invalid escape string. Escape string must be empty or one character.");
         }
-        return Wildcard.tokens(points(call, values, 1), escape.length == 0 ? -1 : escape[0])
-                .map(tokens -> Wildcard.matches(points(call, values, 0), tokens));
+        final var caseless = call.name().equals("ILIKE_ESCAPE");
+        return Wildcard.tokens(points(call, values, 1), escape.length == 0 ? -1 : escape[0]).map(tokens -> {
+            if (!caseless) {
+                return Wildcard.matches(points(call, values, 0), tokens);
+            }
+            final var lowered = tokens.stream().map(token -> token.kind() == Wildcard.Token.SET
+                    ? Wildcard.Token.literal(Character.toLowerCase(token.ranges()[0])) : token).toList();
+            final var text = points(call, values, 0);
+            for (var i = 0; i < text.length; i++) {
+                text[i] = Character.toLowerCase(text[i]);
+            }
+            return Wildcard.matches(text, lowered);
+        });
     }
 
     /**

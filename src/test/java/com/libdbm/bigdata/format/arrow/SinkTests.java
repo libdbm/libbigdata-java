@@ -402,9 +402,9 @@ class SinkTests {
                     Kind.INVALID, "ArrowOptions.rows must be at least 1 (got 0)");
             assertTrue(closed.get());
             failsWith(WRITER.open(LOCAL, location, bad().schema()), Kind.INVALID,
-                    "Nested list field \"l\" requires a child field describing its element");
+                    "Arrow cannot write column \"l\": a LIST has one element field, and it has 0");
             failsWith(WRITER.write(LOCAL, location, bad().schema(), Stream.empty()), Kind.INVALID,
-                    "requires a child field");
+                    "Arrow cannot write column \"l\": a LIST has one element field, and it has 0");
             assertFalse(exists(location));
             assertEquals(List.of(), temps());
         }

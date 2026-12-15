@@ -23,7 +23,9 @@ class SharedColumnsTests {
 
     @BeforeEach
     void setup() {
-        engine = ok(SQLEngine.open(EngineOptions.builder().readOnly(false).maxMaterializedBytes(2L << 20).build()));
+        // Spilling off, so a held result is within the materialization caps, which show the columns it holds.
+        engine = ok(SQLEngine.open(EngineOptions.builder().readOnly(false).threshold(0).maxMaterializedBytes(2L << 20)
+                .build()));
         // A wide table: a key, a value and a long text column no query reads.
         final var rows = new ArrayList<Map<String, Object>>();
         for (var i = 0; i < 4000; i++) {

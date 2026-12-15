@@ -60,21 +60,21 @@ public final class Main {
     static void main(final String[] arguments) {
         System.setProperty("slf4j.internal.verbosity", "ERROR");
         final var error = new PrintStream(new FileOutputStream(FileDescriptor.err), true, StandardCharsets.UTF_8);
-        System.exit(run(List.of(arguments), System.in, new FileOutputStream(FileDescriptor.out), error, terminal(),
-                EngineOptions.defaults(), true, pipe()));
+        System.exit(run(List.of(arguments), System.in, new FileOutputStream(FileDescriptor.out), error,
+                terminal(Path.of("/dev/fd/1")), terminal(Path.of("/dev/fd/0")), EngineOptions.defaults(), true,
+                pipe()));
     }
 
     /**
-     * Whether stdout is a terminal: a character device other than
-     * {@code /dev/null}, by the {@code unix} attributes of {@code /dev/fd/1}. {@code System.console()} is null on JDK
-     * 25 unless stdin is a terminal too, and {@code Console.isTerminal} asks the same. Where the {@code unix} view or
-     * {@code /dev/fd} is missing, the console's answer is taken.
+     * Whether the stream {@code descriptor} names ({@code /dev/fd/1} for stdout, {@code /dev/fd/0} for stdin) is a
+     * terminal: a character device other than {@code /dev/null}, by its {@code unix} attributes.
+     * {@code System.console()} is null on JDK 25 unless stdin is a terminal too, and {@code Console.isTerminal} asks
+     * the same. Where the {@code unix} view or {@code /dev/fd} is missing, the console's answer is taken.
      */
-    private static Terminal terminal() {
+    private static Terminal terminal(final Path descriptor) {
         try {
-            final var stdout = Path.of("/dev/fd/1");
-            final var mode = (Integer) Files.getAttribute(stdout, "unix:mode");
-            final var device = Files.getAttribute(stdout, "unix:rdev");
+            final var mode = (Integer) Files.getAttribute(descriptor, "unix:mode");
+            final var device = Files.getAttribute(descriptor, "unix:rdev");
             final var character = (mode & 61440) == 8192;
             return character && !device.equals(Files.getAttribute(Path.of("/dev/null"), "unix:rdev")) ? Terminal.YES
                     : Terminal.NO;
@@ -112,7 +112,7 @@ public final class Main {
      */
     public static int run(final List<String> arguments, final InputStream input, final OutputStream output,
             final PrintStream error, final Terminal terminal) {
-        return run(arguments, input, output, error, terminal, EngineOptions.defaults(), false, false);
+        return run(arguments, input, output, error, terminal, Terminal.NO, EngineOptions.defaults(), false, false);
     }
 
     /**
@@ -129,7 +129,25 @@ public final class Main {
      */
     static int run(final List<String> arguments, final InputStream input, final OutputStream output,
             final PrintStream error, final Terminal terminal, final EngineOptions defaults) {
-        return run(arguments, input, output, error, terminal, defaults, false, false);
+        return run(arguments, input, output, error, terminal, Terminal.NO, defaults, false, false);
+    }
+
+    /**
+     * {@link #run(List, InputStream, OutputStream, PrintStream, Terminal, EngineOptions)} with {@code stdin} a
+     * terminal or not: the REPL prints its banner and prompts only for a terminal.
+     *
+     * @param arguments the command line
+     * @param input     the REPL's input
+     * @param output    where results go
+     * @param error     where errors go
+     * @param terminal  whether {@code output} is a terminal
+     * @param stdin     whether {@code input} is a terminal
+     * @param defaults  the engine's settings, which the command line's mounts and writes replace
+     * @return the exit code
+     */
+    static int run(final List<String> arguments, final InputStream input, final OutputStream output,
+            final PrintStream error, final Terminal terminal, final Terminal stdin, final EngineOptions defaults) {
+        return run(arguments, input, output, error, terminal, stdin, defaults, false, false);
     }
 
     /**
@@ -147,7 +165,7 @@ public final class Main {
      */
     static int run(final List<String> arguments, final InputStream input, final OutputStream output,
             final PrintStream error, final Terminal terminal, final EngineOptions defaults, final boolean pipe) {
-        return run(arguments, input, output, error, terminal, defaults, false, pipe);
+        return run(arguments, input, output, error, terminal, Terminal.NO, defaults, false, pipe);
     }
 
     /**
@@ -156,12 +174,12 @@ public final class Main {
      * session, and flush the output ({@link #stop}): the process's own run, never a test's.
      */
     private static int run(final List<String> arguments, final InputStream input, final OutputStream output,
-            final PrintStream error, final Terminal terminal, final EngineOptions defaults, final boolean signals,
-            final boolean pipe) {
+            final PrintStream error, final Terminal terminal, final Terminal stdin, final EngineOptions defaults,
+            final boolean signals, final boolean pipe) {
         final var sink = new Sink(output, pipe);
         final var printer = new PrintStream(new BufferedOutputStream(sink, 1 << 16), false, StandardCharsets.UTF_8);
         try {
-            final var code = execute(arguments, input, printer, error, terminal, defaults, signals);
+            final var code = execute(arguments, input, printer, error, terminal, stdin, defaults, signals);
             printer.flush();
             final var failure = sink.failure();
             if (failure == null) {
@@ -257,7 +275,8 @@ public final class Main {
     }
 
     private static int execute(final List<String> arguments, final InputStream input, final PrintStream output,
-            final PrintStream error, final Terminal terminal, final EngineOptions defaults, final boolean signals) {
+            final PrintStream error, final Terminal terminal, final Terminal stdin, final EngineOptions defaults,
+            final boolean signals) {
         final var parsed = Options.parse(arguments);
         if (!(parsed instanceof Ok<Options, ErrorDetails>(final var options))) {
             error.println("Error: " + parsed.error().message());
@@ -297,7 +316,7 @@ public final class Main {
             Runtime.getRuntime().addShutdownHook(hook);
         }
         try (engine) {
-            return execute(engine, options, input, output, error, terminal);
+            return execute(engine, options, input, output, error, terminal, stdin);
         } finally {
             if (signals) {
                 unhook(hook);
@@ -337,8 +356,19 @@ public final class Main {
      * The loads, then {@code -e}, {@code -f}, the REPL or the rest, on the open {@code engine}.
      */
     private static int execute(final SQLEngine engine, final Options options, final InputStream input,
-            final PrintStream output, final PrintStream error, final Terminal terminal) {
-        final var shell = new Shell(engine, output, error, terminal == Terminal.YES);
+            final PrintStream output, final PrintStream error, final Terminal terminal, final Terminal stdin) {
+        // Closed on the way out, which rolls back a transaction a script or the REPL left open.
+        try (var session = engine.session()) {
+            return execute(new Shell(engine, session, output, error, terminal == Terminal.YES), options, input,
+                    stdin);
+        }
+    }
+
+    /**
+     * The loads, then {@code -e}, {@code -f}, the REPL or the rest, on {@code shell}.
+     */
+    private static int execute(final Shell shell, final Options options, final InputStream input,
+            final Terminal stdin) {
         final var settings = new Settings(options.output(), options.timing(), options.verbose());
         // Every CSV file, then every Parquet file, every dataset, every --files directory; the first that fails ends
         // the run.
@@ -357,21 +387,22 @@ public final class Main {
             return script(shell, options.file(), settings);
         }
         if (options.interactive() || options.rest().isEmpty()) {
-            return REPL.run(shell, input, settings);
+            return REPL.run(shell, input, settings, stdin == Terminal.YES);
         }
         return code(shell.query(String.join(" ", options.rest()), settings));
     }
 
     /**
-     * Whether the output is a terminal, where a table prints at most 1000 rows.
+     * Whether a stream is a terminal: the output, where a table prints at most 1000 rows, or the input, where the
+     * REPL prints its banner and prompts.
      */
     public enum Terminal {
         /**
-         * The output is a terminal.
+         * The stream is a terminal.
          */
         YES,
         /**
-         * The output is a file or a pipe.
+         * The stream is a file or a pipe.
          */
         NO
     }

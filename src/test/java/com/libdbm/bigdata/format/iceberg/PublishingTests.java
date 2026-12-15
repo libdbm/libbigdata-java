@@ -117,6 +117,26 @@ class PublishingTests {
             assertEquals("1", text(storage, at(ROOT, "metadata/version-hint.text")));
         }
 
+        /**
+         * The hint only moves forward: a commit of a version below the one it names leaves it, a later one moves it,
+         * and one that is not a version is overwritten.
+         */
+        @Test
+        void testAnOlderCommitLeavesTheHint() {
+            final var storage = new MemoryStorage();
+            final var hint = at(ROOT, "metadata/version-hint.text");
+            for (var i = 0; i < 3; i++) {
+                ok(QUICK.commit(storage, ROOT, build(new ArrayList<>()), false));
+            }
+            for (final var text : List.of("5", "3", "not a version")) {
+                ok(storage.delete(hint));
+                ok(storage.publish(hint, text.getBytes(StandardCharsets.UTF_8)));
+                final var version = ok(QUICK.commit(storage, ROOT, build(new ArrayList<>()), false));
+                assertTrue(ok(storage.stat(at(ROOT, "metadata/v" + version + ".metadata.json"))).isPresent());
+                assertEquals(text.equals("5") ? "5" : String.valueOf(version), text(storage, hint), text);
+            }
+        }
+
         @Test
         void testTheVersionHintIsBestEffort() {
             for (final var operation : List.of(Fault.Operation.CREATE, Fault.Operation.WRITE,

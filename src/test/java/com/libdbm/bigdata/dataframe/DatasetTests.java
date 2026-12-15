@@ -206,14 +206,15 @@ class DatasetTests {
         work.put("projected readDataset", () -> frames.add(ok(DataFrame.read(storage, root,
                 DatasetOptions.defaults(), projected))));
         work.put("projected execute", () -> ok(frames.getLast().execute()).size());
+        // A read lists the dataset, and its parent (the bucket) asked whether it is a table.
         final var expected = new LinkedHashMap<String, List<Long>>();
-        expected.put("readDataset", List.of(3L, 2L, 10L, 10L, 0L));
+        expected.put("readDataset", List.of(4L, 2L, 10L, 10L, 0L));
         expected.put("execute", List.of(0L, 0L, 10L, 0L, 20L));
         expected.put("count", List.of(0L, 0L, 0L, 0L, 0L));
-        expected.put("pruned readDataset", List.of(3L, 2L, 10L, 10L, 0L));
+        expected.put("pruned readDataset", List.of(4L, 2L, 10L, 10L, 0L));
         expected.put("pruned execute", List.of(0L, 0L, 1L, 0L, 2L));
         expected.put("pruned count", List.of(0L, 0L, 0L, 0L, 0L));
-        expected.put("projected readDataset", List.of(3L, 2L, 10L, 10L, 0L));
+        expected.put("projected readDataset", List.of(4L, 2L, 10L, 10L, 0L));
         expected.put("projected execute", List.of(0L, 0L, 10L, 0L, 10L));
         final var answers = new LinkedHashMap<String, Object>();
         work.forEach((name, run) -> {

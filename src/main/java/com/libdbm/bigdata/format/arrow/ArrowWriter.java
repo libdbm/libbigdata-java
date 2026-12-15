@@ -8,6 +8,7 @@ import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.core.Schema;
 import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Encodings;
+import com.libdbm.bigdata.core.internal.Forms;
 import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.format.arrow.internal.Encoder;
 import com.libdbm.bigdata.format.arrow.internal.Frames;
@@ -206,6 +207,10 @@ public final class ArrowWriter {
         if (!checked.ok()) {
             return checked.cast();
         }
+        final var formed = Forms.form(schema, "Arrow", true, false);
+        if (!formed.ok()) {
+            return formed.cast();
+        }
         return Malformed.capture(() -> {
             final var head = new ByteArrayOutputStream();
             if (!options.stream()) {
@@ -229,6 +234,10 @@ public final class ArrowWriter {
         final var checked = options.check();
         if (!checked.ok()) {
             return checked.cast();
+        }
+        final var formed = Forms.form(table.schema(), "Arrow", true, false).then(_ -> Forms.fit(table, "Arrow"));
+        if (!formed.ok()) {
+            return formed.cast();
         }
         final var batches = new ArrayList<Table>();
         if (table.size() == 0) {
@@ -325,6 +334,10 @@ public final class ArrowWriter {
                 return Result.fail(Kind.INVALID, "Batch schema does not match the Arrow writer schema; every batch "
                         + "must have the same columns in the same order and EXACT type (a wider batch is not "
                         + "narrowed: declare the wider type when opening the writer)");
+            }
+            final var fits = Forms.fit(batch, "Arrow");
+            if (!fits.ok()) {
+                return fits;
             }
             // The batch is encoded whole before any byte is written, so a value it cannot hold leaves the file as
             // it was; only a failed storage write abandons it.

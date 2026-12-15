@@ -141,18 +141,57 @@ class CSVOptionsTests {
                 "CSVOptions.delimiter must be exactly one character (got \"\")");
         failsWith(CSVOptions.builder().quote("''").build().check(), Kind.INVALID,
                 "CSVOptions.quote must be exactly one character (got \"''\")");
-        failsWith(CSVOptions.builder().escape("").build().check(), Kind.INVALID,
-                "CSVOptions.escape must be exactly one character (got \"\")");
+        failsWith(CSVOptions.builder().escape("ab").build().check(), Kind.INVALID,
+                "CSVOptions.escape must be exactly one character (got \"ab\")");
         assertTrue(CSVOptions.defaults().check().ok());
+    }
+
+    // An empty quote or escape is none, which a read takes; the sniffer detects it for a file that never quotes.
+    @Test
+    void testAnEmptyQuoteReadsEveryQuoteAsText() {
+        final var options = CSVOptions.builder().quote("").escape("").build();
+        assertTrue(options.check().ok());
+        final var table = new CSVReader(options).read("a,b\n\"x,\"y\"\n", ScanOptions.defaults()).value();
+        assertEquals(List.of(Map.of("a", "\"x", "b", "\"y\"")), table.rows());
+        // With a quote and no escape, a quoted field holds every character up to the next quote.
+        final var unescaped = CSVOptions.builder().escape("").build();
+        assertTrue(unescaped.check().ok());
+        assertEquals(List.of(Map.of("a", "x\\", "b", "y")), new CSVReader(unescaped).read("a,b\n\"x\\\",y\n",
+                ScanOptions.defaults()).value().rows());
+    }
+
+    @Test
+    void testAWriteRefusesAnEmptyQuoteOrEscape() {
+        final var table = Table.rows("t", List.of(Map.of("a", "x"))).value();
+        failsWith(new CSVWriter(CSVOptions.builder().quote("").build()).text(table), Kind.INVALID,
+                "CSVOptions.quote must be exactly one character for a write");
+        failsWith(new CSVWriter(CSVOptions.builder().escape("").build()).text(table), Kind.INVALID,
+                "CSVOptions.escape must be exactly one character for a write");
+        failsWith(new CSVWriter(CSVOptions.builder().quote("").build()).write(new ByteArrayOutputStream(),
+                Stream.of(Result.ok(table))), Kind.INVALID,
+                "CSVOptions.quote must be exactly one character for a write");
+        failsWith(new CSVWriter(CSVOptions.builder().quote("").build()).write(new MemoryStorage(),
+                Location.parse("mem://n/w.csv").value(), table), Kind.INVALID,
+                "CSVOptions.quote must be exactly one character for a write");
     }
 
     @Test
     void testANullSentinelMustBeNonEmptyAndHoldNoControlCharacter() {
         for (final var sentinel : List.of("", "a,b", "\"x", "x\ny", "x\r")) {
             failsWith(CSVOptions.builder().sentinel(sentinel).build().check(), Kind.INVALID, "CSVOptions.sentinel \""
-                    + sentinel + "\" must be non-empty and contain no delimiter, quote, escape, or newline character");
+                    + sentinel + "\" must be non-empty and contain no delimiter, quote, escape, comment, or newline "
+                    + "character");
         }
         assertTrue(CSVOptions.builder().sentinel("\\N").build().check().ok());
+    }
+
+    // The writer writes the sentinel unquoted, so one holding the comment text could start a comment line.
+    @Test
+    void testANullSentinelHoldingTheCommentIsInvalid() {
+        failsWith(CSVOptions.builder().comment("#").sentinel("#n").build().check(), Kind.INVALID,
+                "CSVOptions.sentinel \"#n\" must be non-empty and contain no delimiter, quote, escape, comment, or "
+                        + "newline character");
+        assertTrue(CSVOptions.builder().sentinel("#n").build().check().ok());
     }
 
     @Test
@@ -168,8 +207,8 @@ class CSVOptionsTests {
 
     @Test
     void testTheFirstFailingOptionIsReported() {
-        final var options = CSVOptions.builder().quote("").sentinel("").build();
-        failsWith(options.check(), Kind.INVALID, "CSVOptions.quote must be exactly one character (got \"\")");
+        final var options = CSVOptions.builder().quote("''").sentinel("").build();
+        failsWith(options.check(), Kind.INVALID, "CSVOptions.quote must be exactly one character (got \"''\")");
     }
 
     @Test
@@ -187,7 +226,7 @@ class CSVOptionsTests {
         failsWith(new CSVReader(bad.toBuilder().terminator("\r\n").build()).read(storage, location,
                 ScanOptions.defaults()), Kind.INVALID, message);
         only(reader.batches(storage, location, 10, ScanOptions.defaults()), message);
-        // A custom terminator is otherwise UNSUPPORTED by batches.
+        // And with a custom terminator.
         only(new CSVReader(bad.toBuilder().terminator("\r\n").build()).batches(storage, location, 10,
                 ScanOptions.defaults()), message);
         final var scan = CSVScan.builder(storage, location).options(bad).build();
@@ -201,8 +240,8 @@ class CSVOptionsTests {
         final var storage = new MemoryStorage();
         final var location = Location.parse("mem://n/t.csv").value();
         final var writer = new CSVWriter(CSVOptions.builder().sentinel("").build());
-        final var message = "CSVOptions.sentinel \"\" must be non-empty and contain no delimiter, quote, escape, or "
-                + "newline character";
+        final var message = "CSVOptions.sentinel \"\" must be non-empty and contain no delimiter, quote, escape, "
+                + "comment, or newline character";
         final var table = Table.rows("t", List.<Map<String, Object>>of(Map.of("a", 1L))).value();
         failsWith(writer.text(table), Kind.INVALID, message);
         failsWith(writer.write(storage, location, table), Kind.INVALID, message);

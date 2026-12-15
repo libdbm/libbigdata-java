@@ -74,7 +74,8 @@ public final class Changes {
      *
      * <ul>
      *   <li>with every row matching, a DELETE removes it unread, and an UPDATE marks every row and writes their new
-     *       rows when the adapter {@link Adapter#marks} such a file, or rewrites it whole;</li>
+     *       rows when the adapter {@link Adapter#marks} such a file, or rewrites it whole, removing it even when it
+     *       has no live row left;</li>
      *   <li>else, when it marks, one pass marks the matched rows and writes their new rows;</li>
      *   <li>else a pass finds the matched rows, and a second rewrites the file, those rows changed.</li>
      * </ul>
@@ -131,17 +132,13 @@ public final class Changes {
                         continue;
                     }
                 }
-                final var seen = new boolean[1];
+                // A file with no live row left is removed too, writing nothing in its place.
                 try (var live = adapter.live(file)) {
                     adapter.write(kept(live.map(batch -> {
-                        seen[0] = true;
                         final var picks = IntStream.range(0, batch.rows().size())
                                 .filter(j -> every || positions.contains(batch.position(j))).toArray();
                         return change.rewrite(batch.rows(), picks);
                     }), changed));
-                }
-                if (!seen[0]) {
-                    continue;
                 }
                 adapter.remove(file);
                 changed[0] = true;
@@ -228,6 +225,17 @@ public final class Changes {
          */
         default Table rest() {
             return null;
+        }
+
+        /**
+         * Whether {@code rows} hold a row the statement reads: one it matches, or, for a MERGE, one whose key is among
+         * the source keys, whatever its actions.
+         *
+         * @param rows live rows of a data file
+         * @return whether they do
+         */
+        default boolean reads(final Table rows) {
+            return match(rows).length > 0;
         }
     }
 
@@ -488,6 +496,11 @@ public final class Changes {
             final var hits = probe(rows);
             sources = hits.sources();
             return mutates ? hits.targets() : new int[0];
+        }
+
+        @Override
+        public boolean reads(final Table rows) {
+            return probe(rows).targets().length > 0;
         }
 
         @Override

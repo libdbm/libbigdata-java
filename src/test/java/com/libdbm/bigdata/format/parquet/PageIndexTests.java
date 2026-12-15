@@ -10,9 +10,12 @@ import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Counters;
 import com.libdbm.bigdata.format.parquet.internal.reader.Footer;
 import com.libdbm.bigdata.format.parquet.internal.reader.Reader;
+import com.libdbm.bigdata.format.parquet.internal.thrift.ColumnChunk;
 import com.libdbm.bigdata.format.parquet.internal.thrift.CompactReader;
 import com.libdbm.bigdata.format.parquet.internal.thrift.CompactWriter;
+import com.libdbm.bigdata.format.parquet.internal.thrift.FileMetaData;
 import com.libdbm.bigdata.format.parquet.internal.thrift.OffsetIndex;
+import com.libdbm.bigdata.format.parquet.internal.thrift.RowGroup;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
@@ -23,8 +26,12 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.ProcessBuilder.Redirect;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -217,6 +224,41 @@ class PageIndexTests {
         System.arraycopy(damaged, 0, bytes, offset, length);
         final var storage = new MemoryStorage();
         failsWith(READER.read(storage, file(storage, bytes), ScanOptions.builder()
+                .filter(compare("id", FilterOp.EQ, 4000)).build()), Kind.CORRUPT,
+                "The Parquet offset index of id is damaged");
+    }
+
+    /**
+     * An offset index whose first page lies near 2^63: its end, checked as {@code offset + size}, wrapped negative and
+     * passed. The index is moved after the data and the footer rewritten to point at it.
+     */
+    @Test
+    void testAnOffsetIndexPageNearTheLongLimitIsCorrupt() throws IOException {
+        final var bytes = resource("alltypes_tiny_pages.parquet");
+        final var length = ByteBuffer.wrap(bytes, bytes.length - 8, 4).order(ByteOrder.LITTLE_ENDIAN).getInt();
+        final var start = bytes.length - 8 - length;
+        final var before = FileMetaData.read(new CompactReader(Arrays.copyOfRange(bytes, start, start + length)));
+        final var group = before.groups().getFirst();
+        final var chunk = group.columns().getFirst();
+        final var index = OffsetIndex.read(new CompactReader(bytes, chunk.offsetIndexOffset().intValue(),
+                chunk.offsetIndexLength()));
+        final var pages = new ArrayList<>(index.pages());
+        final var first = pages.getFirst();
+        pages.set(0, new OffsetIndex.Location(Long.MAX_VALUE - 1, first.size(), first.first()));
+        final var damaged = Chunks.serialize(new OffsetIndex(pages));
+        final var columns = new ArrayList<>(group.columns());
+        columns.set(0, new ColumnChunk(chunk.path(), chunk.offset(), chunk.metadata(), (long) start, damaged.length,
+                chunk.columnIndexOffset(), chunk.columnIndexLength(), chunk.encrypted()));
+        final var groups = new ArrayList<>(before.groups());
+        groups.set(0, new RowGroup(columns, group.bytes(), group.rows(), group.sorting(), group.offset(),
+                group.compressed(), group.ordinal()));
+        final var footer = Chunks.serialize(new FileMetaData(before.version(), before.schema(), before.rows(), groups,
+                before.metadata(), before.creator(), before.orders()));
+        final var file = ByteBuffer.allocate(start + damaged.length + footer.length + 8).order(ByteOrder.LITTLE_ENDIAN)
+                .put(bytes, 0, start).put(damaged).put(footer).putInt(footer.length)
+                .put("PAR1".getBytes(StandardCharsets.US_ASCII)).array();
+        final var storage = new MemoryStorage();
+        failsWith(READER.read(storage, file(storage, file), ScanOptions.builder()
                 .filter(compare("id", FilterOp.EQ, 4000)).build()), Kind.CORRUPT,
                 "The Parquet offset index of id is damaged");
     }

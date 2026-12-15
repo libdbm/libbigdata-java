@@ -35,6 +35,22 @@ public final class Lines {
     }
 
     /**
+     * {@code chunks} split into lines on {@code end}: on {@code \n}, {@code \r\n} or a lone {@code \r} as
+     * {@link #split(Stream, int, String)} splits for {@code \n}, and otherwise on {@code end} alone, which may span
+     * chunks. A terminator closes the line before it, so text ending with one has no empty last line. Bounded and lazy
+     * as that method is.
+     */
+    public static Stream<Result<Line, ErrorDetails>> split(final Stream<String> chunks, final int max,
+            final String label, final String end) {
+        if (end.equals("\n")) {
+            return split(chunks, max, label);
+        }
+        final var splitter = new Terminated(chunks.iterator(), max, label, end);
+        return StreamSupport.stream(Spliterators.spliteratorUnknownSize(splitter, Spliterator.ORDERED), false)
+                .onClose(chunks::close);
+    }
+
+    /**
      * As {@link #split}, without the terminators.
      */
     public static Stream<Result<String, ErrorDetails>> capped(final Stream<String> chunks, final int max,
@@ -50,6 +66,71 @@ public final class Lines {
      * @param end  {@code \n}, {@code \r\n}, {@code \r}, or empty for a last line with none
      */
     public record Line(String text, String end) {
+    }
+
+    /**
+     * Turns chunks into lines ended by a custom terminator, a chunk at a time, queuing the lines each chunk completes.
+     */
+    private static final class Terminated implements Iterator<Result<Line, ErrorDetails>> {
+
+        private final Iterator<String> chunks;
+        private final int max;
+        private final String label;
+        private final String end;
+        private final ArrayDeque<Result<Line, ErrorDetails>> ready = new ArrayDeque<>();
+        // The line in progress: text no terminator has closed yet.
+        private final StringBuilder rest = new StringBuilder();
+        private boolean done;
+
+        private Terminated(final Iterator<String> chunks, final int max, final String label, final String end) {
+            this.chunks = chunks;
+            this.max = max;
+            this.label = label;
+            this.end = end;
+        }
+
+        @Override
+        public boolean hasNext() {
+            while (ready.isEmpty() && !done) {
+                fill();
+            }
+            return !ready.isEmpty();
+        }
+
+        @Override
+        public Result<Line, ErrorDetails> next() {
+            if (!hasNext()) {
+                throw new NoSuchElementException();
+            }
+            return ready.poll();
+        }
+
+        private void fill() {
+            if (!chunks.hasNext()) {
+                if (!rest.isEmpty()) {
+                    ready.add(Result.ok(new Line(rest.toString(), "")));
+                    rest.setLength(0);
+                }
+                done = true;
+                return;
+            }
+            // The line in progress holds no whole terminator, so one ends at most its length less one back.
+            final var from = Math.max(0, rest.length() - end.length() + 1);
+            rest.append(chunks.next());
+            var start = 0;
+            for (var at = rest.indexOf(end, from); at >= 0; at = rest.indexOf(end, start)) {
+                if (at - start > max) {
+                    break;
+                }
+                ready.add(Result.ok(new Line(rest.substring(start, at), end)));
+                start = at + end.length();
+            }
+            rest.delete(0, start);
+            if (rest.length() > max) {
+                ready.add(Result.fail(Kind.CORRUPT, label + " exceeds maxRecordBytes (" + max + ")"));
+                done = true;
+            }
+        }
     }
 
     /**

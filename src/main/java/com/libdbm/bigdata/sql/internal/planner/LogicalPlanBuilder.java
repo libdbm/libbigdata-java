@@ -10,6 +10,7 @@ import com.libdbm.bigdata.core.Schema;
 import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.sql.EngineOptions;
 import com.libdbm.bigdata.sql.internal.BinaryOperator;
+import com.libdbm.bigdata.sql.internal.Calls;
 import com.libdbm.bigdata.sql.internal.Catalog;
 import com.libdbm.bigdata.sql.internal.Deadline;
 import com.libdbm.bigdata.sql.internal.Regex;
@@ -31,6 +32,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
 
@@ -40,6 +42,22 @@ import java.util.function.Supplier;
  * does not implement is an Err of kind UNSUPPORTED.
  */
 public final class LogicalPlanBuilder {
+
+    // The internal functions an index is a call of.
+    private static final Set<String> INDEXING = Set.of(Expression.ELEMENT, Expression.SLICE, Expression.ENCLOSED);
+    // The operators an index's name writes.
+    private static final Set<Expression.Binary.Operator> ARITHMETIC = Set.of(Expression.Binary.Operator.PLUS,
+            Expression.Binary.Operator.MINUS, Expression.Binary.Operator.TIMES, Expression.Binary.Operator.DIVIDE,
+            Expression.Binary.Operator.MODULO);
+    // The names DuckDB 1.5.5's grammar reads as keywords, whose calls it writes in another form.
+    private static final Set<String> KEYWORDS = Set.of("between", "bigint", "bit", "boolean", "char", "character",
+            "coalesce", "columns", "dec", "decimal", "exists", "extract", "float", "generated", "grouping",
+            "grouping_id", "inout", "int", "integer", "interval", "map", "national", "nchar", "none", "nullif",
+            "numeric", "out", "overlay", "position", "precision", "real", "row", "setof", "smallint", "substring",
+            "struct", "time", "timestamp", "treat", "trim", "try_cast", "values", "varchar", "asof", "authorization",
+            "binary", "collation", "concurrently", "cross", "freeze", "full", "glob", "ilike", "inner", "is",
+            "isnull", "join", "left", "like", "natural", "notnull", "outer", "overlaps", "positional", "right",
+            "similar", "tablesample", "verbose");
 
     // The metadata key marking a USING join's right key stored in another case than its left key ({@link #reachable}).
     private static final String KEY = "using.right";
@@ -667,6 +685,11 @@ public final class LogicalPlanBuilder {
             case Statement.CreateTable _ -> "CreateTableStatement";
             case Statement.DropTable _ -> "DropTableStatement";
             case Statement.Explain _ -> "ExplainStatement";
+            case Statement.CopyTo _,Statement.CopyFrom _ -> "CopyStatement";
+            case Statement.AlterTable _ -> "AlterTableStatement";
+            case Statement.Begin _ -> "BeginStatement";
+            case Statement.Commit _ -> "CommitStatement";
+            case Statement.Rollback _ -> "RollbackStatement";
         };
     }
 
@@ -679,9 +702,120 @@ public final class LogicalPlanBuilder {
     static String name(final Expression expression) {
         return switch (expression) {
             case Expression.Column column -> column.name();
+            // `s.k` is named k, as in DuckDB; any other index as DuckDB writes it.
+            case Expression.Call call when call.name().equals(Expression.MEMBER) -> dotted(call) ? member(call)
+                    : Objects.requireNonNullElse(written(call), member(call));
+            case Expression.Call call when INDEXING.contains(call.name()) -> Objects.requireNonNullElse(
+                    written(call), call.name());
             case Expression.Call call -> call.name();
             default -> "expr";
         };
+    }
+
+    // The name a member index `x.k` takes.
+    private static String member(final Expression.Call call) {
+        return (String) ((Expression.Literal) call.arguments().get(1)).value();
+    }
+
+    // Whether `expression` is a column, or a member of one, written with no parentheses (`s.k.j`).
+    private static boolean dotted(final Expression expression) {
+        return switch (expression) {
+            case Expression.Column _ -> true;
+            case Expression.Call call when call.name().equals(Expression.MEMBER) -> dotted(call.arguments()
+                    .getFirst());
+            default -> false;
+        };
+    }
+
+    /**
+     * {@code expression} as DuckDB 1.5.5 writes an index's column name ({@code l[1]}, {@code l[2:]}, {@code m['k']},
+     * {@code (l[1]).a}, {@code upper(v)[1]}, {@code main.list_value(1, 2)[1]}), or null when a part of it is one this
+     * does not write.
+     */
+    private static String written(final Expression expression) {
+        return switch (expression) {
+            case Expression.Column column -> column.table() == null ? quoted(column.name())
+                    : quoted(column.table()) + "." + quoted(column.name());
+            case Expression.Literal(var value) when value == null -> "NULL";
+            case Expression.Literal(var value) when value instanceof Long whole -> whole.toString();
+            case Expression.Literal(var value) when value instanceof String text -> "'" + text.replace("'", "''")
+                    + "'";
+            case Expression.Literal(var value) when value instanceof Boolean flag -> "CAST('" + (flag ? "t" : "f")
+                    + "' AS BOOLEAN)";
+            case Expression.Unary(var operator, var operand) when operator == Expression.Unary.Operator.MINUS
+                    && operand instanceof Expression.Literal(var value) && value instanceof Long whole -> "-" + whole;
+            case Expression.Unary(var operator, var operand) when operator != Expression.Unary.Operator.COMPLEMENT
+                    && written(operand) != null -> operator.text() + "(" + written(operand) + ")";
+            case Expression.Binary(var left, var operator, var right) when ARITHMETIC.contains(operator)
+                    && written(left) != null && written(right) != null -> "(" + written(left) + " " + operator.text()
+                            + " " + written(right) + ")";
+            case Expression.Call call when call.name().equals(Expression.MEMBER) || call.name().equals(
+                    Expression.ENCLOSED) -> membered(call);
+            case Expression.Call call when call.name().equals(Expression.ELEMENT) -> element(call);
+            case Expression.Call call when call.name().equals(Expression.SLICE) -> sliced(call);
+            case Expression.Call call when call.name().equals("[]") -> Optional.ofNullable(joined(call.arguments(),
+                    ", ")).map(items -> "main.list_value(" + items + ")").orElse(null);
+            case Expression.Call call when call.filter() == null && call.window() == null && call.orders().isEmpty()
+                    && call.name().matches("[A-Za-z_][A-Za-z0-9_]*") && !KEYWORDS.contains(call.name().toLowerCase(
+                            Locale.ROOT)) -> Optional.ofNullable(joined(call.arguments(), ", ")).map(
+                                    items -> call
+                                            .name().toLowerCase(Locale.ROOT) + "("
+                                            + (call.distinct() ? "DISTINCT " : "")
+                                            + items + ")")
+                                    .orElse(null);
+            default -> null;
+        };
+    }
+
+    // A member as DuckDB writes it: `s.k` after a column or a member of one, else `(x).k`.
+    private static String membered(final Expression.Call call) {
+        final var base = written(call.arguments().getFirst());
+        if (base == null) {
+            return null;
+        }
+        return call.name().equals(Expression.MEMBER) && dotted(call) ? base + "." + member(call)
+                : "(" + base + ")." + member(call);
+    }
+
+    // An element as DuckDB writes it: `x[i]`.
+    private static String element(final Expression.Call call) {
+        final var base = written(call.arguments().getFirst());
+        final var at = written(call.arguments().get(1));
+        return base == null || at == null ? null : base + "[" + at + "]";
+    }
+
+    // A slice as DuckDB writes it: an omitted bound empty, and with a step an omitted end `-` (`l[2:-:2]`).
+    private static String sliced(final Expression.Call call) {
+        final var arguments = call.arguments();
+        final var stepped = arguments.size() == 6;
+        final var first = Boolean.TRUE.equals(((Expression.Literal) arguments.get(stepped ? 4 : 3)).value());
+        final var last = Boolean.TRUE.equals(((Expression.Literal) arguments.get(stepped ? 5 : 4)).value());
+        final var base = written(arguments.getFirst());
+        final var from = first ? "" : written(arguments.get(1));
+        final var to = last ? stepped ? "-" : "" : written(arguments.get(2));
+        final var by = stepped ? written(arguments.get(3)) : "";
+        if (base == null || from == null || to == null || by == null) {
+            return null;
+        }
+        return base + "[" + from + ":" + to + (stepped ? ":" + by : "") + "]";
+    }
+
+    // `expressions` each written and joined by `separator`, or null when one is not written.
+    private static String joined(final List<Expression> expressions, final String separator) {
+        final var out = new ArrayList<String>(expressions.size());
+        for (final var expression : expressions) {
+            final var text = written(expression);
+            if (text == null) {
+                return null;
+            }
+            out.add(text);
+        }
+        return String.join(separator, out);
+    }
+
+    // `name` as DuckDB writes an identifier: quoted when it is not a plain word.
+    private static String quoted(final String name) {
+        return name.matches("[A-Za-z_][A-Za-z0-9_]*") ? name : "\"" + name.replace("\"", "\"\"") + "\"";
     }
 
     /**
@@ -1005,6 +1139,7 @@ public final class LogicalPlanBuilder {
             case Relation.Named named -> qualifier(named);
             case Relation.Derived derived -> derived.alias();
             case Relation.Values values -> values.alias();
+            case Relation.Call call -> call.alias() != null ? call.alias() : call.name();
             case Relation.Sampled sampled -> qualifier(sampled.table());
             case Relation.Joined _ -> null;
         };
@@ -1181,6 +1316,10 @@ public final class LogicalPlanBuilder {
      * feature the engine does not implement
      */
     public Result<LogicalPlan, ErrorDetails> select(final Statement.Select select) {
+        final var counted = Bodies.count();
+        if (!counted.ok()) {
+            return counted.cast();
+        }
         return inside(select.ctes(), () -> core(select));
     }
 
@@ -1357,6 +1496,14 @@ public final class LogicalPlanBuilder {
                         core.having(), value.orders(), core.limit(), core.offset(), core.percent(), core.operations(),
                         core.ctes(), core.windows(), core.qualify());
             }
+            // unnest calls, after the windows and QUALIFY: each becomes a column of an Unnest node.
+            final var unnested = Malformed.unwrap(unnests(plan, core));
+            if (unnested != null) {
+                plan = unnested.plan();
+                core = new Statement.Select(core.distinct(), unnested.items(), core.from(), core.where(),
+                        core.groups(), core.having(), unnested.orders(), core.limit(), core.offset(), core.percent(),
+                        core.operations(), core.ctes(), core.windows(), core.qualify());
+            }
         }
         // The SELECT list, with the columns ORDER BY needs carried through it, and the sort keys over its output.
         final var shaped = Malformed.unwrap(aggregating ? aggregation(core, plan, grouped) : projection(plan, core));
@@ -1472,6 +1619,35 @@ public final class LogicalPlanBuilder {
     }
 
     /**
+     * A non-aggregating SELECT's {@code unnest} calls lifted out of its SELECT list and ORDER BY ({@link Unnests}),
+     * and the node over {@code plan} they are read from. A lifted item keeps the name its call gave it.
+     *
+     * @param plan the plan of the core's FROM, WHERE, windows and QUALIFY
+     * @param node the core
+     * @return the plan and the rewritten clauses, null when the core has no unnest call, or an Err as
+     * {@link Unnests#lift} gives
+     */
+    private Result<Windowed, ErrorDetails> unnests(final LogicalPlan plan, final Statement.Select node) {
+        if (node.items().stream().noneMatch(item -> Unnests.holds(item.expression()))
+                && node.orders().stream().noneMatch(order -> Unnests.holds(order.expression()))) {
+            return Result.ok(null);
+        }
+        final var lifted = new ArrayList<Unnests.Lifted>();
+        final var items = new ArrayList<Statement.Item>(node.items().size());
+        for (final var item : node.items()) {
+            final var value = Malformed.unwrap(Unnests.lift(item.expression(), lifted));
+            items.add(value == item.expression() ? item
+                    : new Statement.Item(value, item.alias() != null ? item.alias() : name(item.expression())));
+        }
+        final var orders = new ArrayList<Statement.Order>(node.orders().size());
+        for (final var order : node.orders()) {
+            final var value = Malformed.unwrap(Unnests.lift(order.expression(), lifted));
+            orders.add(new Statement.Order(value, order.ascending(), order.nullsFirst()));
+        }
+        return Unnests.plan(plan, lifted, converter::convert).map(value -> new Windowed(value, items, orders));
+    }
+
+    /**
      * The aggregate step of an aggregating SELECT, with its HAVING and its SELECT list over the step's output.
      */
     private Result<Shaped, ErrorDetails> aggregation(final Statement.Select node, final LogicalPlan input,
@@ -1574,7 +1750,7 @@ public final class LogicalPlanBuilder {
                 Aggregation.replace(value, part -> {
                     if (part instanceof LogicalExpression.Column(var name, var table, var type, var nullable)
                             && table == null && !shadowed.containsKey(name) && shadows(input, items, aliases, name)) {
-                        shadowed.put(name, "__order$" + shadowed.size());
+                        shadowed.put(name, LogicalPlan.own("order$" + shadowed.size()));
                         extras.add(new LogicalExpression.Column(name, null, type, nullable));
                         carry.add(shadowed.get(name));
                     }
@@ -1728,10 +1904,117 @@ public final class LogicalPlanBuilder {
                             derived.alias()));
             case Relation.Joined joined -> joined(joined);
             case Relation.Values values -> values(values);
+            case Relation.Call call -> Calls.known(call).then(_ -> Calls.made(call.name())
+                    ? made(call, new LogicalPlan.Values(List.of(List.of()), new Schema(List.of())))
+                    : read(call));
             // A sample keeps percent of the table's rows, unseeded.
             case Relation.Sampled sampled -> relation(sampled.table())
                     .map(plan -> new LogicalPlan.Sample(plan, sampled.percent() / 100, null));
         };
+    }
+
+    /**
+     * The rows {@code call}, a series or {@code unnest}, gives for each row of {@code input}.
+     */
+    private Result<LogicalPlan, ErrorDetails> made(final Relation.Call call, final LogicalPlan input) {
+        return call.name().equals("unnest") ? unnest(call, input) : series(call, input);
+    }
+
+    /**
+     * The elements {@code unnest} gives of its one LIST for each row of {@code input}. Its one option is
+     * {@code recursive}, taken false: true is UNSUPPORTED. The argument's type is checked where it is bound, in the
+     * physical builder; here only the count.
+     */
+    private Result<LogicalPlan, ErrorDetails> unnest(final Relation.Call call, final LogicalPlan input) {
+        for (final var option : call.options().entrySet()) {
+            if (!option.getKey().equals("recursive")) {
+                return Result.fail(Kind.INVALID, call.name() + " has no option " + option.getKey()
+                        + "; it takes recursive");
+            }
+            if (option.getValue() instanceof Expression.Literal(var value) && Boolean.TRUE.equals(value)) {
+                return Result.fail(Kind.UNSUPPORTED, call.name() + " does not take recursive := true");
+            }
+        }
+        if (call.arguments().size() != 1) {
+            return Result.fail(Kind.INVALID, Calls.SINGLE);
+        }
+        final var list = Malformed.unwrap(converter.convert(call.arguments().getFirst()));
+        final var alias = call.alias() != null ? call.alias() : call.name();
+        if (input.schema().fields().isEmpty()) {
+            final var field = Field.of(call.name(), DataType.STRING, true).withQualifier(alias);
+            return renamed(new LogicalPlan.Alias(alias, new LogicalPlan.Unnest(input, List.of(list),
+                    List.of(field))), call.columns(), alias);
+        }
+        // Over earlier entries, whose columns keep their qualifiers: only the element's column takes the alias and
+        // its column name.
+        if (call.columns().size() > 1) {
+            return Result.fail(Kind.INVALID, "Table " + alias + " has 1 columns but " + call.columns().size()
+                    + " column aliases were given");
+        }
+        final var name = call.columns().isEmpty() ? call.name() : call.columns().getFirst();
+        return Result.ok(new LogicalPlan.Unnest(input, List.of(list),
+                List.of(Field.of(name, DataType.STRING, true).withQualifier(alias))));
+    }
+
+    /**
+     * The series {@code call} gives for each row of {@code input}: BIGINT {@code (stop)}, {@code (start, stop)} or
+     * {@code (start, stop, step)}, or TIMESTAMP {@code (start, stop, step)} when the step is an INTERVAL. The
+     * arguments' types are checked where they are bound, in the physical builder; here only their count.
+     */
+    private Result<LogicalPlan, ErrorDetails> series(final Relation.Call call, final LogicalPlan input) {
+        if (!call.options().isEmpty()) {
+            return Result.fail(Kind.INVALID, call.name() + " takes no named options");
+        }
+        final var arguments = new ArrayList<LogicalExpression>();
+        for (final var argument : call.arguments()) {
+            arguments.add(Malformed.unwrap(converter.convert(argument)));
+        }
+        if (arguments.isEmpty() || arguments.size() > 3) {
+            return Result.fail(Kind.INVALID, Calls.unmatched(call.name(),
+                    arguments.stream().map(LogicalExpression::type).toList()));
+        }
+        final var type = arguments.size() == 3 && arguments.getLast().type() == DataType.INTERVAL
+                ? DataType.TIMESTAMP : DataType.INT64;
+        final var alias = call.alias() != null ? call.alias() : call.name();
+        final var inclusive = call.name().equals("generate_series");
+        if (input.schema().fields().isEmpty()) {
+            final var field = Field.of(call.name(), type, false).withQualifier(alias);
+            return renamed(new LogicalPlan.Alias(alias, new LogicalPlan.Series(input, arguments, inclusive, field)),
+                    call.columns(), alias);
+        }
+        // Over earlier entries, whose columns keep their qualifiers: only the series' column takes the alias and
+        // its column name.
+        if (call.columns().size() > 1) {
+            return Result.fail(Kind.INVALID, "Table " + alias + " has 1 columns but " + call.columns().size()
+                    + " column aliases were given");
+        }
+        final var name = call.columns().isEmpty() ? call.name() : call.columns().getFirst();
+        return Result.ok(new LogicalPlan.Series(input, arguments, inclusive,
+                Field.of(name, type, false).withQualifier(alias)));
+    }
+
+    /**
+     * The scan of the table a {@code read_*} call reads, registered under the call's key before the plan
+     * ({@link Calls#register}), under the call's alias or its name.
+     */
+    private Result<LogicalPlan, ErrorDetails> read(final Relation.Call call) {
+        final var table = catalog.table(call.key());
+        if (table.isEmpty()) {
+            return Result.fail(Kind.MISSING, call.name() + " was not read before the statement was planned");
+        }
+        final var alias = call.alias() != null ? call.alias() : call.name();
+        // read_csv's names rename the leading columns, as a column list does; a written column list comes first.
+        final var columns = call.columns().isEmpty() ? Calls.names(call) : call.columns();
+        return renamed(new LogicalPlan.Scan(call.key(), alias, table.get().schema()), columns, alias);
+    }
+
+    /**
+     * Whether {@code relation} is a series or {@code unnest} call whose arguments read a column: it is lateral, made
+     * for each row of the entries before it.
+     */
+    private static boolean lateral(final Relation relation) {
+        return relation instanceof Relation.Call call && Calls.made(call.name())
+                && call.arguments().stream().anyMatch(LogicalPlanBuilder::reads);
     }
 
     /**
@@ -1880,6 +2163,13 @@ public final class LogicalPlanBuilder {
     private Result<Expression, ErrorDetails> canonical(final Expression expression, final List<Field> scope,
             final Map<String, String> aliases, final Set<String> hidden, final Set<String> own) {
         return switch (expression) {
+            // `s.k` naming no column is the member k of a column s, as in DuckDB: a table's column comes first.
+            case Expression.Column column when column.table() != null && (hidden == null || !hidden.contains(column
+                    .table().toLowerCase(Locale.ROOT))) && membered(column, scope) -> canonical(new Expression.Call(
+                            Expression.MEMBER, List.of(new Expression.Column(null, column.table(), false),
+                                    new Expression.Literal(column.name())),
+                            false, null), scope, aliases, hidden,
+                            own);
             case Expression.Column column when !column.quoted() && (hidden == null || column.table() != null
                     && !hidden.contains(column.table().toLowerCase(Locale.ROOT))) -> named(column, scope, aliases);
             // A quoted name matches exactly, so only its qualifier is written as stored.
@@ -1943,6 +2233,15 @@ public final class LogicalPlanBuilder {
             }
             default -> Result.ok(expression);
         };
+    }
+
+    // Whether `column`, `s.k`, names no field of `scope` while a field is named s: the member k of s.
+    private static boolean membered(final Expression.Column column, final List<Field> scope) {
+        final var table = column.table();
+        return scope.stream().noneMatch(field -> table.equalsIgnoreCase(field.qualifier()) && column.name()
+                .equalsIgnoreCase(field.name())) && scope.stream().anyMatch(field -> table.equalsIgnoreCase(
+                        field
+                                .name()));
     }
 
     private Result<List<Expression>, ErrorDetails> canonical(final List<Expression> expressions,
@@ -2065,6 +2364,22 @@ public final class LogicalPlanBuilder {
                     continue;
                 }
             }
+            // A series or unnest reading the columns before it is made for each row of them, by an inner or cross join; ON
+            // filters its rows.
+            if (lateral(join.right())) {
+                if (join.natural() || join.condition() instanceof Condition.Using
+                        || join.type() != Relation.Join.Type.INNER && join.type() != Relation.Join.Type.CROSS) {
+                    return Result.fail(Kind.UNSUPPORTED, "A table function reading the columns before it is joined "
+                            + "by a comma, CROSS JOIN or an inner JOIN ... ON");
+                }
+                var made = Malformed.unwrap(made((Relation.Call) join.right(), result));
+                if (join.condition() instanceof Condition.On(var on)) {
+                    final var written = Malformed.unwrap(canonical(on, reachable(made)));
+                    made = new LogicalPlan.Filter(made, Malformed.unwrap(converter.convert(written)));
+                }
+                result = made;
+                continue;
+            }
             final var side = Malformed.unwrap(relation(join.right()));
             var right = side;
             var type = switch (join.type()) {
@@ -2182,6 +2497,17 @@ public final class LogicalPlanBuilder {
                     qualifiers.add(null);
                     continue;
                 }
+            }
+            // A series or unnest reading the entries before it is made for each of their rows, folded so far, and is then the
+            // one entry so far: no later entry moves across it.
+            if (index > 0 && lateral(relation)) {
+                final var before = Malformed.unwrap(prefix(new Entries(plans, qualifiers), where, reorder));
+                final var value = Malformed.unwrap(made((Relation.Call) relation, before));
+                plans.clear();
+                qualifiers.clear();
+                plans.add(value);
+                qualifiers.add(null);
+                continue;
             }
             final var value = Malformed.unwrap(relation(relation));
             plans.add(value);

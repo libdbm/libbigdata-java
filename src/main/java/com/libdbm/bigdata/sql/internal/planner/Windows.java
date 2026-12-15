@@ -46,7 +46,7 @@ final class Windows {
                 return Result.fail(Kind.INVALID, "A window function cannot be nested inside another");
             }
             final var value = Malformed.unwrap(resolved(call.window(), windows, Set.of()));
-            final var name = "__win$" + into.size();
+            final var name = LogicalPlan.own("win$" + into.size());
             into.add(new Lifted(new Expression.Call(call.name(), call.arguments(), call.distinct(), call.filter(),
                     call.orders(), value), name));
             return Result.ok(new Expression.Column(LogicalPlan.Window.SCOPE, name, true));

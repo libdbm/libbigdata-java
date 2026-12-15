@@ -7,6 +7,7 @@ import com.libdbm.bigdata.core.Ok;
 import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.core.internal.Backoff;
 import com.libdbm.bigdata.core.internal.Durations;
+import com.libdbm.bigdata.storage.internal.References;
 import com.libdbm.bigdata.storage.s3.Credentials;
 import com.libdbm.bigdata.storage.s3.S3Options;
 
@@ -128,10 +129,11 @@ public final class Client {
     }
 
     /**
-     * Whether {@code bucket} is a bucket name: 1 to 255 letters, digits, dots, hyphens and underscores.
+     * Whether {@code bucket} is a bucket name: 1 to 255 letters, digits, dots, hyphens and underscores, not only dots
+     * (which as a path-style bucket would climb out of the endpoint's prefix).
      */
     private static boolean named(final String bucket) {
-        if (bucket.isEmpty() || bucket.length() > 255) {
+        if (bucket.isEmpty() || bucket.length() > 255 || References.dots(bucket)) {
             return false;
         }
         for (var i = 0; i < bucket.length(); i++) {
@@ -186,6 +188,26 @@ public final class Client {
     }
 
     /**
+     * Whether {@code bucket} can be sent to. An authority with a query, fragment, user information or port would move
+     * the request's host off the store's: only a bucket name, at the host built for it, is signed and sent.
+     *
+     * @param bucket the location's authority
+     * @return Ok, or an Err of kind INVALID ({@code Invalid S3 bucket name "<bucket>"}) for one that is not a bucket
+     * name, or that cannot be addressed as one in this client's style
+     */
+    public Result<Void, ErrorDetails> bucket(final String bucket) {
+        if (!named(bucket)) {
+            return Result.fail(Kind.INVALID, "Invalid S3 bucket name \"" + bucket + "\"");
+        }
+        final var expected = path ? endpoint.getHost() : bucket + "." + endpoint.getHost();
+        if (!expected.equalsIgnoreCase(URI.create(endpoint.getScheme() + "://" + host(bucket) + "/").getHost())) {
+            return Result.fail(Kind.INVALID, "S3 bucket \"" + bucket + "\" cannot be addressed as " + expected
+                    + " (use path-style addressing)");
+        }
+        return Result.ok(null);
+    }
+
+    /**
      * Sends {@code call} and reads its reply, up to its limit. A safe request is retried up to the options'
      * {@code retries} times while its reply is an error worth retrying ({@link Errors#retry}, or a 429) or no reply
      * comes, after a full-jitter pause ({@link #backoff}), or the reply's {@code Retry-After} when longer; each attempt
@@ -205,16 +227,9 @@ public final class Client {
      * nothing sent, when the location's bucket is not a bucket name or cannot be addressed as one
      */
     public Result<Reply, ErrorDetails> send(final Call call) {
-        // An authority with a query, fragment, user information or port would move the request's host off the
-        // store's: only a bucket name, at the host built for it, is signed and sent.
-        final var bucket = call.location().authority();
-        if (!named(bucket)) {
-            return Result.fail(Kind.INVALID, "Invalid S3 bucket name \"" + bucket + "\"");
-        }
-        final var expected = path ? endpoint.getHost() : bucket + "." + endpoint.getHost();
-        if (!expected.equalsIgnoreCase(URI.create(endpoint.getScheme() + "://" + host(bucket) + "/").getHost())) {
-            return Result.fail(Kind.INVALID, "S3 bucket \"" + bucket + "\" cannot be addressed as " + expected
-                    + " (use path-style addressing)");
+        final var bucket = bucket(call.location().authority());
+        if (!bucket.ok()) {
+            return bucket.cast();
         }
         final var deadline = System.nanoTime() + Durations.nanos(timeout);
         var corrected = false;
@@ -234,7 +249,7 @@ public final class Client {
                             : null;
             if (!corrected && sent instanceof Ok<Reply, ErrorDetails>(var reply) && skewed(reply, code)) {
                 corrected = true;
-                offset = Duration.between(Instant.now(), reply.date("date")).toMillis();
+                offset = Duration.between(Instant.now(), reply.date("date").orElseThrow()).toMillis();
                 // Not a retry: it takes neither an attempt nor a token.
                 attempt--;
                 continue;
@@ -279,11 +294,12 @@ public final class Client {
      * reply has no body) and whose date is more than {@link #SKEW} from this clock with the offset known so far.
      */
     private boolean skewed(final Reply reply, final String code) {
-        if (reply.status() != 403 || reply.date("date").equals(Instant.EPOCH)) {
+        final var date = reply.date("date");
+        if (reply.status() != 403 || date.isEmpty()) {
             return false;
         }
         return "RequestTimeTooSkewed".equals(code) || code == null && Duration.between(
-                Instant.now().plusMillis(offset), reply.date("date")).abs().compareTo(SKEW) > 0;
+                Instant.now().plusMillis(offset), date.get()).abs().compareTo(SKEW) > 0;
     }
 
     /**

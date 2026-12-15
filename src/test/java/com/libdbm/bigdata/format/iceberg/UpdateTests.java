@@ -223,10 +223,51 @@ class UpdateTests {
                 }
                 return BoolColumn.of("where", answers);
             }, Map.of("name", text("name", (rows, i) -> "u")), new Reads(Set.of("p"), null)));
-            // Merge-on-read marks each row; copy-on-write removes the file.
-            assertEquals(mode.equals("merge-on-read") ? List.of("0", "2") : List.of("1", "0"),
-                    List.of(summary(path).get("deleted-data-files"), summary(path).get("added-position-deletes")));
+            // Either mode replaces the file: removed, its rows written anew, no row marked.
+            assertEquals(List.of("1", "0"), List.of(summary(path).get("deleted-data-files"),
+                    summary(path).get("added-position-deletes")));
             assertEquals(List.of("0 n0 0", "1 u 1", "2 n2 2", "3 n3 0", "4 u 1", "5 n5 2"), DeleteTests.rows(root));
+        }
+
+        // A whole file with a position delete is replaced by its live rows, its position delete file removed with it.
+        @ParameterizedTest
+        @ValueSource(strings = {"copy-on-write", "merge-on-read"})
+        void testAPartitionOnlyUpdateReplacesAWholeFileAndItsPositionDeletes(final String mode) {
+            prepare(mode, range(6), "p");
+            Tables.properties(path, Map.of("write.delete.mode", "merge-on-read"));
+            ok(mutations(root).delete(ids(id -> id == 4), null));
+            ok(mutations(root).update(chunk -> {
+                final var answers = new ArrayList<Boolean>();
+                for (final var p : chunk.column("p").value().orElseThrow().values()) {
+                    answers.add(p != null && (Long) p == 1);
+                }
+                return BoolColumn.of("where", answers);
+            }, Map.of("name", text("name", (rows, i) -> "u")), new Reads(Set.of("p"), null)));
+            final var summary = summary(path);
+            assertEquals(List.of("1", "0", "1", "1"), List.of(summary.get("deleted-data-files"),
+                    summary.get("added-position-deletes"), summary.get("removed-delete-files"),
+                    summary.get("added-records")), summary.toString());
+            assertEquals(List.of("0 n0 0", "1 u 1", "2 n2 2", "3 n3 0", "5 n5 2"), DeleteTests.rows(root));
+        }
+
+        // A whole file whose rows were all deleted has no live row: the UPDATE removes it and its position deletes.
+        @ParameterizedTest
+        @ValueSource(strings = {"copy-on-write", "merge-on-read"})
+        void testAPartitionOnlyUpdateRemovesAWholeFileWithNoLiveRow(final String mode) {
+            prepare(mode, range(6), "p");
+            Tables.properties(path, Map.of("write.delete.mode", "merge-on-read"));
+            ok(mutations(root).delete(ids(id -> id == 1 || id == 4), null));
+            ok(mutations(root).update(chunk -> {
+                final var answers = new ArrayList<Boolean>();
+                for (final var p : chunk.column("p").value().orElseThrow().values()) {
+                    answers.add(p != null && (Long) p == 1);
+                }
+                return BoolColumn.of("where", answers);
+            }, Map.of("name", text("name", (rows, i) -> "u")), new Reads(Set.of("p"), null)));
+            final var summary = summary(path);
+            assertEquals(List.of("1", "1"), List.of(summary.get("deleted-data-files"),
+                    summary.get("removed-delete-files")), summary.toString());
+            assertEquals(List.of("0 n0 0", "2 n2 2", "3 n3 0", "5 n5 2"), DeleteTests.rows(root));
         }
 
         @ParameterizedTest

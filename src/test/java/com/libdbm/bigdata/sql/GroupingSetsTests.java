@@ -78,6 +78,25 @@ class GroupingSetsTests {
                         + "GROUPING(dept, tag) AS h FROM t GROUP BY CUBE (dept, tag) ORDER BY ALL"));
     }
 
+    /**
+     * A CASE is a key written alike in the select list and in GROUP BY, ROLLUP and CUBE, as Dart and DuckDB match it.
+     */
+    @Test
+    void testACASEMatchesItselfAsAKey() {
+        final var from = " AS k, COUNT(*) AS c FROM (VALUES (1), (-1), (2)) v(x) GROUP BY ";
+        final var searched = "CASE WHEN x > 0 THEN 'p' ELSE 'n' END";
+        assertEquals(List.of(row("n", 1L), row("p", 2L), row(null, 3L)), rows("SELECT " + searched + from
+                + "ROLLUP (" + searched + ") ORDER BY k NULLS LAST"));
+        final var simple = "CASE x WHEN 1 THEN 'one' ELSE 'other' END";
+        assertEquals(List.of(row("one", 1L), row("other", 2L), row(null, 3L)), rows("SELECT " + simple + from
+                + "CUBE (" + simple + ") ORDER BY k NULLS LAST"));
+        assertEquals(List.of(row("n", 1L), row("p", 2L)), rows("SELECT " + searched + from + searched
+                + " ORDER BY k NULLS LAST"));
+        // A CASE that differs from the key is not one.
+        failsWith(engine.execute("SELECT CASE WHEN x > 1 THEN 'p' ELSE 'n' END" + from + "ROLLUP (" + searched
+                + ")"), Kind.INVALID, "Unknown column: x");
+    }
+
     @Test
     void testGROUPINGSETSWithHAVINGAKeyCrossedWithROLLUP() {
         assertEquals(List.of(row("Eng", 2L), row(null, 4L)), rows("SELECT dept, COUNT(*) AS n FROM t GROUP BY "

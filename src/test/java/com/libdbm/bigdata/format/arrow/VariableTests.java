@@ -143,11 +143,11 @@ class VariableTests {
         }
 
         @Test
-        void testANullRowsOffsetsAreNotChecked() {
-            // Only a valid row's range is read.
+        void testANullRowsOffsetsAreChecked() {
+            // Every offset is checked, as Arrow's ValidateFull checks them, a null row's included.
             final var body = body(new byte[]{0x01}, little(4, 0, 2, -7), utf8("ab"));
-            final var column = ok(decode(string, new Node(2, 1), slices(0, 1, 8, 12, 24, 2), body));
-            assertEquals(Arrays.asList("ab", null), column.values());
+            failsWith(decode(string, new Node(2, 1), slices(0, 1, 8, 12, 24, 2), body), Kind.CORRUPT,
+                    "Arrow s: invalid byte offsets [2, -7)");
         }
 
         @Test
@@ -196,9 +196,9 @@ class VariableTests {
         }
 
         @Test
-        void testValuesPastAnArraysSizeAreALimit() {
-            // Each even row is the whole 4 KiB data buffer and each odd row a null whose range is not read: 2 GiB of
-            // values from a 12 MiB body.
+        void testRowsSharingTheDataThroughNullRowsAreCorrupt() {
+            // Each even row is the whole 4 KiB data buffer and each odd row a null whose offsets fall back to 0: 2 GiB
+            // of values from a 12 MiB body, refused at the first null row.
             final var rows = (1 << 20) + 2;
             final var offsets = new long[rows + 1];
             for (var i = 1; i <= rows; i += 2) {
@@ -211,8 +211,8 @@ class VariableTests {
             final var large = declared(Field.of("s", DataType.STRING, true), Declared.LARGE_UTF8, 0,
                     false);
             failsWith(decode(large, new Node(rows, rows / 2), slices(0, validity.length, start, 8L * (rows + 1),
-                    start + 8L * (rows + 1), 4096), body), Kind.LIMIT,
-                    "Arrow column \"s\" holds 2147487744 bytes, more than a column can hold");
+                    start + 8L * (rows + 1), 4096), body), Kind.CORRUPT,
+                    "Arrow s: invalid byte offsets [4096, 0)");
         }
 
         @Test

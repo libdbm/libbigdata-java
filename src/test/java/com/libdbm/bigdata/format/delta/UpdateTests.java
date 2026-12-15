@@ -432,6 +432,25 @@ class UpdateTests {
             assertEquals(Map.of(0L, "u", 1L, "n1", 2L, "n2", 3L, "u", 4L, "n4", 5L, "n5"), names(at(), null));
         }
 
+        @Test
+        void testAPartitionOnlyUPDATERemovesAWholeFileWithNoLiveRow() {
+            // Every row of the p = 1 file is in its deletion vector, so the file has no live row: the UPDATE the
+            // partition decides removes it, and writes nothing in its place.
+            ok(new DeltaWriter(DeltaOptions.builder().partitions(List.of("p")).build()).write(LOCAL, location(at()),
+                    rows(0, 1, 2, 3, 4, 5)));
+            VectorRuleTests.vectors(at());
+            ok(mutations().delete(id(id -> id == 1 || id == 4), null));
+            final var before = ok(new DeltaLog(LOCAL, location(at())).snapshot(null, null));
+            assertTrue(before.files().stream().anyMatch(file -> "1".equals(file.partitions().get("p"))),
+                    "the p = 1 file is kept by the DELETE");
+            ok(mutations().update(where(row -> (Long) row.get("p") == 1L), Map.of("name", text("name", "u")),
+                    new Reads(Set.of("p"), null)));
+            final var snapshot = ok(new DeltaLog(LOCAL, location(at())).snapshot(null, null));
+            assertEquals(List.of(), snapshot.files().stream().filter(file -> "1".equals(file.partitions().get("p")))
+                    .toList());
+            assertEquals(Map.of(0L, "n0", 2L, "n2", 3L, "n3", 5L, "n5"), names(at(), null));
+        }
+
         @ParameterizedTest
         @ValueSource(booleans = {false, true})
         void testASetterSeesOnlyTheMatchedRowsAndAWhereEachLiveRowOnce(final boolean vectors) {

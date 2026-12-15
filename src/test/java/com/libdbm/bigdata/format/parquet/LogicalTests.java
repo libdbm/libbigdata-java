@@ -11,7 +11,13 @@ import com.libdbm.bigdata.core.Schema;
 import com.libdbm.bigdata.core.StringColumn;
 import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.format.parquet.internal.Bounds;
+import com.libdbm.bigdata.format.parquet.internal.thrift.ConvertedType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.LogicalType.TimeType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.ParquetType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.Repetition;
+import com.libdbm.bigdata.format.parquet.internal.thrift.SchemaElement;
 import com.libdbm.bigdata.format.parquet.internal.thrift.Statistics;
+import com.libdbm.bigdata.format.parquet.internal.thrift.TimeUnit;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
@@ -211,5 +217,27 @@ class LogicalTests {
             assertNull(other.min());
             assertNull(other.max());
         }
+    }
+
+    /**
+     * TIME(MILLIS) annotates INT32 only: on INT64, by its converted or its logical type, the column is CORRUPT before
+     * a value is read. TIME(MICROS) on INT64 and TIME(MILLIS) on INT32 read.
+     */
+    @Test
+    void testTIMEMILLISOnlyAnnotatesINT32() {
+        final var converted = SchemaElement.builder().name("t").type(ParquetType.INT64).repetition(
+                Repetition.REQUIRED).converted(ConvertedType.TIME_MILLIS).build();
+        failsWith(Chunks.read(converted, Chunks.int64s(1000), 1, 1, ParquetOptions.defaults()), Kind.CORRUPT,
+                "Parquet column \"t\": a TIME(MILLIS) annotation on INT64");
+        final var logical = SchemaElement.builder().name("t").type(ParquetType.INT64).repetition(Repetition.REQUIRED)
+                .logical(new TimeType(false, TimeUnit.MILLIS)).build();
+        failsWith(Chunks.read(logical, Chunks.int64s(1000), 1, 1, ParquetOptions.defaults()), Kind.CORRUPT,
+                "Parquet column \"t\": a TIME(MILLIS) annotation on INT64");
+        final var micros = SchemaElement.builder().name("t").type(ParquetType.INT64).repetition(Repetition.REQUIRED)
+                .logical(new TimeType(false, TimeUnit.MICROS)).build();
+        assertEquals(1, ok(Chunks.read(micros, Chunks.int64s(1000), 1, 1, ParquetOptions.defaults())).size());
+        final var millis = SchemaElement.builder().name("t").type(ParquetType.INT32).repetition(Repetition.REQUIRED)
+                .converted(ConvertedType.TIME_MILLIS).build();
+        assertEquals(1, ok(Chunks.read(millis, Chunks.int32s(1000), 1, 1, ParquetOptions.defaults())).size());
     }
 }

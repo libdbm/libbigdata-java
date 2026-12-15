@@ -8,6 +8,7 @@ import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.core.Schema;
 import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Encodings;
+import com.libdbm.bigdata.core.internal.Forms;
 import com.libdbm.bigdata.core.internal.Text;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Output;
@@ -47,6 +48,16 @@ public final class CSVWriter {
         this.options = options;
         this.quote = options.quote();
         this.escape = options.escape();
+    }
+
+    // The writer quotes a value that needs it, so it needs a quote and an escape, which a read may leave out.
+    private Result<Void, ErrorDetails> checked() {
+        return options.check().then(_ -> required("quote", quote)).then(_ -> required("escape", escape));
+    }
+
+    private static Result<Void, ErrorDetails> required(final String name, final String value) {
+        return value.isEmpty() ? Result.fail(Kind.INVALID, "CSVOptions." + name
+                + " must be exactly one character for a write") : Result.ok(null);
     }
 
     private static String pad(final long value, final int width) {
@@ -91,11 +102,11 @@ public final class CSVWriter {
      * that fail {@link CSVOptions#check}
      */
     public Result<String, ErrorDetails> text(final Table table) {
-        final var checked = options.check();
+        final var checked = checked();
         if (!checked.ok()) {
             return checked.cast();
         }
-        final var paired = Encodings.paired(table);
+        final var paired = formed(table).then(_ -> Encodings.paired(table));
         if (!paired.ok()) {
             return paired.cast();
         }
@@ -148,7 +159,7 @@ public final class CSVWriter {
      */
     public Result<Void, ErrorDetails> write(final OutputStream sink,
             final Stream<Result<Table, ErrorDetails>> batches) {
-        final var checked = options.check();
+        final var checked = checked();
         if (!checked.ok()) {
             return checked;
         }
@@ -162,9 +173,14 @@ public final class CSVWriter {
         });
     }
 
+    // A CSV writer writes an untyped MAP's entries as they are.
+    private static Result<Void, ErrorDetails> formed(final Table table) {
+        return Forms.form(table.schema(), "CSV", true, true).then(_ -> Forms.fit(table, "CSV"));
+    }
+
     private Result<Void, ErrorDetails> publish(final Storage storage, final Location location,
             final Stream<Result<Table, ErrorDetails>> batches) {
-        final var checked = options.check();
+        final var checked = checked();
         if (!checked.ok()) {
             return checked;
         }
@@ -218,7 +234,7 @@ public final class CSVWriter {
                 if (!(batch instanceof Ok<Table, ErrorDetails>(var table))) {
                     return batch.cast();
                 }
-                final var paired = Encodings.paired(table);
+                final var paired = formed(table).then(_ -> Encodings.paired(table));
                 if (!paired.ok()) {
                     return paired;
                 }
@@ -333,12 +349,14 @@ public final class CSVWriter {
     }
 
     /**
-     * {@code value}, quoted when it holds the delimiter, a quote or a line break (or, when fields are trimmed, has
-     * surrounding whitespace). Inside the quotes a distinct escape character is escaped first, then the quotes.
+     * {@code value}, quoted when it holds the delimiter, a quote, a line break or the comment text (which would start
+     * a comment, as DuckDB reads one anywhere outside quotes), or, when fields are trimmed, has surrounding
+     * whitespace. Inside the quotes a distinct escape character is escaped first, then the quotes.
      */
     private String quoted(final String value) {
         final var quoting = value.contains(options.delimiter()) || value.indexOf('\n') >= 0
                 || value.indexOf('\r') >= 0 || value.contains(quote)
+                || (options.comment() != null && value.contains(options.comment()))
                 || (options.trim() && !value.equals(value.strip()));
         if (!quoting) {
             return value;

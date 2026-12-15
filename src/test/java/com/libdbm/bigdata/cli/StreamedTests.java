@@ -127,18 +127,19 @@ class StreamedTests {
     }
 
     /**
-     * A statement that throws (here on a closed engine) is {@code Query failed:}, and the REPL goes on.
+     * A statement that fails (here on a closed engine, whose disposal closed the shell's session) is
+     * {@code Query failed:}, and the REPL goes on.
      */
     @Test
     void testAStatementThatThrowsIsAFailureAndTheREPLGoesOn() {
         final var engine = ok(SQLEngine.open(options()));
-        engine.close();
         final var output = new ByteArrayOutputStream();
         final var error = new ByteArrayOutputStream();
         final var shell = new Shell(engine, new PrintStream(output, true, StandardCharsets.UTF_8),
                 new PrintStream(error, true, StandardCharsets.UTF_8), false);
+        engine.close();
         final var input = new ByteArrayInputStream("SELECT 1;\nSELECT 2;\n".getBytes(StandardCharsets.UTF_8));
-        assertEquals(0, REPL.run(shell, input, new Settings("csv", false, false)));
+        assertEquals(0, REPL.run(shell, input, new Settings("csv", false, false), true));
         final var lines = error.toString(StandardCharsets.UTF_8).lines().toList();
         assertEquals(2, lines.size(), lines.toString());
         assertTrue(lines.getFirst().startsWith("Query failed: invalid: "), lines.getFirst());

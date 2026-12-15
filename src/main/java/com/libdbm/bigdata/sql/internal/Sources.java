@@ -15,6 +15,9 @@ import com.libdbm.bigdata.scan.InvariantEvaluator;
 import com.libdbm.bigdata.scan.Mutations;
 import com.libdbm.bigdata.scan.Scan;
 import com.libdbm.bigdata.scan.ScanOptions;
+import com.libdbm.bigdata.scan.internal.Followed;
+import com.libdbm.bigdata.scan.internal.Pins;
+import com.libdbm.bigdata.scan.internal.Staging;
 import com.libdbm.bigdata.sql.EngineOptions;
 import com.libdbm.bigdata.sql.SQLInvariantEvaluator;
 import com.libdbm.bigdata.storage.Entry;
@@ -61,9 +64,13 @@ public final class Sources {
      * when no part of it climbs.
      *
      * @return the target, or an Err of kind DENIED for a path that is not a location, names no mounted storage or
-     * lies outside every mount root (traversal, an absolute path, a symlink escape), or is a glob holding {@code ..}
+     * lies outside every mount root (traversal, an absolute path, a symlink escape), or is a glob holding {@code ..},
+     * or of kind INVALID ({@code A path cannot hold a NUL character}) for one holding a NUL
      */
     public static Result<Target, ErrorDetails> resolve(final String text, final EngineOptions options) {
+        if (text.indexOf('\0') >= 0) {
+            return Result.fail(Kind.INVALID, "A path cannot hold a NUL character");
+        }
         if (glob(text) && Arrays.asList(text.split("[/\\\\]")).contains("..")) {
             return deny(text, "is a glob holding \"..\"");
         }
@@ -84,13 +91,58 @@ public final class Sources {
                 return deny(text, "resolves outside " + mount.root());
             }
             if (options.external()) {
-                return Result.ok(new Target(mount.storage(), candidate));
+                return Result.ok(viewed(new Target(mount.storage(), candidate)));
             }
             if (mount.storage().confine(mount.root(), candidate) instanceof Ok<Location, ErrorDetails>(var checked)) {
-                return Result.ok(new Target(mount.storage(), checked));
+                // The root as confine gives its locations, canonical, so a table is looked for up to it alone.
+                final var root = mount.storage().confine(mount.root(), mount.root());
+                return Result.ok(viewed(new Target(mount.storage(), checked, root.ok() ? root.value() : mount
+                        .root())));
             }
         }
         return deny(text, "resolves outside every mount root");
+    }
+
+    /**
+     * {@code target} as the running transaction sees it: over its {@link Staging} when it names a file the
+     * transaction staged, or, as a glob or directory, lists one; otherwise as it is, so a lake table keeps the storage
+     * its pin is keyed by.
+     */
+    private static Target viewed(final Target target) {
+        final var pins = Pins.current();
+        if (pins.isEmpty()) {
+            return target;
+        }
+        final var location = target.location();
+        final var scope = glob(location.path()) ? location.parent() : location;
+        if (pins.get().drafts().stream().noneMatch(draft -> scope.contains(draft.prepared().location()))) {
+            return target;
+        }
+        return new Target(pins.get().staging(target.storage()), location, target.root());
+    }
+
+    /**
+     * {@code target}, a file read, as the transaction log has it: over the staged write of a committed transaction
+     * not yet applied to it, which its commit moves there, so a read in the window between sees it written, as a
+     * lake table's read does ({@link Followed}). Otherwise, an undecided transaction's file included, as it is. For a
+     * read alone: the view keeps nothing written through it.
+     *
+     * @param target the file
+     * @return the file as a read sees it
+     */
+    public static Target followed(final Target target) {
+        final var current = Followed.current();
+        if (current.isEmpty()) {
+            return target;
+        }
+        final var seen = Malformed.unwrap(current.get().seen(target.location()));
+        if (seen.isEmpty() || !"file".equals(seen.get().entry().get("kind")) || !seen.get().committed()) {
+            return target;
+        }
+        final var prepared = Malformed.unwrap(target.storage().resume(seen.get().token()));
+        return new Target(new Staging(target.storage(), (String) seen.get().token().get("id"), () -> List.of(
+                prepared), ignored -> {
+                }), target.location(), target.root());
     }
 
     private static <T> Result<T, ErrorDetails> deny(final String text, final String why) {
@@ -153,7 +205,22 @@ public final class Sources {
      */
     public static Result<Consumer<Catalog>, ErrorDetails> read(final String key, final Target target,
             final String label, final EngineOptions options) {
-        final var scan = Malformed.unwrap(open(target, options));
+        return read(key, target, label, () -> open(target, options));
+    }
+
+    /**
+     * As {@link #read(String, Target, String, EngineOptions)}, the scan opened by {@code opener}, as a table
+     * function opens it in its format.
+     *
+     * @param key    the table's name or file key
+     * @param target the resolved file
+     * @param label  the name of the table, for display
+     * @param opener opens the scan, now and, for a scan other than a dataset's, at each query
+     * @return the change, or the opener's Err
+     */
+    public static Result<Consumer<Catalog>, ErrorDetails> read(final String key, final Target target,
+            final String label, final Supplier<Result<Scan, ErrorDetails>> opener) {
+        final var scan = Malformed.unwrap(opener.get());
         final var found = Malformed.unwrap(scan.schema());
         if (found.isPresent()) {
             // The rows the metadata reports, read once; a failure is no estimate.
@@ -161,7 +228,7 @@ public final class Sources {
                     : OptionalLong.empty();
             // A dataset scan keeps the listing it found; any other is opened again by each query.
             final Supplier<Result<Scan, ErrorDetails>> reopen = scan instanceof DatasetScan ? () -> Result.ok(scan)
-                    : () -> open(target, options);
+                    : opener;
             final var source = new Catalog.Source(target.location().toString(), found.get(), reopen, rows);
             return Result.ok(catalog -> {
                 synchronized (catalog) {
@@ -224,6 +291,13 @@ public final class Sources {
             return written(target);
         }
         final var context = context(options);
+        // In a transaction the table is opened first, which pins it, so its format stages the write over the pin.
+        if (Pins.current().isPresent()) {
+            final var opened = options.formats().open(target.storage(), target.location(), context);
+            if (!opened.ok()) {
+                return opened.cast();
+            }
+        }
         final var evaluated = context.find(InvariantEvaluator.class).isPresent() ? context
                 : context.with(new SQLInvariantEvaluator());
         return options.formats().mutations(target.storage(), target.location(), evaluated);
@@ -294,7 +368,8 @@ public final class Sources {
             final var table = spelled.get(each.getKey());
             final var location = each.getValue().location();
             // A read propagates its failure as Malformed, caught here so the message can name the entry.
-            final var change = Malformed.capture(() -> read(table, new Target(storage, location), table, options))
+            final var change = Malformed
+                    .capture(() -> read(table, new Target(storage, location, target.root()), table, options))
                     .then(result -> result);
             if (!(change instanceof Ok<Consumer<Catalog>, ErrorDetails>(var value))) {
                 return Result.fail(change.error().kind(), "Cannot attach " + location.name() + ": "
@@ -361,13 +436,17 @@ public final class Sources {
 
     /**
      * The scan of {@code target}: a dataset scan of a directory no table format holds, whose files the engine's
-     * formats read, and otherwise the scan the engine's formats give.
+     * formats read, and otherwise the scan the engine's formats give; a CSV file is read under its sniffed dialect.
      */
-    private static Result<Scan, ErrorDetails> open(final Target target, final EngineOptions options) {
+    private static Result<Scan, ErrorDetails> open(final Target given, final EngineOptions options) {
+        final var target = followed(given);
+        // A CSV file is sniffed for its dialect and header; a glob's or a directory's first is, for them all.
         return plain(target, options).then(yes -> yes
-                ? Result.ok(DatasetScan.builder(target.storage(), target.location())
-                        .options(DatasetOptions.builder().formats(options.formats()).build()).build())
-                : options.formats().open(target.storage(), target.location(), context(options)));
+                ? Result.ok(DatasetScan.builder(target.storage(), target.location()).root(target.root())
+                        .options(DatasetOptions.builder().formats(Sniffing.of(options.formats(), Sniffing.first(
+                                target.storage(), target.location(), options.formats(), target.root()))).build())
+                        .build())
+                : Sniffing.of(options.formats(), null).open(target.storage(), target.location(), context(options)));
     }
 
     /**
@@ -402,7 +481,7 @@ public final class Sources {
      * The engine's context, holding {@link External} when the engine allows external paths, so a table's log or
      * metadata may name files outside its root, for both its scans and its writes.
      */
-    private static Context context(final EngineOptions options) {
+    static Context context(final EngineOptions options) {
         return options.external() ? options.context().with(new External()) : options.context();
     }
 
@@ -411,18 +490,30 @@ public final class Sources {
      *
      * @param storage  the mounted storage
      * @param location the location on it
+     * @param root     the mount's root, above which no table is looked for; null when a path may reach outside it
      */
-    public record Target(Storage storage, Location location) {
+    public record Target(Storage storage, Location location, Location root) {
 
         /**
          * Checks the components.
          *
          * @param storage  the storage
          * @param location the location
+         * @param root     the mount's root, or null
          */
         public Target {
             Objects.requireNonNull(storage, "storage");
             Objects.requireNonNull(location, "location");
+        }
+
+        /**
+         * A location with no mount root: a table is looked for up to the top of the storage.
+         *
+         * @param storage  the storage
+         * @param location the location
+         */
+        public Target(final Storage storage, final Location location) {
+            this(storage, location, null);
         }
     }
 }

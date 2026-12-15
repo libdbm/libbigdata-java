@@ -114,7 +114,7 @@ class ArgumentsTests {
         // CSV
         calls.put("CsvReader.readFile, bad delimiter", () -> new CSVReader(CSVOptions.builder().delimiter("||")
                 .build()).read(LOCAL, at("t.csv"), ScanOptions.defaults()));
-        calls.put("CsvReader.readString, bad quote", () -> new CSVReader(CSVOptions.builder().quote("").build())
+        calls.put("CsvReader.readString, bad quote", () -> new CSVReader(CSVOptions.builder().quote("''").build())
                 .read("a\n1\n", ScanOptions.defaults()));
         calls.put("CsvReader.readBatches, batchSize 0", () -> first(new CSVReader(CSVOptions.defaults())
                 .batches(LOCAL, at("t.csv"), 0, ScanOptions.defaults())));

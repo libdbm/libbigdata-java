@@ -17,7 +17,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * The CLI's interactive mode: its banner, prompts and commands, with the statements split as {@code -f} splits them,
+ * The CLI's interactive mode: its banner and prompts, printed when stdin is a terminal, its commands, with the statements split as {@code -f} splits them,
  * the commands split on runs of white space and {@code .schema} reading a table in any case. The output is flushed
  * before each prompt. There is no line editing or history.
  */
@@ -28,25 +28,30 @@ public final class REPL {
 
     /**
      * Read statements and commands from {@code input} until {@code .quit}, {@code .exit} or the end of the input. A
-     * failed statement prints its error and the REPL goes on; a failed write or read ends it.
+     * failed statement prints its error and the REPL goes on, failing the run at its end when stdin is not a
+     * terminal; a failed write or read ends it.
      *
      * @param shell    the engine and the streams
      * @param input    the lines, in UTF-8
      * @param settings how results print, until a command changes them
+     * @param prompted whether stdin is a terminal, so the banner and prompts print
      * @return the exit code: 0, or 1 when a result could not be written, the output failed or the input could not be
-     * read; a failed statement leaves it 0
+     * read; a failed statement leaves it 0 when {@code prompted}, and sets it to 1 otherwise
      */
-    public static int run(final Shell shell, final InputStream input, final Settings settings) {
+    public static int run(final Shell shell, final InputStream input, final Settings settings,
+            final boolean prompted) {
         final var output = shell.output();
-        output.println("BigData SQL Interactive Mode v" + Version.VALUE);
-        output.println("Type \".help\" for help, \".quit\" to exit");
-        output.println();
+        if (prompted) {
+            output.println("BigData SQL Interactive Mode v" + Version.VALUE);
+            output.println("Type \".help\" for help, \".quit\" to exit");
+            output.println();
+        }
         final var reader = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8));
         var current = settings;
         var code = 0;
         lines:
         while (true) {
-            if (!prompt(shell, "sql> ")) {
+            if (!prompt(shell, prompted ? "sql> " : "")) {
                 return 1;
             }
             final var read = line(shell, reader);
@@ -79,7 +84,7 @@ public final class REPL {
             final var splitter = new Splitter();
             var added = splitter.add(line);
             while (!splitter.ended()) {
-                if (!prompt(shell, "   > ")) {
+                if (!prompt(shell, prompted ? "   > " : "")) {
                     return 1;
                 }
                 final var more = line(shell, reader);
@@ -100,7 +105,8 @@ public final class REPL {
                 if (outcome == Outcome.BROKEN) {
                     return 1;
                 }
-                if (outcome == Outcome.UNWRITTEN) {
+                // Piped input is a script: a failed statement fails the run.
+                if (outcome == Outcome.UNWRITTEN || (outcome == Outcome.FAILED && !prompted)) {
                     code = 1;
                 }
             }

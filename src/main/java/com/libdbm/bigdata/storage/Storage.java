@@ -3,7 +3,9 @@ package com.libdbm.bigdata.storage;
 import com.libdbm.bigdata.core.ErrorDetails;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.storage.internal.Prepares;
 
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
 
@@ -132,4 +134,32 @@ public interface Storage {
      * {@code root}
      */
     Result<Location, ErrorDetails> confine(Location root, Location location);
+
+    /**
+     * Stages a write of {@code location} for transaction {@code id}: nothing is visible at {@code location} until the
+     * {@link Prepared} that {@link Pending#stage} gives commits. The staged object is {@code .<name>.<id>.staged}
+     * beside {@code location}, which a leading dot keeps out of Delta, Iceberg, Spark and dataset listings.
+     *
+     * <p>By default the commit moves the staged object through {@link #create} (a replace) or {@link #publish} (an
+     * exclusive create); a storage with a cheaper move overrides this and {@link #resume}.
+     *
+     * @param location  the write's target
+     * @param id        the transaction: letters, digits, {@code -} and {@code _}
+     * @param exclusive whether the commit creates {@code location} only if it does not exist, as {@link #publish}
+     *                  does, reading the staged content into memory to do so; otherwise it replaces it whole
+     * @return the pending write, or an Err of kind INVALID for an id that is no name
+     */
+    default Result<Pending, ErrorDetails> prepare(final Location location, final String id, final boolean exclusive) {
+        return Prepares.prepare(this, location, id, exclusive, Prepares.copier(this));
+    }
+
+    /**
+     * The {@link Prepared} write {@code token} stands for ({@link Prepared#token}), on this storage, after a restart.
+     *
+     * @param token the token
+     * @return the write, or an Err of kind INVALID for a token of another storage, or none
+     */
+    default Result<Prepared, ErrorDetails> resume(final Map<String, Object> token) {
+        return Prepares.resume(this, token, Prepares.copier(this));
+    }
 }

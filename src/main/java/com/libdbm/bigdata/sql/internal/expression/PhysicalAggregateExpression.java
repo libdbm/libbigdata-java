@@ -1,6 +1,7 @@
 package com.libdbm.bigdata.sql.internal.expression;
 
 import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
 import com.libdbm.bigdata.sql.internal.physical.PhysicalSort;
 
 import java.util.List;
@@ -80,5 +81,14 @@ public record PhysicalAggregateExpression(String function, PhysicalExpression ar
      */
     public Integer scale() {
         return signature.scale();
+    }
+
+    /**
+     * The nested shape of a nested result.
+     *
+     * @return the children, empty when the result is not nested
+     */
+    public List<Field> children() {
+        return signature.children();
     }
 }

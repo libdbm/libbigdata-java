@@ -101,11 +101,14 @@ class ListingTests {
         }
         final var one = ok(READER.read(storage, ok(root.child("top/*.parquet")), ScanOptions.defaults()));
         assertEquals(5, one.size());
-        assertTrue(storage.listed.get() <= 6, storage.listed + " entries listed");
+        // The level's 6 entries; then the glob's root and its ancestors, asked whether they are tables: top (6),
+        // levels (1) and the bucket (1).
+        assertTrue(storage.listed.get() <= 14, storage.listed + " entries listed");
         storage.listed.set(0);
         final var level = ok(READER.read(storage, ok(root.child("top/deep/*/g0.parquet")), ScanOptions.defaults()));
         assertEquals(5, level.size());
-        assertTrue(storage.listed.get() <= 106, storage.listed + " entries listed");
+        // The levels' 106 entries, and the glob's root and its ancestors: deep (5), top (6), levels (1), the bucket (1).
+        assertTrue(storage.listed.get() <= 119, storage.listed + " entries listed");
         storage.listed.set(0);
         final var all = ok(READER.read(storage, ok(root.child("top/**/*.parquet")), ScanOptions.defaults()));
         assertEquals(105, all.size());

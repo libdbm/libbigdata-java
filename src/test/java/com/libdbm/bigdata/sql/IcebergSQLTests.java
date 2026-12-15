@@ -25,6 +25,8 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.stream.IntStream;
@@ -206,7 +208,7 @@ class IcebergSQLTests {
         }
 
         @Test
-        void testUPDATEDELETEMERGEAndINSERTCommitThroughIt() {
+        void testUPDATEDELETEMERGEINSERTAndCOPYCommitThroughIt() throws IOException {
             write(DEFAULTS.toBuilder().backend(backend).build(), DMLTests.rows(0, 1, 2, 3));
             final var source = parquet("source.parquet", DMLTests.rows(3, 9));
             try (var catalogued = ok(SQLEngine.open(EngineOptions.builder().readOnly(false).external(true)
@@ -216,12 +218,15 @@ class IcebergSQLTests {
                 ok(catalogued.execute("MERGE INTO '" + root + "' t USING '" + source + "' s ON t.id = s.id "
                         + "WHEN MATCHED THEN DELETE WHEN NOT MATCHED THEN INSERT *"));
                 ok(catalogued.execute("INSERT INTO '" + root + "' VALUES (20, 'v', 2)"));
+                final var more = directory.resolve("more.csv");
+                Files.writeString(more, "id,name,p\n30,c,0\n");
+                ok(catalogued.execute("COPY '" + root + "' FROM '" + more + "'"));
             }
             // The catalog's pointer has every commit.
             final var read = ok(new IcebergReader(DEFAULTS.toBuilder().backend(backend).build()).read(LOCAL, at,
                     ScanOptions.defaults()));
-            assertEquals(List.of("0 un0 0", "1 n1 1", "20 v 2", "9 n9 0"), DMLTests.lines(read));
-            assertEquals(4L, ok(backend.current(LOCAL, at, false)).orElseThrow().version());
+            assertEquals(List.of("0 un0 0", "1 n1 1", "20 v 2", "30 c 0", "9 n9 0"), DMLTests.lines(read));
+            assertEquals(5L, ok(backend.current(LOCAL, at, false)).orElseThrow().version());
         }
     }
 }

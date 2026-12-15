@@ -8,6 +8,7 @@ import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Schema;
 import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Encodings;
+import com.libdbm.bigdata.core.internal.Forms;
 import com.libdbm.bigdata.core.internal.Internals;
 import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.core.internal.Version;
@@ -95,6 +96,8 @@ public final class Writer {
         if (schema.fields().isEmpty()) {
             throw Malformed.invalid("A Parquet file needs at least one column");
         }
+        // Parquet has no group of no fields.
+        Malformed.unwrap(Forms.form(schema, "Parquet", false, false));
         final var elements = Converter.elements(schema);
         final var output = Malformed.unwrap(storage.create(location));
         final var writer = new Writer(output, schema, elements, options);
@@ -214,6 +217,7 @@ public final class Writer {
      * @param table the table
      */
     public void table(final Table table) {
+        Malformed.unwrap(Forms.fit(table, "Parquet"));
         Malformed.unwrap(Encodings.paired(table));
         for (var start = 0; start < table.size(); start += options.rows()) {
             final var end = Math.min(table.size(), start + options.rows());
@@ -239,6 +243,7 @@ public final class Writer {
                     + "schema; every batch must have the same columns in the same order and EXACT type (a wider "
                     + "batch is not narrowed: declare the wider type when opening the writer)"));
         }
+        Malformed.unwrap(Forms.fit(batch, "Parquet"));
         Malformed.unwrap(Encodings.paired(batch));
         pieces.add(batch);
         buffered += batch.size();

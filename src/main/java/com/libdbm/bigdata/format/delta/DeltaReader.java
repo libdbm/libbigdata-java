@@ -17,7 +17,9 @@ import com.libdbm.bigdata.format.delta.DeltaLog.Snapshot;
 import com.libdbm.bigdata.format.delta.internal.Features;
 import com.libdbm.bigdata.format.delta.internal.Files;
 import com.libdbm.bigdata.format.delta.internal.Live;
+import com.libdbm.bigdata.format.delta.internal.Logs;
 import com.libdbm.bigdata.format.delta.internal.Schemas;
+import com.libdbm.bigdata.format.delta.internal.Stager;
 import com.libdbm.bigdata.format.delta.internal.Times;
 import com.libdbm.bigdata.format.delta.internal.Vectors;
 import com.libdbm.bigdata.format.parquet.internal.reader.Reader;
@@ -324,8 +326,10 @@ public final class DeltaReader {
      * the {@code timestampNtz} reader feature.
      */
     private Head head(final Storage storage, final Location root) {
-        final var snapshot = Malformed.unwrap(new DeltaLog(storage, root).snapshot(options.version(),
-                options.asOf()));
+        // A transaction's staged statement reads the table as the transaction has it.
+        final var log = options.coordinator() instanceof Stager stager
+                ? Logs.pinned(storage, root, stager.pin()::snapshot) : new DeltaLog(storage, root);
+        final var snapshot = Malformed.unwrap(log.snapshot(options.version(), options.asOf()));
         final var configuration = snapshot.metadata().configuration();
         // A log with no protocol is the pre-table-features baseline.
         final var protocol = snapshot.protocol().orElse(new DeltaLog.Protocol(1, 2, null, null));
@@ -433,17 +437,7 @@ public final class DeltaReader {
          * {@code add}'s partition values keyed by the columns' logical names.
          */
         Map<String, String> partitions(final Add add) {
-            if (!mapped) {
-                return add.partitions();
-            }
-            final var values = new HashMap<String, String>();
-            for (var i = 0; i < schema.size(); i++) {
-                final var key = physical.get(i).name();
-                if (add.partitions().containsKey(key)) {
-                    values.put(schema.get(i).name(), add.partitions().get(key));
-                }
-            }
-            return values;
+            return Files.partitions(add.partitions(), schema, mapped ? physical : null);
         }
     }
 

@@ -53,7 +53,8 @@ public record PhysicalBinaryExpression(PhysicalExpression left, BinaryOperator o
      * The type of {@code left OP right}'s output column. Boolean for a comparison, logical operator, LIKE or null test;
      * otherwise the type the arithmetic kernel gives, with integer arithmetic at the wider operand type, as DuckDB, so
      * {@code INTEGER + INTEGER} is an INTEGER and overflows as one. An integer literal takes the other side's type when
-     * its value fits it, so {@code i + 1} stays an INTEGER.
+     * its value fits it, so {@code i + 1} stays an INTEGER, and NULL takes an integer's, so {@code NULL + 1} is an
+     * INTEGER, as in DuckDB.
      *
      * @param operator the operator
      * @param left     the left operand
@@ -66,6 +67,12 @@ public record PhysicalBinaryExpression(PhysicalExpression left, BinaryOperator o
             return DataType.BOOLEAN;
         }
         final var type = Kernels.type(left.type(), right.type(), operator);
+        if (type == DataType.INT64 && left.type() == DataType.NULL && right.type().integer()) {
+            return right.type();
+        }
+        if (type == DataType.INT64 && right.type() == DataType.NULL && left.type().integer()) {
+            return left.type();
+        }
         if (type != DataType.INT64 || !left.type().integer() || !right.type().integer()) {
             return type;
         }

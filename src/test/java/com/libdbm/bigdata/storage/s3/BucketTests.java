@@ -3,6 +3,7 @@ package com.libdbm.bigdata.storage.s3;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.storage.Location;
+import com.libdbm.bigdata.storage.internal.StorageInternals;
 import com.libdbm.bigdata.storage.s3.internal.Request;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -59,6 +60,19 @@ class BucketTests {
             sent.clear();
             storage(false, sent).stat(Location.parse("s3://" + bucket + "/key").value());
             assertEquals(bucket + ".s3.us-east-1.amazonaws.com", sent.getFirst().uri().getHost());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {".", ".."})
+    void testABucketOfOnlyDotsIsRefusedUnsent(final String bucket) {
+        // Made without parsing, which refuses it too: as a path-style bucket it would leave the endpoint's prefix.
+        final var location = StorageInternals.access().location("s3", bucket, "other/key");
+        for (final var path : List.of(false, true)) {
+            final var sent = new ArrayList<Request>();
+            final var result = storage(path, sent).stat(location);
+            assertEquals(Kind.INVALID, result.error().kind(), result.error().message());
+            assertTrue(sent.isEmpty(), bucket);
         }
     }
 }

@@ -40,6 +40,7 @@ import java.util.Map;
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Mounts: a local mount and a memory mount over CSV files, then the same tests over Parquet in
@@ -485,6 +486,60 @@ class MountsTests {
                 for (final var path : List.of("../out/y.parquet", outside, other)) {
                     failsWith(engine.execute("SELECT * FROM '" + path + "'"), Kind.DENIED);
                 }
+            }
+        }
+    }
+
+    /**
+     * A dataset read in SQL at or inside a Delta or Iceberg table is refused, asking each ancestor up to the mount's
+     * root and no further, so a query learns nothing of a table outside its mount.
+     */
+    @Nested
+    class InsideATable {
+
+        @TempDir
+        Path directory;
+
+        private Path real;
+
+        @BeforeEach
+        void setup() throws IOException {
+            real = directory.toRealPath();
+        }
+
+        private SQLEngine engine(final Path root, final boolean external) {
+            return ok(SQLEngine.open(EngineOptions.builder().mounts(List.of(new Mount(new LocalStorage(),
+                    Location.file(root.toString())))).external(external).build()));
+        }
+
+        @Test
+        void testADatasetInsideATableBelowTheMountIsRefused() {
+            final var storage = new LocalStorage();
+            ok(new DeltaWriter(DeltaOptions.defaults()).write(storage, Location.file(real.resolve("t").toString()),
+                    table(1)));
+            ok(new ParquetWriter(ParquetOptions.defaults()).write(storage,
+                    Location.file(real.resolve("t/k=1/x.parquet").toString()), table(2)));
+            try (var engine = engine(directory, false)) {
+                for (final var path : List.of("t/k=1/*.parquet", "t/k=1")) {
+                    final var error = failsWith(engine.execute("SELECT * FROM '" + path + "'"), Kind.UNSUPPORTED);
+                    assertTrue(error.message().contains("holds the table " + real.resolve("t") + ";"),
+                            error.message());
+                }
+            }
+        }
+
+        @Test
+        void testATableAboveTheMountIsNeitherAskedOfNorNamed() {
+            ok(new IcebergWriter(IcebergOptions.defaults()).write(new LocalStorage(), Location.file(real.resolve("i")
+                    .toString()), table(1)));
+            try (var engine = engine(directory.resolve("i/data"), false)) {
+                assertEquals(1L, count(engine, "*.parquet"));
+            }
+            // With external paths the walk goes to the top of the storage.
+            try (var engine = engine(directory.resolve("i/data"), true)) {
+                final var error = failsWith(engine.execute("SELECT * FROM '" + real.resolve("i/data") + "/*.parquet'"),
+                        Kind.UNSUPPORTED);
+                assertTrue(error.message().contains("holds the table " + real.resolve("i") + ";"), error.message());
             }
         }
     }

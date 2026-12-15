@@ -57,7 +57,8 @@ public final class Location {
     /**
      * The local file location of {@code path}, absolute or relative, normalized. {@code path} is a filesystem path,
      * never a URI: use {@link #parse} for text that may name another scheme, or that comes from an untrusted source.
-     * Throws {@link IllegalArgumentException} for an empty path.
+     * Throws {@link IllegalArgumentException} for an empty path, or one holding a NUL (which the file system would
+     * refuse, or end the path at).
      *
      * @param path a local filesystem path
      * @return the {@code file} location
@@ -65,6 +66,9 @@ public final class Location {
     public static Location file(final String path) {
         if (path.isEmpty()) {
             throw new IllegalArgumentException("The path is empty");
+        }
+        if (path.indexOf('\0') >= 0) {
+            throw new IllegalArgumentException("The path holds a NUL character");
         }
         return new Location("file", "", HOST.normalize(path));
     }

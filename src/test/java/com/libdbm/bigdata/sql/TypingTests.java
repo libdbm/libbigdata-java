@@ -98,7 +98,7 @@ class TypingTests {
 
         @Test
         void testTypesAnIntegerAsINTEGEROrBIGINTAsDuckDB() {
-            assertEquals(List.of("int32", "int32", "int32", "int64", "int64", "float64", "boolean", "string", "null"),
+            assertEquals(List.of("int32", "int32", "int64", "int64", "int64", "float64", "boolean", "string", "null"),
                     typed("SELECT 5, 40000, -2147483648, 2147483648, 1099511627776, 1.5e0, TRUE, 'x', NULL"));
         }
     }
@@ -164,7 +164,7 @@ class TypingTests {
 
         @Test
         void testAVALUESDecimalColumnHoldsEveryCell() {
-            assertEquals(List.of("decimal(21,2)"),
+            assertEquals(List.of("decimal(5,2)"),
                     typed("SELECT * FROM VALUES (CAST(1.5 AS DECIMAL(4,2))), (CAST(1 AS TINYINT)) v(c)"));
         }
     }

@@ -534,7 +534,6 @@
 {"id":"REV-FRS036","names":["expr"],"types":["float64"],"rows":[["1"],["1.5"]]}
 {"id":"REV-FRN028","names":["d"],"types":["string"],"rows":[["Eng"],["HR"],["Sales"]]}
 {"id":"REV-FRK009","error":"unsupported","message":"a correlated scalar subquery is only supported over a plain SELECT (no GROUP BY / HAVING / DISTINCT / set operation / LIMIT / window function / QUALIFY)"}
-{"id":"REV-FRT023","error":"invalid","message":"Column \"id\" must appear in the GROUP BY clause or be used in an aggregate function"}
 {"id":"REV-CAL01","names":["expr"],"types":["boolean"],"rows":[[true]]}
 {"id":"REV-IVL01","names":["expr"],"types":["boolean"],"rows":[[true]]}
 {"id":"REV-IVL02","names":["COUNT"],"types":["int64"],"rows":[["1"]]}
@@ -632,3 +631,253 @@
 {"id":"DEC-SC010","names":["v"],"types":["int32"],"rows":[["0"]]}
 {"id":"DEC-SC011","names":["a","b"],"types":["int64","int64"],"rows":[["0","9000000000000000000"]]}
 {"id":"DEC-SC012","names":["a","b"],"types":["float64","float64"],"rows":[["0.7637626158259733","0.38888888888888884"]]}
+{"id":"NST-B66a","rows":[["[1, 2]","[1, 2]","[1, 2]","[1, 300]","[1, 3000000000]"]]}
+{"id":"NST-B66b","rows":[["[10, 25]","[10, 15]","[1500, 22123]","[1.0, 2.5]","[1.5, 2.0]","[100, 10000]"]]}
+{"id":"NST-B66c","rows":[["[1, null, 3]","[null]","[]","[a, null]"]]}
+{"id":"NST-B66d","rows":[["[[1, 2], [3]]","[[10], [25]]","[[], [1]]","[null, [1]]","[[1], null, []]"]]}
+{"id":"NST-B66e","rows":[["{a: 1, b: x}","{a: 1}","{a: [15]}","{x: null}","{a: {b: {c: 2}}}"]]}
+{"id":"NST-B66f","rows":[["[{a: 10}, {a: 25}]","[{a: 1}, null]","[{a: 1, b: null}, {a: null, b: x}]","[{a: 1, b: 2}, {a: 4, b: 3}]","[{a: 1}, {a: 2}]"]]}
+{"id":"NST-B66g","rows":[["{k: 1, j: null}","{1: a, 2: null}","{}","{a: 10, b: 25}","{x: [1]}","[{a: 10}, {b: 25}]"]]}
+{"id":"NST-B66h","rows":[["[1, 2]","{a: 1}","{a: 1}","{2: a}"]]}
+{"id":"NST-B66i","error":"invalid","message":"The LIST elements have no common type: string and list(int32); CAST one to the other's type"}
+{"id":"NST-B66j","error":"invalid","message":"The LIST elements have no common type: struct(a list(int32)) and struct(a int32); CAST one to the other's type"}
+{"id":"NST-B66k","error":"invalid","message":"Duplicate struct entry name \"A\""}
+{"id":"NST-B66l","error":"invalid","message":"Map keys can not be NULL"}
+{"id":"NST-B66m","error":"invalid","message":"Map keys must be unique"}
+{"id":"NST-B66n","error":"invalid","message":"Map keys can not be NULL"}
+{"id":"NST-B66o","rows":[[true,true,true,true,true,true,true,false]]}
+{"id":"NST-B66p","rows":[["[1]"],["[1, 2, 3]"],["[2, 1]"],["[null]"],[null]]}
+{"id":"NST-B66q","rows":[["{a: 1}","2"],["{a: 2}","1"]]}
+{"id":"NST-B66r","rows":[["[1, 2, 3]","[2, 1]"]]}
+{"id":"NST-B66s","rows":[["1"],["3"]]}
+{"id":"NST-B66t","rows":[["[10, 25]","DECIMAL(11,1)[]"],["[20, 25]","DECIMAL(11,1)[]"]]}
+{"id":"NST-B66u","rows":[["DECIMAL(11,1)[]","STRUCT(a INTEGER, \"my key\" VARCHAR)","MAP(VARCHAR, INTEGER[])","\"NULL\"[]","INTEGER[][]"]]}
+{"id":"NST-B66v","rows":[["[false]","3"],["[true]","1"],["[null]","1"]]}
+{"id":"NST-B66w","error":"invalid","message":"The LIST elements have no common type: string and int32; CAST one to the other's type"}
+{"id":"NST-B66x","error":"invalid","message":"Cannot compare list(int32) and list(string): they have no common type"}
+{"id":"NST-B66y","rows":[["[1]"],["[2]"]]}
+{"id":"NST-B66z","rows":[["[1]"],["[2]"],["[2]"],["[2]"],["[2]"]]}
+{"id":"NST-B66za","rows":[["[10]","[10]"],["[25]","[10]"],["[25]","[10]"],["[25]","[10]"],["[25]","[10]"]]}
+{"id":"NST-B66zb","rows":[["[10]"],["[25]"]]}
+{"id":"NST-B66zc","rows":[["[10]","{a: 1, b: null}"],["[25]","{a: null, b: x}"]]}
+{"id":"NST-B66zd","error":"unsupported","message":"a correlated scalar subquery supports only top-level `inner = outer` equalities in its WHERE; t is referenced elsewhere (in another clause, a join condition, a derived table or a nested subquery)"}
+{"id":"NST-B66ze","rows":[["[Eng]","2"],["[HR]","1"],["[Sales]","1"],["[null]","1"]]}
+{"id":"NST-B66zf","rows":[["[10]"],["[20]"]]}
+{"id":"NST-B66zg","rows":[["4","{a: null}"],["3","{a: 100}"],["10","{a: 29}"],["2","{a: 9}"]]}
+{"id":"NST-B66zh","rows":[[null],["[1]"]]}
+{"id":"NST-B66zi","rows":[["[2020-01-01 00:00:00.000Z, 2020-01-01 10:00:00.000Z]","[x, y'z]","[2021-02-03 00:00:00.000Z]"]]}
+{"id":"NST-B66zj","error":"invalid","message":"The LIST elements have no common type: int32 and boolean; CAST one to the other's type"}
+{"id":"NST-B66zk","rows":[["1","[10, 25]","{a: 1, b: x}","{k: [1]}"]]}
+{"id":"IDX-B69a","rows":[["1","3",null,null,"1",null,null,"2"]]}
+{"id":"IDX-B69b","rows":[["2","[1, 2]","2","{k: 1}","y",null,null,"1"]]}
+{"id":"IDX-B69c","rows":[["[2, 3]","[1, 2]","[2, 3]","[2, 3]","[1]","[]","[1, 2, 3]","[1, 2]","[1, 2, 3]","[2, 3]","[1, 2, 3]","[]"]]}
+{"id":"IDX-B69d","rows":[[null,null,"[2]","[3]","[2]","[1, 2]","1"]]}
+{"id":"IDX-B69e","rows":[["-5","-5","[]"],["-5","-4","[]"],["-5","-3","[1]"],["-5","-2","[1, 2]"],["-5","-1","[1, 2, 3]"],["-5","0","[]"],["-5","1","[1]"],["-5","2","[1, 2]"],["-5","3","[1, 2, 3]"],["-5","4","[1, 2, 3]"],["-5","5","[1, 2, 3]"],["-4","-5","[]"],["-4","-4","[]"],["-4","-3","[1]"],["-4","-2","[1, 2]"],["-4","-1","[1, 2, 3]"],["-4","0","[]"],["-4","1","[1]"],["-4","2","[1, 2]"],["-4","3","[1, 2, 3]"],["-4","4","[1, 2, 3]"],["-4","5","[1, 2, 3]"],["-3","-5","[]"],["-3","-4","[]"],["-3","-3","[1]"],["-3","-2","[1, 2]"],["-3","-1","[1, 2, 3]"],["-3","0","[]"],["-3","1","[1]"],["-3","2","[1, 2]"],["-3","3","[1, 2, 3]"],["-3","4","[1, 2, 3]"],["-3","5","[1, 2, 3]"],["-2","-5","[]"],["-2","-4","[]"],["-2","-3","[]"],["-2","-2","[2]"],["-2","-1","[2, 3]"],["-2","0","[]"],["-2","1","[]"],["-2","2","[2]"],["-2","3","[2, 3]"],["-2","4","[2, 3]"],["-2","5","[2, 3]"],["-1","-5","[]"],["-1","-4","[]"],["-1","-3","[]"],["-1","-2","[]"],["-1","-1","[3]"],["-1","0","[]"],["-1","1","[]"],["-1","2","[]"],["-1","3","[3]"],["-1","4","[3]"],["-1","5","[3]"],["0","-5","[]"],["0","-4","[]"],["0","-3","[1]"],["0","-2","[1, 2]"],["0","-1","[1, 2, 3]"],["0","0","[]"],["0","1","[1]"],["0","2","[1, 2]"],["0","3","[1, 2, 3]"],["0","4","[1, 2, 3]"],["0","5","[1, 2, 3]"],["1","-5","[]"],["1","-4","[]"],["1","-3","[1]"],["1","-2","[1, 2]"],["1","-1","[1, 2, 3]"],["1","0","[]"],["1","1","[1]"],["1","2","[1, 2]"],["1","3","[1, 2, 3]"],["1","4","[1, 2, 3]"],["1","5","[1, 2, 3]"],["2","-5","[]"],["2","-4","[]"],["2","-3","[]"],["2","-2","[2]"],["2","-1","[2, 3]"],["2","0","[]"],["2","1","[]"],["2","2","[2]"],["2","3","[2, 3]"],["2","4","[2, 3]"],["2","5","[2, 3]"],["3","-5","[]"],["3","-4","[]"],["3","-3","[]"],["3","-2","[]"],["3","-1","[3]"],["3","0","[]"],["3","1","[]"],["3","2","[]"],["3","3","[3]"],["3","4","[3]"],["3","5","[3]"],["4","-5","[]"],["4","-4","[]"],["4","-3","[]"],["4","-2","[]"],["4","-1","[]"],["4","0","[]"],["4","1","[]"],["4","2","[]"],["4","3","[]"],["4","4","[]"],["4","5","[]"],["5","-5","[]"],["5","-4","[]"],["5","-3","[]"],["5","-2","[]"],["5","-1","[]"],["5","0","[]"],["5","1","[]"],["5","2","[]"],["5","3","[]"],["5","4","[]"],["5","5","[]"]]}
+{"id":"IDX-B69f","rows":[["é","él","","","",null,"c","bc"]]}
+{"id":"IDX-B69g","error":"invalid","message":"An index is an integer, not decimal"}
+{"id":"IDX-B69h","rows":[["1","x","1","1","5","2","1.5","1","1"]]}
+{"id":"IDX-B69i","error":"invalid","message":"Could not find key \"z\" in struct"}
+{"id":"IDX-B69j","error":"invalid","message":"struct_extract with an integer key can only be used on unnamed structs, use a string key instead"}
+{"id":"IDX-B69k","rows":[["1",null,null,"1","2","[1, 2]"]]}
+{"id":"IDX-B69l","rows":[["x","y",null,"x",null]]}
+{"id":"IDX-B69m","error":"invalid","message":"A MAP key of type int32 has no type in common with the map's keys, string"}
+{"id":"IDX-B69n","rows":[["1","10","[10, 20]","1","1","5"],["2",null,"[]","2","2",null],["3",null,null,null,null,null]]}
+{"id":"IDX-B69o","rows":[["1","1"]]}
+{"id":"IDX-B69p","rows":[["1","2"]]}
+{"id":"IDX-B69q","rows":[["5"]]}
+{"id":"IDX-B69r","rows":[["{j: 3}","3","3"]]}
+{"id":"IDX-B69s","error":"invalid","message":"Ambiguous column \"s\" (qualify it, e.g. alias.s)"}
+{"id":"IDX-B69t","rows":[["0","1","9","9"],["1","2","130","100"]]}
+{"id":"IDX-B69u","error":"unsupported","message":"a correlated scalar subquery supports only top-level `inner = outer` equalities in its WHERE; a is referenced elsewhere (in another clause, a join condition, a derived table or a nested subquery)"}
+{"id":"IDX-B69v","error":"unsupported","message":"a correlated scalar subquery supports only top-level `inner = outer` equalities in its WHERE; r is referenced elsewhere (in another clause, a join condition, a derived table or a nested subquery)"}
+{"id":"IDX-B69w","rows":[["INTEGER","INTEGER[]","DECIMAL(2,1)","INTEGER[]","VARCHAR"]]}
+{"id":"IDX-B69x","error":"invalid","message":"Cannot extract field k from a value of type int32: it is not a struct or a map"}
+{"id":"TYP-B70a","rows":[["1","[1, 2]","[x]","{a: 1, b: x}","{k: 1}","[{x: [15, 20], y: {q: {z: 2024-01-01 00:00:00.000Z}}}]","[[1], []]","INTEGER[]","VARCHAR[]","STRUCT(a INTEGER, b VARCHAR)","MAP(VARCHAR, INTEGER)","STRUCT(x DECIMAL(4,1)[], y MAP(VARCHAR, STRUCT(z DATE)))[]","INTEGER[][]"],["2",null,"[]","{a: null, b: y}","{}",null,"[null]","INTEGER[]","VARCHAR[]","STRUCT(a INTEGER, b VARCHAR)","MAP(VARCHAR, INTEGER)","STRUCT(x DECIMAL(4,1)[], y MAP(VARCHAR, STRUCT(z DATE)))[]","INTEGER[][]"]]}
+{"id":"TYP-B70b","rows":[["1","[10, 23]","{a: 2, b: 1.0}","1","2","DECIMAL(5,1)"],["2","[30]","{a: 6, b: 2.0}","3","6","DECIMAL(5,1)"]]}
+{"id":"TYP-B70c","rows":[["[1.0, 2.0]","[1]","{a: 1, b: null}","{k: 10}",null,null,"MAP(INTEGER, VARCHAR)","BIGINT[][]"]]}
+{"id":"TYP-B70d","rows":[["[1, 2]","[1, 2]","[]","[null, null, 3]","[[1], [2, 3], []]","[15, 20]","[2020-01-01 00:00:00.000Z]","[]","[true, false]"]]}
+{"id":"TYP-B70e","rows":[["[a, b c, d, null, NULL,  x ]","[a,b]","[{a}]","[[a]]","[a, ]","[ab]","[ab cd]"]]}
+{"id":"TYP-B70f","rows":[["{a: 1, b: x}","{a: 1, b: null}","{a: 2}","{a: null}","{a: null}","{a: x, y}","{a: 2}","{a: [1, 2]}","[{a: 1}, {a: 2}]","{a: 1, b: null}"]]}
+{"id":"TYP-B70g","rows":[["{a: 1, b: 2}","{}","{a: [1, 2], b: null}","{k: v}","{1: x}"]]}
+{"id":"TYP-B70h","error":"invalid","message":"Type VARCHAR with value '1,2' can't be cast to the destination type INTEGER[]"}
+{"id":"TYP-B70i","error":"invalid","message":"Could not convert 'x' to int32: CAST takes only text in the strict form of the type"}
+{"id":"TYP-B70j","error":"invalid","message":"Type VARCHAR with value '[1,2' can't be cast to the destination type INTEGER[]"}
+{"id":"TYP-B70k","error":"invalid","message":"Type VARCHAR with value '{A: 2}' can't be cast to the destination type STRUCT(a INTEGER)"}
+{"id":"TYP-B70l","error":"invalid","message":"Map keys must be unique"}
+{"id":"TYP-B70m","error":"invalid","message":"Type VARCHAR with value '{NULL=1}' can't be cast to the destination type MAP(VARCHAR, INTEGER)"}
+{"id":"TYP-B70n","rows":[["[null]"]]}
+{"id":"TYP-B70o","rows":[["1","[1, 2]","{a: 3}","{d: 2024-01-02 00:00:00.000Z}"]]}
+{"id":"TYP-B70p","error":"invalid","message":"Duplicate struct entry name \"A\""}
+{"id":"TYP-B70q","rows":[["[1, 2]","{a: 1, b: x y}","{k: 1}"]]}
+{"id":"TYP-B70r","rows":[["[1]","[[x]]","[1]","VARCHAR[][]"]]}
+{"id":"TYP-B79a","rows":[["[1, 2]","[x]"]]}
+{"id":"NST-B74a","rows":[["['a:b', 'd,e', '', 'NULL', 'null', ' a', 'a ', a b, a\\b, 'it\\'s', 'x\"y', '[a]', '{a}', '(a)', 'a=b', é, NULL]","['\ta', 'a\n', a\tb, NULLx, 'it\\'s\\\\x']"]]}
+{"id":"NST-B74b","rows":[["[['2024-01-02 03:04:05.5']]","['25:00:00', 1 day, '1 day 02:00:00']","['01:02:03']","[2024-01-02]","[-1.5, 2.0]","[true]"]]}
+{"id":"NST-B74c","rows":[["{'k': 'a,b', 'a b': y, 'it\\'s': z, 'q': {'z': a b, 'w': ''}}","{'a,b'='c:d', x='', 'NULL'='NULL', 'k=v'='v=k', a b=' '}","{[1]=x}","[{'k': 'a:b'}]"]]}
+{"id":"NST-B74d","rows":[[true,"{it's: a,b, k: }","{a=b: c\\d, NULL:  }","[[2024-01-02 03:04:05.500Z]]","[1 day 02:00:00, 01:30:00]"]]}
+{"id":"NST-B74e","rows":[["[it's, a\\b, a\\b, x, q\"r, ab]","{it's: 1}","{a=b: 1}"]]}
+{"id":"IDX-B75a","rows":[["1","1","2","2","1","1"]]}
+{"id":"IDX-B76a","rows":[["1","[1, 2]","1","1","2"]]}
+{"id":"IDX-B81a","rows":[["[1, 3]","[1, 3, 5]","[1, 4]","[2, 4]","[1, 4]","[2, 4]","[2]","[1]","[[1], [3]]","[1, 2, 3]"]]}
+{"id":"IDX-B81b","rows":[["[5, 4, 3, 2, 1]","[5, 3, 1]","[]","[5, 4, 3, 2, 1]","[5]","[5, 4, 3, 2, 1]","[3, 2, 1]","[5, 4, 3]","[5, 3, 1]","[3]","[]"]]}
+{"id":"IDX-B81c","rows":[["[1, 3, 5]","[1, 3]","[1, 3]","[2, 4]","[5, 4, 3, 2, 1]","[]"],["[5, 3, 1]","[1, 3]","[1, 3]","[2, 4]","[5, 4, 3, 2, 1]","[]"],[null,"[1, 3]","[1, 3]","[2]","[3, 2, 1]","[]"],[null,null,null,null,null,"[]"]]}
+{"id":"IDX-B81d","error":"invalid","message":"Slice step cannot be zero"}
+{"id":"IDX-B81e","error":"invalid","message":"Slice with steps has not been implemented for string types"}
+{"id":"IDX-B77c","error":"invalid","message":"Could not convert 'x' to int32: CAST takes only text in the strict form of the type"}
+{"id":"IDX-B77e","error":"invalid","message":"CAST value 300 is out of range for int8"}
+{"id":"IDX-B77f","error":"invalid","message":"Could not convert 'x' to int32: CAST takes only text in the strict form of the type"}
+{"id":"IDX-B77g","error":"invalid","message":"A MAP key of type string has no type in common with the map's keys, int32"}
+{"id":"TYP-B78a","rows":[["[1, null]","{a: 1, b: null}","{1: null, 2: 3}","[[1, null], [2]]","[{a: null}]","{l: [1, null]}","[null, 1]","[null, 2020-01-02 00:00:00.000Z]","[1, null]","{a: [1, null]}","{a: {b: null, c: 1}}","[{1: null}]","[2, null]","INTEGER[]",null,"[1, 2]"]]}
+{"id":"TYP-B78b","rows":[["[1, null]","[[1, null], [2]]",null,"{a: null}",null,"[{a: null}, null]",null,"{1: null, 2: 3}","[null, {1: 2}]",null,null,"[[1], null]","[1, null]",null,"{1: [null]}","[[49], [195, 169]]"]]}
+{"id":"TYP-B78c","rows":[[null,null,null,"[null]","[null]",null,null,"{a: 1, c: null}"]]}
+{"id":"TYP-B78d","error":"invalid","message":"Map keys must be unique"}
+{"id":"TYP-B78e","error":"invalid","message":"STRUCT to STRUCT cast must have at least one matching member"}
+{"id":"TYP-B78f","rows":[[null,"{1: 2}"]]}
+{"id":"TYP-B78g","rows":[["1","[null, 30]","{n: null, a: 30}","{k: null}"],["2","[null, 9]","{n: null, a: 9}","{k: null}"],["3","[null, 100]","{n: null, a: 100}","{k: null}"],["4","[null, null]","{n: null, a: null}","{k: null}"],["10","[null, 29]","{n: null, a: 29}","{k: null}"]]}
+{"id":"TYP-B78h","rows":[["[1]","2"],["[null]","2"]]}
+{"id":"MAP-B103a","rows":[["l","s","1","1","1","n",null,"b","VARCHAR","MAP(BLOB, INTEGER)"]]}
+{"id":"MAP-B103d","rows":[["a","b"],[null,"c"]]}
+{"id":"MAP-B103e","error":"invalid","message":"Map keys must be unique"}
+{"id":"MAP-B103f","error":"invalid","message":"Map keys must be unique"}
+{"id":"MAP-B103h","error":"invalid","message":"Map keys must be unique"}
+{"id":"MAP-B103i","rows":[["b","a"]]}
+{"id":"MAP-B103j","rows":[[true,false,"2","1"]]}
+{"id":"MAP-B110a","rows":[["2","2"]]}
+{"id":"TF-01","rows":[["0"],["1"],["2"],["3"],["4"]]}
+{"id":"TF-02","rows":[["1"],["4"],["7"]]}
+{"id":"TF-03","rows":[["1"],["4"],["7"],["10"]]}
+{"id":"TF-04","rows":[["5"],["3"],["1"]]}
+{"id":"TF-05","rows":[["0"]]}
+{"id":"TF-06","rows":[["2024-01-31 00:00:00"],["2024-02-29 00:00:00"],["2024-03-29 00:00:00"],["2024-04-29 00:00:00"],["2024-05-29 00:00:00"]]}
+{"id":"TF-07","rows":[["1","0"],["3","0"],["3","1"],["3","2"]]}
+{"id":"TF-08","rows":[["0","0"],["1","1"]]}
+{"id":"TF-09","rows":[]}
+{"id":"TF-10","rows":[["1000000","999999"]]}
+{"id":"TF-11","rows":[["2"],["3"]]}
+{"id":"TF-12","error":"invalid","message":"interval cannot be 0"}
+{"id":"CSV-01","rows":[["1","ann","2.5"],["2","bob","3.5"]]}
+{"id":"CSV-02","rows":[["1","ann"],["2","bob"]]}
+{"id":"CSV-03","rows":[["1","ann"],["2","bob"]]}
+{"id":"CSV-04","rows":[["1","a,b"],["2","c"]]}
+{"id":"CSV-05","rows":[["1","a\"b"],["2","c"]]}
+{"id":"CSV-06","rows":[["1","2"],["3","4"],["5","6"]]}
+{"id":"CSV-07","rows":[["bob","y"]]}
+{"id":"CSV-08","rows":[["ann","1"],["bob","2"]]}
+{"id":"CSV-09","rows":[["1","ann","2.5"],["2","bob","3.5"],["id","name","score"]]}
+{"id":"LEN-B112a","rows":[["2","2","2","2","0","2","2","1",null,null,null,"0","BIGINT","BIGINT"]]}
+{"id":"LEN-B112b","rows":[["1","3","3","3","3"],["2","0","0","0","0"],["3",null,null,null,null],["4","2","2","2","2"]]}
+{"id":"LEN-B112c","rows":[["1","5","5","5","3",null,null,null,"BIGINT"],["2","3","3","5","3",null,null,null,"BIGINT"],["3","5","5","5","3",null,null,null,"BIGINT"],["4",null,null,"5","3",null,null,null,"BIGINT"],["10","3","3","5","3",null,null,null,"BIGINT"]]}
+{"id":"LEN-B112d","error":"unsupported","message":"array_length for lists with dimensions other than 1 not implemented"}
+{"id":"LEN-B112e","error":"unsupported","message":"array_length for lists with dimensions other than 1 not implemented"}
+{"id":"LEN-B112f","error":"unsupported","message":"array_length for lists with dimensions other than 1 not implemented"}
+{"id":"LEN-B112g","rows":[["1","2"],[null,null]]}
+{"id":"LEN-B112h","error":"invalid","message":"No function matches array_length(list, decimal)"}
+{"id":"LEN-B112i","error":"invalid","message":"No function matches length(struct)"}
+{"id":"LEN-B112j","error":"invalid","message":"No function matches length(map)"}
+{"id":"LEN-B112k","error":"invalid","message":"No function matches len(struct)"}
+{"id":"LEN-B112l","error":"invalid","message":"No function matches array_length(map)"}
+{"id":"LEN-B112m","error":"invalid","message":"No function matches array_length(string)"}
+{"id":"LEN-B112n","error":"invalid","message":"LENGTH takes 1 argument, not 2"}
+{"id":"FUN-B19a","rows":[["x","1",null,"{z: 2}","DECIMAL(2,1)"]]}
+{"id":"FUN-B19b","error":"invalid","message":"Could not find key \"z\" in struct"}
+{"id":"FUN-B19c","error":"invalid","message":"No function matches struct_extract(list(int32), int32)"}
+{"id":"FUN-B19d","error":"invalid","message":"struct_extract with an integer key can only be used on unnamed structs, use a string key instead"}
+{"id":"FUN-B19i","rows":[["[1]","[]","[]","[null]",null,"[]","INTEGER[]","[2]"]]}
+{"id":"FUN-B19j","rows":[["[a, b]","[1, 2]","[]","\"NULL\"[]",null,"[[1]]","INTEGER[][]","DECIMAL(2,1)[]"]]}
+{"id":"FUN-B19k","error":"invalid","message":"No function matches map_keys(list(int32))"}
+{"id":"FUN-B19l","error":"invalid","message":"MAP_EXTRACT takes 2 arguments, not 1"}
+{"id":"FUN-B19m","rows":[["3",null,null,"b",null,"DECIMAL(2,1)","[1, 2]"]]}
+{"id":"FUN-B19n","error":"invalid","message":"An index is an integer, not decimal"}
+{"id":"FUN-B19o","error":"invalid","message":"No function matches list_extract(struct(a int32), string)"}
+{"id":"FUN-B19s","rows":[["VARCHAR","VARCHAR","\"NULL\"","\"NULL\"[]","\"NULL\"[]","\"NULL\"[]","\"NULL\"","\"NULL\"","\"NULL\"","VARCHAR",null]]}
+{"id":"IDX-B77a","rows":[["2","[2]",null,"[]",null,"2","1","1","1","INTEGER","INTEGER[]","2","[b]"]]}
+{"id":"IDX-B77b","rows":[["1",null,"[]"],["2","Bob","[]"],["3",null,"[100]"],["4",null,"[]"],["10",null,"[]"]]}
+{"id":"IDX-B77d","error":"invalid","message":"Could not convert 'x' to int32: CAST takes only text in the strict form of the type"}
+{"id":"IDX-B77h","error":"invalid","message":"A MAP key of type string has no type in common with the map's keys, int32"}
+{"id":"MAP-B103b","rows":[["[l]","[2]","[3]","[]","[[[1]]]","[a, b]"]]}
+{"id":"MAP-B103c","rows":[["1","Alice","[30]","Alice"],["2","Bob","[9]","Bob"],["3","Carol","[100]","Carol"],["4",null,"[null]",null],["10","Eve","[29]","Eve"]]}
+{"id":"MAP-B103g","rows":[["b","[x]"]]}
+{"id":"MAP-B103k","rows":[["[{a: 2}]","1"],["[{a: 1}]","2"]]}
+{"id":"MAP-B103l","rows":[["a","[a]","x","a","a","VARCHAR"]]}
+{"id":"MAP-B111a","rows":[[true,false,null,null,false,true,true,false,"BOOLEAN"]]}
+{"id":"MAP-B111b","rows":[["1",true],["5",false],[null,null]]}
+{"id":"MAP-B111c","error":"invalid","message":"Could not convert 'x' to int32: CAST takes only text in the strict form of the type"}
+{"id":"MAP-B111d","error":"invalid","message":"No function matches map_contains(list(int32), int32)"}
+{"id":"MAP-B111e","error":"invalid","message":"MAP_CONTAINS takes 2 arguments, not 1"}
+{"id":"MAP-B111f","rows":[["[2]","[]","[]",null,"[2]","[l]","INTEGER[]"]]}
+{"id":"MAP-B111g","error":"invalid","message":"No function matches element_at(list(int32), int32)"}
+{"id":"FUN-B19e","rows":[["{k: 1, v: x}","{a: null}","STRUCT(k INTEGER, v VARCHAR)","STRUCT(a \"NULL\")","{a: [1, 2], b: {c: 15}}","1"]]}
+{"id":"FUN-B19f","error":"invalid","message":"SQL Parse Error: Need named argument for struct pack, e.g. STRUCT_PACK(a := b)"}
+{"id":"FUN-B19g","error":"invalid","message":"Duplicate struct entry name \"A\""}
+{"id":"FUN-B19h","error":"invalid","message":"SQL Parse Error: Can't pack nothing into a struct"}
+{"id":"FUN-B19p","rows":[["[10, 25, null]","[]","\"NULL\"[]","[[10], [25]]","DECIMAL(11,1)[]","1","[x, null]"]]}
+{"id":"FUN-B19q","rows":[["1","30","Alice","[1]","[Alice]","[30]"],["2","9","Bob","[2]","[Bob]","[9]"],["3","100","Carol","[3]","[Carol]","[100]"],["10","29","Eve","[10]","[Eve]","[29]"]]}
+{"id":"MAP-B111h","rows":[["{1: a, 2: b}","{}","{}",null,null,"{1: null, 2: 3}","2","{a: 1, A: 2}","4",true,"MAP(INTEGER, VARCHAR)","MAP(INTEGER, DECIMAL(11,1))","MAP(\"NULL\", \"NULL\")","MAP(\"NULL\", VARCHAR)","MAP(\"NULL\", VARCHAR)"]]}
+{"id":"MAP-B111i","rows":[["1","{1: a, 2: b}"],["2",null],["3",null]]}
+{"id":"MAP-B111j","error":"invalid","message":"The map key list does not align with the map value list"}
+{"id":"MAP-B111k","error":"invalid","message":"The map key list does not align with the map value list"}
+{"id":"MAP-B111l","error":"invalid","message":"Map keys must be unique"}
+{"id":"MAP-B111m","error":"invalid","message":"Map keys must be unique"}
+{"id":"MAP-B111n","error":"invalid","message":"Map keys can not be NULL"}
+{"id":"MAP-B111o","error":"invalid","message":"No function matches map(list(int32))"}
+{"id":"MAP-B111p","error":"invalid","message":"No function matches map(int32, int32)"}
+{"id":"MAP-B111q","error":"invalid","message":"No function matches map(struct(a int32), list(int32))"}
+{"id":"MAP-B111r","rows":[["{1: a, 2: b}","{1: a}","{1: a, 2: null}","{}","a",null,"MAP(INTEGER, VARCHAR)","MAP(\"NULL\", \"NULL\")","MAP(BIGINT, VARCHAR)"]]}
+{"id":"MAP-B111s","rows":[["1","{1: 2}"],["2",null]]}
+{"id":"MAP-B111t","error":"invalid","message":"Map keys must be unique"}
+{"id":"MAP-B111u","error":"invalid","message":"Map keys must be unique"}
+{"id":"MAP-B111v","error":"invalid","message":"Map keys can not be NULL"}
+{"id":"MAP-B111w","error":"invalid","message":"Map keys can not be NULL"}
+{"id":"MAP-B111x","error":"invalid","message":"No function matches map_from_entries(list(struct(a int32, b string, c int32)))"}
+{"id":"MAP-B111y","error":"invalid","message":"No function matches map_from_entries(list(struct(k int32)))"}
+{"id":"MAP-B111z","error":"invalid","message":"No function matches map_from_entries(list(int32))"}
+{"id":"MAP-B111za","error":"invalid","message":"No function matches map_from_entries(struct(k int32, v int32))"}
+{"id":"MAP-B111zb","error":"invalid","message":"A row value is supported only on the left of IN and in its list"}
+{"id":"LST-B94a","rows":[["[30, 9, 100, null, 29]","[Alice, Bob, Carol, null, Eve]","[70000.0, 80000.0, 600.5, null, 65000.0]","INTEGER[]","VARCHAR[]","[null, null, null, null, null]","\"NULL\"[]"]]}
+{"id":"LST-B94b","rows":[[null,"[4]","[null]","[null]"],["Eng","[1, 2]","[Bob, Alice]","[30, 9]"],["HR","[10]","[Eve]","[29]"],["Sales","[3]","[Carol]","[100]"]]}
+{"id":"LST-B94c","rows":[[null,null,"0"]]}
+{"id":"LST-B94d","rows":[["[9, 29, 30, 100, null]","[100, 30, 29, 9, null]","[null, 9, 29, 30, 100]","[100, 30, 29, 9, null]","[Bob, Alice, Eve, Carol, null]","[4, 3, 10, 1, 2]"]]}
+{"id":"LST-B94e","rows":[["[Eng]","[z, y, x, null]","[null, 1, 3, 99]"]]}
+{"id":"LST-B94f","rows":[[null,null,"[null]","[null]"],["Eng","[1]","[Bob, Alice]","[Eng]"],["HR","[10]",null,"[HR]"],["Sales","[3]","[Carol]","[Sales]"]]}
+{"id":"LST-B94g","rows":[[null,null,"[100, 101, 102, 103, 104]","[null, 2.0, 1.0, 7.0, 5.0]"],[null,null,"[102]","[1.0]"],[null,null,"[103]","[2.0]"],[null,"x","[100, 103]","[2.0, 5.0]"],[null,"y","[101]","[7.0]"],[null,"z","[104]","[null]"],["1",null,"[100, 101]","[7.0, 5.0]"],["3",null,"[102]","[1.0]"],["99",null,"[104]","[null]"]]}
+{"id":"LST-B94h","rows":[["Eng","[1, 2]"],[null,"[1, 2, 3, 4, 10]"],["Sales","[3]"],[null,"[4]"],["HR","[10]"]]}
+{"id":"LST-B94l","rows":[["[[1, 30], [2, 9], [3, 100], [4, null], [10, 29]]","[{n: Alice, d: Eng}, {n: Bob, d: Eng}, {n: Carol, d: Sales}, {n: null, d: null}, {n: Eve, d: HR}]","[[{k: 1}], [{k: 2}], [{k: 3}], [{k: 4}], [{k: 10}]]","INTEGER[][]","STRUCT(n VARCHAR, d VARCHAR)[]","STRUCT(k INTEGER)[][]"]]}
+{"id":"LST-B94m","rows":[["0","[[2, 4], [4, 8], [10, 20]]","[{a: Bob}, {a: null}, {a: Eve}]","INTEGER[][]"],["1","[[1, 2], [3, 6]]","[{a: Alice}, {a: Carol}]","INTEGER[][]"]]}
+{"id":"LST-B94n","rows":[["[7000000, 8000000, 60050, null, 6500000]","[2024-01-02 00:00:00.000Z, 2024-01-03 00:00:00.000Z, 2024-01-04 00:00:00.000Z, 2024-01-05 00:00:00.000Z, 2024-01-11 00:00:00.000Z]","[true, false, true, null, true]","[ALICE, BOB, CAROL, null, EVE]","DECIMAL(10,2)[]"]]}
+{"id":"LST-B94o","rows":[[null,"[null]","0","4"],["Eng","[30, 9]","2","3"],["HR","[29]","1","10"],["Sales","[100]","1","3"]]}
+{"id":"LST-B94p","rows":[["1","[5.0, 7.0]","5","DOUBLE[]"],["2","[null]",null,"DOUBLE[]"],["3","[1.0]","1","DOUBLE[]"],["4","[null]",null,"DOUBLE[]"],["10","[null]",null,"DOUBLE[]"]]}
+{"id":"LST-B94q","rows":[[null,"[null]","[null]"],["Eng","[30]","[30]"]]}
+{"id":"REV-FRT023","rows":[["VARCHAR","INTEGER[]"]]}
+{"id":"LST-B94i","rows":[[null,"[2.0]"],["1","[5.0, 7.0]"],["3","[1.0]"],["99","[null]"]]}
+{"id":"LST-B94j","rows":[["1","[30, 9]","[1]","[Alice]","[30, 9, 100]","[1, 2, 3, 4, 10]"],["2","[30, 9]","[1, 2]","[Alice, Bob]","[9, 100, null]","[1, 2, 3, 4, 10]"],["3","[100]","[1, 2, 3]","[Bob, Carol]","[100, null, 29]","[1, 2, 3, 4, 10]"],["4","[null]","[1, 2, 3, 4]","[Carol, null]","[null, 29]","[1, 2, 3, 4, 10]"],["10","[29]","[1, 2, 3, 4, 10]","[null, Eve]","[29]","[1, 2, 3, 4, 10]"]]}
+{"id":"LST-B94k","rows":[["100","1","[100]","[null, 1, 1]"],["101","1","[101]","[null, 1, 1]"],["102","3","[102]","[null, 1, 1, 3]"],["103",null,"[100, 103]","[null]"],["104","99","[104]","[null, 1, 1, 3, 99]"]]}
+{"id":"R-63w","rows":[["1"],["2"],[null]]}
+{"id":"R-63x","rows":[["0","0"]]}
+{"id":"R-63y","rows":[["[1, 2]"],["[3]"]]}
+{"id":"R-63z","error":"invalid","message":"unnest requires a single list as input"}
+{"id":"R-63aa","rows":[["a"],["b"]]}
+{"id":"R-63ad","rows":[["0","30"],["1","10"],["1","20"]]}
+{"id":"R-63af","rows":[["0","30"],["1","10"],["1","20"]]}
+{"id":"R-63ag","rows":[["0","30"],["1","20"]]}
+{"id":"R-63ah","rows":[["1","10","1"],["1","20","1"]]}
+{"id":"R-63ai","rows":[["0","[30]","30"],["1","[10, 20]","10"],["1","[10, 20]","20"]]}
+{"id":"R-63ak","rows":[["10","1"],["20","1"]]}
+{"id":"R-63al","rows":[["1","1"],["2","2"],[null,"3"]]}
+{"id":"R-63am","rows":[["1","10","1"],["1","20","1"],["2","30","2"]]}
+{"id":"R-63an","rows":[["10"],["20"]]}
+{"id":"R-63ao","rows":[["30"],["20"]]}
+{"id":"R-63ap","rows":[["1","1"],["2","2"]]}
+{"id":"R-63aq","error":"invalid","message":"UNNEST not supported here"}
+{"id":"R-68a","rows":[["1","Alice",null],["2","Bob",null],["3","Carol",null],["4",null,null],["10","Eve",null]]}
+{"id":"R-68b","rows":[["1","Alice"],["2","Bob"],["3","Carol"],["4",null],["10","Eve"]]}
+{"id":"R-68c","rows":[["1","30"],["2","9"],["3","100"],["4",null],["10","29"]]}
+{"id":"R-68d","rows":[["1","Alice","30"],["2","Bob","9"],["3","Carol","100"],["4",null,null],["10","Eve","29"]]}
+{"id":"R-68e","rows":[["1","Alice"],["2","Bob"],["3","Carol"],["4",null],["10","Eve"]]}
+{"id":"R-68f","rows":[["1","0.5"],["2","1"],["3","1.5"],["4","2"],["10","5"]]}
+{"id":"R-68g","error":"invalid","message":"ALTER TABLE d: id is its last column; a table keeps at least one"}
+{"id":"R-68h","error":"unsupported","message":"ALTER TABLE d: an engine table has no TBLPROPERTIES; they are a Delta and Iceberg table's"}
+{"id":"R-68i","error":"unsupported","message":"ALTER TABLE d: an engine table has no TBLPROPERTIES; they are a Delta and Iceberg table's"}
+{"id":"R-68k","error":"invalid","message":"dv is a view: ALTER TABLE changes a table"}
+{"id":"R-68l","error":"unsupported","message":"ALTER TABLE ADD COLUMN n DEFAULT: an added column takes no DEFAULT (it is nullable, and NULL in every row the table holds)"}
+{"id":"R-68m","error":"invalid","message":"ALTER TABLE d: it has a column name; name names it too"}
+{"id":"R-68n","error":"invalid","message":"ALTER TABLE d: it has no column absent"}

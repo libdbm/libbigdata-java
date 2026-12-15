@@ -335,9 +335,15 @@ public final class Columns {
 
     /**
      * Fails for a UTF8 annotation on a type the format does not allow it on (a number or a boolean): the message
-     * {@link #text} gives, which both read paths give.
+     * {@link #text} gives, which both read paths give. Fails for TIME(MILLIS), by its converted or logical type, on
+     * any type but INT32, the one the format annotates with it.
      */
     void annotated() {
+        final var millis = element.converted() == ConvertedType.TIME_MILLIS
+                || element.logical() instanceof TimeType time && time.unit() == TimeUnit.MILLIS;
+        if (millis && element.type() != ParquetType.INT32) {
+            throw Malformed.corrupt("Parquet column \"" + name + "\": a TIME(MILLIS) annotation on " + element.type());
+        }
         if (Converter.type(element) == DataType.STRING && element.type() != ParquetType.BYTE_ARRAY
                 && element.type() != ParquetType.FIXED_LEN_BYTE_ARRAY) {
             throw Malformed.corrupt("Parquet column \"" + name + "\": a UTF8 annotation on " + element.type());
@@ -354,7 +360,7 @@ public final class Columns {
     }
 
     Decoder decoder(final boolean tolerant) {
-        return new Decoder(element.type(), element, definition, repetition, tolerant);
+        return new Decoder(element.type(), element, definition, repetition, tolerant, options.page());
     }
 
     // ---- the boxed path
@@ -1232,7 +1238,8 @@ public final class Columns {
             var at = stream.position();
             for (var i = 0; i < count; i++) {
                 final var size = sizes[i];
-                if (size < 0 || at + size > end) {
+                // As size > length - position: a size near 2^63 wraps at + size negative.
+                if (size < 0 || size > end - at) {
                     throw Fallback.INSTANCE;
                 }
                 range(data, i, at, (int) size);

@@ -895,6 +895,14 @@ public final class Reader {
     }
 
     /**
+     * Whether the leaf {@code info} lies under a list or map, whose statistics count its elements, not rows.
+     */
+    private boolean repeated(final Groups.Info info) {
+        final var levels = layout.levels().get(info.index());
+        return levels != null && levels.repetition() > 0;
+    }
+
+    /**
      * Whether {@code group}'s statistics prove no row matches the filter, as {@link #skip} judges it.
      */
     private boolean judge(final RowGroup group) {
@@ -911,6 +919,11 @@ public final class Reader {
                 continue;
             }
             final var info = columns.get(index);
+            // A leaf under a list or map counts its elements, not rows, in null_count and bounds: no statistics.
+            if (repeated(info)) {
+                bounds.put(name, new ColumnBounds(null, null, null, null, group.rows(), false));
+                continue;
+            }
             final var type = types == null ? Converter.type(info.element())
                     : types.getOrDefault(name, Converter.type(info.element()));
             // An unsigned column's statistics are reinterpreted by its own element, never one sharing its name.
@@ -1047,7 +1060,7 @@ public final class Reader {
         }
         final var info = columns.get(index);
         final var chunk = info.chunk();
-        if (chunk.columnIndexOffset() == null || chunk.columnIndexLength() == null) {
+        if (repeated(info) || chunk.columnIndexOffset() == null || chunk.columnIndexLength() == null) {
             return Ranges.all(rows);
         }
         final var places = offsets.containsKey(index) ? offsets.get(index) : offsets(info, rows);
@@ -1103,11 +1116,15 @@ public final class Reader {
         final var dictionary = metadata.dictionaryOffset();
         final var start = dictionary != null && dictionary > 0 ? Math.min(dictionary, metadata.dataOffset())
                 : metadata.dataOffset();
+        // Each bound is checked as n > length - position, never position + n > length, which a value near 2^63 wraps.
+        if (metadata.compressed() < 0 || start > Long.MAX_VALUE - metadata.compressed()) {
+            throw Malformed.corrupt("The Parquet offset index of " + info.name() + " is damaged");
+        }
         final var end = start + metadata.compressed();
         var last = -1L;
         for (final var page : index.pages()) {
             final var first = last < 0 ? page.first() == 0 : page.first() > last && page.first() < rows;
-            if (!first || page.offset() < start || page.size() <= 0 || page.offset() + page.size() > end) {
+            if (!first || page.offset() < start || page.size() <= 0 || page.size() > end - page.offset()) {
                 throw Malformed.corrupt("The Parquet offset index of " + info.name() + " is damaged");
             }
             last = page.first();

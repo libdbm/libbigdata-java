@@ -13,6 +13,7 @@ import com.libdbm.bigdata.sql.internal.Batch;
 import com.libdbm.bigdata.sql.internal.BinaryOperator;
 import com.libdbm.bigdata.sql.internal.Deadline;
 import com.libdbm.bigdata.sql.internal.Kernels;
+import com.libdbm.bigdata.sql.internal.logical.LogicalPlan;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -26,6 +27,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
@@ -44,19 +46,28 @@ public final class Functions {
      * The internal aggregate of a group's only value, a second row INVALID: a correlated scalar subquery's, grouped by
      * its correlation key.
      */
-    public static final String SINGLE = "__SINGLE";
+    public static final String SINGLE = LogicalPlan.MARK + "SINGLE";
 
     /**
      * The internal aggregate of a row's grouping set: its number among the sets under grouping sets, which the
      * aggregate gives, and 0 for the one set of a plain GROUP BY.
      */
-    public static final String GROUPING_SET = "__GROUPING_SET";
+    public static final String GROUPING_SET = LogicalPlan.MARK + "GROUPING_SET";
+
+    /**
+     * The integer types, which ARRAY_LENGTH takes as a dimension.
+     */
+    private static final Set<DataType> INTEGERS = Set.of(DataType.INT8, DataType.INT16, DataType.INT32,
+            DataType.INT64);
 
     private static final List<Builtin> SCALARS = List.of(
             // LENGTH, UPPER, LOWER and || over string columns run on their bytes (Texts).
-            new Builtin("LENGTH", List.of("CHAR_LENGTH"), 1, 1, fixed(DataType.INT64),
-                    Texts.vector(Texts::lengths, rows((call, values) -> values.getFirst() == null ? null
-                            : text(call, values, 0).codePoints().count()))),
+            // Of a LIST, the count of its elements, as DuckDB 1.5.5 counts them.
+            new Builtin("LENGTH", List.of("CHAR_LENGTH", "LEN"), 1, 1, Functions::length,
+                    (call, batch) -> call.arguments().getFirst().type() == DataType.LIST ? counted(call, batch)
+                            : Texts.vector(Texts::lengths, rows((row, values) -> values.getFirst() == null ? null
+                                    : text(row, values, 0).codePoints().count())).evaluate(call, batch)),
+            new Builtin("ARRAY_LENGTH", List.of(), 1, 2, Functions::dimensioned, Functions::counted),
             new Builtin("UPPER", List.of(), 1, 1, fixed(DataType.STRING),
                     Texts.vector((columns, rows) -> Texts.cased(columns, rows, true), rows(
                             (call, values) -> values.getFirst() == null ? null : cased(text(call, values, 0), true)))),
@@ -141,13 +152,14 @@ public final class Functions {
             new Builtin("FORMAT", List.of(), 1, Builtin.MANY, fixed(DataType.STRING), checked(Formats::format)),
             new Builtin("PRINTF", List.of(), 1, Builtin.MANY, fixed(DataType.STRING), checked(Formats::printf)),
             new Builtin("STRING_SPLIT", List.of(), 2, 2, texts(DataType.LIST), rows(Strings::parts)),
-            // The pattern functions, over the regular-expression engine and wildcards; the
-            // parser reads SIMILAR TO as REGEXP_FULL_MATCH, LIKE ... ESCAPE as LIKE_ESCAPE and GLOB as GLOB.
+            // The pattern functions, over the regular-expression engine and wildcards; the parser reads SIMILAR TO
+            // as REGEXP_FULL_MATCH, LIKE ... ESCAPE as LIKE_ESCAPE, ILIKE ... ESCAPE as ILIKE_ESCAPE and GLOB as GLOB.
             new Builtin("REGEXP_MATCHES", List.of(), 2, 3, texts(DataType.BOOLEAN), checked(Patterns::matches)),
             new Builtin("REGEXP_FULL_MATCH", List.of(), 2, 3, texts(DataType.BOOLEAN), checked(Patterns::matches)),
             new Builtin("REGEXP_REPLACE", List.of(), 3, 4, texts(DataType.STRING), checked(Patterns::substitute)),
             new Builtin("REGEXP_EXTRACT", List.of(), 2, 4, texts(DataType.STRING, 2), checked(Patterns::captured)),
             new Builtin("LIKE_ESCAPE", List.of(), 3, 3, texts(DataType.BOOLEAN), checked(Patterns::escaped)),
+            new Builtin("ILIKE_ESCAPE", List.of(), 3, 3, texts(DataType.BOOLEAN), checked(Patterns::escaped)),
             new Builtin("GLOB", List.of(), 2, 2, texts(DataType.BOOLEAN), rows(Patterns::globbed)),
             new Builtin("TYPEOF", List.of(), 1, 1, (name, arguments) -> Result.ok(Builtin.Signature.of(
                     DataType.STRING)), Functions::typeof),
@@ -180,6 +192,9 @@ public final class Functions {
             new Builtin("STRING_AGG", List.of(), 1, 2, fixed(DataType.STRING), Functions::grouped),
             new Builtin("GROUP_CONCAT", List.of(), 1, 2, fixed(DataType.STRING), Functions::grouped),
             new Builtin("LISTAGG", List.of(), 1, 2, fixed(DataType.STRING), Functions::grouped),
+            // A LIST of the values, NULLs kept.
+            new Builtin("LIST", List.of(), 1, 1, Functions::listed, Functions::grouped),
+            new Builtin("ARRAY_AGG", List.of(), 1, 1, Functions::listed, Functions::grouped),
             new Builtin("FIRST", List.of(), 1, 1, Functions::extreme, Functions::grouped),
             new Builtin("ANY_VALUE", List.of(), 1, 1, Functions::extreme, Functions::grouped),
             new Builtin("ARG_MIN", List.of(), 2, 2, Functions::extreme, Functions::grouped),
@@ -199,15 +214,20 @@ public final class Functions {
                     DataType.INT64)), Functions::grouped));
 
     /**
-     * The scalar functions and aggregates, then the date and time functions of {@link Times}.
+     * The scalar functions and aggregates, then the date and time functions of {@link Times}, then the nested literals
+     * of {@link Composites}.
      */
-    private static final List<Builtin> TABLE = Stream.concat(SCALARS.stream(), Times.TABLE.stream()).toList();
+    private static final List<Builtin> TABLE = Stream
+            .of(SCALARS, Times.TABLE, Composites.TABLE, Indexes.TABLE, Maps.TABLE)
+            .flatMap(List::stream)
+            .toList();
 
     // The aggregates; any other name is a scalar function or unknown.
     private static final Set<String> AGGREGATES = Set.of("COUNT", "SUM", "AVG", "MIN", "MAX", "STDDEV",
             "STDDEV_SAMP", "STDDEV_POP", "VARIANCE", "VAR_SAMP", "VAR_POP", "MEDIAN", "QUANTILE_CONT", "QUANTILE_DISC",
-            "QUANTILE", "MODE", "STRING_AGG", "GROUP_CONCAT", "LISTAGG", "FIRST", "ANY_VALUE", "ARG_MIN", "ARG_MAX",
-            "BOOL_AND", "BOOL_OR", "COUNT_IF", "PRODUCT", "APPROX_COUNT_DISTINCT", Functions.SINGLE,
+            "QUANTILE", "MODE", "STRING_AGG", "GROUP_CONCAT", "LISTAGG", "LIST", "ARRAY_AGG", "FIRST", "ANY_VALUE",
+            "ARG_MIN",
+            "ARG_MAX", "BOOL_AND", "BOOL_OR", "COUNT_IF", "PRODUCT", "APPROX_COUNT_DISTINCT", Functions.SINGLE,
             Functions.GROUPING_SET);
 
     private static final Map<String, Builtin> NAMES = names();
@@ -288,8 +308,7 @@ public final class Functions {
      */
     private static Result<Builtin.Signature, ErrorDetails> extreme(final String name,
             final List<PhysicalExpression> arguments) {
-        final var argument = arguments.getFirst();
-        return Result.ok(new Builtin.Signature(argument.type(), argument.precision(), argument.scale()));
+        return Result.ok(Builtin.Signature.of(arguments.getFirst()));
     }
 
     /**
@@ -392,6 +411,93 @@ public final class Functions {
             }
             return Result.ok(Builtin.Signature.of(type));
         };
+    }
+
+    /**
+     * LENGTH's type: BIGINT, of a LIST its elements' count; a STRUCT or a MAP is no argument
+     * ({@code No function matches length(struct)}), as in DuckDB 1.5.5.
+     */
+    private static Result<Builtin.Signature, ErrorDetails> length(final String name,
+            final List<PhysicalExpression> arguments) {
+        final var type = arguments.getFirst().type();
+        if (type == DataType.STRUCT || type == DataType.MAP) {
+            return unmatched(name, arguments, false);
+        }
+        return type == DataType.LIST ? Result.ok(Builtin.Signature.of(DataType.INT64))
+                : fixed(DataType.INT64).type(name, arguments);
+    }
+
+    /**
+     * ARRAY_LENGTH's type: BIGINT of a LIST and, when given, an integer dimension; any other argument is no match.
+     */
+    private static Result<Builtin.Signature, ErrorDetails> dimensioned(final String name,
+            final List<PhysicalExpression> arguments) {
+        final var list = arguments.getFirst().type();
+        final var dimension = arguments.size() < 2 ? DataType.NULL : arguments.get(1).type();
+        if (list != DataType.LIST && list != DataType.NULL || !INTEGERS.contains(dimension)
+                && dimension != DataType.NULL) {
+            return unmatched(name, arguments, false);
+        }
+        return Result.ok(Builtin.Signature.of(DataType.INT64));
+    }
+
+    /**
+     * The count of each row's LIST elements, NULL of a NULL list or dimension; a dimension other than 1 is
+     * UNSUPPORTED, as DuckDB 1.5.5 has it.
+     */
+    private static Result<Column, ErrorDetails> counted(final PhysicalFunctionExpression call, final Batch batch) {
+        return rows((row, values) -> {
+            if (values.size() > 1 && values.get(1) != null && ((Number) values.get(1)).longValue() != 1) {
+                throw Malformed.unsupported("array_length for lists with dimensions other than 1 not implemented");
+            }
+            return values.getFirst() == null || values.size() > 1 && values.get(1) == null ? null
+                    : (long) ((List<?>) values.getFirst()).size();
+        }).evaluate(call, batch);
+    }
+
+    /**
+     * {@code No function matches name(types)}, INVALID, naming the arguments' types as Dart does: each type's label
+     * ({@code struct}), or with a nested type's parts ({@code list(int32)}, {@code struct(k int32)}) when
+     * {@code shaped}.
+     *
+     * @param name      the call's name
+     * @param arguments its arguments
+     * @param shaped    whether a nested type is written with its parts
+     * @param <T>       the result's type
+     * @return the Err
+     */
+    static <T> Result<T, ErrorDetails> unmatched(final String name, final List<PhysicalExpression> arguments,
+            final boolean shaped) {
+        return Result.fail(Kind.INVALID, "No function matches " + name.toLowerCase(Locale.ROOT) + "("
+                + arguments.stream().map(argument -> shaped ? described(Field.of("", argument.type(), true)
+                        .withChildren(argument.children())) : argument.type().label())
+                        .collect(Collectors.joining(", "))
+                + ")");
+    }
+
+    /**
+     * {@code field}'s type as {@link #unmatched} writes it: its label, with a nested type's parts.
+     */
+    private static String described(final Field field) {
+        return switch (field.type()) {
+            case LIST -> field.children().isEmpty() ? "list" : "list(" + described(field.children().getFirst())
+                    + ")";
+            case STRUCT -> field.children().isEmpty() ? "struct" : "struct(" + field.children().stream()
+                    .map(child -> child.name() + " " + described(child)).collect(Collectors.joining(", ")) + ")";
+            case MAP -> field.children().isEmpty() || field.children().getFirst().children().size() < 2 ? "map"
+                    : "map(" + described(field.children().getFirst().children().get(0)) + ", " + described(
+                            field.children().getFirst().children().get(1)) + ")";
+            default -> field.type().label();
+        };
+    }
+
+    /**
+     * LIST's and ARRAY_AGG's type: a LIST of the argument, {@code T[]}.
+     */
+    private static Result<Builtin.Signature, ErrorDetails> listed(final String name,
+            final List<PhysicalExpression> arguments) {
+        return Result.ok(new Builtin.Signature(DataType.LIST, null, null, List.of(Shapes.field("element", arguments
+                .getFirst()).withNullable(true))));
     }
 
     /**
@@ -580,7 +686,7 @@ public final class Functions {
      * @param field the field
      * @return the name, such as {@code INTEGER}, {@code DECIMAL(5,2)} or {@code VARCHAR[]}
      */
-    static String sql(final Field field) {
+    public static String sql(final Field field) {
         return switch (field.type()) {
             case INT8 -> "TINYINT";
             case INT16 -> "SMALLINT";
@@ -591,8 +697,16 @@ public final class Functions {
             case DECIMAL -> "DECIMAL(" + (field.precision() == null ? 38 : field.precision()) + ","
                     + (field.scale() == null ? 0 : field.scale()) + ")";
             case STRING -> "VARCHAR";
+            case BINARY -> "BLOB";
             case NULL -> "\"NULL\"";
             case LIST -> field.children().isEmpty() ? "LIST" : sql(field.children().getFirst()) + "[]";
+            case STRUCT -> field.children().isEmpty() ? "STRUCT" : field.children().stream().map(child -> (child
+                    .name().matches("[A-Za-z_][A-Za-z0-9_]*") ? child.name()
+                            : "\"" + child.name().replace("\"", "\"\"") + "\"")
+                    + " " + sql(child))
+                    .collect(Collectors.joining(", ", "STRUCT(", ")"));
+            case MAP -> field.children().isEmpty() ? "MAP" : "MAP(" + sql(field.children().getFirst().children()
+                    .getFirst()) + ", " + sql(field.children().getFirst().children().get(1)) + ")";
             default -> field.type().label().toUpperCase(Locale.ROOT);
         };
     }
@@ -680,9 +794,9 @@ public final class Functions {
     }
 
     /**
-     * ROUND of a decimal is an exact decimal: at scale 0 with no digit count, at the digit count when it is an
-     * integer literal (none below zero, none past the argument's scale), and at the argument's scale otherwise.
-     * Any other number rounds to a float64.
+     * ROUND of a decimal is an exact decimal at the argument's precision: at scale 0 with no digit count, at the digit
+     * count when it is an integer literal (none below zero, none past the argument's scale), and at the argument's
+     * scale otherwise. Any other number keeps its type, as {@link #kind} gives it.
      */
     private static Result<Builtin.Signature, ErrorDetails> rounding(final String name,
             final List<PhysicalExpression> arguments) {
@@ -691,23 +805,58 @@ public final class Functions {
         }
         final var first = arguments.getFirst();
         if (first.type() != DataType.DECIMAL) {
-            return Result.ok(Builtin.Signature.of(DataType.FLOAT64));
+            return Result.ok(Builtin.Signature.of(kind(first)));
         }
         if (arguments.size() < 2) {
-            return Result.ok(new Builtin.Signature(DataType.DECIMAL, 38, 0));
+            return Result.ok(kept(first, 0));
         }
         final var from = scale(first);
         if (arguments.get(1) instanceof PhysicalLiteralExpression(Number digits, DataType type, var _, var _)
                 && type.integer()) {
-            return Result.ok(new Builtin.Signature(DataType.DECIMAL, 38,
-                    Math.clamp(digits.longValue(), 0, from)));
+            return Result.ok(kept(first, Math.clamp(digits.longValue(), 0, from)));
         }
-        return Result.ok(new Builtin.Signature(DataType.DECIMAL, 38, from));
+        return Result.ok(kept(first, from));
+    }
+
+    /**
+     * The type of ROUND or ABS of a number that is not a decimal: an integer's or a float32's own, a float64 of any
+     * other, and a BIGINT of NULL, as DuckDB resolves such a call of NULL.
+     */
+    private static DataType kind(final PhysicalExpression argument) {
+        final var type = argument.type();
+        if (type == DataType.NULL) {
+            return DataType.INT64;
+        }
+        return type.integer() || type == DataType.FLOAT32 ? type : DataType.FLOAT64;
+    }
+
+    /**
+     * {@code value}, the integer result of {@code name} of {@code operand}, or INVALID when it is past the signed range
+     * of {@code type}.
+     */
+    private static Result<Object, ErrorDetails> fits(final String name, final BigInteger value, final long operand,
+            final DataType type) {
+        final var bits = type.size() * 8;
+        if (value.bitLength() >= bits) {
+            return Result.fail(Kind.INVALID, "integer overflow in \"" + name + "\" of " + operand + ": the result "
+                    + "exceeds the signed " + bits + "-bit range (cast the operand to a wider/decimal type)");
+        }
+        return Result.ok(value.longValue());
+    }
+
+    /**
+     * A decimal at {@code scale} and the precision of the decimal {@code argument}, as DuckDB keeps it for ROUND,
+     * FLOOR, CEIL, TRUNC and ABS, whose results never need more digits than their argument.
+     */
+    private static Builtin.Signature kept(final PhysicalExpression argument, final int scale) {
+        return new Builtin.Signature(DataType.DECIMAL, argument.precision() == null ? 38 : argument.precision(),
+                scale);
     }
 
     /**
      * ROUND to an integer, or to a number of fractional digits. A decimal rounds exactly, half away from zero, as
-     * DuckDB and PostgreSQL do, to an unscaled value at the call's scale. A float rounding to 15 or more digits gains
+     * DuckDB and PostgreSQL do, to an unscaled value at the call's scale. An integer rounds so too, to tens or more
+     * for a negative digit count, and a result past its type overflows. A float rounding to 15 or more digits gains
      * no float64 precision, so it returns the value, as it does when scaling overflows. A NULL argument gives NULL, as
      * in standard SQL.
      */
@@ -725,6 +874,13 @@ public final class Functions {
             return Result.ok(exact.setScale(places, RoundingMode.HALF_UP)
                     .setScale(call.scale(), RoundingMode.UNNECESSARY).unscaledValue());
         }
+        if (call.type().integer()) {
+            final var whole = number(call, values, 0).longValue();
+            return fits("ROUND", digits == null || digits >= 0 ? BigInteger.valueOf(whole)
+                    : BigDecimal.valueOf(whole).setScale((int) Math.max(digits, -20), RoundingMode.HALF_UP)
+                            .toBigInteger(),
+                    whole, call.type());
+        }
         final var value = number(call, values, 0).doubleValue();
         if (digits == null) {
             return Result.ok(Kernels.round(value));
@@ -741,12 +897,12 @@ public final class Functions {
     }
 
     /**
-     * FLOOR, CEIL and CEILING: a decimal at scale 0 of a decimal, else a float64.
+     * FLOOR, CEIL and CEILING: a decimal at scale 0 and the argument's precision of a decimal, else a float64.
      */
     private static Result<Builtin.Signature, ErrorDetails> whole(final String name,
             final List<PhysicalExpression> arguments) {
         return number(name, arguments, 0).map(valid -> arguments.getFirst().type() == DataType.DECIMAL
-                ? new Builtin.Signature(DataType.DECIMAL, 38, 0) : Builtin.Signature.of(DataType.FLOAT64));
+                ? kept(arguments.getFirst(), 0) : Builtin.Signature.of(DataType.FLOAT64));
     }
 
     /**
@@ -802,15 +958,14 @@ public final class Functions {
     }
 
     /**
-     * ABS: an exact decimal of a decimal, at precision 38 and the argument's scale, an INT64 of any integer, and a
-     * double of any other.
+     * ABS: an exact decimal of a decimal, at the argument's precision and scale, else the argument's type, as
+     * {@link #kind} gives it.
      */
     private static Result<Builtin.Signature, ErrorDetails> abs(final String name,
             final List<PhysicalExpression> arguments) {
         final var first = arguments.getFirst();
         return number(name, arguments, 0).map(valid -> first.type() == DataType.DECIMAL
-                ? new Builtin.Signature(DataType.DECIMAL, 38, scale(first))
-                : Builtin.Signature.of(first.type().integer() ? DataType.INT64 : DataType.FLOAT64));
+                ? kept(first, scale(first)) : Builtin.Signature.of(kind(first)));
     }
 
     private static Result<Object, ErrorDetails> abs(final PhysicalFunctionExpression call,
@@ -823,14 +978,14 @@ public final class Functions {
         }
         final var value = number(call, values, 0);
         // An integer is read as a long whatever its boxed width (a list column of INT32 holds Integers).
-        if (call.arguments().getFirst().type().integer()) {
+        // An integer keeps its type, whose minimum has no absolute value.
+        if (call.type().integer()) {
             final var whole = value.longValue();
-            // -2^63 has no INT64 absolute value.
             if (whole == Long.MIN_VALUE) {
                 return Result.fail(Kind.INVALID, "integer overflow in \"ABS\": |" + whole + "| exceeds the signed "
                         + "64-bit range (cast the argument to a wider/decimal type)");
             }
-            return Result.ok(Math.abs(whole));
+            return fits("ABS", BigInteger.valueOf(Math.abs(whole)), whole, call.type());
         }
         return Result.ok(Math.abs(value.doubleValue()));
     }
@@ -1011,6 +1166,10 @@ public final class Functions {
         if (type == DataType.DECIMAL) {
             final var decimal = PhysicalExpression.decimal(arguments);
             return Result.ok(new Builtin.Signature(type, decimal.precision(), decimal.scale()));
+        }
+        if (type.nested()) {
+            return Shapes.common("expr", arguments, name + "'s arguments").map(shape -> new Builtin.Signature(shape
+                    .type(), null, null, shape.children()));
         }
         return Result.ok(widest(type, arguments));
     }

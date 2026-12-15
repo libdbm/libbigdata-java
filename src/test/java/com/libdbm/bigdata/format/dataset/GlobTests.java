@@ -75,23 +75,25 @@ class GlobTests {
     }
 
     /**
-     * A two-level glob over 60 files makes one stat and the 66 listings of its levels, within twice the directory
-     * read's calls plus one a directory it lists, with no table probe for each matched directory.
+     * A two-level glob over 60 files makes one stat, the 66 listings of its levels and one listing of each ancestor
+     * asked whether it is a table (the glob's root and the bucket), within twice the directory read's calls plus one a
+     * directory it lists, with no table probe for each matched directory.
      */
     @Test
     void testAGlobProbesOnlyTheDirectoriesWhoseListingShowsAMarker() {
         final var root = ok(Location.parse("mem://b/glob"));
         final var storage = months(root, 0);
         final var glob = ok(Listing.of(storage, ok(Location.parse("mem://b/glob/year=*/month=*/*.parquet")),
-                DatasetOptions.defaults().formats()));
+                DatasetOptions.defaults().formats(), null));
         assertEquals(60, glob.files().size());
         final var lists = storage.lists.get();
         final var stats = storage.stats.get();
         storage.lists.set(0);
         storage.stats.set(0);
-        assertEquals(60, ok(Listing.of(storage, root, DatasetOptions.defaults().formats())).files().size());
+        assertEquals(60, ok(Listing.of(storage, root, DatasetOptions.defaults().formats(), null)).files().size());
         final var directory = storage.lists.get() + storage.stats.get();
-        assertEquals(66, lists, "a listing a directory: the root, 5 years and 60 months");
+        assertEquals(68, lists, "a listing a directory: the root, 5 years and 60 months; and the root and the bucket"
+                + " for their tables");
         assertEquals(1, stats, "the glob's own stat");
         assertTrue(lists + stats <= 2 * directory + 66, lists + " listings and " + stats + " stats, against "
                 + directory + " calls as a directory");

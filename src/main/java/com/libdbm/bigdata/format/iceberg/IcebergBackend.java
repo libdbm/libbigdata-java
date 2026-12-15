@@ -1,13 +1,17 @@
 package com.libdbm.bigdata.format.iceberg;
 
 import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.format.iceberg.internal.Backends;
 import com.libdbm.bigdata.storage.LocalCatalog;
 import com.libdbm.bigdata.storage.Location;
+import com.libdbm.bigdata.storage.Prepared;
 import com.libdbm.bigdata.storage.Storage;
+import com.libdbm.bigdata.storage.internal.Commits;
 
 import java.time.Duration;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -86,7 +90,8 @@ public interface IcebergBackend extends IcebergCatalog {
      * {@link #filesystem(Retries)}'s commit run under {@code catalog}'s lock for the table, keyed by the root's text,
      * recording the committed version and the pointer {@code v<n>.metadata.json} in the same registry, which
      * coordinates Delta and Iceberg tables together across processes. A registry failure after the publish is
-     * INDETERMINATE, caused by the registry's Err, since the commit landed. Both its read and its commit are
+     * INDETERMINATE, caused by the registry's Err, since the commit landed. While another transaction holds the table's
+     * reservation, the commit waits for it, for up to 30 seconds (TIMEOUT). Both its read and its commit are
      * UNSUPPORTED off local storage.
      *
      * @param catalog the registry
@@ -94,8 +99,22 @@ public interface IcebergBackend extends IcebergCatalog {
      * @return the backend
      */
     static IcebergBackend catalog(final LocalCatalog catalog, final Retries retries) {
+        return catalog(catalog, retries, Commits.TIMEOUT);
+    }
+
+    /**
+     * {@link #catalog(LocalCatalog, Retries)}, waiting up to {@code timeout} for another transaction's reservation of
+     * the table: one whose holder ended between prepare and commit stays until recovery resolves it, so past
+     * {@code timeout} the commit is TIMEOUT, naming the holder.
+     *
+     * @param catalog the registry
+     * @param retries how a lost publish is retried
+     * @param timeout how long to wait for another transaction's reservation (30 seconds by default)
+     * @return the backend
+     */
+    static IcebergBackend catalog(final LocalCatalog catalog, final Retries retries, final Duration timeout) {
         return new Backends.Catalog(Objects.requireNonNull(catalog, "catalog"),
-                Objects.requireNonNull(retries, "retries"));
+                Objects.requireNonNull(retries, "retries"), Objects.requireNonNull(timeout, "timeout"));
     }
 
     /**
@@ -125,6 +144,42 @@ public interface IcebergBackend extends IcebergCatalog {
      * TIMEOUT or IO; or what the current read or {@code build} failed with
      */
     Result<Long, ErrorDetails> commit(Storage storage, Location root, Build build, boolean oversized);
+
+    /**
+     * The metadata {@code json} of {@code version} of the table at {@code root}, staged as transaction {@code id}'s
+     * two-phase write of {@code metadata/v<version>.metadata.json} ({@link Storage#prepare}): nothing is at that name
+     * until the {@link Prepared} commits, and the backend holds its lock or reservation of the table from now until it
+     * commits or aborts. The built-in backends that commit prepare; any other is UNSUPPORTED unless it overrides this.
+     *
+     * @param storage where the table is
+     * @param root    the table's root
+     * @param version the version to publish, the table's next
+     * @param json    the metadata text
+     * @param id      the transaction, which names the staged write
+     * @return the prepared metadata, its token naming the version, or the failure: CONFLICT for a version that is not
+     * the table's next ("Iceberg metadata version N of &lt;root&gt; is not its next, M"), the prepared metadata failing
+     * with CONFLICT when the name is taken since; UNSUPPORTED for a backend that cannot prepare, or a local-only one
+     * off local storage
+     */
+    default Result<Prepared, ErrorDetails> prepare(final Storage storage, final Location root, final long version,
+            final String json, final String id) {
+        return Result.fail(Kind.UNSUPPORTED, "This Iceberg backend cannot prepare a commit");
+    }
+
+    /**
+     * The {@link Prepared} whose {@link Prepared#token} is {@code token}, given by this backend's {@link #prepare} for
+     * the table at {@code root}, as it was left: after a restart, its lock or reservation taken again.
+     *
+     * @param storage where the table is
+     * @param root    the table's root
+     * @param token   the prepared metadata's token
+     * @return the prepared metadata, or the failure: INVALID for a token this backend did not give; UNSUPPORTED for a
+     * backend that cannot prepare
+     */
+    default Result<Prepared, ErrorDetails> resume(final Storage storage, final Location root,
+            final Map<String, Object> token) {
+        return Result.fail(Kind.UNSUPPORTED, "This Iceberg backend cannot resume a prepared commit");
+    }
 
     /**
      * The build step of a commit: the metadata text it publishes.

@@ -218,6 +218,52 @@ class CoordinatorTests {
                 Kind.SCHEMA);
     }
 
+    private static void reserve(final LocalCatalog catalog, final String key, final String id) {
+        ok(catalog.guarded(key, transaction -> {
+            transaction.reserve(key, id, 0);
+            return Result.ok(null);
+        }));
+    }
+
+    @Test
+    @Timeout(20)
+    void testACommitToAReservedTableWaitsAndTimesOut() {
+        final var catalog = new LocalCatalog(Location.file(directory.resolve("registry.json").toString()));
+        final var log = new DeltaLog(new LocalStorage(), local());
+        reserve(catalog, local().toString(), "tx1");
+        final var asked = new ArrayList<Long>();
+        failsWith(DeltaCoordinator.catalog(catalog, DeltaCoordinator.filesystem(16), Duration.ofMillis(200))
+                .commit(log, build(asked), "append"), Kind.TIMEOUT,
+                "The table " + local()
+                        + " is reserved by transaction tx1, which neither committed nor aborted within PT0.2S: "
+                        + "recovery of that transaction clears its reservation");
+        assertEquals(List.of(), asked);
+    }
+
+    @Test
+    @Timeout(20)
+    void testACommitToAReservedTableTakesItOnceItIsCleared() throws InterruptedException {
+        final var catalog = new LocalCatalog(Location.file(directory.resolve("registry.json").toString()));
+        final var log = new DeltaLog(new LocalStorage(), local());
+        final var key = local().toString();
+        reserve(catalog, key, "tx1");
+        final var clearing = Thread.ofVirtual().start(() -> {
+            try {
+                Thread.sleep(200);
+            } catch (final InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            }
+            ok(catalog.guarded(key, transaction -> {
+                transaction.unreserve(key);
+                return Result.ok(null);
+            }));
+        });
+        assertEquals(0L, ok(DeltaCoordinator.catalog(catalog, DeltaCoordinator.filesystem(16),
+                Duration.ofSeconds(10)).commit(log, build(new ArrayList<>()), "append")));
+        clearing.join();
+        assertEquals(0L, ok(catalog.lookup(key)).orElseThrow().version());
+    }
+
     @Test
     void testTheLocalOnlyCoordinatorsRefuseAnotherStorage() {
         final var log = new DeltaLog(new MemoryStorage(), ROOT);

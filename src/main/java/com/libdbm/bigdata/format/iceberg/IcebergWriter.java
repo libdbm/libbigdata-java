@@ -4,10 +4,12 @@ import com.libdbm.bigdata.core.Err;
 import com.libdbm.bigdata.core.ErrorDetails;
 import com.libdbm.bigdata.core.Field;
 import com.libdbm.bigdata.core.Kind;
+import com.libdbm.bigdata.core.Ok;
 import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.core.Schema;
 import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Columns;
+import com.libdbm.bigdata.core.internal.Forms;
 import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.format.iceberg.internal.Backends;
 import com.libdbm.bigdata.format.iceberg.internal.Commits;
@@ -31,6 +33,7 @@ import com.libdbm.bigdata.format.iceberg.internal.Vacuum;
 import com.libdbm.bigdata.format.parquet.ParquetFile;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Storage;
+import com.libdbm.bigdata.util.JSON;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -43,7 +46,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.stream.Stream;
 
 /**
@@ -65,6 +70,11 @@ public final class IcebergWriter {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(IcebergWriter.class);
 
+    // The table property holding the name mapping, which the writer keeps in step with the schema.
+    private static final String MAPPING = "schema.name-mapping.default";
+    // The modes a delete, an update and a merge take.
+    private static final Set<String> MODES = Set.of("copy-on-write", "merge-on-read");
+
     private final IcebergOptions options;
 
     /**
@@ -75,6 +85,425 @@ public final class IcebergWriter {
      */
     public IcebergWriter(final IcebergOptions options) {
         this.options = Objects.requireNonNull(options, "options");
+    }
+
+    /**
+     * Adds the optional column {@code field} to the table's schema in a metadata-only commit: one new metadata file and
+     * no snapshot. The field, and each nested field within it, takes an id above {@code last-column-id}, which
+     * advances. A commit won since the read that changed the schema or the partition spec is CONFLICT; over any other
+     * (an append, a delete) the change applies to the new head.
+     *
+     * @param storage     where the table is
+     * @param root        the table's root
+     * @param field       the column to add
+     * @param ifNotExists whether a name the table has commits nothing, rather than failing
+     * @return the committed version, -1 when nothing was; or the failure: MISSING for no table at {@code root};
+     * INVALID for a name the table has (compared regardless of case); UNSUPPORTED for a required column, as the rows
+     * the table holds have no value for it, and a format version other than 1 and 2; CONFLICT as above
+     */
+    public Result<Long, ErrorDetails> addColumn(final Storage storage, final Location root, final Field field,
+            final boolean ifNotExists) {
+        Objects.requireNonNull(field, "field");
+        return evolve(storage, root, "add column " + field.name(), head -> {
+            final var table = String.valueOf(root);
+            if (!field.nullable()) {
+                throw new Malformed(new ErrorDetails(Kind.UNSUPPORTED, "Cannot add the required column "
+                        + field.name() + " to Iceberg table " + table + ": the rows it holds have no value for it"));
+            }
+            final var fields = fields(head.json(), table);
+            final var taken = named(fields, field.name());
+            if (taken != null) {
+                if (ifNotExists) {
+                    return null;
+                }
+                throw new Malformed(new ErrorDetails(Kind.INVALID, "Cannot add column " + field.name()
+                        + " to Iceberg table " + table + ": it has a column " + taken.get("name")));
+            }
+            final var last = Commits.whole(head.json(), "last-column-id", 0L, table);
+            final var built = Schemas.build(new Schema(List.of(field)), 0, Map.of(), Math.toIntExact(last));
+            final var added = (Map<?, ?>) ((List<?>) built.json().get("fields")).getFirst();
+            final var given = new ArrayList<Object>(fields);
+            given.add(added);
+            return changed(head, table, given, ids(added).stream().mapToLong(Long::longValue).max().orElse(0L));
+        });
+    }
+
+    /**
+     * Drops the column {@code name} from the table's schema in a metadata-only commit. Its id is never given again
+     * ({@code last-column-id} stays), so a column added later by the name does not read its values. A commit won since
+     * the read that changed the schema or the partition spec is CONFLICT.
+     *
+     * @param storage  where the table is
+     * @param root     the table's root
+     * @param name     the column, compared regardless of case
+     * @param ifExists whether a column the table lacks commits nothing, rather than failing
+     * @return the committed version, -1 when nothing was; or the failure: MISSING for no table at {@code root};
+     * INVALID for a column the table lacks, the last column, and a column whose id (or a nested one's) a source of
+     * the current partition spec, an {@code identifier-field-ids} entry or a source of the current sort order is;
+     * UNSUPPORTED for a format version other than 1 and 2; CONFLICT as above
+     */
+    public Result<Long, ErrorDetails> dropColumn(final Storage storage, final Location root, final String name,
+            final boolean ifExists) {
+        Objects.requireNonNull(name, "name");
+        return evolve(storage, root, "drop column " + name, head -> {
+            final var table = String.valueOf(root);
+            final var json = head.json();
+            final var fields = fields(json, table);
+            final var found = named(fields, name);
+            if (found == null) {
+                if (ifExists) {
+                    return null;
+                }
+                throw dropped(table, name, "it has no such column");
+            }
+            if (fields.size() == 1) {
+                throw dropped(table, name, "it is the last column");
+            }
+            final var ids = ids(found);
+            if (sources(json, "partition-specs", "spec-id", "default-spec-id").stream().anyMatch(ids::contains)) {
+                throw dropped(table, name, "the current partition spec is derived from it");
+            }
+            final var identifiers = Metadata.schema(json, table).get("identifier-field-ids") instanceof List<?> list
+                    ? list : List.of();
+            if (identifiers.stream().map(IcebergWriter::number).anyMatch(ids::contains)) {
+                throw dropped(table, name, "it is in the identifier-field-ids");
+            }
+            if (sources(json, "sort-orders", "order-id", "default-sort-order-id").stream().anyMatch(ids::contains)) {
+                throw dropped(table, name, "the current sort order sorts by it");
+            }
+            return changed(head, table, fields.stream().filter(field -> field != found).toList(), 0L);
+        });
+    }
+
+    /**
+     * Renames the column {@code old} to {@code name} in a metadata-only commit that keeps its id, so the files read as
+     * they are. The {@code schema.name-mapping.default} entry for the id keeps the old name and gains the new one, so
+     * a file written without field ids still reads. A commit won since the read that changed the schema or the
+     * partition spec is CONFLICT.
+     *
+     * @param storage where the table is
+     * @param root    the table's root
+     * @param old     the column, compared regardless of case
+     * @param name    its new name
+     * @return the committed version; or the failure: MISSING for no table at {@code root}; INVALID for a column the
+     * table lacks and a name another column has (regardless of case); UNSUPPORTED for a format version other than 1
+     * and 2; CONFLICT as above
+     */
+    public Result<Long, ErrorDetails> renameColumn(final Storage storage, final Location root, final String old,
+            final String name) {
+        Objects.requireNonNull(old, "old");
+        Objects.requireNonNull(name, "name");
+        return evolve(storage, root, "rename column " + old, head -> {
+            final var table = String.valueOf(root);
+            final var fields = fields(head.json(), table);
+            final var found = named(fields, old);
+            if (found == null) {
+                throw renamed(table, old, name, "it has no such column");
+            }
+            final var other = named(fields, name);
+            if (other != null && other != found) {
+                throw renamed(table, old, name, "it has a column " + other.get("name"));
+            }
+            return changed(head, table, fields.stream().map(field -> {
+                if (field != found) {
+                    return field;
+                }
+                final var copy = new LinkedHashMap<Object, Object>(field);
+                copy.put("name", name);
+                return copy;
+            }).toList(), 0L);
+        });
+    }
+
+    /**
+     * Sets the table properties {@code properties} in a metadata-only commit, each checked before anything is
+     * committed: {@code write.delete.mode}, {@code write.update.mode} and {@code write.merge.mode} take
+     * {@code copy-on-write} or {@code merge-on-read}; {@code commit.manifest-merge.enabled} takes {@code true} or
+     * {@code false}; {@code commit.manifest.min-count-to-merge} and {@code commit.manifest.target-size-bytes} take a
+     * positive integer. Another key is kept as given. A commit won since the read that changed the schema or the
+     * partition spec is CONFLICT.
+     *
+     * @param storage    where the table is
+     * @param root       the table's root
+     * @param properties the properties, by key
+     * @return the committed version, -1 when nothing changed; or the failure: MISSING for no table at {@code root};
+     * INVALID for a value outside its form, {@code schema.name-mapping.default} (the writer keeps it in step with the
+     * schema) and {@code format-version} (no property); UNSUPPORTED for a format version other than 1 and 2;
+     * CONFLICT as above
+     */
+    public Result<Long, ErrorDetails> set(final Storage storage, final Location root,
+            final Map<String, String> properties) {
+        Objects.requireNonNull(properties, "properties");
+        return evolve(storage, root, "set the properties", head -> {
+            final var table = String.valueOf(root);
+            final var given = properties(head.json());
+            for (final var entry : properties.entrySet()) {
+                final var key = entry.getKey();
+                final var value = entry.getValue();
+                settable(table, key);
+                final var why = switch (key) {
+                    case "write.delete.mode", "write.update.mode", "write.merge.mode" -> MODES.contains(value) ? null
+                            : "copy-on-write or merge-on-read";
+                    case "commit.manifest-merge.enabled" -> value.equals("true") || value.equals("false") ? null
+                            : "true or false";
+                    case "commit.manifest.min-count-to-merge", "commit.manifest.target-size-bytes" -> positive(value)
+                            ? null : "a positive integer";
+                    default -> null;
+                };
+                if (why != null) {
+                    throw new Malformed(new ErrorDetails(Kind.INVALID, "Cannot set " + key + " on Iceberg table "
+                            + table + ": it takes " + why + ", not " + value));
+                }
+                given.put(key, value);
+            }
+            return propertied(head, given);
+        });
+    }
+
+    /**
+     * Removes the table properties {@code keys} in a metadata-only commit. A commit won since the read that changed
+     * the schema or the partition spec is CONFLICT.
+     *
+     * @param storage  where the table is
+     * @param root     the table's root
+     * @param keys     the keys
+     * @param ifExists whether a key the table lacks is passed over, rather than failing
+     * @return the committed version, -1 when nothing changed; or the failure: MISSING for no table at {@code root};
+     * INVALID for {@code schema.name-mapping.default}, {@code format-version} and a key the table lacks; UNSUPPORTED
+     * for a format version other than 1 and 2; CONFLICT as above
+     */
+    public Result<Long, ErrorDetails> unset(final Storage storage, final Location root, final List<String> keys,
+            final boolean ifExists) {
+        Objects.requireNonNull(keys, "keys");
+        return evolve(storage, root, "unset the properties", head -> {
+            final var table = String.valueOf(root);
+            final var given = properties(head.json());
+            for (final var key : keys) {
+                settable(table, key);
+                if (given.remove(key) == null && !ifExists) {
+                    throw new Malformed(new ErrorDetails(Kind.INVALID, "Cannot unset " + key + " on Iceberg table "
+                            + table + ": it has no such property"));
+                }
+            }
+            return propertied(head, given);
+        });
+    }
+
+    /**
+     * Throws INVALID when {@code key} is not a property a statement may change.
+     */
+    private static void settable(final String table, final String key) {
+        final var why = switch (key) {
+            case MAPPING -> "this library keeps it in step with the schema";
+            case "format-version" -> "the format version is not a property to change";
+            default -> null;
+        };
+        if (why != null) {
+            throw new Malformed(new ErrorDetails(Kind.INVALID, "Cannot change " + key + " of Iceberg table " + table
+                    + ": " + why));
+        }
+    }
+
+    /**
+     * Whether {@code value} is a positive integer.
+     */
+    private static boolean positive(final String value) {
+        try {
+            return Long.parseLong(value) > 0;
+        } catch (final NumberFormatException error) {
+            return false;
+        }
+    }
+
+    /**
+     * A mutable copy of the table properties of {@code json}.
+     */
+    private static Map<String, Object> properties(final Map<String, Object> json) {
+        final var properties = new LinkedHashMap<String, Object>();
+        if (json.get("properties") instanceof Map<?, ?> prior) {
+            prior.forEach((key, value) -> properties.put((String) key, value));
+        }
+        return properties;
+    }
+
+    /**
+     * {@code previous} with the table properties {@code properties}, or null when they are its own.
+     */
+    private static Map<String, Object> propertied(final IcebergMetadata previous,
+            final Map<String, Object> properties) {
+        if (properties.equals(properties(previous.json()))) {
+            return null;
+        }
+        final var out = new LinkedHashMap<String, Object>(previous.json());
+        out.put("properties", properties);
+        out.put("last-updated-ms", System.currentTimeMillis());
+        out.put("metadata-log", Commits.log(previous));
+        return out;
+    }
+
+    /**
+     * Commits the metadata {@code apply} makes of the table's current metadata, for {@code change}: one new metadata
+     * file, no snapshot. {@code apply} runs first against the head, so a refusal commits nothing and a null (no
+     * change) answers -1; then against the metadata the commit claims a version over. A commit won since that changed
+     * {@code current-schema-id} or {@code default-spec-id} is CONFLICT; over any other the change applies to the new
+     * head. A format-version 1 or 2 table is changed; another is UNSUPPORTED.
+     */
+    private Result<Long, ErrorDetails> evolve(final Storage storage, final Location root, final String change,
+            final Function<IcebergMetadata, Map<String, Object>> apply) {
+        Objects.requireNonNull(storage, "storage");
+        Objects.requireNonNull(root, "root");
+        final var checked = options.check();
+        if (!checked.ok()) {
+            return checked.cast();
+        }
+        final var absolute = Paths.absolute(root);
+        final var commits = new Commits(storage, absolute, options);
+        return Malformed.capture(() -> {
+            final var head = commits.head().orElseThrow(() -> new Malformed(new ErrorDetails(Kind.MISSING,
+                    "Not an Iceberg table: " + root)));
+            final var format = Metadata.format(head.json(), String.valueOf(root));
+            if (format != 1 && format != 2) {
+                throw new Malformed(new ErrorDetails(Kind.UNSUPPORTED, "Cannot " + change + " of Iceberg table "
+                        + root + ": its format-version is " + format + " (1 and 2 can be changed)"));
+            }
+            if (apply.apply(head) == null) {
+                return -1L;
+            }
+            final IcebergBackend.Build build = (previous, version) -> Malformed.capture(() -> {
+                if (previous.isEmpty() || !Objects.equals(previous.get().json().get("current-schema-id"), head.json()
+                        .get("current-schema-id")) || !Objects.equals(previous.get().json().get("default-spec-id"),
+                                head.json().get("default-spec-id"))) {
+                    throw new Malformed(new ErrorDetails(Kind.CONFLICT, "Cannot " + change + " of Iceberg table "
+                            + root + ": a concurrent commit changed its schema or partition spec; run it again"));
+                }
+                return commits.publish(apply.apply(previous.get()));
+            });
+            return Malformed.unwrap(Backends.of(options, storage).commit(storage, absolute, build, false));
+        });
+    }
+
+    /**
+     * {@code previous} with a new current schema of {@code fields}: its schema id one above the highest, a
+     * {@code metadata-log} entry, the name mapping merged (an id keeps the names it had), {@code last-column-id}
+     * raised to {@code last} when above it, and, for format version 1, the {@code schema} field too.
+     */
+    private static Map<String, Object> changed(final IcebergMetadata previous, final String table,
+            final List<?> fields, final long last) {
+        final var json = previous.json();
+        final var schemas = new ArrayList<Object>(Metadata.objects(json, "schemas", table));
+        if (schemas.isEmpty()) {
+            // A format-version 1 table's lone schema, its id 0 unless it says otherwise.
+            final var lone = new LinkedHashMap<String, Object>(Metadata.schema(json, table));
+            lone.putIfAbsent("schema-id", 0L);
+            schemas.add(lone);
+        }
+        final var id = schemas.stream().mapToLong(schema -> {
+            final var given = number(((Map<?, ?>) schema).get("schema-id"));
+            return given == null ? 0L : given;
+        }).max().orElse(0L) + 1;
+        final var schema = new LinkedHashMap<String, Object>(Metadata.schema(json, table));
+        schema.put("schema-id", id);
+        schema.put("fields", fields);
+        final var properties = properties(json);
+        final var mapping = Commits.mapping(schema);
+        properties.put(MAPPING, JSON.write(properties.get(MAPPING) instanceof String text
+                && JSON.parse(text) instanceof Ok<Object, ErrorDetails>(var decoded) && decoded instanceof List<?> old
+                        ? Commits.merge(
+                                List.copyOf(old), mapping)
+                        : mapping));
+        final var out = new LinkedHashMap<String, Object>(json);
+        schemas.add(schema);
+        out.put("schemas", schemas);
+        out.put("current-schema-id", id);
+        out.put("last-column-id", Math.max(last, Commits.whole(json, "last-column-id", 0L, table)));
+        out.put("properties", properties);
+        out.put("last-updated-ms", System.currentTimeMillis());
+        out.put("metadata-log", Commits.log(previous));
+        if (Metadata.format(json, table) == 1) {
+            out.put("schema", schema);
+        }
+        return out;
+    }
+
+    /**
+     * The top-level fields of {@code json}'s current schema.
+     */
+    private static List<Map<?, ?>> fields(final Map<String, Object> json, final String table) {
+        return ((List<?>) Metadata.schema(json, table).get("fields")).stream()
+                .<Map<?, ?>>map(field -> (Map<?, ?>) field)
+                .toList();
+    }
+
+    /**
+     * The field of {@code fields} named {@code name}, compared regardless of case, or null.
+     */
+    private static Map<?, ?> named(final List<Map<?, ?>> fields, final String name) {
+        return fields.stream().filter(field -> name.equalsIgnoreCase(String.valueOf(field.get("name")))).findFirst()
+                .orElse(null);
+    }
+
+    /**
+     * The ids {@code json} (a field, or a type) holds at any depth: field, list element and map key and value ids.
+     */
+    private static Set<Long> ids(final Object json) {
+        final var found = new HashSet<Long>();
+        if (json instanceof Map<?, ?> map) {
+            for (final var key : List.of("id", "element-id", "key-id", "value-id")) {
+                if (number(map.get(key)) instanceof Long id) {
+                    found.add(id);
+                }
+            }
+            map.values().forEach(value -> found.addAll(ids(value)));
+        } else if (json instanceof List<?> list) {
+            list.forEach(item -> found.addAll(ids(item)));
+        }
+        return found;
+    }
+
+    /**
+     * The source ids of the fields of the entry of the list {@code key} whose {@code id} is {@code json}'s
+     * {@code current}: the current partition spec's or sort order's.
+     */
+    private static List<Long> sources(final Map<String, Object> json, final String key, final String id,
+            final String current) {
+        final var found = new ArrayList<Long>();
+        if (!(json.get(key) instanceof List<?> entries)) {
+            return found;
+        }
+        final var wanted = number(json.get(current));
+        for (final var entry : entries) {
+            if (entry instanceof Map<?, ?> map && Objects.equals(number(map.get(id)), wanted)
+                    && map.get("fields") instanceof List<?> fields) {
+                for (final var field : fields) {
+                    if (field instanceof Map<?, ?> source) {
+                        if (number(source.get("source-id")) instanceof Long one) {
+                            found.add(one);
+                        }
+                        if (source.get("source-ids") instanceof List<?> many) {
+                            many.stream().map(IcebergWriter::number).filter(Objects::nonNull).forEach(found::add);
+                        }
+                    }
+                }
+            }
+        }
+        return found;
+    }
+
+    /**
+     * A whole number as a {@code Long}, or null when it is none: built maps hold {@code Integer}s, parsed ones Longs.
+     */
+    private static Long number(final Object value) {
+        return value instanceof Integer || value instanceof Long ? ((Number) value).longValue() : null;
+    }
+
+    private static Malformed dropped(final String table, final String name, final String why) {
+        return new Malformed(new ErrorDetails(Kind.INVALID, "Cannot drop column " + name + " of Iceberg table " + table
+                + ": " + why));
+    }
+
+    private static Malformed renamed(final String table, final String old, final String name, final String why) {
+        return new Malformed(new ErrorDetails(Kind.INVALID, "Cannot rename column " + old + " of Iceberg table "
+                + table + " to " + name + ": " + why));
     }
 
     /**
@@ -172,6 +601,9 @@ public final class IcebergWriter {
      * Stages the data files and manifest, then commits, recording each staged file in {@code staged}.
      */
     private Result<Long, ErrorDetails> write(final Commits commits, final Table table, final List<Location> staged) {
+        // Iceberg writes Parquet, which has no group of no fields.
+        Malformed.unwrap(Forms.form(table.schema(), "Iceberg", false, false));
+        Malformed.unwrap(Forms.fit(table, "Iceberg"));
         final var start = start(commits, table.schema(), options.mode() == IcebergWriteMode.APPEND);
         if (start.append() && start.committed() != null) {
             commits.required(start.committed(), table);
@@ -189,6 +621,7 @@ public final class IcebergWriter {
      */
     private Result<Long, ErrorDetails> write(final Commits commits, final Schema schema,
             final Stream<Result<Table, ErrorDetails>> batches, final List<Location> staged) {
+        Malformed.unwrap(Forms.form(schema, "Iceberg", false, false));
         final var widened = Commits.widen(Table.empty("iceberg", schema)).schema();
         final var start = start(commits, widened, options.mode() == IcebergWriteMode.APPEND);
         final var checks = start.append() && start.committed() != null;
@@ -207,6 +640,7 @@ public final class IcebergWriter {
                 if (batch.size() == 0) {
                     continue;
                 }
+                Malformed.unwrap(Forms.fit(batch, "Iceberg"));
                 final var data = Commits.widen(batch);
                 if (checks) {
                     commits.required(start.committed(), data);

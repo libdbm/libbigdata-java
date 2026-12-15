@@ -6,6 +6,7 @@ import com.libdbm.bigdata.core.Ok;
 import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.core.Schema;
 import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.core.internal.Forms;
 import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.format.avro.internal.Blocks;
 import com.libdbm.bigdata.format.avro.internal.Encoder;
@@ -101,6 +102,11 @@ public final class AvroWriter {
         Objects.requireNonNull(storage, "storage");
         Objects.requireNonNull(location, "location");
         Objects.requireNonNull(table, "table");
+        // The values are checked before the schema is converted, which refuses what Avro cannot hold.
+        final var formed = Forms.form(table.schema(), "Avro", true, false).then(_ -> Forms.fit(table, "Avro"));
+        if (!formed.ok()) {
+            return formed;
+        }
         return write(storage, location, table.schema(), Stream.of(Result.ok(table)));
     }
 
@@ -186,6 +192,10 @@ public final class AvroWriter {
         if (!checked.ok()) {
             return checked.cast();
         }
+        final var formed = Forms.form(schema, "Avro", true, false);
+        if (!formed.ok()) {
+            return formed.cast();
+        }
         return Malformed.capture(() -> {
             final var text = Tables.avro(schema);
             final var encoder = new Encoder(Malformed.unwrap(Parser.parse(text)));
@@ -207,6 +217,10 @@ public final class AvroWriter {
      */
     public Result<byte[], ErrorDetails> bytes(final Table table) {
         Objects.requireNonNull(table, "table");
+        final var formed = Forms.form(table.schema(), "Avro", true, false).then(_ -> Forms.fit(table, "Avro"));
+        if (!formed.ok()) {
+            return formed.cast();
+        }
         final var schema = Malformed.capture(() -> Tables.avro(table.schema()));
         if (!(schema instanceof Ok<String, ErrorDetails>(var text))) {
             return schema.cast();
@@ -328,6 +342,11 @@ public final class AvroWriter {
                 return Result.fail(Kind.INVALID, "Batch schema does not match the Avro writer schema; every batch "
                         + "must have the same columns in the same order and EXACT type (a wider batch is not "
                         + "narrowed: declare the wider type when opening the writer)");
+            }
+            final var fits = Forms.fit(batch, "Avro");
+            if (!fits.ok()) {
+                abort();
+                return fits;
             }
             return run(() -> {
                 start();

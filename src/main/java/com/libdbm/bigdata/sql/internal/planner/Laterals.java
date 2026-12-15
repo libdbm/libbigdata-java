@@ -84,7 +84,7 @@ final class Laterals {
      */
     Result<Optional<Correlated>, ErrorDetails> correlated(final Relation.Derived node, final List<Field> left) {
         final var outers = new ArrayList<Field>();
-        final var scope = "__lateral" + scopes++;
+        final var scope = LogicalPlan.own("lateral" + scopes++);
         return rewritten(node.select(), List.of(), left, outers, scope).map(query -> outers.isEmpty()
                 ? Optional.empty() : Optional.of(new Correlated(query, List.copyOf(outers), scope)));
     }

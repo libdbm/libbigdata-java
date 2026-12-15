@@ -8,6 +8,7 @@ import com.libdbm.bigdata.storage.internal.Checks;
 import com.libdbm.bigdata.storage.internal.Handles;
 import com.libdbm.bigdata.storage.internal.Handles.Handle;
 import com.libdbm.bigdata.storage.internal.Paths;
+import com.libdbm.bigdata.storage.internal.Prepares;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -22,19 +23,24 @@ import java.nio.file.DirectoryIteratorException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.FileSystemException;
+import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.Iterator;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.Set;
@@ -226,12 +232,24 @@ public final class LocalStorage implements Storage {
         this(pause, durable, sync, HANDLES);
     }
 
+    /**
+     * For tests: as {@link #LocalStorage()}, its files opened for reading by {@code opener}.
+     */
+    LocalStorage(final Handles.Opener opener) {
+        this(null, true, LocalStorage::fsync, new Handles(HANDLES, opener));
+    }
+
     private LocalStorage(final BiConsumer<String, Location> pause, final boolean durable, final Consumer<Path> sync,
             final int handles) {
+        this(pause, durable, sync, new Handles(handles));
+    }
+
+    private LocalStorage(final BiConsumer<String, Location> pause, final boolean durable, final Consumer<Path> sync,
+            final Handles handles) {
         this.pause = pause;
         this.durable = durable;
         this.sync = sync;
-        this.handles = new Handles(handles);
+        this.handles = handles;
     }
 
     /**
@@ -243,6 +261,25 @@ public final class LocalStorage implements Storage {
 
     private static Path path(final Location location) {
         return Path.of(location.path());
+    }
+
+    /**
+     * The Err for a {@code location} this storage does not serve or whose path the file system refuses, or null.
+     */
+    private <T> Result<T, ErrorDetails> check(final Location location) {
+        final Result<T, ErrorDetails> other = Checks.scheme(this, location);
+        if (other != null) {
+            return other;
+        }
+        try {
+            path(location);
+            return null;
+        } catch (final InvalidPathException error) {
+            return location.path().indexOf('\0') >= 0
+                    ? Result.fail(Kind.INVALID, "A path cannot hold a NUL character")
+                    : Result.fail(Kind.INVALID, "Invalid local path \"" + location.path() + "\": " + error.getReason(),
+                            error);
+        }
     }
 
     private static boolean internal(final Path path) {
@@ -358,7 +395,7 @@ public final class LocalStorage implements Storage {
 
     @Override
     public Result<Input, ErrorDetails> open(final Location location) {
-        final Result<Input, ErrorDetails> invalid = Checks.scheme(this, location);
+        final Result<Input, ErrorDetails> invalid = check(location);
         if (invalid != null) {
             return invalid;
         }
@@ -376,7 +413,7 @@ public final class LocalStorage implements Storage {
 
     @Override
     public Result<Output, ErrorDetails> create(final Location location) {
-        final Result<Output, ErrorDetails> invalid = Checks.scheme(this, location);
+        final Result<Output, ErrorDetails> invalid = check(location);
         if (invalid != null) {
             return invalid;
         }
@@ -409,7 +446,7 @@ public final class LocalStorage implements Storage {
      */
     @Override
     public Result<Void, ErrorDetails> publish(final Location location, final byte[] bytes) {
-        final Result<Void, ErrorDetails> invalid = Checks.scheme(this, location);
+        final Result<Void, ErrorDetails> invalid = check(location);
         if (invalid != null) {
             return invalid;
         }
@@ -439,6 +476,47 @@ public final class LocalStorage implements Storage {
             // Consumed by the link on success, and a leftover on any failure; recover removes one that stays.
             remove(temp);
         }
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <p>A replacing commit renames the staged file over the target, atomically where the filesystem can, and forces
+     * the directory when durable; the staged file was forced when it was staged. An exclusive commit is a
+     * {@link #publish}.
+     */
+    @Override
+    public Result<Pending, ErrorDetails> prepare(final Location location, final String id, final boolean exclusive) {
+        return Prepares.prepare(this, location, id, exclusive, mover());
+    }
+
+    @Override
+    public Result<Prepared, ErrorDetails> resume(final Map<String, Object> token) {
+        return Prepares.resume(this, token, mover());
+    }
+
+    private Prepares.Mover mover() {
+        return new Prepares.Mover() {
+            @Override
+            public Result<Void, ErrorDetails> replace(final Location staged, final Location target) {
+                final Result<Void, ErrorDetails> invalid = check(target);
+                if (invalid != null) {
+                    return invalid;
+                }
+                try {
+                    LocalStorage.replace(path(staged), path(target));
+                } catch (final IOException error) {
+                    return Result.err(map(error, target));
+                }
+                return synced(target, path(target));
+            }
+
+            @Override
+            public Result<Void, ErrorDetails> create(final Location staged, final Location target,
+                    final byte[] bytes) {
+                return publish(target, bytes);
+            }
+        };
     }
 
     /**
@@ -516,7 +594,7 @@ public final class LocalStorage implements Storage {
      * @return Ok, or the failure to list or remove what was left
      */
     public Result<Void, ErrorDetails> recover(final Location location, final boolean last) {
-        final Result<Void, ErrorDetails> invalid = Checks.scheme(this, location);
+        final Result<Void, ErrorDetails> invalid = check(location);
         if (invalid != null) {
             return invalid;
         }
@@ -592,7 +670,7 @@ public final class LocalStorage implements Storage {
 
     @Override
     public Stream<Result<Entry, ErrorDetails>> list(final Location prefix, final boolean recursive) {
-        final Result<Entry, ErrorDetails> invalid = Checks.scheme(this, prefix);
+        final Result<Entry, ErrorDetails> invalid = check(prefix);
         if (invalid != null) {
             return Stream.of(invalid);
         }
@@ -612,7 +690,7 @@ public final class LocalStorage implements Storage {
 
     @Override
     public Result<Optional<Entry>, ErrorDetails> stat(final Location location) {
-        final Result<Optional<Entry>, ErrorDetails> invalid = Checks.scheme(this, location);
+        final Result<Optional<Entry>, ErrorDetails> invalid = check(location);
         if (invalid != null) {
             return invalid;
         }
@@ -630,7 +708,7 @@ public final class LocalStorage implements Storage {
 
     @Override
     public Result<Void, ErrorDetails> delete(final Location location) {
-        final Result<Void, ErrorDetails> invalid = Checks.scheme(this, location);
+        final Result<Void, ErrorDetails> invalid = check(location);
         if (invalid != null) {
             return invalid;
         }
@@ -651,7 +729,7 @@ public final class LocalStorage implements Storage {
 
     @Override
     public Result<Location, ErrorDetails> confine(final Location root, final Location location) {
-        final Result<Location, ErrorDetails> invalid = Checks.scheme(this, location);
+        final Result<Location, ErrorDetails> invalid = check(location);
         if (invalid != null) {
             return invalid;
         }
@@ -735,8 +813,11 @@ public final class LocalStorage implements Storage {
 
     /**
      * The entries of a listing, read lazily. A flat listing reads one directory; a recursive one keeps a stack of
-     * open directories, each with the canonical directories above it, so a link cycle is not entered twice. Either
-     * ends with {@link Kind#DENIED} at a link leading outside {@code base}, the listed prefix's canonical path.
+     * open directories and lists each real directory once, so a tree of links is listed in time linear in its
+     * directories and a cycle ends. A directory a link inside {@code base} leads to is listed under the first such
+     * link in sorted order (its winner, found by a first pass that follows no link) and passed over at its own path,
+     * where it is listed at the end should that link not be reached. Either ends with {@link Kind#DENIED} at a link
+     * leading outside {@code base}, the listed prefix's canonical path.
      */
     private static final class Walk implements Iterator<Result<Entry, ErrorDetails>>, AutoCloseable {
 
@@ -744,6 +825,18 @@ public final class LocalStorage implements Storage {
         private final Path base;
         private final boolean recursive;
         private final ArrayDeque<Frame> frames = new ArrayDeque<>();
+        /**
+         * The real paths of the directories listed so far.
+         */
+        private final Set<Path> visited = new HashSet<>();
+        /**
+         * For each directory a link inside {@code base} leads to, the canonical path of the first such link.
+         */
+        private final Map<Path, Path> winners;
+        /**
+         * The directories passed over at their own path for a winning link, listed at the end if it is not reached.
+         */
+        private final ArrayDeque<Frame.Deferred> pending = new ArrayDeque<>();
         private Result<Entry, ErrorDetails> next;
         private boolean done;
 
@@ -755,7 +848,44 @@ public final class LocalStorage implements Storage {
             this.prefix = prefix;
             this.base = base;
             this.recursive = recursive;
-            push(directory, Set.of(base));
+            this.winners = recursive ? winners(base) : Map.of();
+            visited.add(base);
+            push(directory, base);
+        }
+
+        /**
+         * For each directory within {@code base} that a link within it leads to, the canonical path of the first
+         * such link in sorted order. A link to {@code base} or one of its own ancestors (a cycle), leading outside
+         * {@code base}, or broken, is not counted; nor is one below a directory that cannot be read.
+         */
+        private static Map<Path, Path> winners(final Path base) throws IOException {
+            final var winners = new HashMap<Path, Path>();
+            Files.walkFileTree(base, new SimpleFileVisitor<>() {
+                @Override
+                public FileVisitResult visitFile(final Path file, final BasicFileAttributes attributes) {
+                    if (attributes.isSymbolicLink()) {
+                        try {
+                            final var target = file.toRealPath();
+                            if (!target.equals(base) && target.startsWith(base) && !file.startsWith(target)
+                                    && Files.isDirectory(target)) {
+                                winners.merge(target, file,
+                                        (first, other) -> first.toString().compareTo(other.toString()) <= 0 ? first
+                                                : other);
+                            }
+                        } catch (final IOException broken) {
+                            // Not a link to a directory there is.
+                        }
+                    }
+                    return FileVisitResult.CONTINUE;
+                }
+
+                @Override
+                public FileVisitResult visitFileFailed(final Path file, final IOException error) {
+                    // The listing itself reports it.
+                    return FileVisitResult.CONTINUE;
+                }
+            });
+            return winners;
         }
 
         private static void close(final Frame frame) {
@@ -766,9 +896,9 @@ public final class LocalStorage implements Storage {
             }
         }
 
-        private void push(final Path directory, final Set<Path> ancestors) throws IOException {
+        private void push(final Path directory, final Path real) throws IOException {
             final var stream = Files.newDirectoryStream(directory);
-            frames.push(new Frame(stream, stream.iterator(), ancestors));
+            frames.push(new Frame(stream, stream.iterator(), real));
         }
 
         private void pop() {
@@ -792,8 +922,19 @@ public final class LocalStorage implements Storage {
         public boolean hasNext() {
             while (next == null && !done) {
                 if (frames.isEmpty()) {
-                    done = true;
-                    break;
+                    final var deferred = pending.poll();
+                    if (deferred == null) {
+                        done = true;
+                        break;
+                    }
+                    if (visited.add(deferred.real())) {
+                        try {
+                            push(deferred.path(), deferred.real());
+                        } catch (final IOException error) {
+                            fail(map(error, deferred.path()));
+                        }
+                    }
+                    continue;
                 }
                 final var frame = frames.peek();
                 final Path path;
@@ -821,8 +962,9 @@ public final class LocalStorage implements Storage {
 
         private void visit(final Frame frame, final Path path) throws IOException {
             // A link is confined before its target is read, so nothing outside the prefix is stat'd.
-            if (Files.isSymbolicLink(path)) {
-                final Path real;
+            final var link = Files.isSymbolicLink(path);
+            final Path real;
+            if (link) {
                 try {
                     real = path.toRealPath();
                 } catch (final NoSuchFileException broken) {
@@ -833,6 +975,8 @@ public final class LocalStorage implements Storage {
                             + prefix, null));
                     return;
                 }
+            } else {
+                real = null;
             }
             final BasicFileAttributes attributes;
             try {
@@ -852,13 +996,17 @@ public final class LocalStorage implements Storage {
                 return;
             }
             if (attributes.isDirectory()) {
-                final var real = path.toRealPath();
-                if (frame.ancestors.contains(real)) {
+                final var canonical = frame.real().resolve(path.getFileName());
+                if (!link && winners.containsKey(canonical)) {
+                    pending.add(new Frame.Deferred(path, canonical));
                     return;
                 }
-                final var ancestors = new HashSet<>(frame.ancestors);
-                ancestors.add(real);
-                push(path, ancestors);
+                if (link && !canonical.equals(winners.get(real))) {
+                    return;
+                }
+                if (visited.add(link ? real : canonical)) {
+                    push(path, link ? real : canonical);
+                }
             } else if (attributes.isRegularFile()) {
                 next = Result.ok(Entry.object(location, attributes.size(), modified));
             }
@@ -874,7 +1022,16 @@ public final class LocalStorage implements Storage {
             return entry;
         }
 
-        private record Frame(DirectoryStream<Path> stream, Iterator<Path> paths, Set<Path> ancestors) {
+        /**
+         * An open directory and its canonical path.
+         */
+        private record Frame(DirectoryStream<Path> stream, Iterator<Path> paths, Path real) {
+
+            /**
+             * A directory passed over at {@code path} for a link, with its canonical path.
+             */
+            private record Deferred(Path path, Path real) {
+            }
         }
     }
 
@@ -945,7 +1102,10 @@ public final class LocalStorage implements Storage {
             try {
                 final var channel = handles.lease(handle);
                 try {
-                    if (cursor != position || (positioned != null && channel != positioned)) {
+                    final var moved = cursor != position || (positioned != null && channel != positioned);
+                    // Unknown until the read succeeds: a failed move or read may leave the channel anywhere.
+                    cursor = -1;
+                    if (moved) {
                         channel.position(position);
                     }
                     positioned = channel;

@@ -8,7 +8,10 @@ import com.libdbm.bigdata.format.parquet.internal.encoding.DeltaBytes;
 import com.libdbm.bigdata.format.parquet.internal.encoding.DeltaLengths;
 import com.libdbm.bigdata.format.parquet.internal.encoding.RLE;
 import com.libdbm.bigdata.format.parquet.internal.encoding.Split;
+import com.libdbm.bigdata.format.parquet.internal.thrift.ConvertedType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.Encoding;
 import com.libdbm.bigdata.format.parquet.internal.thrift.ParquetType;
+import com.libdbm.bigdata.format.parquet.internal.thrift.Repetition;
 import com.libdbm.bigdata.format.parquet.internal.thrift.SchemaElement;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -541,6 +544,19 @@ class DeltaTests {
             // 2 + (2^63 - 16) wraps negative, which once passed the bounds check.
             final var data = concat(encode(2, 0x7FFFFFFFFFFFFFF0L), of(0x61, 0x62, 0x63));
             corrupt(() -> DeltaLengths.decode(data, 0, data.length, 2));
+        }
+
+        /**
+         * The same lengths through a reader's text column, whose UTF-8 path checks each range before the boxed decode:
+         * {@code at + size} wrapped there and passed.
+         */
+        @Test
+        void testATextLengthThatOverflowsThePageOffsetIsCorrupt() {
+            final var data = concat(encode(2, 0x7FFFFFFFFFFFFFF0L), of(0x61, 0x62, 0x63));
+            final var element = SchemaElement.builder().name("s").type(ParquetType.BYTE_ARRAY)
+                    .repetition(Repetition.REQUIRED).converted(ConvertedType.UTF8).build();
+            failsWith(Chunks.read(element, data, 2, 2, ParquetOptions.defaults(), Encoding.DELTA_LENGTH_BYTE_ARRAY),
+                    Kind.CORRUPT, "Delta length byte array: value of 9223372036854775792 bytes runs past the page");
         }
     }
 

@@ -8,6 +8,7 @@ import com.libdbm.bigdata.scan.Context;
 import com.libdbm.bigdata.scan.Formats;
 import com.libdbm.bigdata.scan.Scan;
 import com.libdbm.bigdata.storage.Entry;
+import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Storage;
 import com.libdbm.bigdata.util.Parallel;
@@ -19,6 +20,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
 
@@ -45,6 +47,12 @@ public record Listing(Location root, List<Location> files, List<Long> lengths, b
      * store, which waits mostly on the network, as the footer pass's reads do.
      */
     private static final int WIDTH = 16;
+
+    /**
+     * The children of an ancestor listed before it is asked whether it is a table anyway: an object store's listing
+     * page.
+     */
+    private static final int PAGE = 1000;
 
     /**
      * Copies the files and lengths.
@@ -82,20 +90,26 @@ public record Listing(Location root, List<Location> files, List<Long> lengths, b
      * holding {@code =} is a partition, not hidden, and files no format reads beside files that are read are logged at
      * WARN, once a listing for each extension.
      *
+     * A glob whose root, or a directory that, is a table or lies inside one is refused once it matches a file, as a
+     * table below the location is: the nearest table at or above it ({@link #owner}), up to {@code root}, is named.
+     *
      * @param storage  where the dataset is
      * @param location a file, a directory or prefix, or a glob
      * @param formats  the registry, whose extensions a directory lists and whose table formats place a table
+     * @param root     the location above which no table is looked for (a SQL mount's root); null for the top of the
+     *                 storage
      * @return the listing, or an Err of kind MISSING ({@code Dataset path not found: <location>}) for a location that
      * is not an object with nothing below it, or a glob whose root is not an object and lists nothing,
      * UNSUPPORTED ({@code Dataset <location> holds the table <directory>; read the
      * table directly or list it as its own source}) for a matched file inside a table below the listed
-     * directory that no hidden name hides, UNSUPPORTED ({@code Dataset <location> holds files, none of a
+     * directory that no hidden name hides, or for a matched file when the glob's root or the directory is a table or
+     * lies inside one, UNSUPPORTED ({@code Dataset <location> holds files, none of a
      * format the registry reads, such as <file>}) for files none of which a format reads, INVALID for a
      * malformed partition directory, or the storage's failure to look
      */
     public static Result<Listing, ErrorDetails> of(final Storage storage, final Location location,
-            final Formats formats) {
-        return listed(storage, location, formats).then(listing -> listing.table() ? Result.ok(listing)
+            final Formats formats, final Location root) {
+        return listed(storage, location, formats, root).then(listing -> listing.table() ? Result.ok(listing)
                 : Hive.check(listing.root(), listing.files()).map(ignored -> listing));
     }
 
@@ -103,7 +117,7 @@ public record Listing(Location root, List<Location> files, List<Long> lengths, b
      * The listing of {@code location}, as {@link #of} gives it before its partitions are checked.
      */
     private static Result<Listing, ErrorDetails> listed(final Storage storage, final Location location,
-            final Formats formats) {
+            final Formats formats, final Location ceiling) {
         final var stat = storage.stat(location);
         if (!(stat instanceof Ok(var entry))) {
             return stat.cast();
@@ -126,6 +140,10 @@ public record Listing(Location root, List<Location> files, List<Long> lengths, b
                     : walk(storage, root, names, formats, found);
             if (!(walked instanceof Ok<Boolean, ErrorDetails>(var any))) {
                 return walked.cast();
+            }
+            final var owned = owned(storage, root, formats, ceiling, found);
+            if (!owned.ok()) {
+                return owned.cast();
             }
             // A root that lists nothing and is no object is missing, as a directory read's location is.
             if (!any) {
@@ -151,6 +169,11 @@ public record Listing(Location root, List<Location> files, List<Long> lengths, b
         if (!listed.ok()) {
             return listed.cast();
         }
+        // The location is no table: one above it may be.
+        final var owned = owned(storage, location.parent(), formats, ceiling, found);
+        if (!owned.ok()) {
+            return owned.cast();
+        }
         final var checked = found.checked(location, extensions);
         if (!(checked instanceof Ok<List<Entry>, ErrorDetails>(var files))) {
             return checked.cast();
@@ -159,6 +182,76 @@ public record Listing(Location root, List<Location> files, List<Long> lengths, b
             return Result.fail(Kind.MISSING, "Dataset path not found: " + location);
         }
         return Result.ok(of(location, files));
+    }
+
+    /**
+     * When {@code found} holds a file, the nearest table at or above {@code directory} ({@link #owner}) added first to
+     * its tables, so {@link Found#checked} refuses the files inside it, naming it.
+     */
+    private static Result<Void, ErrorDetails> owned(final Storage storage, final Location directory,
+            final Formats formats, final Location ceiling, final Found found) {
+        if (found.files().isEmpty()) {
+            return Result.ok(null);
+        }
+        final var owner = owner(storage, directory, formats, ceiling);
+        if (!(owner instanceof Ok<Optional<Location>, ErrorDetails>(var table))) {
+            return owner.cast();
+        }
+        table.ifPresent(held -> found.tables().addFirst(held));
+        return Result.ok(null);
+    }
+
+    /**
+     * The nearest Delta or Iceberg table holding {@code directory}, itself included, asking each ancestor up to
+     * {@code ceiling} (itself included), or to the top of the storage without one; a table above {@code ceiling} is
+     * never asked of, so a confined query neither learns of one nor is refused for it. Every ancestor is asked:
+     * nothing at or below one shows whether one above it is a table. On a storage other than local, an ancestor is
+     * listed for its children first, and {@link Formats#table} asked only when a format's marker
+     * ({@link Formats#marks}) is among them or they pass a listing page.
+     *
+     * @return the table, empty when none holds {@code directory}, or the storage's failure to look
+     */
+    private static Result<Optional<Location>, ErrorDetails> owner(final Storage storage, final Location directory,
+            final Formats formats, final Location ceiling) {
+        for (var at = directory; ceiling == null || ceiling.contains(at); at = at.parent()) {
+            final var held = table(storage, at, formats);
+            if (!(held instanceof Ok<Boolean, ErrorDetails>(var yes))) {
+                return held.cast();
+            }
+            if (yes) {
+                return Result.ok(Optional.of(at));
+            }
+            if (at.parent().equals(at)) {
+                break;
+            }
+        }
+        return Result.ok(Optional.empty());
+    }
+
+    /**
+     * Whether {@code at} is a table a registered format holds. A local directory is asked directly: a listing of an
+     * ancestor would read links and directories the dataset does not. On another storage one listing of its
+     * children answers for most directories.
+     */
+    private static Result<Boolean, ErrorDetails> table(final Storage storage, final Location at,
+            final Formats formats) {
+        if (!(storage instanceof LocalStorage)) {
+            var count = 0;
+            var candidate = false;
+            try (var entries = storage.list(at, false)) {
+                for (final var iterator = entries.iterator(); iterator.hasNext() && !candidate;) {
+                    final var listed = iterator.next();
+                    if (!(listed instanceof Ok<Entry, ErrorDetails>(var entry))) {
+                        return listed.cast();
+                    }
+                    candidate = entry.directory() && formats.marks(entry.location().name()) || ++count >= PAGE;
+                }
+            }
+            if (!candidate) {
+                return Result.ok(false);
+            }
+        }
+        return formats.table(storage, at);
     }
 
     /**

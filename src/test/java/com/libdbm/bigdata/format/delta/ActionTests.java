@@ -343,11 +343,11 @@ class ActionTests {
         @Test
         void testEveryWriterFeatureAndItsNeighbours() {
             for (final var feature : List.of("appendOnly", "invariants", "deletionVectors", "timestampNtz",
-                    "domainMetadata")) {
+                    "domainMetadata", "columnMapping")) {
                 assertTrue(Features.writer(protocol(3, 7, null, List.of(feature))).isEmpty(), feature);
             }
             assertTrue(Features.writer(protocol(1, 7, null, null)).isEmpty());
-            for (final var feature : List.of("columnMapping", "checkConstraints", "generatedColumns",
+            for (final var feature : List.of("checkConstraints", "generatedColumns",
                     "changeDataFeed", "identityColumns", "rowTracking", "inCommitTimestamp", "invariant", "")) {
                 assertEquals(Optional.of("unsupported writer feature \"" + feature + "\""),
                         Features.writer(protocol(3, 7, null, List.of("appendOnly", feature))), feature);

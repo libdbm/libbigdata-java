@@ -4,12 +4,15 @@ import com.libdbm.bigdata.core.DataType;
 import com.libdbm.bigdata.core.FilterOp;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.RowFilter;
+import com.libdbm.bigdata.core.internal.Limits;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.core.internal.Roaring;
 import com.libdbm.bigdata.format.avro.AvroOptions;
 import com.libdbm.bigdata.format.avro.AvroWriter;
 import com.libdbm.bigdata.format.iceberg.internal.Manifests;
 import com.libdbm.bigdata.format.iceberg.internal.Plan;
 import com.libdbm.bigdata.format.iceberg.internal.Planner;
+import com.libdbm.bigdata.format.iceberg.internal.Puffin;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
@@ -30,9 +33,11 @@ import java.lang.ProcessBuilder.Redirect;
 import java.net.URISyntaxException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -52,6 +57,7 @@ import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -421,6 +427,28 @@ class V3Tests {
             final var puffin = vectored(puffin(blob, "deletion-vector-v1", 0, 500), 1, 500);
             assertEquals("Iceberg deletion vector at offset 4 of 500 bytes lies outside the blobs of Puffin file "
                     + puffin, fails(Kind.CORRUPT));
+        }
+
+        /**
+         * A footer that fits its file but is over the metadata cap is LIMIT, unread; one past its file stays CORRUPT
+         * ({@link #testATruncatedFileIsCorrupt}). The file is sparse: only its magic and tail are written.
+         */
+        @Test
+        void testAFooterOverTheCapIsALimit(@TempDir final Path temporary) throws IOException {
+            final var payload = Limits.METADATA + 1;
+            final var file = temporary.resolve("big.puffin");
+            try (var channel = FileChannel.open(file, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
+                channel.write(ByteBuffer.wrap(MAGIC), 0);
+                final var tail = ByteBuffer.allocate(12).order(ByteOrder.LITTLE_ENDIAN).putInt((int) payload).putInt(0)
+                        .put(MAGIC).flip();
+                channel.write(tail, 4 + 4 + payload);
+            }
+            final var location = Location.file(file.toString());
+            final var error = assertThrows(Malformed.class,
+                    () -> Puffin.vector(new LocalStorage(), location, 4, 12, 1));
+            assertEquals(Kind.LIMIT, error.details().kind());
+            assertEquals("Iceberg Puffin file " + location + " declares a " + payload + "-byte footer, over the "
+                    + Limits.METADATA + "-byte cap", error.details().message());
         }
 
         @Test

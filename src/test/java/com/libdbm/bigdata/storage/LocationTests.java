@@ -332,4 +332,26 @@ class LocationTests {
         assertEquals(parsed("s3://b/k").hashCode(), parsed("s3://b/k").hashCode());
         assertNotEquals(parsed("s3://b/j"), parsed("s3://b/k"));
     }
+
+    @Test
+    void testAPathHoldingANULIsRefused() {
+        final var thrown = assertThrows(IllegalArgumentException.class, () -> Location.file("a\0b"));
+        assertEquals("The path holds a NUL character", thrown.getMessage());
+        for (final var text : List.of("a\0b", "/x/a\0b", "s3://b/a\0b", "file:///a\0b")) {
+            final var error = Location.parse(text).error();
+            assertEquals(Kind.INVALID, error.kind(), text);
+            assertEquals("A location cannot hold a NUL character", error.message(), text);
+        }
+    }
+
+    @Test
+    void testAnAuthorityOfOnlyDotsIsRefused() {
+        // As a path-style bucket, "." or ".." would climb out of the endpoint's prefix.
+        for (final var text : List.of("s3://../other/key", "s3://./key", "mem://.../key")) {
+            final var error = Location.parse(text).error();
+            assertEquals(Kind.INVALID, error.kind(), text);
+            assertEquals("Invalid authority in location \"" + text + "\"", error.message(), text);
+        }
+        assertEquals("s3://.a./key", Location.parse("s3://.a./key").value().toString());
+    }
 }

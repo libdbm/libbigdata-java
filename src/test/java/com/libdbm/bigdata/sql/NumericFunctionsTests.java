@@ -169,13 +169,13 @@ class NumericFunctionsTests {
     @Test
     void testTRUNCKeepsTypes() {
         // TRUNC's values and types.
-        assertEquals(Arrays.asList("1.756", null, null, 1.75, -0.0, "120", 5L, "TINYINT", "DECIMAL(38,2)",
-                "DECIMAL(38,0)", "DOUBLE", -10L, "1.750"),
+        assertEquals(Arrays.asList("1.756", null, null, 1.75, -0.0, "120", 5L, "TINYINT", "DECIMAL(4,2)",
+                "DECIMAL(4,0)", "DOUBLE", -10L, "1.750"),
                 row("TRUNC(1.756, 5), TRUNC(1.756, NULL), TRUNC(NULL, 1), TRUNC(CAST(1.756 AS DOUBLE), 2), "
                         + "TRUNC(CAST(-1.756 AS DOUBLE), -1), TRUNC(123.45, -1), TRUNC(CAST(5 AS TINYINT)), "
                         + "TYPEOF(TRUNC(CAST(5 AS TINYINT))), TYPEOF(TRUNC(1.756, 2)), TYPEOF(TRUNC(1.756)), "
                         + "TYPEOF(TRUNC(1.5e0, 1)), TRUNC(-15, -1), TRUNC(1.756, 2.0)"));
-        assertEquals(List.of(List.of("1.700", "DECIMAL(38,3)")), JoinTests.values(engine,
+        assertEquals(List.of(List.of("1.700", "DECIMAL(4,3)")), JoinTests.values(engine,
                 "SELECT CAST(TRUNC(1.756, x) AS VARCHAR), TYPEOF(TRUNC(1.756, x)) FROM (SELECT 1 AS x) s"));
         assertEquals(List.of(1e300, 0.0, Double.POSITIVE_INFINITY),
                 row("TRUNC(CAST(1e300 AS DOUBLE), 10), TRUNC(CAST(1.5 AS DOUBLE), -400), "

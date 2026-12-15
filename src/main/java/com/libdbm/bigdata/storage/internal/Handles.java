@@ -25,6 +25,8 @@ public final class Handles {
 
     private final int cap;
 
+    private final Opener opener;
+
     /**
      * The open channels no read holds, least recently used first.
      */
@@ -38,10 +40,37 @@ public final class Handles {
      * @param cap the most channels kept open, at least 1, or 0 for no cap
      */
     public Handles(final int cap) {
+        this(cap, path -> FileChannel.open(path, StandardOpenOption.READ));
+    }
+
+    /**
+     * For tests: a pool of channels that {@code opener} opens, so a test can fail a read on demand.
+     *
+     * @param cap    the most channels kept open, at least 1, or 0 for no cap
+     * @param opener opens a file for reading
+     */
+    public Handles(final int cap, final Opener opener) {
         if (cap < 0) {
             throw new IllegalArgumentException("A handle cap must be 0 (none) or positive: " + cap);
         }
         this.cap = cap;
+        this.opener = opener;
+    }
+
+    /**
+     * Opens a file for reading.
+     */
+    @FunctionalInterface
+    public interface Opener {
+
+        /**
+         * Opens {@code path} for reading.
+         *
+         * @param path the file
+         * @return its channel
+         * @throws IOException as the open fails
+         */
+        FileChannel open(Path path) throws IOException;
     }
 
     /**
@@ -49,10 +78,10 @@ public final class Handles {
      *
      * @param path the file
      * @return the handle
-     * @throws IOException as {@link FileChannel#open} or reading the file's attributes fails
+     * @throws IOException as the open or reading the file's attributes fails
      */
     public Handle open(final Path path) throws IOException {
-        final var channel = FileChannel.open(path, StandardOpenOption.READ);
+        final var channel = opener.open(path);
         try {
             final var attributes = Files.readAttributes(path, BasicFileAttributes.class);
             final var handle = new Handle(path, Identity.of(attributes), !attributes.isRegularFile(), channel,
@@ -101,7 +130,7 @@ public final class Handles {
         }
         final FileChannel opened;
         try {
-            opened = handle.reopen();
+            opened = handle.reopen(opener);
         } catch (final IOException error) {
             release(handle);
             throw error;
@@ -269,8 +298,8 @@ public final class Handles {
             return length;
         }
 
-        private FileChannel reopen() throws IOException {
-            final var channel = FileChannel.open(path, StandardOpenOption.READ);
+        private FileChannel reopen(final Opener opener) throws IOException {
+            final var channel = opener.open(path);
             try {
                 final var attributes = Files.readAttributes(path, BasicFileAttributes.class);
                 if (!Objects.equals(Identity.of(attributes), identity)) {

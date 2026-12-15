@@ -317,7 +317,8 @@ class CTETests {
 
         @Test
         void testACTEReadTwiceIsHeldWithinTheMaterializationCaps() {
-            final var engine = ok(SQLEngine.open(EngineOptions.builder().maxMaterializedRows(3L).build()));
+            // Spilling off: with it on, a held result spills and no materialization cap applies.
+            final var engine = ok(SQLEngine.open(EngineOptions.builder().threshold(0).maxMaterializedRows(3L).build()));
             try {
                 ok(engine.register("t", ok(Table.of("t", List.of(ok(IntegerColumn.of("n", DataType.INT64,
                         List.of(1L, 2L, 3L, 4L, 5L), false))), new Schema(List.of(

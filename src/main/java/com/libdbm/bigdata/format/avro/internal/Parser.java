@@ -134,6 +134,9 @@ public final class Parser {
             }
             case "fixed" -> {
                 final var size = (Long) field(map, "size", INTEGER);
+                if (size < 0) {
+                    throw Malformed.corrupt("Avro fixed " + field(map, "name", STRING) + " has size " + size);
+                }
                 // Of the logical types, a decimal and a uuid of 16 bytes change how a fixed decodes; any other is
                 // ignored, as the specification has it.
                 final var logical = field(map, "logicalType", OPTIONAL);

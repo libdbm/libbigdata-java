@@ -116,24 +116,28 @@ class FunctionsTests {
     }
 
     @Test
-    void testABSOfAnyIntegerIsAnINT64() {
-        // ABS of any integer is an INT64, so a narrow type's minimum has an absolute value.
+    void testABSOfAnIntegerKeepsItsType() {
+        // ABS of an integer keeps its type, as in DuckDB, so a narrow type's minimum has no absolute value.
         final var result = ok(engine.execute("SELECT ABS(CAST(-5 AS TINYINT)) AS a, ABS(CAST(-300 AS SMALLINT)) AS b, "
-                + "ABS(CAST(-70000 AS INT)) AS c, ABS(CAST(-1 AS BIGINT)) AS d, ABS(CAST(-128 AS TINYINT)) AS e, "
-                + "ABS(CAST(-32768 AS SMALLINT)) AS f, ABS(CAST(-2147483648 AS INT)) AS g"));
-        assertEquals(Collections.nCopies(7, DataType.INT64), result.schema().fields().stream().map(Field::type)
-                .toList());
-        assertEquals(List.of(5L, 300L, 70000L, 1L, 128L, 32768L, 2147483648L),
-                new ArrayList<>(result.row(0).values()));
+                + "ABS(CAST(-70000 AS INT)) AS c, ABS(CAST(-1 AS BIGINT)) AS d"));
+        assertEquals(List.of(DataType.INT8, DataType.INT16, DataType.INT32, DataType.INT64), result.schema().fields()
+                .stream().map(Field::type).toList());
+        assertEquals(List.of(5L, 300L, 70000L, 1L), new ArrayList<>(result.row(0).values()));
+        assertEquals("integer overflow in \"ABS\" of -128: the result exceeds the signed 8-bit range (cast the "
+                + "operand to a wider/decimal type)",
+                failsWith(engine.execute("SELECT ABS(CAST(-128 AS TINYINT))"),
+                        Kind.INVALID).message());
+        failsWith(engine.execute("SELECT ABS(CAST(-32768 AS SMALLINT))"), Kind.INVALID, "16-bit");
+        failsWith(engine.execute("SELECT ABS(CAST(-2147483648 AS INT))"), Kind.INVALID, "32-bit");
     }
 
     @Test
     void testABSOfANegativeLiteralIsItsMagnitude() {
-        // A negative literal is typed by its value and ABS widens it to INT64, so ABS(-2147483648) is 2147483648.
+        // A negative literal has its magnitude's type, and ABS keeps it, so ABS(-2147483648) is a BIGINT 2147483648.
         final var result = ok(engine.execute("SELECT ABS(-128) AS a, ABS(-32768) AS b, ABS(-2147483649) AS c, "
                 + "ABS(-2147483648) AS d"));
-        assertEquals(Collections.nCopies(4, DataType.INT64), result.schema().fields().stream().map(Field::type)
-                .toList());
+        assertEquals(List.of(DataType.INT32, DataType.INT32, DataType.INT64, DataType.INT64), result.schema().fields()
+                .stream().map(Field::type).toList());
         assertEquals(List.of(128L, 32768L, 2147483649L, 2147483648L), new ArrayList<>(result.row(0).values()));
         // The int64 minimum has no wider integer type, so its ABS fails.
         assertEquals("integer overflow in \"ABS\": |-9223372036854775808| exceeds the signed 64-bit range (cast "
@@ -249,7 +253,8 @@ class FunctionsTests {
     @Test
     void testInt32BoundariesFallOnTheRightSide() {
         assertEquals(DataType.INT32, literal("2147483647").type());
-        assertEquals(DataType.INT32, literal("-2147483648").type());
+        // A negation keeps its literal's type, as in DuckDB: 2147483648 is a BIGINT, and so is -2147483648.
+        assertEquals(DataType.INT64, literal("-2147483648").type());
     }
 
     @Test
@@ -318,9 +323,9 @@ class FunctionsTests {
     void testNumericFunctionsKeepTypes() {
         final var result = ok(engine.execute("SELECT ROUND(a), FLOOR(a), CEIL(a), SQRT(a), POWER(a, 2), ABS(a), "
                 + "MOD(a, 3) FROM u"));
-        assertEquals(List.of("ROUND:float64", "FLOOR:float64", "CEIL:float64", "SQRT:float64", "POWER:float64",
+        assertEquals(List.of("ROUND:int64", "FLOOR:float64", "CEIL:float64", "SQRT:float64", "POWER:float64",
                 "ABS:int64", "MOD:int64"), fields(result));
-        assertEquals(Arrays.asList(3.0, 3.0, 3.0, 1.7320508075688772, 9.0, 3L, 0L),
+        assertEquals(Arrays.asList(3L, 3.0, 3.0, 1.7320508075688772, 9.0, 3L, 0L),
                 new ArrayList<>(result.row(2).values()));
         // Division and modulo by zero are INVALID, as in standard SQL.
         failsWith(engine.execute("SELECT MOD(a, 0) FROM u"), Kind.INVALID, "division by zero");
@@ -385,7 +390,7 @@ class FunctionsTests {
     @Test
     void testANULLArgumentGivesNULL() {
         final var result = ok(engine.execute("SELECT LENGTH(NULL), UPPER(NULL), ABS(NULL), SUBSTR(NULL, 1) FROM u"));
-        assertEquals(List.of("LENGTH:int64", "UPPER:string", "ABS:float64", "SUBSTR:string"), fields(result));
+        assertEquals(List.of("LENGTH:int64", "UPPER:string", "ABS:int64", "SUBSTR:string"), fields(result));
         assertEquals(Arrays.asList(null, null, null, null), new ArrayList<>(result.row(0).values()));
     }
 
@@ -401,7 +406,8 @@ class FunctionsTests {
                 .value()), new Schema(List.of(Field.nested("v", DataType.LIST, children)))).value()));
         failsWith(engine.execute("SELECT UPPER(v) FROM l"), Kind.INVALID, "UPPER cannot read a list as text");
         failsWith(engine.execute("SELECT CONCAT('a', v) FROM l"), Kind.INVALID, "CONCAT cannot read a list as text");
-        failsWith(engine.execute("SELECT CAST(v AS VARCHAR) FROM l"), Kind.INVALID, "Cannot CAST list to string");
+        // A CAST writes it as its text, as DuckDB does.
+        assertEquals(List.of("[1, 2]"), column("SELECT CAST(v AS VARCHAR) AS t FROM l", "t"));
     }
 
     @Test
@@ -566,7 +572,7 @@ class FunctionsTests {
 
         @Test
         void testStringNumericAndCOALESCEResults() {
-            assertEquals(List.of("int64", "string", "decimal(38,2)", "float64", "decimal(38,0)", "int64", "int32",
+            assertEquals(List.of("int64", "string", "decimal(38,2)", "float64", "decimal(38,0)", "int8", "int32",
                     "decimal(38,1)"),
                     typed("SELECT LENGTH(name), UPPER(name), "
                             + "ROUND(CAST(1.5 AS DECIMAL(38,3)), 2), ROUND(salary), FLOOR(CAST(1.5 AS DECIMAL(38,3))), "
@@ -574,11 +580,11 @@ class FunctionsTests {
         }
 
         /**
-         * ABS, ROUND, FLOOR and CEIL of a decimal are at precision 38 (DuckDB keeps the argument's precision).
+         * ABS, ROUND, FLOOR and CEIL of a decimal keep its precision, as DuckDB does.
          */
         @Test
-        void testABSROUNDFLOORAndCEILOfADecimalAreAtPrecision38() {
-            assertEquals(List.of("decimal(38,2)", "decimal(38,1)", "decimal(38,0)", "decimal(38,0)"),
+        void testABSROUNDFLOORAndCEILOfADecimalKeepItsPrecision() {
+            assertEquals(List.of("decimal(5,2)", "decimal(5,1)", "decimal(5,0)", "decimal(5,0)"),
                     typed("SELECT ABS(CAST(-1.5 AS DECIMAL(5,2))), ROUND(CAST(1.5 AS DECIMAL(5,2)), 1), "
                             + "FLOOR(CAST(1.5 AS DECIMAL(5,2))), CEIL(CAST(1.5 AS DECIMAL(5,2)))"));
         }
@@ -600,7 +606,7 @@ class FunctionsTests {
         @Test
         void testEveryExpressionShapeIsTyped() {
             assertEquals(List.of("int32", "decimal(38,2)", "float64", "boolean", "boolean", "boolean", "boolean",
-                    "int32", "decimal(10,2)", "decimal(18,3)", "string", "int64", "decimal(38,1)", "int64", "date",
+                    "int32", "decimal(10,2)", "decimal(18,3)", "string", "int64", "decimal(10,1)", "int64", "date",
                     "timestamp", "int64"),
                     typed("SELECT t.a + 1, price * 2, price / 2, t.a > 1, NOT flag, "
                             + "name IS NULL, t.a IN (1, 2), -t.a, CAST(t.a AS DECIMAL(10,2)), CAST(price AS DECIMAL), "

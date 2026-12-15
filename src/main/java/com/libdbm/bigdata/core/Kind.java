@@ -67,7 +67,12 @@ public enum Kind {
     /**
      * A deadline passed.
      */
-    TIMEOUT;
+    TIMEOUT,
+
+    /**
+     * The caller cancelled the operation.
+     */
+    CANCELLED;
 
     /**
      * The lower-case name, as messages write it.

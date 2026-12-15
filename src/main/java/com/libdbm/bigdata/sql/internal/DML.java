@@ -15,11 +15,14 @@ import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Columns;
 import com.libdbm.bigdata.core.internal.Limits;
 import com.libdbm.bigdata.core.internal.Malformed;
+import com.libdbm.bigdata.core.internal.Text;
 import com.libdbm.bigdata.scan.Mutations;
 import com.libdbm.bigdata.scan.Reads;
 import com.libdbm.bigdata.scan.ScanOptions;
+import com.libdbm.bigdata.scan.internal.Pins;
 import com.libdbm.bigdata.scan.internal.Rows;
 import com.libdbm.bigdata.sql.EngineOptions;
+import com.libdbm.bigdata.sql.internal.expression.PhysicalCastExpression;
 import com.libdbm.bigdata.sql.internal.expression.PhysicalColumnExpression;
 import com.libdbm.bigdata.sql.internal.expression.PhysicalExpression;
 import com.libdbm.bigdata.sql.internal.logical.LogicalExpression;
@@ -61,6 +64,8 @@ public final class DML {
 
     // The first character of a MERGE source column moved aside for a key.
     private static final String ASIDE = "\u0000";
+    // The formats a transaction stages a write to.
+    private static final Set<String> LAKES = Set.of("Delta", "Iceberg");
 
     private final Catalog catalog;
     private final EngineOptions options;
@@ -84,9 +89,17 @@ public final class DML {
      * {@code value}, a literal's value, as the type of {@code field} stores it. It accepts
      * a whitelist of widenings rather than every common type, so {@code 9} into a text column is refused naming the
      * column. An integer fits an integer column of its width or wider, and goes into a float or decimal column
-     * exactly; a float goes into a float column.
+     * exactly; a float goes into a float column, refused past a float32 column's range.
      */
     private static Result<Object, ErrorDetails> coerce(final Object value, final DataType expression,
+            final Field field) {
+        return fitted(value, expression, field).then(stored -> ranged(stored, field));
+    }
+
+    /**
+     * {@code value} as {@link #coerce} stores it, before the float32 range check.
+     */
+    private static Result<Object, ErrorDetails> fitted(final Object value, final DataType expression,
             final Field field) {
         if (value == null) {
             return Result.ok(null);
@@ -209,6 +222,31 @@ public final class DML {
     }
 
     /**
+     * {@code expression}, a value written to {@code field}, cast to the field's shape when it is a list, struct or
+     * map, part by part as a CAST casts it; any other as it is.
+     */
+    private static Result<PhysicalExpression, ErrorDetails> shaped(final PhysicalExpression expression,
+            final Field field) {
+        return field.type().nested() ? PhysicalCastExpression.of(expression, field.type(), null, null, false,
+                field.children()) : Result.ok(expression);
+    }
+
+    /**
+     * {@code value}, refused when it is a finite number a float32 {@code field} would hold as an infinity, as DuckDB
+     * refuses the CAST; an infinity or NaN stays one.
+     */
+    private static Result<Object, ErrorDetails> ranged(final Object value, final Field field) {
+        if (field.type() == DataType.FLOAT32 && value instanceof Number number) {
+            final var wide = number.doubleValue();
+            if (Double.isFinite(wide) && Float.isInfinite((float) wide)) {
+                return Result.fail(Kind.INVALID, "CAST value " + Text.of(wide, Field.of("value", DataType.FLOAT64,
+                        true)) + " is out of range for float32");
+            }
+        }
+        return Result.ok(value);
+    }
+
+    /**
      * A column of {@code field} from logical {@code values}. A value of a type other than a number or text must be of
      * the column's type, which the core column would hold unchecked. A decimal goes into a float column at its value,
      * as numeric assignment is in standard SQL.
@@ -218,9 +256,10 @@ public final class DML {
         final var fitted = new ArrayList<Object>(values.size());
         for (final var value : values) {
             if (type.floating() && value instanceof Decimal decimal) {
-                fitted.add(decimal.toDouble());
+                fitted.add(Malformed.unwrap(ranged(decimal.toDouble(), field)));
                 continue;
             }
+            Malformed.unwrap(ranged(value, field));
             if (value != null && !type.numeric() && type != DataType.STRING && !type.nested()
                     && !type.type().isInstance(value)) {
                 return Result.fail(Kind.INVALID, "Column \"" + field.name() + "\" is " + type + " but the value "
@@ -251,15 +290,17 @@ public final class DML {
     /**
      * Run {@code statement}.
      *
-     * @param statement an INSERT, UPDATE, DELETE or MERGE
+     * @param written an INSERT, UPDATE, DELETE or MERGE
      * @return a one-row table whose non-null int64 column {@code version} is the committed version, -1 when nothing
      * changed, or an Err: DENIED for a path outside the sandbox, UNSUPPORTED when no format can write the target,
      * INVALID or SCHEMA for a statement that cannot apply, and the writer's Err
      */
-    public Result<Table, ErrorDetails> run(final Statement statement) {
-        if (statement instanceof Statement.Update update && !update.from().isEmpty()) {
+    public Result<Table, ErrorDetails> run(final Statement written) {
+        if (written instanceof Statement.Update update && !update.from().isEmpty()) {
             return from(update).then(this::run);
         }
+        // A MERGE's qualifiers are named as its tables are before its subqueries run, which are kept by node.
+        final var statement = written instanceof Statement.Merge merge ? named(merge) : written;
         final var ran = switch (statement) {
             case Statement.Update update -> subqueries(update.assignments().stream().map(Statement.Assignment::value)
                     .toList(), update.where(), "UPDATE");
@@ -278,27 +319,52 @@ public final class DML {
         return switch (statement) {
             case Statement.Update update -> update(update);
             case Statement.Delete delete -> delete(delete);
-            case Statement.Insert insert -> insert(insert);
+            case Statement.Insert insert -> append(insert, "INSERT", true).then(appended -> version(Result.ok(
+                    appended.version())));
             case Statement.Merge merge -> merge(merge);
             default -> throw new IllegalArgumentException("Not a DML statement: " + statement);
         };
     }
 
+    /**
+     * Append to its table the rows of {@code statement}, an INSERT whose query reads a file, as {@code COPY ... FROM}
+     * stands for it: as {@link #run} runs an INSERT, its refusals naming {@code COPY FROM}.
+     *
+     * @param statement the INSERT
+     * @param blind     whether the rows were made without reading the table: false for a file inside it
+     * @return the rows appended, or an Err as {@link #run} gives it
+     */
+    public Result<Long, ErrorDetails> copy(final Statement.Insert statement, final boolean blind) {
+        return append(statement, "COPY FROM", blind).map(Appended::count);
+    }
+
+    /**
+     * What an append did: the version it committed, empty when nothing changed, and the rows it appended.
+     */
+    private record Appended(OptionalLong version, long count) {
+    }
+
     private Result<Table, ErrorDetails> update(final Statement.Update statement) {
-        final var mutations = Malformed.unwrap(mutations(statement.target(), statement.registered()));
+        final var mutations = Malformed.unwrap(mutations("UPDATE", statement.target(), statement.registered()));
         final var fields = Malformed.unwrap(mutations.schema());
         final var filter = Malformed.unwrap(where(statement.where(), fields, "UPDATE"));
         final var set = new LinkedHashMap<String, Mutations.Setter>();
         for (final var assignment : statement.assignments()) {
+            final var field = fields.field(assignment.column());
+            if (field.isEmpty()) {
+                return Result.fail(Kind.INVALID,
+                        "UPDATE sets \"" + assignment.column() + "\", which is not a column of "
+                                + statement.target());
+            }
             final var compute = Malformed.unwrap(values(assignment.value(), assignment.column(), fields,
-                    fields.field(assignment.column()).orElse(null)));
+                    field.get()));
             set.put(assignment.column(), rows -> compute.apply(batch(rows)));
         }
         return version(mutations.update(filter.where(), set, filter.reads()));
     }
 
     private Result<Table, ErrorDetails> delete(final Statement.Delete statement) {
-        final var mutations = Malformed.unwrap(mutations(statement.target(), statement.registered()));
+        final var mutations = Malformed.unwrap(mutations("DELETE", statement.target(), statement.registered()));
         // Without a condition the schema is not needed, so it is not read.
         final var schema = statement.where() == null ? Result.<Schema, ErrorDetails>ok(null) : mutations.schema();
         final var filter = Malformed.unwrap(schema.then(fields -> where(statement.where(), fields, "DELETE")));
@@ -310,34 +376,39 @@ public final class DML {
      * from the literals: a Delta append compares schemas exactly, so field order, type and nullability must match.
      * With {@link EngineOptions#create}, a path no table format holds is created instead ({@link #created}).
      */
-    private Result<Table, ErrorDetails> insert(final Statement.Insert statement) {
+    private Result<Appended, ErrorDetails> append(final Statement.Insert statement, final String verb,
+            final boolean blind) {
         if (options.create() && !statement.registered()) {
             final var target = Malformed.unwrap(Sources.resolve(statement.target(), options));
             if (!Malformed.unwrap(options.formats().table(target.storage(), target.location()))) {
-                return created(statement, target);
+                if (catalog.transactional()) {
+                    return Result.fail(Kind.UNSUPPORTED, verb + " of the lake table " + statement.target()
+                            + " in a transaction is not supported: create it before BEGIN");
+                }
+                return created(statement, target, verb);
             }
         }
         // A path is named as it resolved; a registered table by its name.
         final var path = Malformed.unwrap(statement.registered() ? Result.<String, ErrorDetails>ok(statement.target())
                 : Sources.resolve(statement.target(), options).map(target -> target.location().toString()));
-        final var mutations = Malformed.unwrap(mutations(statement.target(), statement.registered()));
+        final var mutations = Malformed.unwrap(mutations(verb, statement.target(), statement.registered()));
         // A Delta write creates a table where there is none, so a mistyped path would make a stray table.
         final var yes = Malformed.unwrap(mutations.exists());
         if (!yes) {
-            return Result.fail(Kind.MISSING, "INSERT target is not a " + mutations.format() + " table: " + path
-                    + " (INSERT appends to an existing table; it does not create one)");
+            return Result.fail(Kind.MISSING, verb + " target is not a " + mutations.format() + " table: " + path
+                    + " (" + verb + " appends to an existing table; it does not create one)");
         }
         final var schema = Malformed.unwrap(mutations.schema());
         // No column list means the rows are positional over the whole schema.
         final var columns = statement.columns().isEmpty() ? schema.names() : statement.columns();
         for (final var column : columns) {
             if (schema.field(column).isEmpty()) {
-                return Result.fail(Kind.SCHEMA, "INSERT names column \"" + column + "\", which is not a column of "
+                return Result.fail(Kind.SCHEMA, verb + " names column \"" + column + "\", which is not a column of "
                         + path + " (" + String.join(", ", schema.names()) + ")");
             }
         }
         if (new HashSet<>(columns).size() != columns.size()) {
-            return Result.fail(Kind.SCHEMA, "INSERT names a column more than once: " + columns);
+            return Result.fail(Kind.SCHEMA, verb + " names a column more than once: " + columns);
         }
         // The values are constants, evaluated over one row of no columns, so a column reference is an unknown column.
         final var empty = new Schema(List.of());
@@ -345,18 +416,25 @@ public final class DML {
         final var rows = new ArrayList<Map<String, Object>>();
         // `INSERT ... SELECT`: the query's rows, positional over the columns, each value stored by the rule a VALUES
         // literal is.
+        // A query that opens the target in a transaction reads it, so its append is not blind.
+        final var target = statement.registered() ? null : Malformed.unwrap(Sources.resolve(statement.target(),
+                options)).location();
+        final var pins = Pins.current().orElse(null);
+        final var opened = pins == null || target == null ? 0 : pins.opened(target);
         if (statement.query() != null) {
             final var result = Malformed.unwrap(select(statement.query()));
             final var given = result.schema().fields();
             if (given.size() != columns.size()) {
-                return Result.fail(Kind.SCHEMA, "INSERT supplies " + given.size() + " column(s) for "
+                return Result.fail(Kind.SCHEMA, verb + " supplies " + given.size() + " column(s) for "
                         + columns.size());
             }
             for (var i = 0; i < result.size(); i++) {
                 final var values = new HashMap<String, Object>();
                 for (var k = 0; k < given.size(); k++) {
                     final var field = given.get(k);
-                    final var value = result.column(k).value(i);
+                    final var column = schema.field(columns.get(k)).orElseThrow();
+                    final var value = column.type().nested() ? Malformed.unwrap(PhysicalCastExpression.convert(result
+                            .column(k).value(i), field, column)) : result.column(k).value(i);
                     final var stored = Malformed.unwrap(coerce(
                             field.type() == DataType.DECIMAL && value instanceof BigInteger unscaled
                                     ? new Decimal(unscaled, field.scale() == null ? 0 : field.scale()) : value,
@@ -372,13 +450,14 @@ public final class DML {
         }
         for (final var row : statement.rows()) {
             if (row.size() != columns.size()) {
-                return Result.fail(Kind.SCHEMA, "INSERT supplies " + row.size() + " value(s) for " + columns.size()
+                return Result.fail(Kind.SCHEMA, verb + " supplies " + row.size() + " value(s) for " + columns.size()
                         + " column(s)");
             }
             final var values = new HashMap<String, Object>();
             for (var i = 0; i < row.size(); i++) {
                 final var field = schema.field(columns.get(i)).orElseThrow();
                 final var coerced = Malformed.unwrap(planner.compileScalar(row.get(i), empty, bound)
+                        .then(compiled -> shaped(compiled, field))
                         .then(expression -> expression.evaluate(one, 0).map(result -> logical(result, expression))
                                 .then(result -> coerce(result, expression.type(), field))));
                 values.put(field.name(), coerced);
@@ -392,16 +471,18 @@ public final class DML {
         // Building the rows against the table's schema is where a NULL meets a non-nullable column.
         final var table = Table.rows("insert", rows, schema);
         if (!(table instanceof Ok<Table, ErrorDetails>(var built))) {
-            return Result.fail(Kind.SCHEMA, "INSERT into " + path + ": " + table.error().message());
+            return Result.fail(Kind.SCHEMA, verb + " into " + path + ": " + table.error().message());
         }
-        return version(mutations.insert(built));
+        return mutations.insert(built, blind && (pins == null || target == null || pins.opened(target) == opened))
+                .map(version -> new Appended(version, built.size()));
     }
 
     /**
      * The table an INSERT creates at {@code target}: its rows as the engine types a query's, a VALUES list read as
      * {@code SELECT * FROM (VALUES ...)}, the columns named by the INSERT's column list, else by the query.
      */
-    private Result<Table, ErrorDetails> created(final Statement.Insert statement, final Sources.Target target) {
+    private Result<Appended, ErrorDetails> created(final Statement.Insert statement, final Sources.Target target,
+            final String verb) {
         final var query = statement.query() != null ? statement.query()
                 : new Statement.Select(false, List.of(new Statement.Item(new Expression.Star(), null)),
                         List.of(new Relation.Values(statement.rows(), "v", statement.columns())), null, List.of(),
@@ -410,7 +491,7 @@ public final class DML {
         final var names = result.schema().names();
         final var columns = statement.columns();
         if (statement.query() != null && !columns.isEmpty() && columns.size() != names.size()) {
-            return Result.fail(Kind.SCHEMA, "INSERT supplies " + names.size() + " column(s) for " + columns.size());
+            return Result.fail(Kind.SCHEMA, verb + " supplies " + names.size() + " column(s) for " + columns.size());
         }
         final var renames = new LinkedHashMap<String, String>();
         if (statement.query() != null && !columns.isEmpty()) {
@@ -420,10 +501,16 @@ public final class DML {
         }
         final var rows = Malformed.unwrap(renames.isEmpty() ? Result.<Table, ErrorDetails>ok(result)
                 : result.rename(renames));
-        return version(Sources.create(target, rows, options));
+        return Sources.create(target, rows, options).map(version -> new Appended(version, rows.size()));
     }
 
     private Result<Table, ErrorDetails> merge(final Statement.Merge statement) {
+        // Qualifiers match in any case, so `t` and `T` would be one name, and the ON keys could not be paired.
+        if (!statement.targetName().equals(statement.sourceName())
+                && statement.targetName().equalsIgnoreCase(statement.sourceName())) {
+            return Result.fail(Kind.INVALID, "MERGE target and source are both named " + statement.targetName()
+                    + "; alias one to tell their columns apart");
+        }
         final var table = Malformed.unwrap(source(statement));
         // ON t.id = s.key: the source's key takes the target's name, which the writer matches on.
         final var renames = new LinkedHashMap<String, String>();
@@ -444,7 +531,7 @@ public final class DML {
         }
         final var source = Malformed
                 .unwrap(renames.isEmpty() ? Result.<Table, ErrorDetails>ok(table) : table.rename(renames));
-        final var mutations = Malformed.unwrap(mutations(statement.target(), statement.registered()));
+        final var mutations = Malformed.unwrap(mutations("MERGE", statement.target(), statement.registered()));
         // The target's schema, read when an expression compiles over it.
         final var target = Malformed.unwrap(statement.assignments().isEmpty() && statement.condition() == null
                 && statement.values() == null ? Result.<Schema, ErrorDetails>ok(null) : mutations.schema());
@@ -495,7 +582,7 @@ public final class DML {
         final var targetName = statement.alias() != null ? statement.alias()
                 : statement.registered() ? statement.target() : Statement.basename(statement.target());
         final var target = Malformed
-                .unwrap(mutations(statement.target(), statement.registered()).then(Mutations::schema));
+                .unwrap(mutations("UPDATE", statement.target(), statement.registered()).then(Mutations::schema));
         final Predicate<Expression.Column> targets = column -> column.table() == null
                 ? target.fields().stream().anyMatch(field -> field.name().equalsIgnoreCase(column.name()))
                 : column.table().equalsIgnoreCase(targetName);
@@ -548,6 +635,37 @@ public final class DML {
                 null);
         return Result.ok(new Statement.Merge(statement.target(), statement.registered(), null, query, keys,
                 sourceKeys, false, false, false, assignments, rest, List.of(), null, targetName, sourceName));
+    }
+
+    /**
+     * {@code statement} with each column qualified by the target's or the source's name, in any case, qualified by
+     * that name as written, so its expressions resolve as names do elsewhere ({@code M.k} for a target {@code m}).
+     */
+    private static Statement.Merge named(final Statement.Merge statement) {
+        final var rename = new Function<Expression, Result<Expression, ErrorDetails>>() {
+            @Override
+            public Result<Expression, ErrorDetails> apply(final Expression expression) {
+                if (expression instanceof Expression.Column(var table, var name, var quoted) && table != null) {
+                    if (table.equalsIgnoreCase(statement.targetName())) {
+                        return Result.ok(new Expression.Column(statement.targetName(), name, quoted));
+                    }
+                    if (table.equalsIgnoreCase(statement.sourceName())) {
+                        return Result.ok(new Expression.Column(statement.sourceName(), name, quoted));
+                    }
+                }
+                return Subqueries.rebuild(expression, this);
+            }
+        };
+        final var assignments = statement.assignments().stream().map(assignment -> new Statement.Assignment(
+                assignment.column(), Malformed.unwrap(rename.apply(assignment.value())))).toList();
+        final var condition = statement.condition() == null ? null
+                : Malformed.unwrap(rename.apply(statement.condition()));
+        final var values = statement.values() == null ? null
+                : statement.values().stream().map(value -> Malformed.unwrap(rename.apply(value))).toList();
+        return new Statement.Merge(statement.target(), statement.registered(), statement.source(), statement.query(),
+                statement.keys(), statement.sourceKeys(), statement.updateAll(), statement.delete(),
+                statement.insert(), assignments, condition, statement.columns(), values, statement.targetName(),
+                statement.sourceName());
     }
 
     /**
@@ -653,20 +771,42 @@ public final class DML {
 
     /**
      * The {@link Mutations} of the table at {@code path}, resolved through the sandbox, or of the table registered
-     * as {@code path} when {@code registered}.
+     * as {@code path} when {@code registered}. In a transaction, a {@code verb} of a table at a path is refused
+     * (UNSUPPORTED) without a transaction log, or when the table is neither Delta nor Iceberg: its write would commit
+     * at once, and a ROLLBACK could not take it back.
      */
-    private Result<Mutations, ErrorDetails> mutations(final String path, final boolean registered) {
+    private Result<Mutations, ErrorDetails> mutations(final String verb, final String path,
+            final boolean registered) {
         if (registered) {
             return registered(path);
         }
-        return Sources.resolve(path, options).then(target -> Sources.mutations(target, options));
+        if (catalog.transactional() && options.transactions() == null) {
+            return Result.fail(Kind.UNSUPPORTED, verb + " of the lake table " + path + ": a transaction that writes "
+                    + "a lake table or a file needs a transaction log; open the engine with one "
+                    + "(EngineOptions.transactions)");
+        }
+        final var made = Sources.resolve(path, options).then(target -> Sources.mutations(target, options));
+        if (catalog.transactional() && made instanceof Ok<Mutations, ErrorDetails>(var mutations)
+                && !LAKES.contains(mutations.format())) {
+            return Result.fail(Kind.UNSUPPORTED, verb + " of the lake table " + path + " in a transaction is not "
+                    + "supported yet: it would commit at once, and a ROLLBACK could not take it back");
+        }
+        return made;
     }
 
     /**
      * The {@link Mutations} of the table registered as {@code name}, which UPDATE, DELETE, INSERT and MERGE change in
-     * memory, registering the result in its place. A registered DataFrame or a view is no table they change.
+     * memory, registering the result in its place. A registered DataFrame or a view is no table they change, and nor
+     * is a name registered from a file or a table and read through it (UNSUPPORTED), whose rows written would be
+     * hidden by the file.
      */
     private Result<Mutations, ErrorDetails> registered(final String name) {
+        // A name registered from a file or a table is read through its source, which would hide the rows written.
+        final var source = catalog.source(name);
+        if (source.isPresent()) {
+            return Result.fail(Kind.UNSUPPORTED, name + " is registered from " + source.get().path()
+                    + ", which DML does not change; write the table by its path instead");
+        }
         final var table = catalog.table(name);
         if (table.isPresent()) {
             return Result.ok(new TableMutations(name, table.get(), rows -> catalog.register(name, rows), rows(),
@@ -805,7 +945,7 @@ public final class DML {
             final String column, final Schema schema, final Field field) {
         final var compiled = planner.compileScalar(value, schema, bound)
                 .then(typed -> field == null ? Result.ok(typed)
-                        : assignable(typed.type(), field.type(), column).map(valid -> typed));
+                        : assignable(typed.type(), field.type(), column).then(valid -> shaped(typed, field)));
         return compiled.map(expression -> rows -> expression.column(rows).then(results -> {
             // A writer refuses a column the table lacks before it asks for values.
             Objects.requireNonNull(field, () -> "No column " + column);

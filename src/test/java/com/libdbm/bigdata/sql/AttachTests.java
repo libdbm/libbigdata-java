@@ -194,4 +194,36 @@ class AttachTests {
                     .get("n"));
         }
     }
+
+    @Test
+    void testDMLOnAnAttachedNameIsRefused() throws IOException {
+        write("exports/a.csv", "id\n1\n");
+        ok(new DeltaWriter(DeltaOptions.defaults()).write(LOCAL, Location.file(directory.resolve("exports/d")
+                .toAbsolutePath().toString()), DMLTests.rows(1)));
+        write("in.csv", "id\n2\n");
+        try (var writer = ok(SQLEngine.open(EngineOptions.builder().readOnly(false).mounts(List.of(new Mount(LOCAL,
+                Location.file(directory.toAbsolutePath().toString())))).build()))) {
+            assertEquals(List.of("a", "d"), ok(writer.attach(Location.file("exports"))));
+            ok(writer.register("r", Location.file("exports/a.csv")));
+            final var before = Files.readString(directory.resolve("exports/a.csv"));
+            // A write would land in a table the name's file hides, and be lost: each is refused, as Dart refuses it.
+            for (final var name : List.of("a", "d", "r")) {
+                for (final var sql : List.of("INSERT INTO " + name + " VALUES (3)", "COPY " + name
+                        + " FROM 'in.csv'", "UPDATE " + name + " SET id = 4", "DELETE FROM " + name,
+                        "MERGE INTO " + name + " USING (SELECT 1 AS k) s ON " + name
+                                + ".id = s.k WHEN MATCHED THEN DELETE")) {
+                    failsWith(writer.execute(sql), Kind.UNSUPPORTED, name + " is registered from ");
+                }
+                assertEquals(1L, ok(writer.execute("SELECT count(*) AS n FROM " + name)).rows().getFirst().get("n"),
+                        name);
+            }
+            assertEquals(before, Files.readString(directory.resolve("exports/a.csv")));
+            try (var log = Files.list(directory.resolve("exports/d/_delta_log"))) {
+                assertEquals(1L, log.filter(file -> file.toString().endsWith(".json")).count());
+            }
+            // The table is written by its path.
+            write("d.csv", "id,name,p\n2,n2,2\n");
+            assertEquals(List.of(Map.of("Count", 1L)), ok(writer.execute("COPY 'exports/d' FROM 'd.csv'")).rows());
+        }
+    }
 }

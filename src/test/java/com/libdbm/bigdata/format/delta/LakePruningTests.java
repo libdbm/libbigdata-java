@@ -98,6 +98,36 @@ class LakePruningTests {
                 new BigInteger("1234567890123456650"), 2)), at));
     }
 
+    /**
+     * A decimal bound another writer rounded through a double is widened, so the file holding the matching row is
+     * kept. delta-rs 1.6.0 writes 12345678901234567 as {@code 12345678901234568}, 12345678901234566.90 as
+     * {@code 1.2345678901234568e+16} and 12345678901234.0231 as {@code 12345678901234.021}; read exactly, each is on
+     * the far side of its row.
+     */
+    @Test
+    void testADecimalBoundRoundedThroughADoubleIsWidened() {
+        final var cents = schema(Field.decimal("m", 20, 2));
+        final var below = RowFilter.compare("m", FilterOp.LT, new Decimal(new BigInteger("1234567890123456700"), 2));
+        for (final var bound : List.of("12345678901234568", "1.2345678901234568e+16")) {
+            assertTrue(Files.mayMatch(bounded(bound), below, cents), bound);
+        }
+        final var fine = schema(Field.decimal("m", 20, 4));
+        assertTrue(Files.mayMatch(bounded("12345678901234.021"), RowFilter.compare("m", FilterOp.GT, new Decimal(
+                new BigInteger("123456789012340225"), 4)), fine));
+        // A bound no double gives, or a short one, is exact.
+        assertFalse(Files.mayMatch(bounded("12.30"), RowFilter.compare("m", FilterOp.GT, new Decimal(
+                BigInteger.valueOf(1231), 2)), cents));
+        assertFalse(Files.mayMatch(bounded("\"12345678901234568\""), below, cents));
+    }
+
+    /**
+     * An add of one row whose {@code m} has {@code bound} as its minimum and maximum, written as JSON.
+     */
+    private static Add bounded(final String bound) {
+        return new Add("f.parquet", Map.of(), 1, 0, true, "{\"numRecords\":1,\"minValues\":{\"m\":" + bound
+                + "},\"maxValues\":{\"m\":" + bound + "},\"nullCount\":{\"m\":0}}", null);
+    }
+
     @Test
     void testADecimalOrInstantFilterMatchesRowsExactly() {
         // A reader without statistics filters each row: a decimal compares exactly with any number, an instant with

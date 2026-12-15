@@ -61,7 +61,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * {@link DeltaWriter#write(com.libdbm.bigdata.storage.Storage, Location, Table)}, the whole-table writer:
  * write and read, append schema validation, an overwrite with a new schema, a write surviving NaN and infinities, a
  * nested table written here reading back, the add's statistics (the decimal bound a number), and secure identifiers;
- * a write to a column-mapped table UNSUPPORTED, every core type round-trips, the options checked first, an
+ * a write to a table declaring a column mapping its protocol cannot hold UNSUPPORTED, every core type round-trips, the options checked first, an
  * unsupported protocol, an overwrite's tombstones and metadata, the checkpoint every tenth version, the staged file
  * removed or kept by the commit's outcome, and the table properties the commit checks.
  */
@@ -145,11 +145,12 @@ class WriterTests {
 
     @Test
     void testARowLevelChangeIsDeltaMutationsAlone() {
-        // Row-level changes are DeltaMutations': the writer only writes.
+        // Row-level changes are DeltaMutations': the writer writes, and changes the schema and properties.
         final var names = Arrays.stream(DeltaWriter.class.getMethods())
                 .filter(method -> method.getDeclaringClass() == DeltaWriter.class).map(Method::getName).distinct()
                 .toList();
-        assertEquals(List.of("write"), names);
+        assertTrue(names.contains("write"), names.toString());
+        assertTrue(names.stream().noneMatch(List.of("delete", "update", "merge")::contains), names.toString());
         assertTrue(Arrays.stream(DeltaMutations.class.getMethods()).map(Method::getName).toList()
                 .containsAll(List.of("delete", "update", "merge")));
     }
@@ -396,17 +397,18 @@ class WriterTests {
         }
 
         @Test
-        void testAWriteToAColumnMappedTableIsUnsupported() throws IOException {
+        void testAColumnMappingItsProtocolCannotHoldIsUnsupported() throws IOException {
             final var physical = new Schema(List.of(Field.of("id", DataType.INT64, false)
                     .withMetadata(Map.of(Schemas.PHYSICAL, "col-1"))));
             final Map<String, Protocol> forms = new LinkedHashMap<>();
-            // The legacy form Databricks and Spark 3.x write, the table-features form, and a mode the protocol
-            // does not declare.
+            // The legacy form Databricks and Spark 3.x write, whose writer version implies features this library
+            // cannot honour; a mode the protocol does not declare; and the table-features form without the feature.
+            // The table-features form listing it is written (MappingTests).
             forms.put("unsupported minWriterVersion 5", new Protocol(2, 5, null, null));
-            forms.put("unsupported writer feature \"columnMapping\"", new Protocol(3, 7, List.of("columnMapping"),
-                    List.of("columnMapping")));
-            forms.put("column mapping (delta.columnMapping.mode=name) is read, never written",
+            forms.put("it declares delta.columnMapping.mode=name, which its protocol (1,2) cannot hold",
                     new Protocol(1, 2, null, null));
+            forms.put("it declares delta.columnMapping.mode=name, which its protocol (3,7) cannot hold",
+                    new Protocol(3, 7, List.of("columnMapping"), List.of()));
             var index = 0;
             for (final var form : forms.entrySet()) {
                 final var root = location(directory.resolve("mapped" + index++));

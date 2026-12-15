@@ -83,7 +83,7 @@ class OperatorFormsTests {
         // A cast binds tighter than a sign, so `-1::VARCHAR` negates text.
         fails("-1::VARCHAR", "Cannot apply - to int64 and string");
         assertEquals(List.of("INTEGER", "DECIMAL(2,1)", "DOUBLE", "VARCHAR", "\"NULL\"", "DATE", "BOOLEAN", "DOUBLE",
-                "TIMESTAMP", "TIME", "BINARY"),
+                "TIMESTAMP", "TIME", "BLOB"),
                 values("TYPEOF(1), TYPEOF(1.5), TYPEOF(1e0), TYPEOF('a'), "
                         + "TYPEOF(NULL), TYPEOF(DATE '2024-01-01'), TYPEOF(TRUE), TYPEOF(CAST(1 AS FLOAT4)), "
                         + "TYPEOF(TIMESTAMP '2024-01-01 00:00:00'), TYPEOF(TIME '10:00'), TYPEOF(CAST('a' AS BYTEA))"));
@@ -183,6 +183,20 @@ class OperatorFormsTests {
                         + "NULL LIKE 'a' ESCAPE '\\', 'a' LIKE 'a' ESCAPE NULL"));
         assertEquals(List.of(true, true, false),
                 values("'ab' SIMILAR TO 'a|ab', 'ab' SIMILAR TO 'a)|(b', 'x' SIMILAR TO 'X'"));
+    }
+
+    /**
+     * ILIKE reads its escape from the pattern as written, as PostgreSQL does, then compares the text with each
+     * literal character in any case: an upper-case escape escapes, and a lower-case letter that is not the escape is
+     * a letter.
+     */
+    @Test
+    void testILIKEReadsTheEscapeAsWritten() {
+        assertEquals(List.of(true, false, true, true, false, true, false),
+                values("'a%b' ILIKE 'aX%b' ESCAPE 'X', 'axb' ILIKE 'aX%b' ESCAPE 'X', 'AXB' ILIKE 'axb' ESCAPE 'X', "
+                        + "'A%B' ILIKE 'aX%B' ESCAPE 'X', 'a%b' NOT ILIKE 'aX%b' ESCAPE 'X', "
+                        + "'ÄB' ILIKE 'ä%' ESCAPE '!', 'ab' ILIKE 'aX_' ESCAPE 'X'"));
+        fails("'a' ILIKE 'aX' ESCAPE 'X'", "must not end with escape");
     }
 
     @Test

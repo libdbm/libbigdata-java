@@ -57,6 +57,19 @@ class NumberTextTests {
                         + "CAST(0.0001 AS VARCHAR) AS f"));
     }
 
+    /**
+     * A double whose magnitude is below 1e-4 (and not 0) is written with an exponent, as DuckDB writes it, a FLOAT
+     * with its float32 digits.
+     */
+    @Test
+    void testACASTToVARCHARWritesAnExponentBelow1eMinus4() {
+        assertEquals(List.of(List.of("1e-05", "1.2e-05", "-9.99e-05", "0.0001", "0.00011", "0.0", "1e-05")),
+                JoinTests.values(engine, "SELECT CAST(CAST(0.00001 AS DOUBLE) AS VARCHAR) AS a, "
+                        + "CAST(CAST(0.000012 AS DOUBLE) AS VARCHAR) AS b, CAST(CAST(-0.0000999 AS DOUBLE) AS VARCHAR) AS c, "
+                        + "CAST(0.0001 AS VARCHAR) AS d, CAST(CAST(0.00011 AS DOUBLE) AS VARCHAR) AS e, "
+                        + "CAST(CAST(0 AS DOUBLE) AS VARCHAR) AS f, CAST(CAST(0.00001 AS FLOAT) AS VARCHAR) AS g"));
+    }
+
     @Test
     void testTheStringFunctionsReadTheSameText() {
         assertEquals(List.of(List.of("1e+20", "1.5e-07", "1E+17", 5L)), JoinTests.values(engine,
@@ -67,7 +80,7 @@ class NumberTextTests {
 
     @Test
     void testTheCSVWriterWritesTheSameText() {
-        assertEquals("d\n1e+20\n1.5e-07\n1e+16\n9999999999999998.0\n1e+21\n-1.5e+21\n123.0\n0.00001\n"
+        assertEquals("d\n1e+20\n1.5e-07\n1e+16\n9999999999999998.0\n1e+21\n-1.5e+21\n123.0\n1e-05\n"
                 + "1.2345678901234568e+17\n-2.5e-10\n5e-324", ok(new CSVWriter(CSVOptions.defaults()).text(table())));
     }
 

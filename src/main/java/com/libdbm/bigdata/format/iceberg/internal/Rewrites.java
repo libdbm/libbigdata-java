@@ -492,7 +492,7 @@ public final class Rewrites {
      * {@code where}; a chain that does not reach {@code head}, no {@code where} (a MERGE), or no {@code head} (an
      * empty table) is not isolated.
      */
-    private static boolean isolated(final Commits commits, final Planner.Scan scan, final IcebergMetadata previous,
+    static boolean isolated(final Commits commits, final Planner.Scan scan, final IcebergMetadata previous,
             final Object latest, final Object head, final Mutations.Where where) {
         if (where == null || head == null || !(latest instanceof Long)) {
             return false;

@@ -38,10 +38,11 @@ public final class Text {
      *       ({@code -0005-03-04}, {@code +10000-01-02});</li>
      *   <li>binary with each byte outside printable ASCII, and the backslash and both quotes, as {@code \xHH};</li>
      *   <li>a list as {@code [a, b]}, a struct as {@code {'a': 1}} and a map as {@code {k=v}}, a null inside as
-     *       {@code NULL}.</li>
+     *       {@code NULL}, and each value inside that is not itself nested quoted as DuckDB 1.5.5 quotes it
+     *       ({@code ['a:b', x]}), so the text reads back.</li>
      * </ul>
      *
-     * <p>A double is written in its shortest form, switching to an exponent below 1e-6 and from 1e16, with a signed
+     * <p>A double is written in its shortest form, switching to an exponent below 1e-4 and from 1e16, with a signed
      * two-digit exponent, as DuckDB writes it ({@code 2.0}, {@code 1e+20}, {@code 1.5e-07}); {@code NaN},
      * {@code Infinity} and {@code -Infinity} as they are, where DuckDB writes {@code nan} and {@code inf}. A float32
      * value is written with its float32 digits ({@link #single}). Anything else is its {@code toString}.
@@ -67,7 +68,7 @@ public final class Text {
             case List<?> items when type == DataType.LIST && !children.isEmpty() -> items.stream()
                     .map(item -> inner(item, children.getFirst())).collect(Collectors.joining(", ", "[", "]"));
             case Map<?, ?> members when type == DataType.STRUCT && !children.isEmpty() -> children.stream()
-                    .map(child -> "'" + child.name() + "': " + inner(members.get(child.name()), child))
+                    .map(child -> escaped(child.name(), true) + ": " + inner(members.get(child.name()), child))
                     .collect(Collectors.joining(", ", "{", "}"));
             case Map<?, ?> entries when type == DataType.MAP && !children.isEmpty() -> entries.entrySet().stream()
                     .map(entry -> inner(entry.getKey(), children.getFirst().children().getFirst()) + "="
@@ -167,6 +168,15 @@ public final class Text {
             // Doubles.text writes 1.5e-7 and 1e+21; DuckDB a sign and two digits.
             return written.substring(0, exponent) + power(Integer.parseInt(written.substring(exponent + 1)));
         }
+        if (value != 0 && Math.abs(value) < 1e-4) {
+            // A small value Doubles.text writes in full (0.000012): its significant digits with an exponent.
+            final var negative = written.startsWith("-");
+            final var fraction = written.substring(written.indexOf('.') + 1);
+            final var zeros = fraction.length() - fraction.replaceFirst("^0+", "").length();
+            final var significant = fraction.substring(zeros);
+            final var rest = significant.length() > 1 ? "." + significant.substring(1) : "";
+            return (negative ? "-" : "") + significant.charAt(0) + rest + power(-(zeros + 1));
+        }
         if (Math.abs(value) < 1e16) {
             return written;
         }
@@ -189,7 +199,34 @@ public final class Text {
     }
 
     private static String inner(final Object item, final Field child) {
-        return item == null ? "NULL" : of(item, child);
+        return item == null ? "NULL" : child.type().nested() ? of(item, child) : escaped(of(item, child), false);
+    }
+
+    /**
+     * {@code value}, the text of a value inside a list, struct or map, as DuckDB 1.5.5 writes it
+     * ({@code VectorCastHelpers::CalculateEscapedStringLength}): in quotes, a {@code '} or {@code \} inside written
+     * {@code \'} or {@code \\}, when it is a struct {@code key}, empty, starts or ends with white space, is
+     * {@code NULL} in any case, or holds a character the text reader splits on; else as it is.
+     */
+    private static String escaped(final String value, final boolean key) {
+        final var quoted = key || value.isEmpty() || space(value.charAt(0)) || space(value.charAt(value.length() - 1))
+                || value.equalsIgnoreCase("NULL") || value.chars().anyMatch(c -> "\"'(),:=[]{}".indexOf(c) >= 0);
+        if (!quoted) {
+            return value;
+        }
+        final var out = new StringBuilder("'");
+        for (final var c : value.toCharArray()) {
+            if (c == '\'' || c == '\\') {
+                out.append('\\');
+            }
+            out.append(c);
+        }
+        return out.append('\'').toString();
+    }
+
+    // White space as DuckDB's CharacterIsSpace reads it: a space, tab, newline, vertical tab, form feed or return.
+    private static boolean space(final char c) {
+        return c == ' ' || c >= '\t' && c <= '\r';
     }
 
     /**

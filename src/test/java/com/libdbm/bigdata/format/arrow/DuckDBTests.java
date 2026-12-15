@@ -2,6 +2,7 @@ package com.libdbm.bigdata.format.arrow;
 
 import com.libdbm.bigdata.core.Field;
 import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.format.parquet.ParquetWriter;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
 import org.junit.jupiter.api.BeforeAll;
@@ -115,7 +116,9 @@ class DuckDBTests {
             case STRING -> "VARCHAR";
             case BINARY -> "BLOB";
             case DATE -> "DATE";
-            case TIMESTAMP -> "TIMESTAMP";
+            // A UTC timestamp is written with the "UTC" zone, a local one without.
+            case TIMESTAMP -> Boolean.TRUE.equals(field.metadata().get(ParquetWriter.LOCAL)) ? "TIMESTAMP"
+                    : "TIMESTAMP WITH TIME ZONE";
             case TIME -> "TIME";
             case INTERVAL -> "INTERVAL";
             case UUID -> "UUID";
@@ -172,13 +175,14 @@ class DuckDBTests {
         final var path = written(every(), stream, compression);
         assertEquals(List.of(
                 "NULL\ttrue\t-128\t-32768\t-2147483648\t-9223372036854775808\t1.5\t3.141592653589793\t"
-                        + "héllo \"q\"\t\\x00\\x01\\xFF\t2024-02-29\t2024-02-29 12:34:56.789012\t01:01:01.000005\t"
+                        + "héllo \"q\"\t\\x00\\x01\\xFF\t2024-02-29\t2024-02-29 12:34:56.789012+00\t01:01:01.000005\t"
                         + "123.45\t[1, NULL]\t{'a': 1, 'z': x}\t{k=1, j=NULL}\t[{'k': 1, 'v': [a, NULL]}]",
                 String.join("\t", Collections.nCopies(18, "NULL")),
                 "NULL\tfalse\t127\t32767\t2147483647\t9223372036854775807\t-0.25\t-1e+300\t\t\t1969-12-31\t"
-                        + "1969-12-31 23:59:59.999999\t00:00:00\t-0.01\t[]\t{'a': NULL, 'z': y}\t{}\t"
+                        + "1969-12-31 23:59:59.999999+00\t00:00:00\t-0.01\t[]\t{'a': NULL, 'z': y}\t{}\t"
                         + "[{'k': NULL, 'v': NULL}]"),
-                duckdb("SELECT * FROM read_arrow('" + path + "')"));
+                // A UTC timestamp reads as a timestamp with time zone, printed in the session's zone: UTC here.
+                duckdb("SET TimeZone = 'UTC'; SELECT * FROM read_arrow('" + path + "')"));
     }
 
     @ParameterizedTest

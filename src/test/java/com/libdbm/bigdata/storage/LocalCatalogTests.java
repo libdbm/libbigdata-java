@@ -212,4 +212,73 @@ class LocalCatalogTests {
         assertThrows(IllegalArgumentException.class,
                 () -> new LocalCatalog(Location.parse("mem://n/reg.json").value()));
     }
+
+    @Test
+    void testAReservationIsRecordedBesideTheVersion() throws IOException {
+        final var catalog = catalog("reg.json");
+        assertTrue(put(catalog, "a", 3).ok());
+        assertTrue(catalog.guarded("a", transaction -> {
+            assertEquals(Optional.empty(), transaction.reservation("a"));
+            transaction.reserve("a", "tx1", 4);
+            return Result.ok(null);
+        }).ok());
+        assertEquals("{\"a\":{\"version\":3,\"reserved\":{\"id\":\"tx1\",\"version\":4}}}",
+                Files.readString(directory.resolve("reg.json")));
+        assertEquals(new CatalogEntry(3, Optional.empty()), catalog.lookup("a").value().orElseThrow());
+        assertEquals(Optional.of(new CatalogTransaction.Reservation("tx1", 4)),
+                catalog.guarded("a", transaction -> Result.ok(transaction.reservation("a"))).value());
+        assertEquals(Optional.of(3L), catalog.guarded("a", transaction -> Result.ok(transaction.version("a")))
+                .value());
+    }
+
+    @Test
+    void testAPutClearsTheReservation() {
+        final var catalog = catalog("reg.json");
+        assertTrue(catalog.guarded("a", transaction -> {
+            transaction.reserve("a", "tx1", 1);
+            return Result.ok(null);
+        }).ok());
+        assertTrue(put(catalog, "a", 1).ok());
+        assertEquals(Optional.empty(), catalog.guarded("a", transaction -> Result.ok(transaction.reservation("a")))
+                .value());
+    }
+
+    @Test
+    void testAnUnreserveKeepsTheVersion() throws IOException {
+        final var catalog = catalog("reg.json");
+        assertTrue(put(catalog, "a", 2).ok());
+        assertTrue(catalog.guarded("a", transaction -> {
+            transaction.reserve("a", "tx1", 3);
+            return Result.ok(null);
+        }).ok());
+        assertTrue(catalog.guarded("a", transaction -> {
+            transaction.unreserve("a");
+            return Result.ok(null);
+        }).ok());
+        assertEquals("{\"a\":{\"version\":2}}", Files.readString(directory.resolve("reg.json")));
+    }
+
+    @Test
+    void testAReservedTableWithNoVersionIsUnregistered() {
+        final var catalog = catalog("reg.json");
+        assertTrue(catalog.guarded("a", transaction -> {
+            transaction.reserve("a", "tx1", 0);
+            return Result.ok(null);
+        }).ok());
+        assertEquals(Optional.empty(), catalog.lookup("a").value());
+        assertEquals(Optional.empty(), catalog.guarded("a", transaction -> Result.ok(transaction.version("a")))
+                .value());
+        assertEquals("tx1", catalog.guarded("a", transaction -> Result.ok(transaction.reservation("a")))
+                .value().orElseThrow().id());
+    }
+
+    @Test
+    void testARegistryWrittenBeforeReservationsReadsAsBefore() throws IOException {
+        final var path = directory.resolve("reg.json");
+        Files.writeString(path, "{\"a\": {\"version\": 7, \"pointer\": \"p\"}}");
+        final var catalog = new LocalCatalog(Location.file(path.toString()));
+        assertEquals(new CatalogEntry(7, Optional.of("p")), catalog.lookup("a").value().orElseThrow());
+        assertEquals(Optional.empty(), catalog.guarded("a", transaction -> Result.ok(transaction.reservation("a")))
+                .value());
+    }
 }

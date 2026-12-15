@@ -242,7 +242,7 @@ public final class DatasetReader {
         if (!checked.ok()) {
             return checked.cast();
         }
-        return Listing.of(storage, location, options.formats()).then(listing -> read(storage, listing,
+        return Listing.of(storage, location, options.formats(), null).then(listing -> read(storage, listing,
                 Hive.of(listing.root(), listing.files()), null, scan));
     }
 
@@ -304,7 +304,7 @@ public final class DatasetReader {
                 final var other = others.get(index);
                 schemas.add(other != null ? other : tables.get(table++).schema());
             }
-            return Union.of(schemas).then(schema -> unify(tables, schema, scan));
+            return Union.of(schemas).then(schema -> unify(tables, last(schema, hive), scan));
         }
     }
 
@@ -390,7 +390,7 @@ public final class DatasetReader {
         if (!checked.ok()) {
             return Stream.of(checked.cast());
         }
-        final var listed = Listing.of(storage, location, options.formats());
+        final var listed = Listing.of(storage, location, options.formats(), null);
         if (!(listed instanceof Ok<Listing, ErrorDetails>(var listing))) {
             return Stream.of(listed.cast());
         }
@@ -456,7 +456,7 @@ public final class DatasetReader {
         if (options.schema() != null) {
             return Result.ok(options.schema());
         }
-        return Listing.of(storage, location, options.formats()).then(listing -> schema(storage, listing,
+        return Listing.of(storage, location, options.formats(), null).then(listing -> schema(storage, listing,
                 Hive.of(listing.root(), listing.files())));
     }
 
@@ -471,7 +471,22 @@ public final class DatasetReader {
      */
     Result<Schema, ErrorDetails> schema(final Storage storage, final Listing listing, final Hive hive) {
         return peek(storage, listing, hive, range(listing.files().size()), Set.of())
-                .then(peeks -> Union.of(peeks.stream().map(Peek::schema).toList()));
+                .then(peeks -> Union.of(peeks.stream().map(Peek::schema).toList())).map(schema -> last(schema,
+                        hive));
+    }
+
+    /**
+     * {@code schema} with the columns {@code hive} adds (the path column, then the partition keys) after the files'
+     * own, as DuckDB places them, so a key seen before a later file's column still comes after it.
+     */
+    private static Schema last(final Schema schema, final Hive hive) {
+        final var keys = hive.types().keySet();
+        final var fields = new ArrayList<>(schema.fields().stream().filter(field -> !keys.contains(field.name()))
+                .toList());
+        for (final var key : keys) {
+            schema.fields().stream().filter(field -> field.name().equals(key)).findFirst().ifPresent(fields::add);
+        }
+        return new Schema(fields);
     }
 
     /**
@@ -525,7 +540,8 @@ public final class DatasetReader {
             opened.add(new Opened(peek.scan(), Pushdown.of(peek.names(), hive.keys(index), scan.projection(),
                     scan.filter())));
         }
-        return Union.of(peeks.stream().map(Peek::schema).toList()).map(schema -> new Pass(schema, opened));
+        return Union.of(peeks.stream().map(Peek::schema).toList()).map(schema -> new Pass(last(schema, hive),
+                opened));
     }
 
     /**
@@ -536,13 +552,20 @@ public final class DatasetReader {
      */
     private Result<List<Peek>, ErrorDetails> peek(final Storage storage, final Listing listing, final Hive hive,
             final List<Integer> indexes, final Set<Integer> keep) {
-        return Parallel.map(indexes, index -> footer(storage, listing, index).map(footer -> {
+        return Parallel.map(indexes, index -> footer(storage, listing, index).then(footer -> {
             final var fields = footer.schema().map(Schema::fields).orElse(List.of());
+            final var column = hive.column();
+            if (column != null && fields.stream().anyMatch(field -> field.name().equals(column))) {
+                return Result.fail(Kind.INVALID, "Option filename adds the column \"" + column + "\", but "
+                        + listing.files().get(index) + " also holds a column of that name; name another column: "
+                        + "filename = '<name>'");
+            }
             final var keys = hive.keys(index);
             final var extended = new ArrayList<>(fields.stream().filter(field -> !keys.contains(field.name()))
                     .toList());
             extended.addAll(hive.fields(index));
-            return new Peek(keep.contains(index) ? footer.scan() : null, new Schema(extended), footer.names());
+            return Result.ok(new Peek(keep.contains(index) ? footer.scan() : null, new Schema(extended),
+                    footer.names()));
         }), breadth(), null);
     }
 

@@ -96,6 +96,10 @@ public final class Tables {
             throw new Malformed(new ErrorDetails(Kind.UNSUPPORTED, "Avro schema root must be a record for a table "
                     + "read, not " + label(definition.root())));
         }
+        if (definition.size() > Definition.FIELDS) {
+            throw new Malformed(new ErrorDetails(Kind.LIMIT, "Avro schema expands to more than the "
+                    + Definition.FIELDS + " fields a table read allows"));
+        }
         final var members = projection == null ? root.fields() : select(root, projection);
         final var fields = new ArrayList<Field>(members.size());
         for (final var member : members) {

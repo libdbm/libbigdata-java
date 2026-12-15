@@ -343,10 +343,10 @@ public final class Subqueries {
             final Split split) {
         final var list = new ArrayList<>(items);
         for (var i = 0; i < split.correlations().size(); i++) {
-            list.add(new Statement.Item(split.correlations().get(i).inner(), "__corr" + i));
+            list.add(new Statement.Item(split.correlations().get(i).inner(), LogicalPlan.own("corr" + i)));
         }
         for (var i = 0; i < split.mixed().columns().size(); i++) {
-            list.add(new Statement.Item(split.mixed().columns().get(i), "__res" + i));
+            list.add(new Statement.Item(split.mixed().columns().get(i), LogicalPlan.own("res" + i)));
         }
         final var where = split.local().isEmpty() ? null : and(split.local());
         return new Statement.Select(select.distinct(), list, select.from(), where, select.groups(), select.having(),
@@ -693,6 +693,8 @@ public final class Subqueries {
         switch (relation) {
             case Relation.Named named -> out.add(LogicalPlanBuilder.qualifier(named).toLowerCase(Locale.ROOT));
             case Relation.Derived derived -> out.add(derived.alias().toLowerCase(Locale.ROOT));
+            case Relation.Call call -> out.add((call.alias() != null ? call.alias() : call.name())
+                    .toLowerCase(Locale.ROOT));
             case Relation.Sampled sampled -> scope(sampled.table(), out);
             case Relation.Values values -> {
                 if (values.alias() != null) {
@@ -948,13 +950,13 @@ public final class Subqueries {
             final String prefix, final Mixed mixed, final int offset) {
         final var fields = fields(subquery);
         final var n = count++;
-        final var alias = "__" + prefix + "_sub" + n;
+        final var alias = LogicalPlan.own(prefix + "_sub" + n);
         final var names = new ArrayList<String>(fields.size());
         final var columns = new ArrayList<LogicalExpression>(fields.size());
         final var keys = new ArrayList<LogicalExpression.Column>(fields.size());
         for (var i = 0; i < fields.size(); i++) {
             final var field = fields.get(i);
-            names.add("__" + prefix + "_key" + n + "_" + i);
+            names.add(LogicalPlan.own(prefix + "_key" + n + "_" + i));
             columns.add(new LogicalExpression.Column(field.name(), null, field.type(), field.nullable()));
             keys.add(new LogicalExpression.Column(names.get(i), alias, field.type(), field.nullable()));
         }
@@ -1099,7 +1101,7 @@ public final class Subqueries {
                 .toList();
         final var side = Malformed
                 .unwrap(side(subquery, outers, "mark", correlated ? mixed : new Mixed(List.of(), List.of()), width));
-        final var name = "__mark" + count++;
+        final var name = LogicalPlan.own("mark" + count++);
         if (probes == null) {
             return Result.ok(new LogicalPlan.Mark(left, side.right(), name, side.condition(), null));
         }
@@ -1166,11 +1168,11 @@ public final class Subqueries {
         final var aggregate = LogicalPlanBuilder.aggregate(expression);
         final var list = new ArrayList<Statement.Item>();
         for (var i = 0; i < correlations.size(); i++) {
-            list.add(new Statement.Item(correlations.get(i).inner(), "__corr" + i));
+            list.add(new Statement.Item(correlations.get(i).inner(), LogicalPlan.own("corr" + i)));
         }
         list.add(new Statement.Item(aggregate ? expression : new Expression.Call(Functions.SINGLE,
-                List.of(expression), false, null), "__value"));
-        list.add(new Statement.Item(new Expression.Literal(true), "__found"));
+                List.of(expression), false, null), LogicalPlan.own("value")));
+        list.add(new Statement.Item(new Expression.Literal(true), LogicalPlan.own("found")));
         final var groups = correlations.stream().map(correlation -> (Expression) correlation.inner()).toList();
         final var plan = Malformed.unwrap(builder.select(new Statement.Select(false, list, select.from(),
                 split.local().isEmpty()

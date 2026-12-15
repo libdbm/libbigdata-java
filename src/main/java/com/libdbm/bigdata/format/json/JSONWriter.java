@@ -10,6 +10,7 @@ import com.libdbm.bigdata.core.Ok;
 import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Encodings;
+import com.libdbm.bigdata.core.internal.Forms;
 import com.libdbm.bigdata.core.internal.Text;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Output;
@@ -325,8 +326,9 @@ public final class JSONWriter {
      */
     private Result<Map<String, Object>, ErrorDetails> row(final Table table, final int index) {
         if (index == 0) {
-            // Each table is checked once, on its first row.
-            final var paired = Encodings.paired(table);
+            // Each table is checked once, on its first row; an untyped MAP's entries are written as they are.
+            final var paired = Forms.form(table.schema(), "JSON", true, true).then(_ -> Forms.fit(table, "JSON"))
+                    .then(_ -> Encodings.paired(table));
             if (!paired.ok()) {
                 return paired.cast();
             }

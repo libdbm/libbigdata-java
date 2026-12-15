@@ -17,7 +17,8 @@ import java.util.Objects;
  *
  * <p>Use it instead of joining key columns into a string: a string join collides when different tuples concatenate
  * to the same text ({@code (1, 23)} and {@code (12, 3)} are both "123") and makes a null the string "null". Parts
- * compare deeply: {@code byte[]} by content, lists element-wise, maps by key in any order. Numbers compare by value
+ * compare deeply: {@code byte[]} by content, lists element-wise, maps entry by entry in order, as DuckDB
+ * compares them ({@code MAP {1: 'a', 2: 'b'}} is not {@code MAP {2: 'b', 1: 'a'}}). Numbers compare by value
  * across boxes ({@code 1} equals {@code 1.0}, {@code 0.0} equals {@code -0.0}), and NaN equals NaN, the
  * SQL grouping convention.
  *
@@ -85,61 +86,29 @@ public record Key(List<Object> parts) {
             return true;
         }
         if (a instanceof Map<?, ?> x && b instanceof Map<?, ?> y) {
-            if (x.size() != y.size()) {
-                return false;
-            }
-            // Each way: two entries of one map that box alike can both match one entry of the other.
-            return within(x, y) && within(y, x);
+            return equal(entries(x), entries(y));
         }
         return normal(a).equals(normal(b));
     }
 
-    /**
-     * Whether every entry of {@code x} is in {@code y}, by {@link #lookup}.
-     */
-    private static boolean within(final Map<?, ?> x, final Map<?, ?> y) {
-        for (final var entry : x.entrySet()) {
-            if (!lookup(y, entry.getKey(), entry.getValue())) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    /**
-     * Whether {@code map} holds {@code key}, compared by value as {@link #hash} hashes it, with a value equal to
-     * {@code value}. A map read from a file or built by a caller finds a key by
-     * {@code equals}, so a {@code byte[]}, a list or map holding one, or an integer in another box is looked for entry
-     * by entry when the map does not find it. The maps of one key are small, and the scan runs only on that miss. A
-     * null key is only ever scanned for, as some maps ({@code Map.of}) throw on a null lookup.
-     */
-    private static boolean lookup(final Map<?, ?> map, final Object key, final Object value) {
-        if (key != null && map.containsKey(key)) {
-            return equal(value, map.get(key));
-        }
+    // A map's entries in order, each as its key and value.
+    private static List<List<Object>> entries(final Map<?, ?> map) {
+        final var out = new ArrayList<List<Object>>(map.size());
         for (final var entry : map.entrySet()) {
-            if (equal(entry.getKey(), key)) {
-                return equal(value, entry.getValue());
-            }
+            out.add(Arrays.asList(entry.getKey(), entry.getValue()));
         }
-        return false;
+        return out;
     }
 
     /**
-     * A content hash mirroring {@link #equal}: maps hash their pairs order-independently.
+     * A content hash mirroring {@link #equal}: a map hashes its entries in order.
      */
     private static int hash(final Object value) {
         return switch (value) {
             case null -> 0;
             case byte[] bytes -> Arrays.hashCode(bytes);
             case List<?> list -> combine(list);
-            case Map<?, ?> map -> {
-                var total = 0;
-                for (final var entry : map.entrySet()) {
-                    total = 0x3fffffff & (total + (hash(entry.getKey()) ^ hash(entry.getValue())));
-                }
-                yield total;
-            }
+            case Map<?, ?> map -> combine(entries(map));
             default -> normal(value).hashCode();
         };
     }

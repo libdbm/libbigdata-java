@@ -158,7 +158,7 @@ class QueryPlannerTests {
                     .map(when -> render(when.condition()) + " -> " + render(when.result()))
                     .collect(Collectors.joining("; ")) + (otherwise == null ? "" : "; else " + render(otherwise))
                     + ")";
-            case LogicalExpression.Cast(var operand, var type, var precision, var scale, var _) -> "cast("
+            case LogicalExpression.Cast(var operand, var type, var precision, var scale, var _, var _) -> "cast("
                     + render(operand) + " as " + type + (precision == null ? ""
                             : "(" + precision + (scale == null ? "" : "," + scale) + ")")
                     + ")";

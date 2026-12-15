@@ -9,6 +9,7 @@ import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Encodings;
 import com.libdbm.bigdata.core.internal.Ending;
 import com.libdbm.bigdata.core.internal.Limits;
+import com.libdbm.bigdata.format.csv.internal.Sniffer;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.Input;
 import com.libdbm.bigdata.storage.Location;
@@ -19,12 +20,10 @@ import com.libdbm.bigdata.util.Lines.Line;
 
 import java.nio.charset.Charset;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Spliterator;
 import java.util.Spliterators;
-import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 
@@ -48,6 +47,26 @@ public final class CSVReader {
      */
     public CSVReader(final CSVOptions options) {
         this.options = options;
+    }
+
+    /**
+     * The options the CSV file at {@code location} reads with: {@code options} with the delimiter, quote, escape and
+     * header detected from a sample of the file, as DuckDB 1.5.5's sniffer detects them, and every other option kept.
+     * The sample is the first {@link CSVOptions#sample} records after {@link CSVOptions#skipRows}, and at most 8 MiB,
+     * whichever ends first. A file that never quotes in its sample reads with no quote (an empty quote). Nothing else
+     * in this API detects: a read uses the options it is given.
+     *
+     * @param storage  where the file is
+     * @param location the file
+     * @param options  the options to read it with
+     * @param hints    the parts of the dialect to keep as given; {@link Dialect#none()} detects them all
+     * @return the options, or an Err: INVALID for options that fail {@link CSVOptions#check} or an unknown encoding,
+     * MISSING for no file, or LIMIT for a record in the sample past {@link CSVOptions#maxRecordBytes} or
+     * {@link CSVOptions#maxColumns}
+     */
+    public static Result<CSVOptions, ErrorDetails> sniff(final Storage storage, final Location location,
+            final CSVOptions options, final Dialect hints) {
+        return Sniffer.detect(storage, location, options, hints, Sniffer.NONE);
     }
 
     /**
@@ -98,16 +117,14 @@ public final class CSVReader {
             return Result.fail(Kind.LIMIT, "CSV exceeds maxBytes=" + options.maxBytes()
                     + "; pass ScanOptions.builder().maxBytes(null) to allow it");
         }
-        final Iterator<Result<Line, ErrorDetails>> lines = this.options.terminator().equals("\n")
-                ? Lines.split(Stream.of(text), this.options.maxRecordBytes(), "CSV record").iterator()
-                : custom(text);
+        final var lines = Lines.split(Stream.of(text), this.options.maxRecordBytes(), "CSV record",
+                this.options.terminator()).iterator();
         return collect(batches(lines, SIZE, options), options);
     }
 
     /**
-     * The table in the CSV file at {@code location}. The default line terminator streams the file, so the caps stop
-     * a large one before it is all read; a custom terminator needs the whole text, so its size is checked against
-     * {@code maxBytes} first.
+     * The table in the CSV file at {@code location}. The file is streamed, on the default line terminator or a custom
+     * one, so the caps stop a large one before it is all read.
      *
      * @param storage  where the file is
      * @param location the file
@@ -136,33 +153,9 @@ public final class CSVReader {
                 return Result.fail(Kind.LIMIT, "CSV file is " + input.length() + " bytes, exceeding maxFileBytes ("
                         + cap + "); use batches for streaming");
             }
-            if (this.options.terminator().equals("\n")) {
-                try (var chunks = input.stream()) {
-                    return collect(batches(lines(chunks.iterator(), encoding), SIZE, options), options);
-                }
+            try (var chunks = input.stream()) {
+                return collect(batches(lines(chunks.iterator(), encoding), SIZE, options), options);
             }
-            if (options.maxBytes() != null && input.length() > options.maxBytes()) {
-                return Result.fail(Kind.LIMIT, "CSV file is " + input.length() + " bytes, exceeding maxBytes="
-                        + options.maxBytes() + "; pass ScanOptions.builder().maxBytes(null) to allow it, or use the "
-                        + "default \"\\n\" terminator for bounded-memory streaming");
-            }
-            if (input.length() > Limits.ARRAY) {
-                return Result.fail(Kind.LIMIT, "CSV file is " + input.length() + " bytes, past the " + Limits.ARRAY
-                        + " one read can hold; use the default \"\\n\" terminator for bounded-memory streaming");
-            }
-            final var bytes = input.read(0, (int) input.length());
-            if (!(bytes instanceof Ok<byte[], ErrorDetails>(var content))) {
-                return bytes.cast();
-            }
-            final var text = new Decoder(List.<Result<byte[], ErrorDetails>>of(Result.ok(content)).iterator(),
-                    encoding);
-            final var whole = new StringBuilder();
-            text.forEachRemaining(whole::append);
-            final var failed = text.lines(Collections.emptyIterator());
-            if (failed.hasNext()) {
-                return failed.next().cast();
-            }
-            return collect(batches(custom(whole.toString()), SIZE, options), options);
         }
     }
 
@@ -179,8 +172,7 @@ public final class CSVReader {
      * @param options  the columns, filter and limit
      * @return the batches (one empty table when no row matches); a failure, reported as {@link #read(Storage,
      * Location, ScanOptions)} reports it, ends the stream with an Err, options that fail
-     * {@link CSVOptions#check} are its only element, and a custom line terminator is an Err of kind
-     * UNSUPPORTED
+     * {@link CSVOptions#check} are its only element
      */
     public Stream<Result<Table, ErrorDetails>> batches(final Storage storage, final Location location, final int size,
             final ScanOptions options) {
@@ -191,10 +183,6 @@ public final class CSVReader {
         final var checked = this.options.check();
         if (!checked.ok()) {
             return Stream.of(checked.cast());
-        }
-        if (!this.options.terminator().equals("\n")) {
-            return Stream.of(Result.fail(Kind.UNSUPPORTED, "batches supports only the default line terminator; use "
-                    + "read for a custom terminator"));
         }
         final var charset = Encodings.resolve(this.options.encoding());
         if (!(charset instanceof Ok<Charset, ErrorDetails>(var encoding))) {
@@ -222,23 +210,8 @@ public final class CSVReader {
         final var decoder = new Decoder(chunks, charset);
         final var text = StreamSupport.stream(Spliterators.spliteratorUnknownSize(decoder, Spliterator.ORDERED),
                 false);
-        return decoder.lines(Lines.split(text, options.maxRecordBytes(), "CSV record").iterator());
-    }
-
-    /**
-     * {@code text} split on the custom line terminator.
-     */
-    private Iterator<Result<Line, ErrorDetails>> custom(final String text) {
-        final var end = options.terminator();
-        final var parts = text.split(Pattern.quote(end), -1);
-        // A terminator closes the line before it: the empty text after the last one is no line (in a one-column
-        // file it would read as a NULL row).
-        final var count = parts.length > 1 && parts[parts.length - 1].isEmpty() ? parts.length - 1 : parts.length;
-        final var lines = new ArrayList<Result<Line, ErrorDetails>>(count);
-        for (var i = 0; i < count; i++) {
-            lines.add(Result.ok(new Line(parts[i], i < count - 1 ? end : "")));
-        }
-        return lines.iterator();
+        return decoder.lines(Lines.split(text, options.maxRecordBytes(), "CSV record", options.terminator())
+                .iterator());
     }
 
     private Batches batches(final Iterator<Result<Line, ErrorDetails>> lines, final int size,

@@ -198,7 +198,7 @@ class SchemaPassTests {
          */
         @Test
         void testEveryColumnHasOneShapeWhateverTheFilter() {
-            final var shape = List.of("id", "v", "year", "w");
+            final var shape = List.of("id", "v", "w", "year");
             assertEquals(shape, ok(READER.read(LOCAL, location, ScanOptions.defaults())).schema().names());
             assertEquals(shape, ok(READER.read(LOCAL, location, scan(pruned, null))).schema().names());
             final var empty = ok(READER.read(LOCAL, location, scan(nothing, null)));

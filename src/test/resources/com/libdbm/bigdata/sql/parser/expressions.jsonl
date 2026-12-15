@@ -126,11 +126,11 @@
 {"sql":"9223372036854775808","tree":"(cast (literal \"9223372036854775808\") \"DECIMAL(19,0)\")"}
 {"sql":"1.5","tree":"(cast (literal \"1.5\") \"DECIMAL(2,1)\")"}
 {"sql":"1.50","tree":"(cast (literal \"1.50\") \"DECIMAL(3,2)\")"}
-{"sql":"007.50","tree":"(cast (literal \"007.50\") \"DECIMAL(3,2)\")"}
+{"sql":"007.50","tree":"(cast (literal \"007.50\") \"DECIMAL(5,2)\")"}
 {"sql":".5","tree":"(cast (literal \".5\") \"DECIMAL(1,1)\")"}
 {"sql":"1.","tree":"(cast (literal \"1.\") \"DECIMAL(1,0)\")"}
-{"sql":"0.0","tree":"(cast (literal \"0.0\") \"DECIMAL(1,1)\")"}
-{"sql":"00.00","tree":"(cast (literal \"00.00\") \"DECIMAL(2,2)\")"}
+{"sql":"0.0","tree":"(cast (literal \"0.0\") \"DECIMAL(2,1)\")"}
+{"sql":"00.00","tree":"(cast (literal \"00.00\") \"DECIMAL(4,2)\")"}
 {"sql":"1e3","tree":"(literal double:1000.0)"}
 {"sql":"1E3","tree":"(literal double:1000.0)"}
 {"sql":"1.5e3","tree":"(literal double:1500.0)"}
@@ -183,7 +183,7 @@
 {"sql":"select","error":"SQL Parse Error at line 1, column 1: \"(\" expected"}
 {"sql":"\"select\"","tree":"(column _ \"select\")"}
 {"sql":"SELECTED","tree":"(column _ \"SELECTED\")"}
-{"sql":"a.b.c","error":"SQL Parse Error at line 1, column 4: end of input expected"}
+{"sql":"a.b.c","tree":"(call \".\" [(column \"a\" \"b\") (literal \"c\")] false _)"}
 {"sql":"_a","tree":"(column _ \"_a\")"}
 {"sql":"a_1","tree":"(column _ \"a_1\")"}
 {"sql":"1a","error":"SQL Parse Error at line 1, column 2: end of input expected"}
@@ -213,7 +213,7 @@
 {"sql":"","error":"SQL Parse Error at line 1, column 1: \"(\" expected"}
 {"sql":"   ","error":"SQL Parse Error at line 1, column 4: \"(\" expected"}
 {"sql":"0.","tree":"(cast (literal \"0.\") \"DECIMAL(1,0)\")"}
-{"sql":"000.","tree":"(cast (literal \"000.\") \"DECIMAL(1,0)\")"}
+{"sql":"000.","tree":"(cast (literal \"000.\") \"DECIMAL(3,0)\")"}
 {"sql":"NOT NOT EXISTS (SELECT 1)","tree":"(exists (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) false)"}
 {"sql":"a = NOT EXISTS (SELECT 1)","tree":"(binary \"=\" (column _ \"a\") (exists (select false [(item (literal int:1) _)] [] _ [] _ [] _ _ []) true))"}
 {"sql":"* + 1","error":"SQL Parse Error at line 1, column 1: \"(\" expected"}
@@ -273,7 +273,7 @@
 {"sql":"a !~~* 'x%'","tree":"(binary \"NOT LIKE\" (call \"LOWER\" [(column _ \"a\")] false _) (call \"LOWER\" [(literal \"x%\")] false _))"}
 {"sql":"a LIKE 'x#%' ESCAPE '#'","tree":"(call \"LIKE_ESCAPE\" [(column _ \"a\") (literal \"x#%\") (literal \"#\")] false _)"}
 {"sql":"a NOT LIKE 'x#%' ESCAPE '#'","tree":"(unary \"NOT\" (call \"LIKE_ESCAPE\" [(column _ \"a\") (literal \"x#%\") (literal \"#\")] false _))"}
-{"sql":"a ILIKE 'x#%' ESCAPE '#'","tree":"(call \"LIKE_ESCAPE\" [(call \"LOWER\" [(column _ \"a\")] false _) (call \"LOWER\" [(literal \"x#%\")] false _) (literal \"#\")] false _)"}
+{"sql":"a ILIKE 'x#%' ESCAPE '#'","tree":"(call \"ILIKE_ESCAPE\" [(column _ \"a\") (literal \"x#%\") (literal \"#\")] false _)"}
 {"sql":"a SIMILAR TO 'x.'","tree":"(call \"REGEXP_FULL_MATCH\" [(column _ \"a\") (literal \"x.\")] false _)"}
 {"sql":"a NOT SIMILAR TO 'x.'","tree":"(unary \"NOT\" (call \"REGEXP_FULL_MATCH\" [(column _ \"a\") (literal \"x.\")] false _))"}
 {"sql":"a GLOB 'x*'","tree":"(call \"GLOB\" [(column _ \"a\") (literal \"x*\")] false _)"}

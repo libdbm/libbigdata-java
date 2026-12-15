@@ -5,6 +5,7 @@ import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.sql.internal.expression.Functions;
+import com.libdbm.bigdata.sql.internal.logical.LogicalPlan;
 import com.libdbm.bigdata.sql.parser.Expression;
 import com.libdbm.bigdata.sql.parser.Relation;
 import com.libdbm.bigdata.sql.parser.Statement;
@@ -18,6 +19,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
+import java.util.stream.IntStream;
 
 /**
  * GROUPING SETS, ROLLUP, CUBE and {@code GROUP BY ()}, as DuckDB binds them. A SELECT grouped by one is planned as an
@@ -33,7 +35,7 @@ final class Groupings {
     /**
      * The alias of the inner SELECT.
      */
-    static final String ALIAS = "__grouping_sets";
+    static final String ALIAS = LogicalPlan.own("grouping_sets");
 
     private final LogicalPlanBuilder builder;
     // The sets of each inner SELECT made, by identity, each the indexes of its GROUP BY keys.
@@ -134,8 +136,18 @@ final class Groupings {
             case Expression.Cast x when b instanceof Expression.Cast(Expression operand, String type, boolean lenient) -> x
                     .type().equalsIgnoreCase(type)
                     && x.lenient() == lenient && alike(x.operand(), operand, qualified);
+            case Expression.Case x when b instanceof Expression.Case y -> optional(x.operand(), y.operand(), qualified)
+                    && optional(x.otherwise(), y.otherwise(), qualified) && x.whens().size() == y.whens().size()
+                    && IntStream.range(0, x.whens().size()).allMatch(i -> alike(x.whens().get(i).condition(), y
+                            .whens().get(i).condition(), qualified)
+                            && alike(x.whens().get(i).result(), y.whens().get(i).result(), qualified));
             default -> false;
         };
+    }
+
+    // Two optional parts: both absent, or alike.
+    private static boolean optional(final Expression a, final Expression b, final boolean qualified) {
+        return a == null || b == null ? a == b : alike(a, b, qualified);
     }
 
     private static boolean all(final List<Expression> a, final List<Expression> b, final boolean qualified) {
@@ -222,12 +234,13 @@ final class Groupings {
 
         final var inner = new ArrayList<Statement.Item>();
         for (var i = 0; i < keys.size(); i++) {
-            inner.add(new Statement.Item(keys.get(i), "__g" + i));
+            inner.add(new Statement.Item(keys.get(i), LogicalPlan.own("g" + i)));
         }
         for (var j = 0; j < calls.size(); j++) {
-            inner.add(new Statement.Item(calls.get(j), "__a" + j));
+            inner.add(new Statement.Item(calls.get(j), LogicalPlan.own("a" + j)));
         }
-        inner.add(new Statement.Item(new Expression.Call(Functions.GROUPING_SET, List.of(), false, null), "__s"));
+        inner.add(new Statement.Item(new Expression.Call(Functions.GROUPING_SET, List.of(), false, null),
+                LogicalPlan.own("s")));
         final var grouped = new Statement.Select(false, inner, node.from(), node.where(), keys, null, List.of(), null,
                 null, false, List.of(), List.of(), Map.of(), null);
         final var numbered = new ArrayList<List<Integer>>(sets.size());
@@ -347,14 +360,14 @@ final class Groupings {
                 if (Functions.aggregate(call.name())) {
                     for (var j = 0; j < calls.size(); j++) {
                         if (alike(calls.get(j), call)) {
-                            return Result.ok(slot("__a" + j));
+                            return Result.ok(slot(LogicalPlan.own("a" + j)));
                         }
                     }
                 }
             }
             for (var i = 0; i < keys.size(); i++) {
                 if (names.alike(keys.get(i), expression)) {
-                    return Result.ok(slot("__g" + i));
+                    return Result.ok(slot(LogicalPlan.own("g" + i)));
                 }
             }
             return Subqueries.rebuild(expression, this);
@@ -378,8 +391,9 @@ final class Groupings {
                 return literal(masks.keySet().iterator().next());
             }
             final var whens = new ArrayList<Expression.Case.When>(masks.size());
-            masks.forEach((mask, numbers) -> whens.add(new Expression.Case.When(new Expression.In(slot("__s"),
-                    numbers, null, false), literal(mask))));
+            masks.forEach(
+                    (mask, numbers) -> whens.add(new Expression.Case.When(new Expression.In(slot(LogicalPlan.own("s")),
+                            numbers, null, false), literal(mask))));
             return new Expression.Case(null, whens, null);
         }
     }

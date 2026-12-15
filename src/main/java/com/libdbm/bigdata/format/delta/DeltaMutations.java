@@ -14,8 +14,10 @@ import com.libdbm.bigdata.format.delta.DeltaLog.Protocol;
 import com.libdbm.bigdata.format.delta.internal.Commits;
 import com.libdbm.bigdata.format.delta.internal.Features;
 import com.libdbm.bigdata.format.delta.internal.Files;
+import com.libdbm.bigdata.format.delta.internal.Footprint;
 import com.libdbm.bigdata.format.delta.internal.Run;
 import com.libdbm.bigdata.format.delta.internal.Schemas;
+import com.libdbm.bigdata.format.delta.internal.Stager;
 import com.libdbm.bigdata.format.delta.internal.Times;
 import com.libdbm.bigdata.scan.Context;
 import com.libdbm.bigdata.scan.External;
@@ -29,6 +31,7 @@ import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Storage;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -77,8 +80,8 @@ public final class DeltaMutations implements Mutations {
         this.storage = Objects.requireNonNull(storage, "storage");
         this.root = Objects.requireNonNull(root, "root");
         this.options = Objects.requireNonNull(options, "options");
-        this.log = new DeltaLog(storage, root);
         this.commits = new Commits(storage, root, options);
+        this.log = commits.log();
     }
 
     /**
@@ -97,8 +100,11 @@ public final class DeltaMutations implements Mutations {
 
     /**
      * The options {@code context} holds, with its evaluator, coordinator and external paths.
+     *
+     * @param context what the caller passes the format
+     * @return the options
      */
-    private static DeltaOptions options(final Context context) {
+    public static DeltaOptions options(final Context context) {
         final var options = context.find(DeltaOptions.class).orElse(DeltaOptions.defaults()).toBuilder();
         context.find(InvariantEvaluator.class).ifPresent(options::invariants);
         context.find(DeltaCoordinator.class).ifPresent(options::coordinator);
@@ -142,6 +148,26 @@ public final class DeltaMutations implements Mutations {
      * @param rows the rows, in the table's schema
      * @return the committed version, or the writer's failure
      */
+    /**
+     * As {@link #insert(Table)}; an append staged in a transaction that is not {@code blind} records that it read the
+     * whole table, so the transaction's commit is no blind append and conflicts with any commit since its pin.
+     *
+     * @param rows  the rows, in the table's schema
+     * @param blind whether the rows were made without reading this table
+     * @return the committed version, or the writer's failure
+     */
+    @Override
+    public Result<OptionalLong, ErrorDetails> insert(final Table rows, final boolean blind) {
+        if (!blind && options.coordinator() instanceof Stager stager) {
+            final var snapshot = stager.pin().snapshot();
+            final var files = new HashSet<String>();
+            snapshot.files().forEach(add -> files.add(add.path()));
+            stager.pin().read(new Footprint(files, null, Schemas.fromJSON(snapshot.metadata().schema()),
+                    Commits.written(snapshot), _ -> true));
+        }
+        return insert(rows);
+    }
+
     @Override
     public Result<OptionalLong, ErrorDetails> insert(final Table rows) {
         Objects.requireNonNull(rows, "rows");
@@ -307,12 +333,13 @@ public final class DeltaMutations implements Mutations {
         final var snapshot = Malformed.unwrap(log.snapshot(null, null));
         commits.writable(snapshot, false);
         final var physical = Schemas.fromJSON(snapshot.metadata().schema());
+        final var mapped = Commits.written(snapshot);
         check(physical);
         Rows.assignable(set.keySet(), physical, root.toString());
         final var filter = Files.prunable(reads == null ? null : reads.filter(), physical);
-        final var run = new Run(commits, log, snapshot, physical, written, Commits.vectors(snapshot), true,
-                add -> commits.skip(add, where, reads, filter, snapshot, physical));
-        return drive(run, new Changes.Update(where, set), written, snapshot, filter, physical);
+        final var run = new Run(commits, log, snapshot, physical, mapped, written, Commits.vectors(snapshot), true,
+                add -> commits.skip(add, where, reads, filter, snapshot, physical, mapped));
+        return drive(run, new Changes.Update(where, set), written, snapshot, filter, physical, mapped);
     }
 
     private Result<OptionalLong, ErrorDetails> delete(final Where where, final Reads reads,
@@ -321,11 +348,12 @@ public final class DeltaMutations implements Mutations {
         // A DELETE writes no new row, so it cannot violate an invariant: allowed with or without an evaluator.
         commits.writable(snapshot, false, true);
         final var physical = Schemas.fromJSON(snapshot.metadata().schema());
+        final var mapped = Commits.written(snapshot);
         check(physical);
         final var filter = Files.prunable(reads == null ? null : reads.filter(), physical);
-        final var run = new Run(commits, log, snapshot, physical, written, Commits.marked(snapshot), false,
-                add -> commits.skip(add, where, reads, filter, snapshot, physical));
-        return drive(run, new Changes.Deletion(where), written, snapshot, filter, physical);
+        final var run = new Run(commits, log, snapshot, physical, mapped, written, Commits.marked(snapshot), false,
+                add -> commits.skip(add, where, reads, filter, snapshot, physical, mapped));
+        return drive(run, new Changes.Deletion(where), written, snapshot, filter, physical, mapped);
     }
 
     private Result<OptionalLong, ErrorDetails> merge(final Table source, final List<String> on,
@@ -336,16 +364,18 @@ public final class DeltaMutations implements Mutations {
         final var snapshot = Malformed.unwrap(log.snapshot(null, null));
         commits.writable(snapshot, false);
         final var physical = Schemas.fromJSON(snapshot.metadata().schema());
+        final var mapped = Commits.written(snapshot);
         final var schema = Times.logical(physical);
         Malformed.unwrap(binding.check(schema, format(), root.toString()));
         final var lookup = new Changes.Lookup(format(), source, on, schema, root.toString(), update, delete, insert,
                 caps.maxRows(), caps.maxBytes(), condition, inserting);
         // A target file whose stats lie outside the source's key range holds no match, so it is passed over unread.
         final var window = Files.prunable(Rows.range(lookup.rows(), on, schema).orElse(null), physical);
-        final var run = new Run(commits, log, snapshot, physical, written, Commits.vectors(snapshot), true,
-                add -> window != null && !Files.mayMatch(add, window, physical) ? Changes.Decision.PASS
-                        : Changes.Decision.READ);
-        return drive(run, lookup, written, snapshot, window, physical);
+        final var run = new Run(commits, log, snapshot, physical, mapped, written, Commits.vectors(snapshot), true,
+                add -> window != null && !Files.mayMatch(add, window, physical, mapped == null ? physical
+                        : mapped, Map.of()) ? Changes.Decision.PASS
+                                : Changes.Decision.READ);
+        return drive(run, lookup, written, snapshot, window, physical, mapped);
     }
 
     /**
@@ -355,13 +385,18 @@ public final class DeltaMutations implements Mutations {
      */
     private Result<OptionalLong, ErrorDetails> drive(final Run run, final Changes.Change change,
             final List<String> written, final DeltaLog.Snapshot snapshot,
-            final RowFilter filter, final Schema physical) {
+            final RowFilter filter, final Schema physical, final Schema mapped) {
         final boolean changed;
         try {
             changed = Changes.drive(run, change);
         } finally {
             // Recorded even when the run fails, so the cleanup removes the files already written.
             written.addAll(run.written());
+        }
+        if (commits.coordinator() instanceof Stager stager) {
+            // A staged statement's read is checked at the transaction's commit, even one that changed nothing.
+            stager.pin().read(new Footprint(run.read(), filter, physical, mapped, add -> reads(change, add, physical,
+                    mapped)));
         }
         if (!changed) {
             return Result.ok(OptionalLong.empty());
@@ -378,7 +413,18 @@ public final class DeltaMutations implements Mutations {
             configuration.put("delta.enableDeletionVectors", "true");
             actions.add(1, metadata.with(metadata.schema(), metadata.partitions(), configuration));
         }
-        return commits.mutate(log, actions, written, run.pack(), snapshot, filter, physical).map(OptionalLong::of);
+        return commits.mutate(log, actions, written, run.pack(), snapshot, filter, physical, mapped)
+                .map(OptionalLong::of);
+    }
+
+    /**
+     * Whether a live row of {@code add} is one {@code change} reads.
+     */
+    private boolean reads(final Changes.Change change, final DeltaLog.Add add, final Schema physical,
+            final Schema mapped) {
+        try (var batches = commits.live(add, physical, mapped, commits.deleted(add))) {
+            return batches.anyMatch(batch -> change.reads(batch.rows()));
+        }
     }
 
     /**

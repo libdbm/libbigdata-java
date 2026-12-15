@@ -303,4 +303,16 @@ class SandboxTests {
             }
         }
     }
+
+    @Test
+    void testAPathHoldingANULIsInvalid() {
+        try (var engine = open(EngineOptions.builder().mounts(mounted(sandbox)).build())) {
+            // A location made through child() may hold a NUL; the engine refuses it before the file system sees it.
+            final var location = Location.file(sandbox.toAbsolutePath().toString()).child("a\0b").value();
+            assertEquals("A path cannot hold a NUL character",
+                    failsWith(engine.attach(location), Kind.INVALID).message());
+            // In SQL text the parser refuses it first, as a name.
+            failsWith(engine.execute("SELECT * FROM 'data.parquet\0x'"), Kind.INVALID);
+        }
+    }
 }

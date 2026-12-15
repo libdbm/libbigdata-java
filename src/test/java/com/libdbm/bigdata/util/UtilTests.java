@@ -89,6 +89,28 @@ class UtilTests {
         assertEquals("record exceeds maxRecordBytes (3)", lines.get(1).error().message());
     }
 
+    // A custom terminator splits alone, even across chunks; a line holding a \n is one line; a last terminator closes
+    // the last line; and the cap holds for a line within one chunk and one in progress.
+    @Test
+    void testACustomTerminatorSplitsAcrossChunks() {
+        final var expected = List.of(Result.ok(line("a\nb", "||")), Result.ok(line("", "||")),
+                Result.ok(line("c", "||")));
+        try (final var lines = Lines.split(Stream.of("a\nb|", "|||c|", "|"), 100, "record", "||")) {
+            assertEquals(expected, lines.toList());
+        }
+        try (final var lines = Lines.split(Stream.of("ab;", "c"), 100, "record", ";")) {
+            assertEquals(List.of(Result.ok(line("ab", ";")), Result.ok(line("c", ""))), lines.toList());
+        }
+        for (final var chunks : List.of(List.of("ab;cdef;g"), List.of("ab;cd", "ef", "g;"))) {
+            try (final var lines = Lines.split(chunks.stream(), 3, "record", ";")) {
+                final var found = lines.toList();
+                assertEquals(2, found.size(), chunks.toString());
+                assertEquals(Result.ok(line("ab", ";")), found.getFirst());
+                assertEquals("record exceeds maxRecordBytes (3)", found.get(1).error().message());
+            }
+        }
+    }
+
     @Test
     void testCappedLinesDropTheTerminators() {
         try (final var lines = Lines.capped(Stream.of("x\r\ny"), 10, "line")) {

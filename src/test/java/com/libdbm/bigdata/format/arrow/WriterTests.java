@@ -259,7 +259,7 @@ class WriterTests {
         void testANestedFieldMissingItsChildRaisesAClearError() {
             final var location = at("u.arrow");
             failsWith(WRITER.write(LOCAL, location, bad()), Kind.INVALID,
-                    "Nested list field \"l\" requires a child field describing its element");
+                    "Arrow cannot write column \"l\": a LIST has one element field, and it has 0");
             assertFalse(Files.exists(Path.of(location.path())));
         }
 

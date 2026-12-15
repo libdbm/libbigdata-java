@@ -1,6 +1,5 @@
 package com.libdbm.bigdata.format.iceberg.internal;
 
-import com.libdbm.bigdata.core.Err;
 import com.libdbm.bigdata.core.ErrorDetails;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Ok;
@@ -12,10 +11,14 @@ import com.libdbm.bigdata.format.iceberg.IcebergCatalog;
 import com.libdbm.bigdata.format.iceberg.IcebergMetadata;
 import com.libdbm.bigdata.format.iceberg.IcebergOptions;
 import com.libdbm.bigdata.storage.CatalogEntry;
+import com.libdbm.bigdata.storage.Input;
 import com.libdbm.bigdata.storage.LocalCatalog;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
+import com.libdbm.bigdata.storage.Pending;
+import com.libdbm.bigdata.storage.Prepared;
 import com.libdbm.bigdata.storage.Storage;
+import com.libdbm.bigdata.storage.internal.Commits;
 import com.libdbm.bigdata.storage.internal.StorageInternals;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,9 +26,10 @@ import org.slf4j.LoggerFactory;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * The Iceberg backends (filesystem, file lock and local catalog) with their publishing commit, metadata names and
@@ -69,6 +73,68 @@ public final class Backends {
     public static boolean lists(final IcebergOptions options) {
         return options.backend() == null || options.backend() instanceof Filesystem
                 || options.backend() instanceof Locked;
+    }
+
+    /**
+     * {@code backend} as a transaction's records name it, as the Dart library names it: a built-in backend by its kind
+     * and what it holds ({@code filesystem}; {@code locked} with its {@code timeout} in milliseconds, or null;
+     * {@code file} with its metadata {@code location}; {@code catalog} with its {@code registry}), so recovery resumes
+     * a prepared commit through the same one; any other as {@code custom}.
+     *
+     * @param backend the backend
+     * @return its description
+     */
+    public static Map<String, Object> describe(final IcebergBackend backend) {
+        final var described = new LinkedHashMap<String, Object>();
+        switch (backend) {
+            case Filesystem ignored -> described.put("name", "filesystem");
+            case Locked(var ignored, var timeout) -> {
+                described.put("name", "locked");
+                described.put("timeout", timeout == null ? null : timeout.toMillis());
+            }
+            case Named(var metadata) -> {
+                described.put("name", "file");
+                described.put("location", metadata.toString());
+            }
+            case Catalog(var catalog, var ignored, var unused) -> {
+                described.put("name", "catalog");
+                described.put("registry", catalog.registry().toString());
+            }
+            default -> described.put("name", "custom");
+        }
+        return described;
+    }
+
+    /**
+     * The built-in backend {@code described} names ({@link #describe}), with the default retries and reservation
+     * wait; empty for a {@code custom} one or a description this library does not read.
+     *
+     * @param described the description
+     * @return the backend, or empty
+     */
+    public static Optional<IcebergBackend> rebuild(final Map<?, ?> described) {
+        final var name = described.get("name");
+        if ("filesystem".equals(name)) {
+            return Optional.of(IcebergBackend.filesystem());
+        }
+        if ("locked".equals(name) && described.containsKey("timeout")) {
+            final var timeout = described.get("timeout");
+            if (timeout == null) {
+                return Optional.of(IcebergBackend.locked(null));
+            }
+            if (timeout instanceof Number millis) {
+                return Optional.of(IcebergBackend.locked(Duration.ofMillis(millis.longValue())));
+            }
+        }
+        if ("file".equals(name) && described.get("location") instanceof String text
+                && Location.parse(text) instanceof Ok<Location, ErrorDetails>(var location)) {
+            return Optional.of(IcebergBackend.file(location));
+        }
+        if ("catalog".equals(name) && described.get("registry") instanceof String text
+                && Location.parse(text) instanceof Ok<Location, ErrorDetails>(var location)) {
+            return Optional.of(IcebergBackend.catalog(new LocalCatalog(location)));
+        }
+        return Optional.empty();
     }
 
     /**
@@ -189,9 +255,15 @@ public final class Backends {
 
     /**
      * Writes {@code version-hint.text} best effort. A failure leaves a stale hint, which
-     * Hadoop-catalog readers advance past by probing for later versions.
+     * Hadoop-catalog readers advance past by probing for later versions. The hint only moves forward: one that names
+     * this version or a later one is left, and one that cannot be read as a version is overwritten. A writer racing
+     * this one can still move it back on storage with no conditional overwrite; a reader probes past it or lists, so
+     * never depends on it.
      */
     private static void hint(final Storage storage, final Location metadata, final long version) {
+        if (named(storage, metadata).orElse(-1L) >= version) {
+            return;
+        }
         final var written = metadata.child("version-hint.text").then(storage::create).then(output -> {
             final var outcome = output.write(String.valueOf(version).getBytes(StandardCharsets.UTF_8))
                     .then(ignored -> output.commit());
@@ -203,6 +275,97 @@ public final class Backends {
         if (!written.ok()) {
             LOGGER.debug("Iceberg version hint {} under {} not written: {}", version, metadata, written);
         }
+    }
+
+    /**
+     * The version {@code version-hint.text} names, or empty when it is absent, past 64 bytes or not a version.
+     */
+    private static Optional<Long> named(final Storage storage, final Location metadata) {
+        final var opened = metadata.child("version-hint.text").then(storage::open);
+        if (!(opened instanceof Ok<Input, ErrorDetails>(var input))) {
+            return Optional.empty();
+        }
+        try (input) {
+            if (input.length() > 64
+                    || !(input.read(0, (int) input.length()) instanceof Ok<byte[], ErrorDetails>(var bytes))) {
+                return Optional.empty();
+            }
+            return Optional.of(Long.parseLong(new String(bytes, StandardCharsets.UTF_8).strip()));
+        } catch (final NumberFormatException error) {
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * {@code backend}'s prepare of {@code json} as {@code version}: CONFLICT for a version that is not the next of the
+     * metadata {@code backend} reads, then the staged exclusive write of {@code metadata/v<version>.metadata.json}.
+     */
+    private static Result<Prepared, ErrorDetails> staged(final IcebergBackend backend, final Storage storage,
+            final Location root, final long version, final String json, final String id) {
+        final var read = backend.current(storage, root, false);
+        if (!(read instanceof Ok<Optional<IcebergMetadata>, ErrorDetails>(var previous))) {
+            return read.cast();
+        }
+        final var next = previous.map(IcebergMetadata::version).orElse(-1L) + 1;
+        if (version != next) {
+            return Result.fail(Kind.CONFLICT, "Iceberg metadata version " + version + " of " + root
+                    + " is not its next, " + next);
+        }
+        return root.child("metadata").then(metadata -> metadata.child(name(version)).then(target -> {
+            final var pending = storage.prepare(target, id, true);
+            if (!(pending instanceof Ok<Pending, ErrorDetails>(var output))) {
+                return pending.cast();
+            }
+            try (output) {
+                final var written = output.write(json.getBytes(StandardCharsets.UTF_8));
+                return written.ok() ? output.stage().map(prepared -> hinted(storage, metadata, version, prepared))
+                        : written.<Prepared>cast();
+            }
+        }));
+    }
+
+    /**
+     * The write of {@code version} a token names, as {@link #staged} gave it: INVALID for a token without the version.
+     */
+    private static Result<Prepared, ErrorDetails> resumed(final Storage storage, final Location root,
+            final Map<String, Object> token) {
+        if (!(token.get("version") instanceof Number version)) {
+            return Result.fail(Kind.INVALID, "Not a prepared Iceberg commit's token: " + token);
+        }
+        return root.child("metadata").then(metadata -> storage.resume(token)
+                .map(prepared -> hinted(storage, metadata, version.longValue(), prepared)));
+    }
+
+    /**
+     * {@code prepared}, the write of {@code version}, whose token names the version and whose commit writes the
+     * version hint.
+     */
+    private static Prepared hinted(final Storage storage, final Location metadata, final long version,
+            final Prepared prepared) {
+        final var token = new LinkedHashMap<>(prepared.token());
+        token.put("version", version);
+        return new Commits.Holding(prepared, inner -> {
+            final var outcome = inner.commit();
+            if (outcome.ok()) {
+                hint(storage, metadata, version);
+            }
+            return outcome;
+        }, null, null, token);
+    }
+
+    /**
+     * The lock file of the table at {@code root}.
+     */
+    private static Location lock(final Location root) {
+        return root.child("metadata").value().child("_commit.lock").value();
+    }
+
+    /**
+     * The INDETERMINATE failure of a commit whose registry pointer was not recorded after it published.
+     */
+    private static ErrorDetails unrecorded(final Location root, final ErrorDetails error) {
+        return indeterminate(root, "the metadata.json published but the catalog registry pointer could not be "
+                + "recorded: " + error, error);
     }
 
     /**
@@ -286,6 +449,19 @@ public final class Backends {
             return Result.fail(Kind.UNSUPPORTED, "This Iceberg backend reads the metadata file " + metadata
                     + " and does not commit; commit through the catalog that names it");
         }
+
+        @Override
+        public Result<Prepared, ErrorDetails> prepare(final Storage storage, final Location root, final long version,
+                final String json, final String id) {
+            return Result.fail(Kind.UNSUPPORTED, "This Iceberg backend reads the metadata file " + metadata
+                    + " and does not commit; commit through the catalog that names it");
+        }
+
+        @Override
+        public Result<Prepared, ErrorDetails> resume(final Storage storage, final Location root,
+                final Map<String, Object> token) {
+            return prepare(storage, root, -1, "", "");
+        }
     }
 
     /**
@@ -305,6 +481,18 @@ public final class Backends {
         public Result<Long, ErrorDetails> commit(final Storage storage, final Location root,
                 final IcebergBackend.Build build, final boolean oversized) {
             return publish(this, retries, storage, root, build, oversized);
+        }
+
+        @Override
+        public Result<Prepared, ErrorDetails> prepare(final Storage storage, final Location root, final long version,
+                final String json, final String id) {
+            return staged(this, storage, root, version, json, id);
+        }
+
+        @Override
+        public Result<Prepared, ErrorDetails> resume(final Storage storage, final Location root,
+                final Map<String, Object> token) {
+            return resumed(storage, root, token);
         }
     }
 
@@ -335,6 +523,20 @@ public final class Backends {
                             () -> publish(this, retries, storage, root, build,
                                     oversized)));
         }
+
+        @Override
+        public Result<Prepared, ErrorDetails> prepare(final Storage storage, final Location root, final long version,
+                final String json, final String id) {
+            return Commits.held(storage, lock(root), () -> staged(this, storage, root, version, json, id),
+                    unsupported(storage, root), timeout);
+        }
+
+        @Override
+        public Result<Prepared, ErrorDetails> resume(final Storage storage, final Location root,
+                final Map<String, Object> token) {
+            return Commits.held(storage, lock(root), () -> resumed(storage, root, token), unsupported(storage, root),
+                    timeout);
+        }
     }
 
     /**
@@ -344,8 +546,11 @@ public final class Backends {
      *
      * @param catalog the registry
      * @param retries how a lost publish is retried
+     * @param timeout how long to wait for another transaction's reservation of the table
      */
-    public record Catalog(LocalCatalog catalog, IcebergBackend.Retries retries) implements IcebergBackend {
+    public record Catalog(LocalCatalog catalog, IcebergBackend.Retries retries, Duration timeout)
+            implements
+                IcebergBackend {
 
         @Override
         public Result<Optional<IcebergMetadata>, ErrorDetails> current(final Storage storage, final Location root,
@@ -360,23 +565,33 @@ public final class Backends {
             if (!(storage instanceof LocalStorage)) {
                 return Result.err(unsupported(storage, root));
             }
-            final var key = root.toString();
-            final var published = new AtomicLong(-1);
-            final var recorded = catalog.guarded(key, transaction -> {
-                final var outcome = publish(this, retries, storage, root, build, oversized);
-                if (outcome instanceof Ok<Long, ErrorDetails>(var version)) {
-                    published.set(version);
-                    transaction.put(key, version, name(version));
-                }
-                return outcome;
-            });
             // The registry is written after the body returns, so its failure lands after the metadata has
             // published: the commit stands and only the pointer is unrecorded, so the writer must keep its files.
-            if (recorded instanceof Err<Long, ErrorDetails>(var error) && published.get() >= 0) {
-                return Result.err(indeterminate(root, "the metadata.json published but the catalog registry pointer "
-                        + "could not be recorded: " + error, error));
+            return Commits.registered(catalog, root.toString(), () -> publish(this, retries, storage, root, build,
+                    oversized), Backends::name, (version, error) -> unrecorded(root, error), timeout);
+        }
+
+        @Override
+        public Result<Prepared, ErrorDetails> prepare(final Storage storage, final Location root, final long version,
+                final String json, final String id) {
+            return Commits.reserved(storage, catalog, root.toString(),
+                    () -> staged(this, storage, root, version, json, id), id, version, unsupported(storage, root),
+                    (committed, error) -> unrecorded(root, error), timeout, Backends::name);
+        }
+
+        /**
+         * Resumes metadata this backend prepared, its reservation taken again: INVALID for a token without the
+         * transaction and the version it reserved.
+         */
+        @Override
+        public Result<Prepared, ErrorDetails> resume(final Storage storage, final Location root,
+                final Map<String, Object> token) {
+            if (!(token.get("id") instanceof String id) || !(token.get("version") instanceof Number version)) {
+                return Result.fail(Kind.INVALID, "Not a catalog-reserved Iceberg commit's token: " + token);
             }
-            return recorded;
+            return Commits.reserved(storage, catalog, root.toString(), () -> resumed(storage, root, token), id,
+                    version.longValue(), unsupported(storage, root), (committed, error) -> unrecorded(root, error),
+                    timeout, Backends::name);
         }
     }
 }

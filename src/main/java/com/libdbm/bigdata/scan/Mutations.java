@@ -54,6 +54,19 @@ public interface Mutations {
     Result<OptionalLong, ErrorDetails> insert(Table rows);
 
     /**
+     * Appends {@code rows}, as {@link #insert(Table)} does, saying whether the append is blind: false when the rows
+     * came from a query that read this table, which a format whose commits record blind appends records as a read of
+     * the whole table. The default ignores it.
+     *
+     * @param rows  the rows to append
+     * @param blind whether the rows were made without reading this table
+     * @return the committed version, empty when nothing changed, or the failure
+     */
+    default Result<OptionalLong, ErrorDetails> insert(final Table rows, final boolean blind) {
+        return insert(rows);
+    }
+
+    /**
      * Removes every row {@code where} matches.
      *
      * @param where the rows to remove

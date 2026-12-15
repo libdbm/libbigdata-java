@@ -5,6 +5,7 @@ import com.libdbm.bigdata.core.Conversions;
 import com.libdbm.bigdata.core.DataType;
 import com.libdbm.bigdata.core.Err;
 import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Field;
 import com.libdbm.bigdata.core.Interval;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Ok;
@@ -21,7 +22,11 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -63,9 +68,10 @@ import java.util.regex.Pattern;
  *                   or a bare {@code TIMESTAMP}
  * @param places     the decimal scale, or null for another target
  * @param lenient    whether it is a TRY_CAST, whose value that does not convert is NULL instead of an error
+ * @param children   the list element, struct members or map entry of a nested target; empty otherwise
  */
 public record PhysicalCastExpression(PhysicalExpression expression, DataType type, Integer digits, Integer places,
-        boolean lenient) implements PhysicalExpression {
+        boolean lenient, List<Field> children) implements PhysicalExpression {
 
     /**
      * The strict temporal text: the date, an optional time, and the zone as group 1.
@@ -81,16 +87,32 @@ public record PhysicalCastExpression(PhysicalExpression expression, DataType typ
      * @param digits     the explicit precision, or null
      * @param places     the explicit scale, or null
      * @param lenient    whether it is a TRY_CAST
+     * @param children   the nested target's shape, empty for none
      */
     public PhysicalCastExpression {
         Objects.requireNonNull(expression, "expression");
         Objects.requireNonNull(type, "type");
+        children = List.copyOf(children);
+    }
+
+    /**
+     * A cast to a type that is not nested.
+     *
+     * @param expression the value cast
+     * @param type       the target type
+     * @param digits     the explicit precision, or null
+     * @param places     the explicit scale, or null
+     * @param lenient    whether it is a TRY_CAST
+     */
+    public PhysicalCastExpression(final PhysicalExpression expression, final DataType type, final Integer digits,
+            final Integer places, final boolean lenient) {
+        this(expression, type, digits, places, lenient, List.of());
     }
 
     /**
      * {@code CAST(expression AS type)}, or an Err of kind INVALID ({@code Cannot CAST time to date}) when the types
      * have no conversion. Every type casts to itself and NULL to any type; numbers, booleans and text to a number or
-     * a boolean; any type that is not nested to text; dates, timestamps and text to a date or a timestamp; and
+     * a boolean; any type to text; dates, timestamps and text to a date or a timestamp; and
      * timestamps and text to a time; any type that is neither nested nor an interval to a binary value (a UUID its 16
      * bytes); text and 16-byte binary values to a UUID; and text to an interval, which converts to and from text
      * alone, as in DuckDB. A TRY_CAST of a pair with no
@@ -105,15 +127,45 @@ public record PhysicalCastExpression(PhysicalExpression expression, DataType typ
      */
     public static Result<PhysicalExpression, ErrorDetails> of(final PhysicalExpression expression,
             final DataType type, final Integer digits, final Integer places, final boolean lenient) {
+        return of(expression, type, digits, places, lenient, List.of());
+    }
+
+    /**
+     * {@code CAST(expression AS type)} to a type of the nested shape {@code children}, as {@link #of(
+     * PhysicalExpression, DataType, Integer, Integer, boolean)} casts to a type that is not nested. A nested value
+     * casts to a nested type of its own shape, and NULL to any.
+     *
+     * @param expression the value cast
+     * @param type       the target type
+     * @param digits     the explicit precision, or null
+     * @param places     the explicit scale, or null
+     * @param lenient    whether it is a TRY_CAST
+     * @param children   the nested target's shape, empty for none
+     * @return the cast, or an Err of kind INVALID
+     */
+    public static Result<PhysicalExpression, ErrorDetails> of(final PhysicalExpression expression,
+            final DataType type, final Integer digits, final Integer places, final boolean lenient,
+            final List<Field> children) {
         final var from = expression.type();
+        if (type.nested() && from != DataType.NULL) {
+            final var check = castable(Shapes.field("expr", expression), Field.of("expr", type, true).withChildren(
+                    children), lenient);
+            if (!check.ok()) {
+                return check.cast();
+            }
+            // Under TRY_CAST, another shape is a NULL of the target type, its children kept.
+            return Result.ok(new PhysicalCastExpression(from == type || from == DataType.STRING ? expression
+                    : new PhysicalLiteralExpression(null, DataType.NULL), type, digits, places, lenient, children));
+        }
         final var defined = from == type || from == DataType.NULL || switch (type) {
             case INT8, INT16, INT32, INT64, FLOAT32, FLOAT64, DECIMAL,
                     BOOLEAN -> from.numeric() || from == DataType.BOOLEAN || from == DataType.STRING;
-            case STRING -> !from.nested();
+            case STRING -> true;
             case BINARY -> !from.nested() && from != DataType.INTERVAL;
             case INTERVAL -> from == DataType.STRING;
             case UUID -> from == DataType.STRING || from == DataType.BINARY;
-            case DATE, TIMESTAMP -> from == DataType.DATE || from == DataType.TIMESTAMP || from == DataType.STRING;
+            case DATE,
+                    TIMESTAMP -> from == DataType.DATE || from == DataType.TIMESTAMP || from == DataType.STRING;
             case TIME -> from == DataType.TIMESTAMP || from == DataType.STRING;
             default -> false;
         };
@@ -121,7 +173,60 @@ public record PhysicalCastExpression(PhysicalExpression expression, DataType typ
             return lenient ? Result.ok(new PhysicalLiteralExpression(null, type))
                     : Result.fail(Kind.INVALID, refusal(from, type));
         }
-        return Result.ok(new PhysicalCastExpression(expression, type, digits, places, lenient));
+        return Result.ok(new PhysicalCastExpression(expression, type, digits, places, lenient, children));
+    }
+
+    /**
+     * Ok when a value of the shape {@code from} casts to the nested shape {@code to}, as DuckDB casts one: a list's
+     * elements, a map's keys and values, and a struct's members by name regardless of case (a member {@code from}
+     * lacks is NULL, one {@code to} lacks is dropped, and one at least must match), each scalar as CAST casts it, and
+     * text, which is read as its value ({@link Reader}). Under TRY_CAST ({@code lenient}) a part with no conversion is NULL, so only the struct members must match.
+     */
+    private static Result<Void, ErrorDetails> castable(final Field from, final Field to, final boolean lenient) {
+        if (from.type() == DataType.NULL || lenient && (!to.type().nested() || from.type() != to.type())) {
+            return Result.ok(null);
+        }
+        if (!to.type().nested()) {
+            return of(new PhysicalLiteralExpression(null, from.type(), from.precision(), from.scale()), to.type(),
+                    to.precision(), to.scale(), false, to.children()).map(value -> null);
+        }
+        // Text is read as a list, struct or map, as in DuckDB.
+        if (from.type() == DataType.STRING) {
+            return Result.ok(null);
+        }
+        if (from.type() != to.type()) {
+            return Result.fail(Kind.INVALID, "Cannot CAST a " + Shapes.label(from) + " to " + Shapes.label(to)
+                    + ": there is no conversion");
+        }
+        if (to.type() == DataType.STRUCT) {
+            var matched = false;
+            for (final var member : to.children()) {
+                for (final var source : from.children()) {
+                    if (source.name().equalsIgnoreCase(member.name())) {
+                        final var check = castable(source, member, lenient);
+                        if (!check.ok()) {
+                            return check;
+                        }
+                        matched = true;
+                    }
+                }
+            }
+            return matched ? Result.ok(null) : Result.fail(Kind.INVALID,
+                    "STRUCT to STRUCT cast must have at least one matching member");
+        }
+        // A list's element, or a map's entry of its key and value; an empty list's element has no type.
+        if (from.children().isEmpty()) {
+            return Result.ok(null);
+        }
+        final var sources = to.type() == DataType.MAP ? from.children().getFirst().children() : from.children();
+        final var targets = to.type() == DataType.MAP ? to.children().getFirst().children() : to.children();
+        for (var i = 0; i < targets.size(); i++) {
+            final var check = castable(sources.get(i), targets.get(i), lenient);
+            if (!check.ok()) {
+                return check;
+            }
+        }
+        return Result.ok(null);
     }
 
     /**
@@ -196,6 +301,11 @@ public record PhysicalCastExpression(PhysicalExpression expression, DataType typ
     }
 
     @Override
+    public List<Field> children() {
+        return children;
+    }
+
+    @Override
     public Optional<Set<PhysicalColumnExpression>> references() {
         return expression.references();
     }
@@ -208,9 +318,10 @@ public record PhysicalCastExpression(PhysicalExpression expression, DataType typ
             final var cast = cast(values.value(i));
             if (cast instanceof Ok<Object, ErrorDetails>(var value)) {
                 out.add(value);
-            } else if (lenient && cast instanceof Err<Object, ErrorDetails>(var error)
+            } else if (lenient && !type.nested() && cast instanceof Err<Object, ErrorDetails>(var error)
                     && error.kind() == Kind.INVALID) {
-                // A value that does not convert is NULL.
+                // A value that does not convert is NULL; a nested value gives NULL part by part, so its error is
+                // one that is no conversion (a repeated map key).
                 out.add(null);
             } else {
                 return cast.cast();
@@ -276,8 +387,113 @@ public record PhysicalCastExpression(PhysicalExpression expression, DataType typ
                 case String text -> parsed(value, Conversions.uuid(text));
                 default -> unconverted(value);
             };
+            case LIST, MAP, STRUCT -> nested(value, Shapes.field("expr", expression), target(), lenient);
             default -> Result.ok(value);
         };
+    }
+
+    /**
+     * The target as a field: its type, decimal precision and scale, and nested shape.
+     */
+    private Field target() {
+        return Field.of("expr", type, true).withDecimal(digits, places).withChildren(children);
+    }
+
+    /**
+     * {@code value}, a nested value of the shape {@code from}, as a value of the shape {@code to}, which it converts
+     * to, as a CAST converts it.
+     *
+     * @param value the value, or null
+     * @param from  its shape
+     * @param to    the shape it becomes
+     * @return the value, or INVALID for a part that does not convert
+     */
+    public static Result<Object, ErrorDetails> convert(final Object value, final Field from, final Field to) {
+        return nested(value, from, to, false);
+    }
+
+    /**
+     * {@code value}, of the shape {@code from}, as a value of the shape {@code to}: a list's elements, a map's keys and
+     * values, and a struct's members by name regardless of case (a member the value lacks is NULL, one the target
+     * lacks is dropped), each part cast as a CAST casts it. Under TRY_CAST ({@code lenient}) a part that does not
+     * convert is NULL, and a map with such a key is NULL; keys that convert to one are INVALID, whatever the cast.
+     */
+    static Result<Object, ErrorDetails> nested(final Object value, final Field from, final Field to,
+            final boolean lenient) {
+        if (value == null) {
+            return Result.ok(null);
+        }
+        if (value instanceof String text && to.type().nested()) {
+            return Reader.read(text, to, lenient);
+        }
+        // Under TRY_CAST a part of another kind has no conversion, so it is NULL.
+        if (from.type() != to.type() && to.type().nested()) {
+            return lenient ? Result.ok(null) : Result.fail(Kind.INVALID, "Cannot CAST a " + Shapes.label(from)
+                    + " to " + Shapes.label(to) + ": there is no conversion");
+        }
+        if (!to.type().nested()) {
+            final var part = new PhysicalCastExpression(new PhysicalLiteralExpression(null, from.type(),
+                    from.precision(), from.scale()), to.type(), to.precision(), to.scale(), lenient).cast(value);
+            return lenient && part instanceof Err<Object, ErrorDetails>(var error) && error.kind() == Kind.INVALID
+                    ? Result.ok(null) : part;
+        }
+        switch (to.type()) {
+            case LIST -> {
+                final var out = new ArrayList<Object>();
+                for (final var element : (List<?>) value) {
+                    final var cast = nested(element, from.children().getFirst(), to.children().getFirst(), lenient);
+                    if (!cast.ok()) {
+                        return cast;
+                    }
+                    out.add(cast.value());
+                }
+                return Result.ok(Collections.unmodifiableList(out));
+            }
+            case MAP -> {
+                final var out = new LinkedHashMap<Object, Object>();
+                final var entry = from.children().getFirst();
+                final var target = to.children().getFirst();
+                for (final var pair : ((Map<?, ?>) value).entrySet()) {
+                    final var key = nested(pair.getKey(), entry.children().getFirst(), target.children().getFirst(),
+                            lenient);
+                    if (!key.ok()) {
+                        return key;
+                    }
+                    // A key that does not convert under TRY_CAST makes the map NULL, as in DuckDB.
+                    if (key.value() == null) {
+                        return Result.ok(null);
+                    }
+                    final var item = nested(pair.getValue(), entry.children().get(1), target.children().get(1),
+                            lenient);
+                    if (!item.ok()) {
+                        return item;
+                    }
+                    if (out.containsKey(key.value())) {
+                        return Result.fail(Kind.INVALID, "Map keys must be unique");
+                    }
+                    out.put(key.value(), item.value());
+                }
+                return Result.ok(Collections.unmodifiableMap(out));
+            }
+            default -> {
+                final var members = (Map<?, ?>) value;
+                final var out = new LinkedHashMap<String, Object>();
+                for (final var member : to.children()) {
+                    final var source = from.children().stream().filter(child -> child.name().equalsIgnoreCase(
+                            member.name())).findFirst();
+                    if (source.isEmpty()) {
+                        out.put(member.name(), null);
+                        continue;
+                    }
+                    final var cast = nested(members.get(source.get().name()), source.get(), member, lenient);
+                    if (!cast.ok()) {
+                        return cast;
+                    }
+                    out.put(member.name(), cast.value());
+                }
+                return Result.ok(Collections.unmodifiableMap(out));
+            }
+        }
     }
 
     /**

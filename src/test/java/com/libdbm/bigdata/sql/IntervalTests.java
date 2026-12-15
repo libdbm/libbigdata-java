@@ -170,6 +170,21 @@ class IntervalTests {
                 "DATE_PART: a interval has no dayofweek");
     }
 
+    /**
+     * The clock part of interval text takes any hour, as DuckDB's interval reader does: up to nine digits, the
+     * minutes and seconds droppable at the end, a fraction cut past six digits. A TIME keeps hours 0 to 23.
+     */
+    @Test
+    void testIntervalTextTakesAnyHour() {
+        assertEquals(List.of(List.of("25:00:00", "25:00:00", "01:00:00", "-100:30:00", "1 day 48:00:05",
+                "00:00:01.123456", "25:00:00")),
+                rows("SELECT INTERVAL '25:00:00', INTERVAL '25:00', INTERVAL '01:', INTERVAL '-100:30', "
+                        + "INTERVAL '1 day 48:00:05', INTERVAL '0:0:1.1234567', CAST('25:00:00' AS INTERVAL)"));
+        failsWith(engine.execute("SELECT INTERVAL '1:60'"), Kind.INVALID, "1:60");
+        failsWith(engine.execute("SELECT INTERVAL '1234567890:00'"), Kind.INVALID, "1234567890:00");
+        failsWith(engine.execute("SELECT TIME '25:00:00'"), Kind.INVALID, "25:00:00");
+    }
+
     @Test
     void testCASTToAndFromTextTYPEOFAndNoOtherConversion() {
         assertEquals(List.of(List.of("02:00:00", "1 day 02:00:00", "null", "INTERVAL")),

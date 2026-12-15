@@ -2,7 +2,6 @@ package com.libdbm.bigdata.cli;
 
 import com.libdbm.bigdata.cli.Main.Terminal;
 import com.libdbm.bigdata.core.internal.Counters;
-import com.libdbm.bigdata.core.internal.Version;
 import com.libdbm.bigdata.sql.EngineOptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -36,9 +35,6 @@ class ConsoleTests {
 
     private static final Path PARQUET = Path.of("src/test/resources/com/libdbm/bigdata/format/parquet")
             .toAbsolutePath();
-
-    private static final String BANNER = "BigData SQL Interactive Mode v" + Version.VALUE
-            + "\nType \".help\" for help, \".quit\" to exit\n\n";
 
     @TempDir
     private Path directory;
@@ -79,7 +75,7 @@ class ConsoleTests {
         final var script = Files.writeString(directory.resolve("s.sql"), text).toString();
         final var expected = "s\n\"a   \n b\"\n";
         assertEquals(new Run(0, expected, ""), run("", "-o", "csv", "-f", script));
-        assertEquals(new Run(0, BANNER + "sql>    > " + expected + "sql> ", ""), run(text, "-o", "csv"));
+        assertEquals(new Run(0, expected, ""), run(text, "-o", "csv"));
     }
 
     /**

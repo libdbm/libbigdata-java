@@ -39,6 +39,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import static com.libdbm.bigdata.sql.Results.failsWith;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -460,6 +461,14 @@ class CSVReaderTests {
         final var required = CSVOptions.builder().schema(schema(Field.of("b", DataType.BOOLEAN, false)))
                 .strict(false).build();
         assertEquals(Kind.CORRUPT, attempt(required, "b\ntrue\ntru").error().kind());
+    }
+
+    // A NULL in a non-nullable string column breaks the schema the caller gave: INVALID, as Dart has it.
+    @Test
+    void testANullInANonNullableColumnIsInvalid() {
+        final var text = CSVOptions.builder().schema(schema(Field.of("a", DataType.STRING, false),
+                Field.of("b", DataType.INT64))).build();
+        failsWith(attempt(text, "a,b\nx,1\n,2"), Kind.INVALID, "Column \"a\": a null in a non-nullable column");
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.libdbm.bigdata.sql.internal.logical;
 
 import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Field;
 import com.libdbm.bigdata.sql.internal.BinaryOperator;
 
 import java.util.ArrayList;
@@ -372,13 +373,29 @@ public sealed interface LogicalExpression {
      *                   {@code DECIMAL}
      * @param scale      the explicit {@code DECIMAL(p,s)} scale, or null
      * @param lenient    whether it is a TRY_CAST, whose value that does not convert is NULL instead of an error
+     * @param children   the list element, struct members or map entry of a nested target; empty otherwise
      */
-    record Cast(LogicalExpression expression, DataType type, Integer precision, Integer scale, boolean lenient)
-            implements
-                LogicalExpression {
+    record Cast(LogicalExpression expression, DataType type, Integer precision, Integer scale, boolean lenient,
+            List<Field> children) implements LogicalExpression {
 
         /**
-         * Checks the operand and type.
+         * Checks the operand and type, and copies the children.
+         *
+         * @param expression the operand
+         * @param type       the target type
+         * @param precision  the decimal precision, or null
+         * @param scale      the decimal scale, or null
+         * @param lenient    whether it is a TRY_CAST
+         * @param children   the nested target's shape, empty for none
+         */
+        public Cast {
+            Objects.requireNonNull(expression, "expression");
+            Objects.requireNonNull(type, "type");
+            children = List.copyOf(children);
+        }
+
+        /**
+         * A cast to a type that is not nested.
          *
          * @param expression the operand
          * @param type       the target type
@@ -386,9 +403,9 @@ public sealed interface LogicalExpression {
          * @param scale      the decimal scale, or null
          * @param lenient    whether it is a TRY_CAST
          */
-        public Cast {
-            Objects.requireNonNull(expression, "expression");
-            Objects.requireNonNull(type, "type");
+        public Cast(final LogicalExpression expression, final DataType type, final Integer precision,
+                final Integer scale, final boolean lenient) {
+            this(expression, type, precision, scale, lenient, List.of());
         }
 
         /**

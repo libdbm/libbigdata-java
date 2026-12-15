@@ -18,6 +18,7 @@ import com.libdbm.bigdata.sql.internal.expression.PhysicalAggregateExpression;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.math.MathContext;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -36,6 +37,7 @@ import java.util.Set;
  */
 sealed interface Accumulator permits Accumulator.Count, Accumulator.Numeric, Accumulator.Extreme,
         Accumulator.Distinct, Accumulator.Spread, Accumulator.Quantile, Accumulator.Mode, Accumulator.Joined,
+        Accumulator.Listed,
         Accumulator.First, Accumulator.Argument, Accumulator.Truth, Accumulator.Tally, Accumulator.Product,
         Accumulator.Single, Accumulator.Zero {
 
@@ -64,6 +66,7 @@ sealed interface Accumulator permits Accumulator.Count, Accumulator.Numeric, Acc
             case "QUANTILE_CONT", "QUANTILE_DISC", "QUANTILE" -> new Quantile(aggregate, budget, null);
             case "MODE" -> new Mode(budget);
             case "STRING_AGG", "GROUP_CONCAT", "LISTAGG" -> new Joined(aggregate, budget);
+            case "LIST", "ARRAY_AGG" -> new Listed(aggregate, budget);
             case "FIRST" -> new First(aggregate, false);
             case "ANY_VALUE" -> new First(aggregate, true);
             case "ARG_MIN" -> new Argument(false);
@@ -83,6 +86,25 @@ sealed interface Accumulator permits Accumulator.Count, Accumulator.Numeric, Acc
             return inner;
         }
         return new Distinct(inner, budget);
+    }
+
+    /**
+     * AVG of {@code count} values whose exact sum is {@code exact}, unscaled at {@code scale}, plus {@code floats}.
+     * A decimal's exact sum is divided once, by the count and the scale together, as DuckDB divides it: three rows of
+     * 100.1 average 100.1, where dividing by the scale and then the count gives 100.10000000000001.
+     *
+     * @param exact  the exact part of the sum, unscaled
+     * @param scale  the decimal scale of the exact part
+     * @param floats the float part of the sum
+     * @param count  the number of values, above 0
+     * @return the average
+     */
+    static double average(final BigInteger exact, final int scale, final double floats, final long count) {
+        if (scale == 0) {
+            return (exact.doubleValue() + floats) / count;
+        }
+        final var divisor = BigDecimal.valueOf(count).scaleByPowerOfTen(scale);
+        return new BigDecimal(exact).divide(divisor, MathContext.DECIMAL128).doubleValue() + floats / count;
     }
 
     /**
@@ -170,7 +192,7 @@ sealed interface Accumulator permits Accumulator.Count, Accumulator.Numeric, Acc
     Result<Object, ErrorDetails> result();
 
     /**
-     * The values all the DISTINCT and held accumulators (STRING_AGG, MEDIAN, the quantiles, MODE) of one aggregate hold
+     * The values all the DISTINCT and held accumulators (STRING_AGG, LIST, MEDIAN, the quantiles, MODE) of one aggregate hold
      * together, across every group and partition. A group's held values are otherwise unbounded, and the count alone is
      * blind to size, so each new value is charged by count and by its bytes. Past either cap the budget holds a LIMIT
      * failure, and an accumulator that meets a bad value (a quantile's fraction) puts its failure here too, which the
@@ -206,7 +228,7 @@ sealed interface Accumulator permits Accumulator.Count, Accumulator.Numeric, Acc
             if (rows != null && ++count > rows) {
                 kind = Kind.LIMIT;
                 failure = "An aggregate holds more than maxOutputRows=" + rows + " values across all groups "
-                        + "(DISTINCT, STRING_AGG, MEDIAN, a quantile or MODE); pass "
+                        + "(DISTINCT, STRING_AGG, LIST, MEDIAN, a quantile or MODE); pass "
                         + "EngineOptions.builder().maxOutputRows(null) to allow it (risking OOM) or reduce the query";
                 return;
             }
@@ -214,7 +236,7 @@ sealed interface Accumulator permits Accumulator.Count, Accumulator.Numeric, Acc
             if (bytes > cap) {
                 kind = Kind.LIMIT;
                 failure = "An aggregate holds more than its " + cap + "-byte budget across all groups (DISTINCT, "
-                        + "STRING_AGG, MEDIAN, a quantile or MODE); raise spillThresholdBytes or reduce the query";
+                        + "STRING_AGG, LIST, MEDIAN, a quantile or MODE); raise spillThresholdBytes or reduce the query";
             }
         }
 
@@ -461,9 +483,8 @@ sealed interface Accumulator permits Accumulator.Count, Accumulator.Numeric, Acc
             if (count == 0) {
                 return Result.ok(null);
             }
-            // 1.50 + 2.50 accumulates as 400 at scale 2, whose average is 2.0, not 200: only this division rounds.
-            final var total = ints.doubleValue() / Math.pow(10, scale) + doubles;
-            return Result.ok(total / count);
+            // 1.50 + 2.50 accumulates as 400 at scale 2, whose average is 2.0, not 200.
+            return Result.ok(Accumulator.average(ints, scale, doubles, count));
         }
     }
 
@@ -790,6 +811,60 @@ sealed interface Accumulator permits Accumulator.Count, Accumulator.Numeric, Acc
          * @param keys      its ORDER BY keys' values
          */
         private record Entry(String text, String separator, List<Object> keys) {
+        }
+    }
+
+    /**
+     * LIST and ARRAY_AGG: the values, NULLs kept, in input order or by the ORDER BY inside the call; NULL of no rows.
+     * Each value is charged to the budget.
+     */
+    final class Listed implements Accumulator {
+
+        private final PhysicalAggregateExpression aggregate;
+        private final Budget budget;
+        private final List<Entry> entries = new ArrayList<>();
+
+        Listed(final PhysicalAggregateExpression aggregate, final Budget budget) {
+            this.aggregate = aggregate;
+            this.budget = budget;
+        }
+
+        @Override
+        public void add(final Object value) {
+            add(value, List.of());
+        }
+
+        @Override
+        public void add(final Object value, final List<Object> extras) {
+            budget.charge(value);
+            entries.add(new Entry(value, extras.subList(extras.size() - aggregate.order().size(), extras.size())));
+        }
+
+        @Override
+        public Result<Object, ErrorDetails> result() {
+            if (entries.isEmpty()) {
+                return Result.ok(null);
+            }
+            final var order = entries.toArray(Entry[]::new);
+            // Deadline.sort, stable, and checking the deadline.
+            if (!aggregate.order().isEmpty() && Deadline.sort(order,
+                    (a, b) -> ordered(aggregate, a.keys(), b.keys())) instanceof Err<Void, ErrorDetails>(var error)) {
+                return Result.err(error);
+            }
+            final var out = new ArrayList<Object>(order.length);
+            for (final var entry : order) {
+                out.add(entry.value());
+            }
+            return Result.ok(Collections.unmodifiableList(out));
+        }
+
+        /**
+         * One value and its ORDER BY keys.
+         *
+         * @param value the value
+         * @param keys  its ORDER BY keys' values
+         */
+        private record Entry(Object value, List<Object> keys) {
         }
     }
 

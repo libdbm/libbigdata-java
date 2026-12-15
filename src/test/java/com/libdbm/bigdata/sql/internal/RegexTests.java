@@ -114,6 +114,26 @@ class RegexTests {
         assertEquals(list("b"), find("(?m)^b", "a\nb"));
     }
 
+    /**
+     * {@code (?i)} folds each literal and class by its Unicode case-folding orbit, as RE2 folds it: the long s with s,
+     * the Kelvin sign with k, final sigma with sigma, the title-case DŽ with its other cases. A dotted capital I is
+     * in no orbit of i (CaseFolding gives it only a full and a Turkic folding), and ASCII folds as before.
+     */
+    @Test
+    void testIgnoringCaseFoldsByUnicodeOrbit() {
+        assertEquals(list("\u017F"), find("(?i)s", "\u017F"));
+        assertEquals(list("S"), find("(?i)\u017F", "S"));
+        assertEquals(list("\u212A"), find("(?i)k", "\u212A"));
+        assertEquals(list("\u03C2"), find("(?i)\u03A3", "\u03C2"));
+        assertEquals(list("\u01C5"), find("(?i)\u01C6", "\u01C5"));
+        assertEquals(list("\u212A"), find("(?i)[a-z]", "\u212A"));
+        assertEquals(list("\u017F"), find("(?i)[r-t]", "\u017F"));
+        assertEquals(list("\u1E9E"), find("(?i)\u00DF", "\u1E9E"));
+        assertNull(find("(?i)i", "\u0130"));
+        assertNull(find("(?i)[^k]", "\u212A"));
+        assertEquals(list("aBc"), find("(?i)AbC", "xaBcx"));
+    }
+
     @Test
     void testErrorsSayWhatIsWrongAsRE2Does() {
         fails("(", "missing ): (");

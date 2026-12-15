@@ -184,6 +184,23 @@ class FormatsTests {
     }
 
     @Test
+    void testWithPutsAFormatInPlaceOfTheOneOfItsName() {
+        put("mem://n/a.csv");
+        put("mem://n/b.tsv");
+        final var replaced = formats.with(new File("csv", Set.of("csv", "tsv")));
+        assertEquals(List.of("delta", "iceberg", "csv", "json"), replaced.names());
+        assertEquals("csv", ((Opened) replaced.open(storage, parsed("mem://n/b.tsv"), Context.empty()).value())
+                .format());
+        // The registry it came from is unchanged.
+        assertEquals("Unsupported file extension: .tsv (mem://n/b.tsv)", formats.open(storage,
+                parsed("mem://n/b.tsv"), Context.empty()).error().message());
+        // A format of no name there is added last.
+        assertEquals(List.of("delta", "iceberg", "csv", "json", "text"), formats.with(new File("text",
+                Set.of("txt"))).names());
+        assertThrows(IllegalArgumentException.class, () -> formats.with(new File("text", Set.of("csv"))));
+    }
+
+    @Test
     void testTheInstalledFormatsLoad() {
         final var installed = Formats.installed();
         assertEquals(installed.names(), Formats.installed().names());

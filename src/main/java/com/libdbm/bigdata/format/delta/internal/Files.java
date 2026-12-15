@@ -4,6 +4,7 @@ import com.libdbm.bigdata.core.Column;
 import com.libdbm.bigdata.core.ColumnBounds;
 import com.libdbm.bigdata.core.Conversions;
 import com.libdbm.bigdata.core.DataType;
+import com.libdbm.bigdata.core.Decimal;
 import com.libdbm.bigdata.core.Err;
 import com.libdbm.bigdata.core.ErrorDetails;
 import com.libdbm.bigdata.core.Field;
@@ -35,6 +36,13 @@ import java.util.Set;
  * a {@link Malformed}.
  */
 public final class Files {
+
+    /**
+     * The doubles a decimal bound that a writer rounded through a double is widened by: delta-rs 1.6.0 writes
+     * 123456789012345.67 as {@code 123456789012345.69}, about one spacing off (it rounds the unscaled value to a
+     * double, then divides), and a writer that rounds two or three times is at most two spacings off.
+     */
+    private static final int SPACINGS = 8;
 
     private Files() {
     }
@@ -208,6 +216,64 @@ public final class Files {
     }
 
     /**
+     * {@code table} (rows named as {@code logical}, the log, names them) as a column-mapped table's data files are
+     * written: each column renamed to its field of {@code written}, the values of a struct keyed by their physical
+     * names, and each field given its field id ({@link Schemas#written}).
+     *
+     * @param table   the rows
+     * @param logical the log's schema
+     * @param written the same schema as the data files are written ({@link Schemas#written})
+     * @return the rows as the data files name them
+     */
+    public static Table written(final Table table, final Schema logical, final Schema written) {
+        final var renamed = logical(table, written, logical);
+        final var fields = renamed.schema().fields().stream().map(field -> written.field(field.name()).map(
+                to -> field.withId(to.id())).orElse(field)).toList();
+        return Malformed.unwrap(Table.of(renamed.name(), renamed.columns(), new Schema(fields, renamed.schema()
+                .metadata()), renamed.metadata()));
+    }
+
+    /**
+     * {@code values} (a file's partition values, keyed as {@code physical} names the columns) keyed by the columns'
+     * logical names, as {@code logical} names them; a key of no column is dropped. With {@code physical} null (a table
+     * that does not map its columns by name), {@code values} itself.
+     *
+     * @param values   the partition values
+     * @param logical  the log's schema
+     * @param physical the same schema as the data files name it, or null
+     * @return the values by logical name
+     */
+    public static Map<String, String> partitions(final Map<String, String> values, final Schema logical,
+            final Schema physical) {
+        if (physical == null) {
+            return values;
+        }
+        final var named = new HashMap<String, String>();
+        for (var i = 0; i < logical.size(); i++) {
+            final var key = physical.get(i).name();
+            if (values.containsKey(key)) {
+                named.put(logical.get(i).name(), values.get(key));
+            }
+        }
+        return named;
+    }
+
+    /**
+     * {@code names}, columns of {@code logical}, as {@code written} names them; a name of neither is kept.
+     *
+     * @param names   the columns
+     * @param logical the log's schema
+     * @param written the same schema as the data files are written
+     * @return the names as the data files have them
+     */
+    public static List<String> written(final List<String> names, final Schema logical, final Schema written) {
+        return names.stream().map(name -> {
+            final var index = logical.names().indexOf(name);
+            return index < 0 ? name : written.get(index).name();
+        }).toList();
+    }
+
+    /**
      * Whether two lists of fields have the same names at every depth (Field's equality compares no children).
      */
     private static boolean same(final List<Field> first, final List<Field> second) {
@@ -259,7 +325,8 @@ public final class Files {
      * columns {@link ColumnBounds#judged} names are judged (numeric, decimal, string, boolean,
      * date and timestamp), each statistic read by {@link ColumnBounds#typed} from the form the log writes it in: a
      * timestamp maximum written to the millisecond widened to the end of it, as Delta truncates its statistics, and a
-     * decimal read exactly. Missing or unreadable stats keep the file.
+     * decimal read exactly, then widened where another writer may have rounded it through a double ({@link #decimal}).
+     * Missing or unreadable stats keep the file.
      *
      * @param add    the file
      * @param filter the filter
@@ -311,8 +378,12 @@ public final class Files {
                 continue;
             }
             final var nulls = member(stats, "nullCount", key) instanceof Long count ? count : null;
-            bounds.put(name, new ColumnBounds(ColumnBounds.typed(member(stats, "minValues", key), type),
-                    ColumnBounds.typed(member(stats, "maxValues", key), type, 0, true), nulls, null, rows, true));
+            final var low = member(stats, "minValues", key);
+            final var high = member(stats, "maxValues", key);
+            final var decimal = type == DataType.DECIMAL;
+            bounds.put(name, new ColumnBounds(decimal ? decimal(low, scale, false) : ColumnBounds.typed(low, type),
+                    decimal ? decimal(high, scale, true) : ColumnBounds.typed(high, type, 0, true), nulls, null, rows,
+                    true));
         }
         return filter.keep(bounds);
     }
@@ -327,6 +398,52 @@ public final class Files {
         }
         return JSON.parse(text, true, true) instanceof Ok<Object, ErrorDetails>(var value)
                 && value instanceof Map<?, ?> map ? map : null;
+    }
+
+    /**
+     * The minimum, or with {@code upper} the maximum, that {@code value}, a JSON statistic of a decimal column of
+     * {@code scale}, bounds the file's values by. delta-spark writes the exact decimal; delta-rs 1.6.0 writes the
+     * shortest form of a double near it ({@code 1.2345678901234568e+16} for 12345678901234566.90,
+     * {@code 12345678901234568} for 12345678901234567). So a bound that is the form of a double, where that double's
+     * neighbours lie within one unit of {@code scale}, may be another value's rounding, and a bound with digits past
+     * {@code scale} is no value of the column: either is widened by {@link #SPACINGS} doubles, so no file holding a
+     * matching row is skipped. Any other bound is exact: a string, the short decimals both writers write alike
+     * ({@code 12.30}, {@code 12.3}), and a decimal no double gives ({@code 12345678901234566.90}). Null, so unknown,
+     * when a widened bound is past the doubles.
+     */
+    private static Object decimal(final Object value, final int scale, final boolean upper) {
+        final var exact = ColumnBounds.typed(value, DataType.DECIMAL);
+        if (!(exact instanceof Decimal number) || value instanceof String) {
+            return exact;
+        }
+        final var nearest = number.toDouble();
+        if (!Double.isFinite(nearest)) {
+            return null;
+        }
+        final var fits = number.normalized().scale() <= scale;
+        if (fits && !Decimal.of(nearest).equals(number)) {
+            return number;
+        }
+        final var low = step(nearest, -SPACINGS);
+        final var high = step(nearest, SPACINGS);
+        if (!Double.isFinite(low) || !Double.isFinite(high)) {
+            return null;
+        }
+        if (fits && (high - low) * Math.pow(10, scale) < 1) {
+            return number;
+        }
+        return Decimal.of(upper ? high : low);
+    }
+
+    /**
+     * The double {@code steps} doubles above {@code value}, or below it when {@code steps} is negative.
+     */
+    private static double step(final double value, final int steps) {
+        var result = value;
+        for (var i = 0; i < Math.abs(steps) && Double.isFinite(result); i++) {
+            result = steps > 0 ? Math.nextUp(result) : Math.nextDown(result);
+        }
+        return result;
     }
 
     /**

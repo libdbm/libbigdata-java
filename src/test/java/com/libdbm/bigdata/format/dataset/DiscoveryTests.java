@@ -196,7 +196,8 @@ class DiscoveryTests {
         counts.clear();
         assertEquals(List.of(0L, 1L, 2L), sorted(ok(READER.read(storage, root, ScanOptions.defaults()))));
         assertEquals(2, counts.get(Fault.Operation.STAT).get());
-        assertEquals(3, counts.get(Fault.Operation.LIST).get());
+        // The directory, and its parent (the bucket) asked whether it is a table.
+        assertEquals(4, counts.get(Fault.Operation.LIST).get());
         assertEquals(3, counts.get(Fault.Operation.OPEN).get());
     }
 

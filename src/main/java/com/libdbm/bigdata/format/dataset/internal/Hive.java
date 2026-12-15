@@ -30,16 +30,21 @@ import java.util.Set;
  * {@code false}, else STRING; no date is inferred. A file holding a null value types its field as the key does,
  * NULL only for a key with no value anywhere.
  *
+ * <p>A scan may add a column of each file's path ({@link #named}), as a key whose value is the path; no file may
+ * hold a column of that name.
+ *
  * @param values each file's partition values, key to value (null for NULL), in its directories' order
  * @param types  each key's type
+ * @param column the column of each file's path, first of the keys, or null for none
  */
-public record Hive(List<Map<String, Object>> values, Map<String, DataType> types) {
+public record Hive(List<Map<String, Object>> values, Map<String, DataType> types, String column) {
 
     /**
      * Copies the values and types.
      *
      * @param values each file's partition values
      * @param types  each key's type
+     * @param column the path column, or null
      */
     public Hive {
         values = values.stream().map(map -> Collections.unmodifiableMap(new LinkedHashMap<>(map))).toList();
@@ -54,10 +59,22 @@ public record Hive(List<Map<String, Object>> values, Map<String, DataType> types
      * @return the partitions, one map a file
      */
     public static Hive of(final Location root, final List<Location> files) {
+        return of(Collections.nCopies(files.size(), root), files);
+    }
+
+    /**
+     * The partitions of {@code files}, each below its own root, typed over them all: the files of a list of paths.
+     *
+     * @param roots the directory each file's partitions are read below, one a file
+     * @param files the files, each below its root or the root itself
+     * @return the partitions, one map a file
+     */
+    public static Hive of(final List<Location> roots, final List<Location> files) {
         Counters.hive();
         final var texts = new ArrayList<Map<String, String>>(files.size());
-        for (final var file : files) {
-            final var names = Listing.names(root.within(file).orElse(""));
+        for (var i = 0; i < files.size(); i++) {
+            final var file = files.get(i);
+            final var names = Listing.names(roots.get(i).within(file).orElse(""));
             final var text = new LinkedHashMap<String, String>();
             for (final var segment : names.subList(0, Math.max(names.size() - 1, 0))) {
                 final var index = segment.indexOf('=');
@@ -86,7 +103,42 @@ public record Hive(List<Map<String, Object>> values, Map<String, DataType> types
             }));
             values.add(typed);
         }
-        return new Hive(values, types);
+        return new Hive(values, types, null);
+    }
+
+    /**
+     * No partitions for {@code count} files: the scan reads no {@code key=value} directory as a column.
+     *
+     * @param count the files
+     * @return the partitions, one empty map a file
+     */
+    public static Hive none(final int count) {
+        return new Hive(Collections.nCopies(count, Map.of()), Map.of(), null);
+    }
+
+    /**
+     * These partitions with the STRING column {@code column} first, holding each file's path.
+     *
+     * @param column the column's name
+     * @param paths  each file's path, one a file
+     * @return the partitions, or an Err of kind INVALID when a partition key has that name
+     */
+    public Result<Hive, ErrorDetails> named(final String column, final List<String> paths) {
+        if (types.containsKey(column)) {
+            return Result.fail(Kind.INVALID, "Option filename adds the column \"" + column + "\", but a partition "
+                    + "key of that name is also in the paths; name another column: filename = '<name>'");
+        }
+        final var named = new LinkedHashMap<String, DataType>();
+        named.put(column, DataType.STRING);
+        named.putAll(types);
+        final var out = new ArrayList<Map<String, Object>>(values.size());
+        for (var i = 0; i < values.size(); i++) {
+            final var value = new LinkedHashMap<String, Object>();
+            value.put(column, paths.get(i));
+            value.putAll(values.get(i));
+            out.add(value);
+        }
+        return Result.ok(new Hive(out, named, column));
     }
 
     /**

@@ -85,8 +85,9 @@ public final class Parts {
             dated(field.type(), value);
             // The protocol reads an empty partition value as NULL, so an empty string goes where Spark puts it, with
             // the NULLs, under the Hive marker: under `p=` its directory said one thing and the log another.
-            final var segment = column + "=" + Partitions.encode("".equals(value) ? null : value, field.type(),
-                    scale);
+            final var segment = Partitions.escape(column) + "="
+                    + Partitions.encode("".equals(value) ? null : value, field.type(),
+                            scale);
             segments.add(segment);
             encoded.add(Files.encode(segment));
             // A NULL is logged as JSON null, as delta-spark logs it; any other value in the protocol's form.

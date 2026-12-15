@@ -9,10 +9,14 @@ import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.dataframe.DataFrame;
 import com.libdbm.bigdata.format.iceberg.internal.Transform;
 import com.libdbm.bigdata.scan.ScanOptions;
+import com.libdbm.bigdata.sql.EngineOptions;
+import com.libdbm.bigdata.sql.SQLEngine;
 import com.libdbm.bigdata.storage.LocalStorage;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.util.JSON;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -1034,5 +1038,142 @@ class InteropTests {
      * A source type: its pyiceberg type, its values, and each value as the script takes it.
      */
     private record Source(DataType type, String python, List<Object> values, Function<Object, Object> given) {
+    }
+    /**
+     * pyiceberg, DuckDB's {@code iceberg_scan} and Spark read an Iceberg table after {@code ALTER TABLE}, as Dart's
+     * {@code alter_interop_test.dart} has them. Spark is left out when it is not available.
+     */
+    @Nested
+    class Alter {
+
+        /**
+         * Each engine's read of the tables argv[2] (each name's root and newest metadata file), Spark's when argv[1]
+         * is its JDK; prints {@code RESULT} and each engine's rows by i, or its error.
+         */
+        private static final String READ = """
+                import glob, json, os, subprocess, sys
+                from pyiceberg.table import StaticTable
+                tables = json.loads(sys.argv[2])
+                spark = None
+                if sys.argv[1]:
+                    os.environ["JAVA_HOME"] = sys.argv[1]
+                    from pyspark.sql import SparkSession
+                    jar = glob.glob(os.path.expanduser("%s"))[0]
+                    spark = (SparkSession.builder.master("local[1]").config("spark.jars", jar)
+                             .config("spark.ui.enabled", "false").config("spark.sql.session.timeZone", "UTC")
+                             .getOrCreate())
+                    spark.sparkContext.setLogLevel("ERROR")
+                def rows(found):
+                    return sorted(found, key=lambda r: r["i"])
+                out = {}
+                for name, t in tables.items():
+                    read = {}
+                    def attempt(engine, get):
+                        try:
+                            read[engine] = rows(get())
+                        except Exception as error:
+                            read[engine] = "error: " + str(error).split("\\n")[0][:300]
+                    if spark:
+                        attempt("spark", lambda: [r.asDict() for r in spark.read.format("iceberg").load(t["root"])
+                                                  .collect()])
+                    attempt("pyiceberg", lambda: StaticTable.from_metadata(t["metadata"]).scan().to_arrow()
+                            .to_pylist())
+                    duck = subprocess.run(["duckdb", "-json", "-c", "SET autoinstall_known_extensions = false; "
+                        f"LOAD iceberg; SELECT * FROM iceberg_scan('{t['root']}', allow_moved_paths=true)"],
+                        capture_output=True, text=True)
+                    read["duckdb"] = (rows(json.loads(duck.stdout or "[]")) if duck.returncode == 0
+                                      else "error: " + duck.stderr)
+                    out[name] = read
+                if spark:
+                    spark.stop()
+                print("RESULT " + json.dumps(out))
+                """.formatted(DMLInteropTests.JAR);
+
+        private SQLEngine engine;
+
+        @BeforeEach
+        void setup() {
+            engine = ok(SQLEngine.open(EngineOptions.builder().readOnly(false).external(true).build()));
+        }
+
+        @AfterEach
+        void teardown() {
+            engine.close();
+        }
+
+        private Table sql(final String text) {
+            return ok(engine.execute(text));
+        }
+
+        /**
+         * A row of {@code pairs}, NULLs allowed.
+         */
+        private static Map<String, Object> pairs(final Object... pairs) {
+            final var row = new LinkedHashMap<String, Object>();
+            for (var i = 0; i < pairs.length; i += 2) {
+                row.put((String) pairs[i], pairs[i + 1]);
+            }
+            return row;
+        }
+
+        /**
+         * A table of {@code i} and {@code s}, one row, at {@code root}.
+         */
+        private static void write(final Path root) {
+            ok(WRITER.write(LOCAL, Location.file(root.toString()), rows(List.of(Field.of("i", DataType.INT64),
+                    Field.of("s", DataType.STRING)), List.of(List.of(1L, "a")))));
+        }
+
+        @Test
+        void testEnginesReadAnIcebergTableAfterEachAlter() {
+            pyiceberg();
+            DMLInteropTests.duckdb();
+            final var changes = new LinkedHashMap<String, List<Object>>();
+            changes.put("add", List.of("ADD COLUMN c INTEGER", "(2, 'b', 20)", List.of(pairs("i", 1L, "s", "a",
+                    "c", null), pairs("i", 2L, "s", "b", "c", 20L))));
+            changes.put("rename", List.of("RENAME COLUMN s TO t", "(2, 'b')", List.of(pairs("i", 1L, "t", "a"),
+                    pairs("i", 2L, "t", "b"))));
+            changes.put("drop", List.of("DROP COLUMN s", "(2)", List.of(pairs("i", 1L), pairs("i", 2L))));
+            final var tables = new LinkedHashMap<String, Object>();
+            for (final var change : changes.entrySet()) {
+                final var root = temporary.resolve(change.getKey());
+                write(root);
+                sql("ALTER TABLE '" + root + "' " + change.getValue().get(0));
+                sql("INSERT INTO '" + root + "' VALUES " + change.getValue().get(1));
+                tables.put(change.getKey(), Map.of("root", root.toString(), "metadata", Tables.latest(root)
+                        .toString()));
+            }
+            final var java = DMLInteropTests.spark();
+            final var lines = python("", READ, java == null ? "" : java, JSON.write(tables));
+            final var result = lines.stream().filter(line -> line.startsWith("RESULT ")).findFirst().orElseThrow();
+            final var read = (Map<?, ?>) ok(JSON.parse(result.substring(7)));
+            final var engines = java == null ? List.of("pyiceberg", "duckdb") : List.of("spark", "pyiceberg",
+                    "duckdb");
+            for (final var change : changes.entrySet()) {
+                for (final var name : engines) {
+                    assertEquals(change.getValue().get(2), ((Map<?, ?>) read.get(change.getKey())).get(name), name
+                            + " " + change.getKey());
+                }
+            }
+        }
+
+        @Test
+        void testPyicebergReadsThePropertiesThisLibrarySet() {
+            pyiceberg();
+            final var root = temporary.resolve("props");
+            ok(WRITER.write(LOCAL, Location.file(root.toString()), longs("i", 1L)));
+            sql("ALTER TABLE '" + root + "' SET TBLPROPERTIES ('write.delete.mode' = 'merge-on-read', "
+                    + "'commit.manifest.min-count-to-merge' = '4', 'owner' = 'a')");
+            sql("ALTER TABLE '" + root + "' UNSET TBLPROPERTIES ('owner')");
+            final var read = object("""
+                    import json, sys
+                    from pyiceberg.table import StaticTable
+                    properties = StaticTable.from_metadata(sys.argv[1]).properties
+                    print(json.dumps({key: properties.get(key) for key in
+                        ["write.delete.mode", "commit.manifest.min-count-to-merge", "owner"]}))
+                    """, Tables.latest(root).toString());
+            assertEquals(pairs("write.delete.mode", "merge-on-read", "commit.manifest.min-count-to-merge", "4",
+                    "owner", null), read);
+        }
     }
 }
