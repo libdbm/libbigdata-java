@@ -473,6 +473,8 @@ Iceberg tables, committed all or nothing by two-phase commit through a transacti
 - `ParquetFile.read` of a selection of no rows gives each column the class a selection of rows gives it (an
   `IntegerColumn`, a `FixedColumn` for a UUID), where it gave `ListColumn`s; it decodes the group's first row to
   learn them.
+- A statement whose planning runs past its deadline stops at the next query body it plans, where it could plan on
+  for half a second or more, holding the engine from the statements after it.
 
 # libbigdata 1.0.6 (Java)
 

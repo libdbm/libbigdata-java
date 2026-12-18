@@ -24,6 +24,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -58,6 +60,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 // A separate thread, so a statement that waits forever fails its test rather than hanging the run.
 @Timeout(value = 20, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 class DeadlineTests {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(DeadlineTests.class);
 
     /**
      * {@code Duration.ofSeconds(Long.MAX_VALUE)}, as "forever" is often given.
@@ -181,12 +185,18 @@ class DeadlineTests {
     }
 
     /**
-     * Write the pipe once, in {@code delay}, on a thread of its own: opening a pipe to write waits for a reader.
+     * Write the pipe once, in {@code delay}, on a thread of its own: opening a pipe to write waits for a reader. A
+     * reader whose statement ended at its deadline may close the pipe first: the write then finds it broken, and there
+     * is no one left to release.
      */
     private Future<?> release(final Path pipe, final long delay) {
         return executor.submit(() -> {
             Thread.sleep(delay);
-            Files.writeString(pipe, "v\n1\n2\n");
+            try {
+                Files.writeString(pipe, "v\n1\n2\n");
+            } catch (final IOException error) {
+                LOGGER.debug("The pipe's reader had gone", error);
+            }
             return null;
         });
     }

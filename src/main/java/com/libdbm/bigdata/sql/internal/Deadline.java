@@ -137,13 +137,26 @@ public final class Deadline {
         if (!CURRENT.isBound()) {
             return Result.ok(null);
         }
-        final var deadline = CURRENT.get();
-        if ((++deadline.ticks & EVERY) != 0) {
+        if ((++CURRENT.get().ticks & EVERY) != 0) {
+            return Result.ok(null);
+        }
+        return step();
+    }
+
+    /**
+     * Check the current query's deadline now, at a step of work that has no batch to check between, such as a query
+     * body planned. Past it, the TIMEOUT names the query's {@link #phase}, as {@link #tick} names it.
+     *
+     * @return Ok, or an Err of kind TIMEOUT or CANCELLED; Ok outside a query
+     */
+    public static Result<Void, ErrorDetails> step() {
+        if (!CURRENT.isBound()) {
             return Result.ok(null);
         }
         final var checked = check();
         if (checked instanceof Err<Void, ErrorDetails>(var error) && error.kind() == Kind.TIMEOUT) {
-            return Result.err(new ErrorDetails(Kind.TIMEOUT, error.message() + " " + deadline.phase, error.cause()));
+            return Result.err(new ErrorDetails(Kind.TIMEOUT, error.message() + " " + CURRENT.get().phase,
+                    error.cause()));
         }
         return checked;
     }

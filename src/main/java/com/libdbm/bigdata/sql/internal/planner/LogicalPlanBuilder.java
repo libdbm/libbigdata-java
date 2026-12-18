@@ -1320,6 +1320,11 @@ public final class LogicalPlanBuilder {
         if (!counted.ok()) {
             return counted.cast();
         }
+        // Each body planned checks the deadline, so a plan that runs away stops soon after it.
+        final var checked = Deadline.step();
+        if (!checked.ok()) {
+            return checked.cast();
+        }
         return inside(select.ctes(), () -> core(select));
     }
 
