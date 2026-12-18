@@ -791,6 +791,39 @@ class InteropTests {
         assertEquals("libbigdata version " + Version.VALUE, read.get("created_by"));
     }
 
+    @Test
+    @Tag("interop")
+    @Timeout(300)
+    void testPyarrowReadsTheSortOrderAndAZSTDLevelFile() {
+        pyarrow();
+        final var path = path("sorted.parquet");
+        final var rows = new ArrayList<Map<String, Object>>();
+        for (var i = 0; i < 3000; i++) {
+            rows.add(Map.of("id", (long) i, "name", "n" + (2999 - i)));
+        }
+        final var options = ParquetOptions.builder().rows(1000).compression(ParquetCompression.ZSTD).level(19)
+                .sorting(List.of(new ParquetSort("name", true, false), new ParquetSort("id", false, true))).build();
+        ok(new ParquetWriter(options).write(LOCAL, Location.file(path), ok(Table.rows("t", rows))));
+        final var lines = python("""
+                import json, sys, pyarrow.parquet as pq
+                f = pq.ParquetFile(sys.argv[1])
+                m = f.metadata
+                print(json.dumps({
+                  "sorting": [[[c.column_index, c.descending, c.nulls_first] for c in m.row_group(g).sorting_columns]
+                              for g in range(m.num_row_groups)],
+                  "codec": m.row_group(0).column(0).compression,
+                  "rows": f.read().num_rows,
+                }))
+                """, List.of(path));
+        final var read = (Map<?, ?>) ok(JSON.parse(lines.getLast()));
+        final var names = ok(Table.rows("t", rows)).schema().fields().stream().map(Field::name).toList();
+        final var order = List.of(List.of((long) names.indexOf("name"), true, false),
+                List.of((long) names.indexOf("id"), false, true));
+        assertEquals(List.of(order, order, order), read.get("sorting"));
+        assertEquals("ZSTD", read.get("codec"));
+        assertEquals(3000L, read.get("rows"));
+    }
+
     /**
      * Pyarrow reads a column of only NULLs as null: the column is written as INT32
      * under the UNKNOWN logical type, which pyarrow reads as its null type.

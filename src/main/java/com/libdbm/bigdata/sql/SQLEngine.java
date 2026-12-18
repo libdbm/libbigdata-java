@@ -40,6 +40,7 @@ import com.libdbm.bigdata.sql.internal.planner.QueryPlanner;
 import com.libdbm.bigdata.sql.internal.spill.SpillBudget;
 import com.libdbm.bigdata.sql.parser.SQLParser;
 import com.libdbm.bigdata.sql.parser.Statement;
+import com.libdbm.bigdata.storage.Decision;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Resolution;
 import com.libdbm.bigdata.storage.TransactionLog;
@@ -64,7 +65,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
@@ -113,10 +113,10 @@ public final class SQLEngine implements AutoCloseable {
      */
     private static final String DISPOSED = "SQLEngine used after dispose()";
 
-    // The states of a statement's thread in {@link #deep}.
-    private static final int RUNNING = 0;
-    private static final int DONE = 1;
-    private static final int ABANDONED = 2;
+    /**
+     * How long a caller waits, past its deadline, for a commit decision already started to answer.
+     */
+    static final Duration GRACE = Duration.ofSeconds(5);
 
     private final EngineOptions options;
     private final Catalog catalog = new Catalog();
@@ -143,6 +143,9 @@ public final class SQLEngine implements AutoCloseable {
     private final Set<Batches> streams = Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
     // The sessions open, which dispose closes.
     private final Set<Session> sessions = ConcurrentHashMap.newKeySet();
+    // The catalogs of committed-or-not transactions whose decision was not learned, by transaction; their names are
+    // held in the engine's catalog until each is settled.
+    private final Map<String, Catalog> unresolved = new ConcurrentHashMap<>();
     private int active;
     private volatile boolean disposed;
 
@@ -227,9 +230,12 @@ public final class SQLEngine implements AutoCloseable {
      * @return the session
      */
     public Session session() {
-        check();
         final var made = new Session(this);
-        sessions.add(made);
+        // Checked and registered as one step, so a disposal's snapshot of the sessions holds every one made before it.
+        synchronized (idle) {
+            check();
+            sessions.add(made);
+        }
         return made;
     }
 
@@ -419,7 +425,63 @@ public final class SQLEngine implements AutoCloseable {
         if (recovery == null || options.readOnly()) {
             return Result.ok(null);
         }
+        return pass();
+    }
+
+    /**
+     * Hold {@code overlay}, the catalog of transaction {@code id}, whose decision is not known: each name it changed
+     * is INDETERMINATE until {@link #pass} learns the decision and makes the changes the engine's, or drops them. The
+     * caller holds the engine lock.
+     */
+    void unresolved(final String id, final Catalog overlay) {
+        catalog.hold(overlay.touched(), id);
+        unresolved.put(id, overlay);
+    }
+
+    /**
+     * Settle each transaction whose decision was not known, then run a recovery pass.
+     *
+     * @return Ok, or the failure reading the log
+     */
+    Result<Void, ErrorDetails> pass() {
+        settle();
         return recovery.pass();
+    }
+
+    /**
+     * Learn the decision of each transaction {@link #unresolved} holds: deciding {@code aborted} answers with the
+     * decision written first. Committed, its catalog changes become the engine's; aborted, they are dropped; still
+     * unknown, they stay held. The transaction's lake tables are left to the recovery pass.
+     */
+    private void settle() {
+        synchronized (unresolved) {
+            for (final var entry : List.copyOf(unresolved.entrySet())) {
+                final var id = entry.getKey();
+                final var overlay = entry.getValue();
+                final Result<Decision, ErrorDetails> decision;
+                try {
+                    decision = Malformed.caught(() -> options.transactions().decide(id, Decision.ABORTED));
+                } catch (final RuntimeException error) {
+                    LOGGER.warn("The decision of transaction {} is still not known", id, error);
+                    continue;
+                }
+                if (!decision.ok()) {
+                    LOGGER.warn("The decision of transaction {} is still not known: {}", id, decision.error()
+                            .message());
+                    continue;
+                }
+                // The overlay, then the engine's catalog, as every lookup that pins takes them.
+                synchronized (overlay) {
+                    synchronized (catalog) {
+                        catalog.release(id);
+                        if (decision.value() == Decision.COMMITTED) {
+                            overlay.apply();
+                        }
+                    }
+                }
+                unresolved.remove(id);
+            }
+        }
     }
 
     /**
@@ -462,6 +524,17 @@ public final class SQLEngine implements AutoCloseable {
     }
 
     /**
+     * Run {@code body} under the engine lock and {@code deadline}, as {@link #locked(Deadline, Supplier)} does, moving
+     * {@code handoff} with the body: once the body has started a decision ({@link Handoff#decide}), the caller waits
+     * past the deadline for it, up to {@link #GRACE}, then answers INDETERMINATE. A result the body gives after the
+     * caller stopped waiting goes to {@code late}.
+     */
+    <T> Result<T, ErrorDetails> locked(final Deadline deadline, final Handoff handoff, final Consumer<T> late,
+            final Supplier<Result<T, ErrorDetails>> body) {
+        return perform(deadline != null ? deadline : deadline(null), handoff, late, body);
+    }
+
+    /**
      * Run {@code body} on the calling thread, not under the engine lock, with {@code deadline} in force and
      * reachable by {@link #cancel}, as work of the engine that {@link #dispose} waits for.
      */
@@ -501,7 +574,7 @@ public final class SQLEngine implements AutoCloseable {
             return body.get();
         }
         final var key = Malformed.unwrap(Sources.resolve(path, options)).location().toString();
-        recovery.pass();
+        Malformed.unwrap(pass());
         final var id = UUID.randomUUID().toString();
         Malformed.unwrap(log.intend(id, Map.of("keys", List.of(key))));
         try (var lease = new Lease(log, id)) {
@@ -550,6 +623,11 @@ public final class SQLEngine implements AutoCloseable {
      * counted as in flight. Throws {@link IllegalStateException} once the engine is disposed.
      */
     private <T> Result<T, ErrorDetails> perform(final Deadline deadline, final Supplier<Result<T, ErrorDetails>> body) {
+        return perform(deadline, new Handoff(), null, body);
+    }
+
+    private <T> Result<T, ErrorDetails> perform(final Deadline deadline, final Handoff handoff, final Consumer<T> late,
+            final Supplier<Result<T, ErrorDetails>> body) {
         if (!enter()) {
             throw new IllegalStateException(DISPOSED);
         }
@@ -557,7 +635,7 @@ public final class SQLEngine implements AutoCloseable {
         running.add(deadline);
         try {
             return deep(worker, deadline, locked -> Runner.report(() -> deadline.run(() -> serialized(locked,
-                    () -> scoped(options.clock().instant(), body)))), null);
+                    () -> scoped(options.clock().instant(), body)))), late, handoff);
         } finally {
             running.remove(deadline);
             worker.end();
@@ -870,8 +948,8 @@ public final class SQLEngine implements AutoCloseable {
      */
     public Result<Schema, ErrorDetails> schema(final String name) {
         check();
-        return catalog.table(name).map(table -> Result.<Schema, ErrorDetails>ok(table.schema()))
-                .orElseGet(() -> Result.fail(Kind.MISSING, "Table not found: " + name));
+        return Malformed.caught(() -> catalog.table(name).map(table -> Result.<Schema, ErrorDetails>ok(table
+                .schema())).orElseGet(() -> Result.fail(Kind.MISSING, "Table not found: " + name)));
     }
 
     /**
@@ -892,11 +970,19 @@ public final class SQLEngine implements AutoCloseable {
             return Result.ok(null);
         }
         final var end = System.nanoTime() + Durations.nanos(timeout);
+        final List<Session> open;
         synchronized (idle) {
             disposed = true;
+            open = List.copyOf(sessions);
         }
-        // Each rolls back its open transaction; one with a call in flight closes once that call returns.
-        List.copyOf(sessions).forEach(Session::close);
+        // Each rolls back its open transaction, outside the monitor; one whose call in flight outlasts the timeout
+        // stays open, with the spill directory, for a later dispose to finish.
+        for (final var session : open) {
+            if (!session.close(end)) {
+                return Result.fail(Kind.TIMEOUT, "SQLEngine.dispose() timed out after " + timeout + " waiting for a "
+                        + "session's call in flight");
+            }
+        }
         // Recovery takes on no transaction after the one it is on; the wait for it counts against the timeout.
         if (recovery != null) {
             recovery.close();
@@ -904,6 +990,9 @@ public final class SQLEngine implements AutoCloseable {
         if (recovering != null) {
             try {
                 recovering.join(Duration.ofNanos(Math.max(0, end - System.nanoTime())));
+                if (recovering.isAlive()) {
+                    return Result.fail(Kind.TIMEOUT, "SQLEngine.dispose() timed out waiting for recovery");
+                }
             } catch (final InterruptedException error) {
                 Thread.currentThread().interrupt();
                 return Result.fail(Kind.TIMEOUT, "SQLEngine.dispose() was interrupted waiting for recovery", error);
@@ -1008,10 +1097,13 @@ public final class SQLEngine implements AutoCloseable {
      */
     private <T> Result<T, ErrorDetails> deep(final Worker worker, final Deadline deadline,
             final Function<Runnable, Result<T, ErrorDetails>> body, final Consumer<T> late) {
+        return deep(worker, deadline, body, late, new Handoff());
+    }
+
+    private <T> Result<T, ErrorDetails> deep(final Worker worker, final Deadline deadline,
+            final Function<Runnable, Result<T, ErrorDetails>> body, final Consumer<T> late, final Handoff handoff) {
         final var result = new AtomicReference<Result<T, ErrorDetails>>();
         final var failure = new AtomicReference<Throwable>();
-        // RUNNING until the body returns to a waiting caller (DONE) or the caller stops waiting (ABANDONED).
-        final var state = new AtomicInteger(RUNNING);
         // Counted down once the body holds the lock, or has ended without it: the lock wait has its own bound.
         final var locked = new CountDownLatch(1);
         // Counted down once the body, and any disposal of its late result, has ended.
@@ -1024,7 +1116,7 @@ public final class SQLEngine implements AutoCloseable {
                     failure.set(error);
                 }
                 locked.countDown();
-                if (!state.compareAndSet(RUNNING, DONE)) {
+                if (!handoff.finish()) {
                     abandoned(result.get(), failure.get(), late);
                 }
             } finally {
@@ -1054,13 +1146,25 @@ public final class SQLEngine implements AutoCloseable {
                 }
                 // The thread ends the operation counted here once it finishes, unless it finished first.
                 hold();
-                if (state.compareAndSet(RUNNING, ABANDONED)) {
+                if (handoff.abandon()) {
                     if (interrupted) {
                         Thread.currentThread().interrupt();
                     }
                     return Result.fail(Kind.TIMEOUT, "Query exceeded its deadline " + deadline.phase());
                 }
                 leave();
+                // A decision started before the deadline is waited for, within the grace period.
+                if (handoff.deciding() && !finished.await(Durations.nanos(GRACE), TimeUnit.NANOSECONDS)) {
+                    hold();
+                    if (handoff.expire()) {
+                        if (interrupted) {
+                            Thread.currentThread().interrupt();
+                        }
+                        return Result.fail(Kind.INDETERMINATE, "The commit decision did not answer within the "
+                                + "deadline and " + GRACE + " after it; recovery finishes it");
+                    }
+                    leave();
+                }
                 finished.await();
                 break;
             } catch (final InterruptedException error) {

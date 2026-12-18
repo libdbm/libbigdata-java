@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.LockSupport;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -37,14 +38,23 @@ final class Recorder implements TransactionLog {
     private volatile Runnable decided;
     // Answers applied and finish in place of writing while set.
     private volatile Supplier<Result<Void, ErrorDetails>> stopped;
-    // Loses the answer to the next decision, once it is written.
-    private volatile boolean lost;
+    // Loses the answers to this many next decisions, once each is written.
+    private final AtomicInteger lost = new AtomicInteger();
+    // Refuses this many next decisions without writing them.
+    private final AtomicInteger refused = new AtomicInteger();
+    // Fails the next listing.
+    private volatile boolean broken;
     // Halts the JVM once the step of this name is written, as a process killed there; null for none.
     private volatile String halt;
     // Lists every pending record as it was before it prepared, undecided, in the next listing.
     private volatile boolean undecided;
     // Holds each listing until it counts down; null for none.
     private volatile CountDownLatch listing;
+    // Counted down as each listing starts; null for none.
+    private volatile CountDownLatch entered;
+    // Counted down as the step of this prefix is taken, before any pause at it; null for none.
+    private volatile String signal;
+    private volatile CountDownLatch reached;
 
     Recorder(final TransactionLog inner) {
         this.inner = inner;
@@ -89,7 +99,19 @@ final class Recorder implements TransactionLog {
     }
 
     void lose() {
-        lost = true;
+        lose(1);
+    }
+
+    void lose(final int count) {
+        lost.set(count);
+    }
+
+    void refuse(final int count) {
+        refused.set(count);
+    }
+
+    void broken() {
+        broken = true;
     }
 
     void undecided() {
@@ -100,9 +122,23 @@ final class Recorder implements TransactionLog {
         listing = value;
     }
 
+    void entered(final CountDownLatch value) {
+        entered = value;
+    }
+
+    void reached(final String step, final CountDownLatch value) {
+        reached = value;
+        signal = step;
+    }
+
     private void step(final String step) {
         synchronized (this) {
             steps.add(step);
+        }
+        final var prefix = signal;
+        final var latch = reached;
+        if (prefix != null && latch != null && step.startsWith(prefix)) {
+            latch.countDown();
         }
         final var name = pause;
         if (name != null && step.startsWith(name)) {
@@ -144,6 +180,10 @@ final class Recorder implements TransactionLog {
 
     @Override
     public Result<Decision, ErrorDetails> decide(final String id, final Decision decision) {
+        if (refused.getAndUpdate(count -> Math.max(0, count - 1)) > 0) {
+            step("refuse " + decision.name().toLowerCase());
+            return Result.fail(Kind.IO, "refused");
+        }
         final var outcome = inner.decide(id, decision);
         stop("decide");
         step("decide " + decision.name().toLowerCase());
@@ -152,8 +192,7 @@ final class Recorder implements TransactionLog {
             decided = null;
             run.run();
         }
-        if (lost) {
-            lost = false;
+        if (lost.getAndUpdate(count -> Math.max(0, count - 1)) > 0) {
             return Result.fail(Kind.IO, "lost response");
         }
         return outcome;
@@ -187,6 +226,14 @@ final class Recorder implements TransactionLog {
 
     @Override
     public Stream<Result<Logged, ErrorDetails>> pending() {
+        if (broken) {
+            broken = false;
+            return Stream.of(Result.fail(Kind.IO, "listing failed"));
+        }
+        final var started = entered;
+        if (started != null) {
+            started.countDown();
+        }
         final var held = listing;
         if (held != null) {
             try {

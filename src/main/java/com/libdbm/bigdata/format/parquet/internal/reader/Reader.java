@@ -41,6 +41,7 @@ import com.libdbm.bigdata.storage.Storage;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -433,10 +434,40 @@ public final class Reader {
      */
     public static List<Integer> kept(final Input input, final Parsed parsed, final ParquetOptions options,
             final RowFilter filter, final Budget budget) {
+        return kept(input, parsed, options, filter, null, budget);
+    }
+
+    /**
+     * As {@link #kept(Input, Parsed, ParquetOptions, RowFilter, Budget)}, judging only the groups {@code candidates}
+     * names: no other group's statistics or bloom filter is read. Throws {@link Malformed} (INVALID) for a candidate
+     * out of range, before any group is judged.
+     *
+     * @param input      the open file
+     * @param parsed     its parsed footer and tail
+     * @param options    how the file is read
+     * @param filter     the filter
+     * @param candidates the groups to judge, in any order, a repeat judged once; null for every group
+     * @param budget     the bytes the reads' whole-chunk buffers may hold at once
+     * @return the kept groups' indexes, in file order
+     */
+    public static List<Integer> kept(final Input input, final Parsed parsed, final ParquetOptions options,
+            final RowFilter filter, final List<Integer> candidates, final Budget budget) {
+        final var count = parsed.footer().groups().size();
+        final var chosen = new BitSet(count);
+        if (candidates == null) {
+            chosen.set(0, count);
+        } else {
+            for (final var index : candidates) {
+                if (index == null || index < 0 || index >= count) {
+                    throw Malformed.invalid("Row group " + index + " is out of range: the file has " + count);
+                }
+                chosen.set(index);
+            }
+        }
         final var reader = new Reader(input, parsed, options, ScanOptions.builder().filter(filter).build(), budget);
         reader.known();
         final var out = new ArrayList<Integer>();
-        for (var index = 0; index < parsed.footer().groups().size(); index++) {
+        for (var index = chosen.nextSetBit(0); index >= 0; index = chosen.nextSetBit(index + 1)) {
             if (!reader.skip(index)) {
                 out.add(index);
             }
@@ -466,6 +497,11 @@ public final class Reader {
         final var reader = new Reader(input, parsed, options, ScanOptions.builder().projection(columns).build(),
                 budget, chosen);
         final var spans = reader.new Part(index, Integer.MAX_VALUE).all();
+        if (spans.isEmpty() && rows != null && reader.footer.groups().get(index).rows() > 0) {
+            // The decoder picks each column's class from its chunk's encoding: decode the group's first row and keep
+            // none, so a selection of no rows has the column classes a selection of rows has.
+            return group(input, parsed, options, columns, index, new int[]{0}, budget).slice(0, 0);
+        }
         final var table = spans.isEmpty() ? Table.empty(NAME, reader.schema())
                 : joined(spans.stream().map(Span::rows).toList());
         return rows == null || table.size() == rows.length ? table : table.filter(rows);

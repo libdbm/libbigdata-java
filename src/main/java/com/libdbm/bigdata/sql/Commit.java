@@ -26,18 +26,24 @@ import java.util.function.Supplier;
  * no lake table commits the engine's catalog alone ({@link SQLEngine#commit}), writing nothing to the log. Otherwise,
  * under the engine's transaction log:
  * <ol>
- * <li>with the deadline checked, the intent is written, the lock of every lake table the transaction changed is
- * taken, and each is prepared in sorted key order, the lease renewed meanwhile;</li>
- * <li>under the engine lock, in one step: the engine's names are checked, the prepared record and the decision
- * {@code committed} are written, and the names are swapped in, so no statement changes a name between the check and
- * the swap;</li>
+ * <li>under the engine lock, with the deadline checked, the intent is written, the lock of every lake table the
+ * transaction changed is taken, and each is prepared in sorted key order, the lease renewed meanwhile;</li>
+ * <li>the engine's names are checked, the prepared record and the decision {@code committed} are written, and the
+ * names are swapped in, so no statement changes a name between the check and the swap;</li>
  * <li>with the deadline no longer checked, each table is committed in sorted key order and recorded {@code applied},
  * and the record is finished, which releases the locks.</li>
  * </ol>
  * A no vote, or a failure before the decision, aborts every participant, deleting what was staged, and is the Err. A
  * failure after the decision does not undo it: a commit still failing after its retries is logged and left to
  * recovery. A table whose version a commit made outside the log took is prepared again over it; one that conflicts
- * with it is blocked, and the result is INDETERMINATE, naming it.
+ * with it is blocked, and the result is INDETERMINATE, naming it. The engine lock is acquired before lake locks,
+ * matching autocommit writes; the engine remains serialized while a commit waits for lake locks, then is released
+ * before table apply.
+ *
+ * <p>A decision once started is waited for past the deadline, up to {@link SQLEngine#GRACE}; one still unanswered
+ * then is INDETERMINATE, and the commit finishes on its own. A decision whose outcome cannot be learned (its answer
+ * and the abort's both lost) is INDETERMINATE too: the engine holds the transaction's catalog changes, and the names
+ * they touch, until {@link SQLEngine#recover} learns the decision.
  */
 final class Commit {
 
@@ -91,54 +97,75 @@ final class Commit {
         final var keys = participants.stream().map(Participant::key).toList();
         final var written = changed.stream().flatMap(pinned -> pinned.written().stream()).map(Object::toString)
                 .toList();
-        final Result<Decision, ErrorDetails> decided;
-        try (var lease = new Lease(log, id)) {
-            // What a stopped engine left on these tables is finished or undone first.
-            engine.recovery().pass();
-            decided = guard(() -> Malformed.capture(() -> {
-                Malformed.unwrap(Deadline.check());
-                Malformed.unwrap(log.intend(id, Map.of("keys", keys, "targets", records(participants), "written",
-                        written)));
-                intended = true;
-                return null;
-            }).then(_ -> {
-                lease.start();
-                return Deadline.during("while waiting for the locks of the transaction", () -> log.lock(id, keys,
-                        deadline.remaining().orElse(null), engine.recovery()::forward));
-            }).then(_ -> Deadline.during("while preparing the transaction", () -> Malformed.capture(() -> {
-                for (final var participant : participants) {
+        final var handoff = new Handoff();
+        final var decided = engine.locked(deadline, handoff, (Boolean _) -> late(participants), () -> {
+            final Result<Boolean, ErrorDetails> outcome;
+            try (var lease = new Lease(log, id)) {
+                final Result<Decision, ErrorDetails> decision = guard(() -> Malformed.capture(() -> {
+                    // What a stopped engine left on these tables is finished or undone first.
+                    Malformed.unwrap(engine.pass());
                     Malformed.unwrap(Deadline.check());
-                    Malformed.unwrap(participant.prepare());
-                    Malformed.unwrap(log.renew(id));
-                }
-                return null;
-            }))).then(_ -> engine.locked(deadline, () -> Malformed.capture(() -> {
-                if (catalog.changed()) {
-                    stale();
-                }
-                Malformed.unwrap(log.prepare(id, Map.of("participants", records(participants), "written",
-                        written)));
-                recorded = true;
-                // The last check: from the decision on, nothing is undone.
-                Malformed.unwrap(Deadline.check());
-                final var decision = Malformed.unwrap(log.decide(id, Decision.COMMITTED));
-                if (decision == Decision.COMMITTED) {
-                    swap();
-                }
-                return decision;
-            }))));
-        }
-        return switch (decided) {
-            case Ok<Decision, ErrorDetails>(var decision) when decision == Decision.COMMITTED -> blocked(apply(
-                    participants));
-            case Ok<Decision, ErrorDetails> _ -> {
-                // A recoverer aborted the transaction past its lease.
-                abort(participants);
-                yield Result.fail(Kind.CONFLICT, "Transaction " + id + " was aborted while it committed: its "
-                        + "lease ran out");
+                    Malformed.unwrap(log.intend(id, Map.of("keys", keys, "targets", records(participants),
+                            "written", written)));
+                    intended = true;
+                    return null;
+                }).then(_ -> {
+                    lease.start();
+                    return Deadline.during("while waiting for the locks of the transaction", () -> log.lock(id,
+                            keys, deadline.remaining().orElse(null), engine.recovery()::forward));
+                }).then(_ -> Deadline.during("while preparing the transaction", () -> Malformed.capture(() -> {
+                    for (final var participant : participants) {
+                        Malformed.unwrap(Deadline.check());
+                        Malformed.unwrap(participant.prepare());
+                        Malformed.unwrap(log.renew(id));
+                    }
+                    return null;
+                }))).then(_ -> Malformed.capture(() -> {
+                    if (catalog.changed()) {
+                        stale();
+                    }
+                    Malformed.unwrap(log.prepare(id, Map.of("participants", records(participants), "written",
+                            written)));
+                    recorded = true;
+                    // The last check: from the decision on, nothing is undone. A caller that gave up first wins.
+                    Malformed.unwrap(Deadline.check());
+                    if (!handoff.decide()) {
+                        throw new Malformed(new ErrorDetails(Kind.TIMEOUT, "Query exceeded its deadline before "
+                                + "the decision of transaction " + id));
+                    }
+                    final var committed = Malformed.unwrap(log.decide(id, Decision.COMMITTED));
+                    if (committed == Decision.COMMITTED) {
+                        swap();
+                    }
+                    return committed;
+                })));
+                outcome = switch (decision) {
+                    case Ok<Decision, ErrorDetails>(var value) when value == Decision.COMMITTED -> Result.ok(true);
+                    case Ok<Decision, ErrorDetails> _ -> {
+                        // A recoverer aborted the transaction past its lease.
+                        abort(participants);
+                        yield Result.fail(Kind.CONFLICT, "Transaction " + id + " was aborted while it committed: "
+                                + "its lease ran out");
+                    }
+                    case Result<Decision, ErrorDetails> failed -> failed(failed.error(), participants);
+                };
             }
-            case Result<Decision, ErrorDetails> failed -> failed(failed.error(), participants);
-        };
+            return outcome;
+        });
+        if (!decided.ok() && handoff.abandoned() && decided.error().kind() == Kind.INDETERMINATE) {
+            return Result.fail(Kind.INDETERMINATE, "Transaction " + id + ": " + decided.error().message());
+        }
+        return decided.then(_ -> blocked(apply(participants)));
+    }
+
+    /**
+     * Applies a committed transaction whose caller stopped waiting for its decision.
+     */
+    private void late(final List<Participant> participants) {
+        final var blocked = apply(participants);
+        if (!blocked.isEmpty()) {
+            LOGGER.warn("Transaction {} committed after its caller stopped waiting; blocked on {}", id, blocked);
+        }
     }
 
     /**
@@ -165,23 +192,24 @@ final class Commit {
      * The outcome of a failure before the decision: the decision {@code aborted}, when the prepared record was
      * written, unless {@code committed} was written first, which then holds.
      */
-    private Result<Void, ErrorDetails> failed(final ErrorDetails error, final List<Participant> participants) {
+    private Result<Boolean, ErrorDetails> failed(final ErrorDetails error, final List<Participant> participants) {
         if (recorded) {
             final var decision = guard(() -> engine.transactions().decide(id, Decision.ABORTED));
             if (decision instanceof Ok<Decision, ErrorDetails>(var held) && held == Decision.COMMITTED) {
                 // The decision was written before the failure: it holds.
-                // Under the engine lock, so a step that answered at its deadline and swapped them is seen.
-                engine.locked(null, () -> {
-                    swap();
-                    return Result.ok(null);
-                });
-                return blocked(apply(participants));
+                // The caller holds the engine lock through decision reconciliation.
+                swap();
+                return Result.ok(true);
             }
             if (!decision.ok()) {
-                // Undecided past its lease, recovery aborts it.
+                // Either decision may be written: the engine holds the catalog changes until it learns which.
                 LOGGER.warn("Transaction {} is left to recovery: its abort was not recorded ({})", id,
                         decision.error().message());
-                return Result.err(error);
+                // What each backend holds is freed for recovery, which finishes or undoes the tables.
+                participants.forEach(this::left);
+                engine.unresolved(id, catalog);
+                return Result.fail(Kind.INDETERMINATE, "Transaction " + id + " may or may not have committed ("
+                        + error.message() + "); its changes are held until SQLEngine.recover learns its decision");
             }
         }
         abort(participants);

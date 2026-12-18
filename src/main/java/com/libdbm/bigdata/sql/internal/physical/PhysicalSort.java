@@ -167,11 +167,24 @@ public record PhysicalSort(PhysicalPlan input, List<Key> keys, EngineOptions opt
                     break;
                 }
                 final var batch = next.get();
+                // Reserved before it is held. The memory manager is in force only while spilling is on.
+                if (!reservation.reserve(batch.memory())) {
+                    if (!buffer.isEmpty()) {
+                        Malformed.unwrap(spill(buffer));
+                        buffer.clear();
+                        bytes = 0;
+                        reservation.release(); // the run is on disk now
+                    }
+                    if (!reservation.reserve(batch.memory())) {
+                        // Larger than the budget alone: it goes to disk as a run of its own.
+                        Malformed.unwrap(spill(List.of(batch)));
+                        Malformed.unwrap(Deadline.check());
+                        continue;
+                    }
+                }
                 buffer.add(batch);
                 bytes += batch.memory();
-                // The memory manager is in force only while spilling is on.
-                final var reserved = reservation.reserve(batch.memory());
-                if (options.spills() && bytes > options.threshold() || !reserved) {
+                if (options.spills() && bytes > options.threshold()) {
                     Malformed.unwrap(spill(buffer));
                     buffer.clear();
                     bytes = 0;

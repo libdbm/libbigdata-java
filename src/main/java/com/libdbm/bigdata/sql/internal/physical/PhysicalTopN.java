@@ -2,6 +2,7 @@ package com.libdbm.bigdata.sql.internal.physical;
 
 import com.libdbm.bigdata.core.Column;
 import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Ok;
 import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.core.Schema;
@@ -67,10 +68,11 @@ public record PhysicalTopN(PhysicalPlan input, List<PhysicalSort.Key> keys, int 
      * only if it sorts strictly before the last kept row, so a later equal row loses, as in a stable full sort.
      * Candidates are buffered with their keys, and once the buffer holds {@code max(count, 1024)} rows the kept rows
      * and the buffer are sorted together, kept rows first so ties stay in input order, and cut back to
-     * {@code count}. Each row is sorted a bounded number of times. The kept rows and the buffer are reserved from the
-     * shared memory budget, and a refused reservation sorts the buffer in early, which shrinks it to {@code count}.
-     * The kept rows are held whether or not the budget has room for them: they are the answer, at most
-     * {@code count} rows, and a refused reservation leaves them uncounted.
+     * {@code count}. Each row is sorted a bounded number of times. The kept rows, the buffer, their sort keys where
+     * those are stored apart from the rows, and a sort's scratch are reserved from the shared memory budget before
+     * they are held, and a refused reservation sorts the buffer in early, which shrinks it to {@code count}. Under a
+     * strict budget a reservation still refused then is LIMIT; otherwise the rows are held uncounted, as the answer
+     * needs them.
      */
     private static final class Ranker implements Operator {
 
@@ -154,11 +156,39 @@ public record PhysicalTopN(PhysicalPlan input, List<PhysicalSort.Key> keys, int 
                     candidateKeys = columns.stream().map(column -> Kernels.gather(column, indices)).toList();
                 }
             }
+            final var need = candidates.memory() + apart(candidateKeys, candidates);
+            if (!reservation.reserve(need)) {
+                // Sorting the buffer in shrinks it to the kept rows; then the candidates are asked for again.
+                final var flushed = flush();
+                if (!flushed.ok()) {
+                    return flushed;
+                }
+                if (!reservation.reserve(need) && reservation.strict()) {
+                    return refused();
+                }
+            }
             buffer.add(candidates);
             buffered.add(candidateKeys);
             rows += candidates.rows();
-            final var reserved = reservation.reserve(candidates.memory());
-            return rows >= limit || !reserved ? flush() : Result.ok(null);
+            return rows >= limit ? flush() : Result.ok(null);
+        }
+
+        /**
+         * The bytes of {@code columns} stored apart from {@code batch}'s: a key that is one of its columns is counted
+         * once, with the rows.
+         */
+        private static long apart(final List<Column> columns, final Batch batch) {
+            var bytes = 0L;
+            for (final var column : columns) {
+                if (batch.columns().stream().noneMatch(owned -> owned == column)) {
+                    bytes += column.memory();
+                }
+            }
+            return bytes;
+        }
+
+        private Result<Void, ErrorDetails> refused() {
+            return Result.fail(Kind.LIMIT, "TOP-N of " + count + " rows does not fit in the strict memory budget");
         }
 
         /**
@@ -173,6 +203,11 @@ public record PhysicalTopN(PhysicalPlan input, List<PhysicalSort.Key> keys, int 
                 parts.add(kept);
             }
             parts.addAll(buffer);
+            // The sort's scratch: the pool and its keys, copies of what is held, and the order.
+            final var scratch = reservation.held() + 4L * (rows + (kept == null ? 0 : kept.rows()));
+            if (!reservation.reserve(scratch) && reservation.strict()) {
+                return refused();
+            }
             final var pool = Malformed.unwrap(Batch.concat(parts, parts.getFirst().schema()));
             final var poolKeys = new ArrayList<Column>(keys.size());
             for (var k = 0; k < keys.size(); k++) {
@@ -194,9 +229,17 @@ public record PhysicalTopN(PhysicalPlan input, List<PhysicalSort.Key> keys, int 
             buffer.clear();
             buffered.clear();
             rows = 0;
-            reservation.release();
-            // Refused, the kept rows are held all the same, uncounted: they are the answer, and no fewer will do.
-            reservation.reserve(kept.memory());
+            // What was held is kept for the new rows until they are counted: the rest goes back.
+            final var size = kept.memory() + apart(held, kept);
+            if (size <= reservation.held()) {
+                reservation.keep(size);
+                return Result.ok(null);
+            }
+            final var more = size - reservation.held();
+            if (!reservation.reserve(more) && reservation.strict()) {
+                return refused();
+            }
+            // Refused under a soft budget, the kept rows are held all the same, uncounted: they are the answer.
             return Result.ok(null);
         }
 

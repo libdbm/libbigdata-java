@@ -78,6 +78,12 @@ public final class JSONScan implements Scan {
 
     @Override
     public Result<Table, ErrorDetails> read(final ScanOptions options) {
+        if (Integer.valueOf(0).equals(options.limit())) {
+            // A JSON source's columns are inferred from its rows: one is read for them, then put in projection order
+            // as a read of rows puts them.
+            final var none = Scan.super.read(options);
+            return options.projection() == null ? none : none.then(table -> table.select(options.projection()));
+        }
         return reader.read(storage, location, new ScanOptions(options.maxRows(), options.maxBytes(), null, null,
                 options.limit())).then(table -> {
                     if (options.projection() == null) {

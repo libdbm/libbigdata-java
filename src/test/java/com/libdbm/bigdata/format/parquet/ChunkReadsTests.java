@@ -245,6 +245,24 @@ class ChunkReadsTests {
     }
 
     @Test
+    void testALimitedReadSharesTheReadersBudget() {
+        // A budget of the largest chunk, held by an open batch stream of the same reader: a limited read through that
+        // reader cannot read its chunks whole beside it, so it makes more reads than a fresh reader's.
+        final var wide = wide();
+        final var largest = chunks(wide).stream().mapToLong(ColumnMetaData::compressed).max().orElseThrow();
+        final var options = ParquetOptions.builder().page(largest).build();
+        final var limited = ScanOptions.builder().limit(20000).maxRows(null).maxBytes(null).build();
+        final var fresh = counted(20000, () -> ok(new ParquetReader(options).read(storage, wide, limited)).size());
+        final var reader = new ParquetReader(options);
+        try (var batches = reader.batches(storage, wide, 100, ScanOptions.defaults())) {
+            final var iterator = batches.iterator();
+            assertEquals(100, ok(iterator.next()).size());
+            final var shared = counted(20000, () -> ok(reader.read(storage, wide, limited)).size());
+            assertTrue(shared > fresh, shared + " reads against " + fresh);
+        }
+    }
+
+    @Test
     void testAChunkLongerThanAnIntIsReadAPageAtATime() {
         // A chunk declaring more bytes than an array holds: never one read, its pages read one at a time until they
         // end.

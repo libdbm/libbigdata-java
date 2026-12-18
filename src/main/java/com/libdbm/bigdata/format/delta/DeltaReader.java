@@ -160,6 +160,9 @@ public final class DeltaReader {
      */
     public Result<Table, ErrorDetails> read(final Storage storage, final Location root, final ScanOptions scan) {
         Objects.requireNonNull(scan, "scan");
+        if (scan.limit() != null) {
+            return DeltaScan.builder(storage, root).options(options).build().read(scan);
+        }
         final var checked = options.check();
         if (!checked.ok()) {
             return checked.cast();

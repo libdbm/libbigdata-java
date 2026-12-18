@@ -17,12 +17,15 @@ import com.libdbm.bigdata.storage.Stores;
 import com.libdbm.bigdata.storage.TransactionLog;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -36,6 +39,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
 import static com.libdbm.bigdata.sql.Results.ok;
@@ -49,6 +54,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 @Timeout(120)
 class SessionConcurrencyTests {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(SessionConcurrencyTests.class);
 
     /**
      * A clock the tests move.
@@ -162,6 +169,71 @@ class SessionConcurrencyTests {
         }
         assertEquals(0, log.pending().count());
         sessions.forEach(Session::close);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"d1", "ice"})
+    void testSameEngineCommitAndAutocommitDoNotDeadlock(final String table) throws Exception {
+        final var log = new Recorder(new StorageTransactionLog(new LocalStorage(), Location.file(directory.resolve(
+                "same-engine-log").toString())));
+        // Pause after the transaction owns the table lock. An autocommit write then contends for that same table.
+        final var prepared = new CountDownLatch(1);
+        log.reached("prepare", prepared);
+        log.pause("prepare", Duration.ofSeconds(1));
+        final var engine = open(log, Clock.systemUTC());
+        final var session = engine.session();
+        ok(session.execute("BEGIN"));
+        ok(session.execute("INSERT INTO '" + table + "' VALUES (1)"));
+        log.clear();
+
+        final var commit = CompletableFuture.supplyAsync(() -> session.execute("COMMIT", List.of(),
+                ScanOptions.defaults(), Duration.ofSeconds(10)));
+        assertTrue(prepared.await(5, TimeUnit.SECONDS), "commit did not reach its prepared participant");
+
+        final var autocommit = CompletableFuture.supplyAsync(() -> engine.execute("INSERT INTO '" + table
+                + "' VALUES (2)", List.of(), ScanOptions.defaults(), Duration.ofSeconds(10)));
+        assertTrue(commit.get(12, TimeUnit.SECONDS).ok(), "transaction commit should complete");
+        assertTrue(autocommit.get(12, TimeUnit.SECONDS).ok(), "autocommit insert should complete");
+        assertEquals(List.of(0L, 1L, 2L), read(engine, table));
+        assertEquals(0, log.pending().count());
+        session.close();
+    }
+
+    // A commit waiting for a table lock another engine holds keeps this engine's lock: an unrelated statement waits
+    // with it. The wait is measured and logged, not held to a bound.
+    @Test
+    void testAnUnrelatedStatementWaitsWhileACommitWaitsForATableLock() throws Exception {
+        final var log = new Recorder(new StorageTransactionLog(new LocalStorage(), Location.file(directory.resolve(
+                "latency-log").toString())));
+        final var holder = open(log, Clock.systemUTC());
+        final var waiter = open(log, Clock.systemUTC());
+        final var first = holder.session();
+        final var second = waiter.session();
+        ok(first.execute("BEGIN"));
+        ok(first.execute("INSERT INTO 'd1' VALUES (1)"));
+        ok(second.execute("BEGIN"));
+        ok(second.execute("INSERT INTO 'd1' VALUES (2)"));
+        // The holder pauses in prepare, owning d1's lock; the waiter's commit then waits for it.
+        final var prepared = new CountDownLatch(1);
+        log.reached("prepare", prepared);
+        log.pause("prepare", Duration.ofSeconds(2));
+        final var held = CompletableFuture.supplyAsync(() -> first.execute("COMMIT"));
+        assertTrue(prepared.await(5, TimeUnit.SECONDS), "the holder did not reach prepare");
+        // The waiter's commit asks for the lock under its engine's lock.
+        final var asked = new CountDownLatch(1);
+        log.reached("lock", asked);
+        log.pause(null, null);
+        final var waiting = CompletableFuture.supplyAsync(() -> second.execute("COMMIT", List.of(),
+                ScanOptions.defaults(), Duration.ofSeconds(10)));
+        assertTrue(asked.await(5, TimeUnit.SECONDS), "the waiter did not ask for the lock");
+        final var started = System.nanoTime();
+        ok(waiter.execute("SELECT 1 AS n"));
+        final var waited = Duration.ofNanos(System.nanoTime() - started);
+        LOGGER.info("An unrelated statement waited {} ms while a commit waited for a table lock", waited.toMillis());
+        ok(held.get(12, TimeUnit.SECONDS));
+        waiting.get(12, TimeUnit.SECONDS);
+        first.close();
+        second.close();
     }
 
     // The child stops after the prepared record, undecided, or after the decision, committed; either way holding

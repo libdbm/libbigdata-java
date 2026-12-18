@@ -33,6 +33,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 
@@ -364,6 +367,175 @@ class SessionCommitTests {
         assertEquals(2, versions("d"));
         assertEquals(List.of(2L, 3L), read(lake::execute, "SELECT n FROM m ORDER BY n"));
         assertTrue(pending().isEmpty());
+    }
+
+    @Test
+    void testADecisionWhoseTwoAnswersAreLostIsIndeterminateUntilRecovered() throws IOException {
+        try (var session = lake.session()) {
+            ok(session.execute("BEGIN"));
+            ok(session.execute("INSERT INTO 'd' VALUES (2)"));
+            ok(session.execute("INSERT INTO m VALUES (3)"));
+            // Both COMMITTED and the fallback ABORTED are written, but neither answer arrives.
+            log.lose(2);
+            failsWith(session.execute("COMMIT"), Kind.INDETERMINATE, "may or may not have committed");
+        }
+        // The held name is not served from a catalog that may be wrong.
+        assertEquals(Kind.INDETERMINATE, read(lake::execute, "SELECT n FROM m ORDER BY n"));
+        failsWith(lake.execute("CREATE OR REPLACE TABLE m AS SELECT 9 AS n"), Kind.INDETERMINATE, "");
+        ok(lake.recover());
+        assertEquals(List.of(2L, 3L), read(lake::execute, "SELECT n FROM m ORDER BY n"));
+        assertEquals(2, versions("d"));
+        assertTrue(pending().isEmpty());
+    }
+
+    @Test
+    void testADecisionNeverWrittenIsDroppedOnRecovery() throws IOException {
+        try (var session = lake.session()) {
+            ok(session.execute("BEGIN"));
+            ok(session.execute("INSERT INTO 'd' VALUES (2)"));
+            ok(session.execute("INSERT INTO m VALUES (3)"));
+            // Neither decision is written.
+            log.refuse(2);
+            failsWith(session.execute("COMMIT"), Kind.INDETERMINATE, "may or may not have committed");
+        }
+        ok(lake.recover());
+        assertEquals(List.of(2L), read(lake::execute, "SELECT n FROM m ORDER BY n"));
+        assertEquals(1, versions("d"));
+        assertEquals(List.of(), staged());
+    }
+
+    @Test
+    void testADecisionStillUnknownStaysHeld() throws IOException {
+        try (var session = lake.session()) {
+            ok(session.execute("BEGIN"));
+            ok(session.execute("INSERT INTO 'd' VALUES (2)"));
+            ok(session.execute("INSERT INTO m VALUES (3)"));
+            log.refuse(3);
+            failsWith(session.execute("COMMIT"), Kind.INDETERMINATE, "");
+        }
+        ok(lake.recover());
+        assertEquals(Kind.INDETERMINATE, read(lake::execute, "SELECT n FROM m ORDER BY n"));
+        ok(lake.recover());
+        assertEquals(List.of(2L), read(lake::execute, "SELECT n FROM m ORDER BY n"));
+    }
+
+    @Test
+    void testADecisionPastTheDeadlineIsWaitedForWithinTheGrace() throws IOException {
+        try (var session = lake.session()) {
+            ok(session.execute("BEGIN"));
+            ok(session.execute("INSERT INTO 'd' VALUES (2)"));
+            ok(session.execute("INSERT INTO m VALUES (3)"));
+            // The decision is written, then its answer stalls past the deadline and the grace after it.
+            log.pause("decide", SQLEngine.GRACE.plusSeconds(2));
+            final var started = System.nanoTime();
+            failsWith(session.execute("COMMIT", List.of(), ScanOptions.defaults(), Duration.ofMillis(500)),
+                    Kind.INDETERMINATE, "did not answer");
+            final var waited = Duration.ofNanos(System.nanoTime() - started);
+            assertTrue(waited.compareTo(SQLEngine.GRACE) >= 0, "answered before the grace: " + waited);
+            assertTrue(waited.compareTo(SQLEngine.GRACE.plusSeconds(2)) < 0, "waited for the stall: " + waited);
+            log.pause(null, null);
+        }
+        // The statement after waits for the engine lock the late decision holds, so it sees the swap.
+        assertEquals(List.of(2L, 3L), read(lake::execute, "SELECT n FROM m ORDER BY n"));
+        // Disposal waits for the late apply.
+        ok(lake.dispose(Duration.ofSeconds(30)));
+        assertEquals(2, versions("d"));
+        assertTrue(pending().isEmpty());
+    }
+
+    @Test
+    void testAFailedRecoveryListingStopsTheCommitBeforeItsIntent() throws IOException {
+        try (var session = lake.session()) {
+            ok(session.execute("BEGIN"));
+            ok(session.execute("INSERT INTO 'd' VALUES (2)"));
+            log.clear();
+            log.broken();
+            failsWith(session.execute("COMMIT"), Kind.IO, "listing failed");
+        }
+        assertFalse(log.steps().contains("intend"));
+        assertEquals(1, versions("d"));
+    }
+
+    @Test
+    void testAFailedRecoveryListingStopsAnAutocommitWrite() throws IOException {
+        log.clear();
+        log.broken();
+        failsWith(lake.execute("INSERT INTO 'd' VALUES (2)"), Kind.IO, "listing failed");
+        assertFalse(log.steps().contains("intend"));
+        assertEquals(1, versions("d"));
+    }
+
+    @Test
+    void testDisposeTimesOutWhileASessionCallIsInFlight() throws Exception {
+        final var session = lake.session();
+        ok(session.execute("BEGIN"));
+        ok(session.execute("INSERT INTO 'd' VALUES (2)"));
+        final var prepared = new CountDownLatch(1);
+        log.reached("prepare", prepared);
+        log.pause("prepare", Duration.ofSeconds(2));
+        final var commit = CompletableFuture.supplyAsync(() -> session.execute("COMMIT"));
+        try {
+            assertTrue(prepared.await(5, TimeUnit.SECONDS), "the commit did not reach prepare");
+            final var started = System.nanoTime();
+            failsWith(lake.dispose(Duration.ofMillis(100)), Kind.TIMEOUT, "session");
+            final var waited = Duration.ofNanos(System.nanoTime() - started);
+            assertTrue(waited.compareTo(Duration.ofSeconds(1)) < 0, "dispose waited " + waited);
+        } finally {
+            log.pause(null, null);
+            log.reached(null, null);
+        }
+        ok(commit.get(10, TimeUnit.SECONDS));
+        // A second disposal finishes what the first left.
+        ok(lake.dispose(Duration.ofSeconds(10)));
+        assertEquals(2, versions("d"));
+        assertTrue(pending().isEmpty());
+    }
+
+    @Test
+    void testAQueuedSessionCallTimesOutAndNeverRuns() throws Exception {
+        try (var session = lake.session()) {
+            ok(session.execute("BEGIN"));
+            ok(session.execute("INSERT INTO 'd' VALUES (2)"));
+            final var prepared = new CountDownLatch(1);
+            log.reached("prepare", prepared);
+            log.pause("prepare", Duration.ofSeconds(2));
+            final var commit = CompletableFuture.supplyAsync(() -> session.execute("COMMIT"));
+            assertTrue(prepared.await(5, TimeUnit.SECONDS), "the commit did not reach prepare");
+            log.reached(null, null);
+            failsWith(session.execute("INSERT INTO m VALUES (9)", List.of(), ScanOptions.defaults(), Duration
+                    .ofMillis(200)), Kind.TIMEOUT, "earlier call of the session");
+            log.pause(null, null);
+            ok(commit.get(10, TimeUnit.SECONDS));
+        }
+        assertEquals(List.of(2L), read(lake::execute, "SELECT n FROM m ORDER BY n"));
+    }
+
+    @Test
+    void testASessionMadeDuringDisposeIsClosedOrRefused() throws Exception {
+        final var made = new ConcurrentLinkedQueue<Session>();
+        final var start = new CountDownLatch(1);
+        final var maker = CompletableFuture.runAsync(() -> {
+            try {
+                start.await();
+            } catch (final InterruptedException error) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+            for (var i = 0; i < 2000; i++) {
+                try {
+                    made.add(lake.session());
+                } catch (final IllegalStateException error) {
+                    return;
+                }
+            }
+        });
+        start.countDown();
+        ok(lake.dispose(Duration.ofSeconds(10)));
+        maker.get(10, TimeUnit.SECONDS);
+        // Every session made before the disposal was closed by it, so none reaches the disposed engine.
+        for (final var session : made) {
+            failsWith(session.execute("SELECT 1"), Kind.INVALID, "the session is closed");
+        }
     }
 
     @Test

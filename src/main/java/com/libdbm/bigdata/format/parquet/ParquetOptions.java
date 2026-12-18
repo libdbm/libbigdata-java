@@ -7,6 +7,7 @@ import com.libdbm.bigdata.format.parquet.internal.schema.Converter;
 import com.libdbm.bigdata.scan.Sink;
 import com.libdbm.bigdata.scan.Source;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -55,12 +56,15 @@ import java.util.Set;
  *                    them, and a dictionary-encoded column's page holds indices up to that many packed bytes, at least
  *                    one bit each; a repeated column's page then runs on to the next record's start. Smaller pages let
  *                    a page index skip more of a chunk, for more pages and bigger indexes
+ * @param level       the ZSTD level pages are written at, 1 to 22, 3 by default; other codecs ignore it
+ * @param sorting     the order the rows are written in, recorded in each row group; none by default. Each column must
+ *                    be a leaf of the file, or the write is INVALID
  */
 public record ParquetOptions(boolean optional, boolean verify, boolean tolerate, long page, int concurrency,
         int version, int rows, ParquetCompression compression, boolean statistics,
         boolean checksums, String creator,
         Set<String> blooms, boolean indexes, Map<String, String> metadata, long gap,
-        long span, long split)
+        long span, long split, int level, List<ParquetSort> sorting)
         implements
             Source,
             Sink<Void> {
@@ -69,6 +73,11 @@ public record ParquetOptions(boolean optional, boolean verify, boolean tolerate,
      * The footer keys the writer sets itself.
      */
     private static final Set<String> KEYS = Set.of("writer", "writer.version", Converter.INTERVALS);
+
+    /**
+     * The default ZSTD level.
+     */
+    private static final int LEVEL = 3;
 
     /**
      * Throws {@link NullPointerException} for a missing compression.
@@ -90,11 +99,44 @@ public record ParquetOptions(boolean optional, boolean verify, boolean tolerate,
      * @param gap         the most bytes between chunks read as one
      * @param span        the most bytes one merged read holds
      * @param split       the estimated bytes at which a new data page starts
+     * @param level       the ZSTD level
+     * @param sorting     the order the rows are written in, copied; null for none
      */
     public ParquetOptions {
         Objects.requireNonNull(compression, "compression");
         blooms = blooms == null ? Set.of() : Set.copyOf(blooms);
         metadata = metadata == null ? Map.of() : Map.copyOf(metadata);
+        sorting = sorting == null ? List.of() : List.copyOf(sorting);
+    }
+
+    /**
+     * The options of 1.0, at the default ZSTD level and with no sort order.
+     *
+     * @param optional    whether a projected name the file lacks is passed over
+     * @param verify      whether page checksums are verified
+     * @param tolerate    whether a truncated page is read best-effort
+     * @param page        the most bytes a page may hold
+     * @param concurrency how many row groups a read decodes at once
+     * @param version     the metadata version written
+     * @param rows        the rows per row group written
+     * @param compression the codec pages are written with
+     * @param statistics  whether column statistics are written
+     * @param checksums   whether page checksums are written
+     * @param creator     the {@code created_by} text written, or null
+     * @param blooms      the columns a bloom filter is written for, copied; null for none
+     * @param indexes     whether page indexes are written
+     * @param metadata    the footer pairs written, copied; null for none
+     * @param gap         the most bytes between chunks read as one
+     * @param span        the most bytes one merged read holds
+     * @param split       the estimated bytes at which a new data page starts
+     */
+    public ParquetOptions(final boolean optional, final boolean verify, final boolean tolerate, final long page,
+            final int concurrency, final int version, final int rows, final ParquetCompression compression,
+            final boolean statistics, final boolean checksums, final String creator, final Set<String> blooms,
+            final boolean indexes, final Map<String, String> metadata, final long gap, final long span,
+            final long split) {
+        this(optional, verify, tolerate, page, concurrency, version, rows, compression, statistics, checksums, creator,
+                blooms, indexes, metadata, gap, span, split, LEVEL, null);
     }
 
     /**
@@ -129,7 +171,7 @@ public record ParquetOptions(boolean optional, boolean verify, boolean tolerate,
     /**
      * Whether every option is in range: {@link #version} 1 or 2, the versions the reader reads back;
      * {@link #rows}, {@link #page}, {@link #concurrency} and {@link #split} at least 1; {@link #gap} at least -1 and {@link #span}
-     * at least 0; and no {@link #metadata} key the writer sets.
+     * at least 0; {@link #level} 1 to 22; and no {@link #metadata} key the writer sets.
      *
      * @return Ok, or an Err of kind INVALID naming the first option out of range and its value
      */
@@ -154,6 +196,9 @@ public record ParquetOptions(boolean optional, boolean verify, boolean tolerate,
         }
         if (span < 0) {
             return Result.fail(Kind.INVALID, "ParquetOptions.span must be at least 0 (got " + span + ")");
+        }
+        if (level < 1 || level > 22) {
+            return Result.fail(Kind.INVALID, "ParquetOptions.level must be 1 to 22 (got " + level + ")");
         }
         for (final var key : metadata.keySet()) {
             if (KEYS.contains(key)) {
@@ -189,6 +234,8 @@ public record ParquetOptions(boolean optional, boolean verify, boolean tolerate,
         builder.gap = gap;
         builder.span = span;
         builder.split = split;
+        builder.level = level;
+        builder.sorting = sorting;
         return builder;
     }
 
@@ -215,6 +262,8 @@ public record ParquetOptions(boolean optional, boolean verify, boolean tolerate,
         private long gap = 64L << 10;
         private long span = 64L << 20;
         private long split = 1L << 20;
+        private int level = LEVEL;
+        private List<ParquetSort> sorting = List.of();
 
         private Builder() {
         }
@@ -407,13 +456,35 @@ public record ParquetOptions(boolean optional, boolean verify, boolean tolerate,
         }
 
         /**
+         * Sets {@link ParquetOptions#level}.
+         *
+         * @param value the ZSTD level, 1 to 22
+         * @return this builder
+         */
+        public Builder level(final int value) {
+            level = value;
+            return this;
+        }
+
+        /**
+         * Sets {@link ParquetOptions#sorting}.
+         *
+         * @param value the order the rows are written in, or null for none
+         * @return this builder
+         */
+        public Builder sorting(final List<ParquetSort> value) {
+            sorting = value;
+            return this;
+        }
+
+        /**
          * The options.
          *
          * @return the options as set
          */
         public ParquetOptions build() {
             return new ParquetOptions(optional, verify, tolerate, page, concurrency, version, rows, compression,
-                    statistics, checksums, creator, blooms, indexes, metadata, gap, span, split);
+                    statistics, checksums, creator, blooms, indexes, metadata, gap, span, split, level, sorting);
         }
     }
 }

@@ -75,6 +75,18 @@ public final class Codecs {
      * @return the block codec
      */
     public static Codec codec(final CompressionCodec codec, final long max) {
+        return codec(codec, max, ZSTDOptions.defaults().level());
+    }
+
+    /**
+     * As {@link #codec(CompressionCodec, long)}, compressing ZSTD at {@code level}.
+     *
+     * @param codec the page codec
+     * @param max   the cap on a page's decoded size in bytes
+     * @param level the ZSTD level; other codecs ignore it
+     * @return the block codec
+     */
+    public static Codec codec(final CompressionCodec codec, final long max, final int level) {
         return switch (codec) {
             // The no-op codec keeps its own cap: the reader checks the page's declared size.
             case UNCOMPRESSED -> new NoopCodec();
@@ -82,7 +94,7 @@ public final class Codecs {
             case GZIP -> new GZIPCodec(GZIPOptions.defaults().withLimit(max));
             case LZ4 -> lz4(LZ4Format.HADOOP, max);
             case LZ4_RAW -> lz4(LZ4Format.RAW, max);
-            case ZSTD -> new ZSTDCodec(ZSTDOptions.defaults().withChecksum(true).withLimit(max));
+            case ZSTD -> new ZSTDCodec(ZSTDOptions.defaults().withLevel(level).withChecksum(true).withLimit(max));
             case LZO, BROTLI -> throw unsupported(codec);
         };
     }

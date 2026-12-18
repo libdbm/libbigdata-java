@@ -191,6 +191,24 @@ public final class ParquetFile implements AutoCloseable {
     }
 
     /**
+     * As {@link #groups(RowFilter)}, judging only the row groups {@code candidates} names: the statistics and bloom
+     * filters of no other group are read, so a caller that has already chosen groups by other means pays only for
+     * those.
+     *
+     * @param filter     the filter
+     * @param candidates the row groups' indexes, in any order; a repeat is judged once
+     * @return the kept groups among them, in file order, or an Err: INVALID for a candidate out of range or a filtered
+     * column the file lacks, IO or CORRUPT for a bloom filter that cannot be read
+     */
+    public Result<List<Group>, ErrorDetails> groups(final RowFilter filter, final List<Integer> candidates) {
+        Objects.requireNonNull(filter, "filter");
+        Objects.requireNonNull(candidates, "candidates");
+        live();
+        return Malformed.capture(() -> Reader.kept(input, parsed, options, filter, candidates, budget).stream()
+                .map(groups::get).toList());
+    }
+
+    /**
      * The top-level {@code columns} of row group {@code group}, in the order named, with no read of the footer: the
      * storage reads are the columns' chunks, or their pages as {@link ParquetOptions#page} and the handle's read
      * budget decide.
@@ -207,7 +225,8 @@ public final class ParquetFile implements AutoCloseable {
     /**
      * As {@link #read(int, List)}, only the rows at the places {@code rows} names within the group, in that order.
      * For a flat column whose chunk has an offset index, the pages that hold none of the rows are not read; any other
-     * chunk is read whole and the rows taken after decoding.
+     * chunk is read whole and the rows taken after decoding. Each column has the same class whatever the rows
+     * selected: a selection of none decodes the group's first row to learn it.
      *
      * @param group   the row group's index
      * @param columns the top-level columns, at least one

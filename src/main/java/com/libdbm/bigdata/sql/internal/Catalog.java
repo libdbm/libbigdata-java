@@ -1,10 +1,12 @@
 package com.libdbm.bigdata.sql.internal;
 
 import com.libdbm.bigdata.core.ErrorDetails;
+import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Ok;
 import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.core.Schema;
 import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.core.internal.Profile;
 import com.libdbm.bigdata.core.internal.Profiled;
 import com.libdbm.bigdata.scan.Scan;
@@ -56,6 +58,8 @@ public final class Catalog {
     private final Map<String, Long> seen = new LinkedHashMap<>();
     // The lake tables the transaction has pinned; null outside a transaction.
     private final Pins lakes;
+    // The engine's catalog: the names a transaction whose decision is not known changed, with that transaction.
+    private final Map<String, String> held = new HashMap<>();
 
     /**
      * An empty catalog.
@@ -114,6 +118,7 @@ public final class Catalog {
             return new Catalog(this, false);
         }
         final var copy = new Catalog();
+        copy.held.putAll(held);
         copy.tables.entries.putAll(tables.entries);
         copy.sources.entries.putAll(sources.entries);
         copy.views.entries.putAll(views.entries);
@@ -329,11 +334,56 @@ public final class Catalog {
     }
 
     /**
+     * The names a transaction's overlay changed, file keys left out.
+     *
+     * @return the names
+     */
+    public synchronized Set<String> touched() {
+        final var names = new HashSet<String>();
+        Stream.of(tables, sources, views, frames).forEach(layer -> Stream.concat(layer.entries.keySet().stream(),
+                layer.removed.stream()).filter(key -> !file(key)).forEach(names::add));
+        return names;
+    }
+
+    /**
+     * Hold {@code names} in the engine's catalog for transaction {@code id}, whose decision is not known: using or
+     * changing one fails with INDETERMINATE until {@link #release}.
+     *
+     * @param names the names
+     * @param id    the transaction
+     */
+    public synchronized void hold(final Set<String> names, final String id) {
+        names.forEach(name -> held.put(normal(name), id));
+    }
+
+    /**
+     * Release the names held for transaction {@code id}.
+     *
+     * @param id the transaction
+     */
+    public synchronized void release(final String id) {
+        held.values().removeIf(id::equals);
+    }
+
+    /**
+     * Fails with INDETERMINATE when {@code key} is held.
+     */
+    private void free(final String key) {
+        final var id = held.get(key);
+        if (id != null) {
+            throw new Malformed(new ErrorDetails(Kind.INDETERMINATE, "\"" + key + "\" was changed by transaction "
+                    + id + ", whose outcome is not known yet; SQLEngine.recover settles it"));
+        }
+    }
+
+    /**
      * Make a transaction's changes its parent's, as one change: what it removed, then what it registered.
      */
     public void apply() {
         synchronized (this) {
             synchronized (parent) {
+                // A held name fails the whole change before any of it is made.
+                touched().forEach(parent::free);
                 tables.removed.forEach(parent::removeTable);
                 sources.removed.forEach(parent::removeSource);
                 views.removed.forEach(parent::removeView);
@@ -347,6 +397,7 @@ public final class Catalog {
     }
 
     private <V> void put(final Layer<V> layer, final String key, final V value) {
+        free(key);
         saw(key);
         layer.entries.put(key, value);
         layer.removed.remove(key);
@@ -354,6 +405,7 @@ public final class Catalog {
     }
 
     private <V> void remove(final Layer<V> layer, final String key) {
+        free(key);
         saw(key);
         layer.entries.remove(key);
         if (parent != null) {
@@ -397,6 +449,7 @@ public final class Catalog {
 
     private <V> Optional<V> find(final Layer<V> layer, final String key, final Function<Entry, V> pinned,
             final BiFunction<Catalog, String, Optional<V>> lookup) {
+        free(key);
         if (layer.entries.containsKey(key)) {
             return Optional.of(layer.entries.get(key));
         }

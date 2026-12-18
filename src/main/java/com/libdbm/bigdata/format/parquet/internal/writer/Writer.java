@@ -23,6 +23,7 @@ import com.libdbm.bigdata.format.parquet.internal.thrift.KeyValue;
 import com.libdbm.bigdata.format.parquet.internal.thrift.ParquetType;
 import com.libdbm.bigdata.format.parquet.internal.thrift.RowGroup;
 import com.libdbm.bigdata.format.parquet.internal.thrift.SchemaElement;
+import com.libdbm.bigdata.format.parquet.internal.thrift.SortingColumn;
 import com.libdbm.bigdata.format.parquet.internal.thrift.Struct;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Output;
@@ -60,6 +61,8 @@ public final class Writer {
     private final List<SchemaElement> elements;
     private final List<SchemaElement> tops;
     private final ParquetOptions options;
+    // The options' sort order, each column as its leaf's index.
+    private final List<SortingColumn> sorting;
     private final List<RowGroup> groups = new ArrayList<>();
 
     /**
@@ -72,12 +75,13 @@ public final class Writer {
     private int buffered;
 
     private Writer(final Output output, final Schema schema, final List<SchemaElement> elements,
-            final ParquetOptions options) {
+            final ParquetOptions options, final List<SortingColumn> sorting) {
         this.output = output;
         this.schema = schema;
         this.elements = elements;
         this.tops = tops(elements);
         this.options = options;
+        this.sorting = sorting;
     }
 
     /**
@@ -99,8 +103,9 @@ public final class Writer {
         // Parquet has no group of no fields.
         Malformed.unwrap(Forms.form(schema, "Parquet", false, false));
         final var elements = Converter.elements(schema);
+        final var sorting = sorting(elements, options);
         final var output = Malformed.unwrap(storage.create(location));
-        final var writer = new Writer(output, schema, elements, options);
+        final var writer = new Writer(output, schema, elements, options, sorting);
         try {
             Malformed.unwrap(output.write(MAGIC));
         } catch (final Malformed error) {
@@ -108,6 +113,52 @@ public final class Writer {
             throw error;
         }
         return writer;
+    }
+
+    /**
+     * The options' sort order, each column as the index of its leaf in {@code elements}, or null when there is none.
+     * Throws {@link Malformed} (INVALID) for a column that is not a leaf of the file.
+     */
+    private static List<SortingColumn> sorting(final List<SchemaElement> elements, final ParquetOptions options) {
+        if (options.sorting().isEmpty()) {
+            return null;
+        }
+        // Each top-level field's leaves, in column order.
+        final var leaves = new ArrayList<String>();
+        var at = 1;
+        while (at < elements.size()) {
+            at = leaves(elements, at, "", leaves);
+        }
+        final var out = new ArrayList<SortingColumn>();
+        for (final var sort : options.sorting()) {
+            final var index = leaves.indexOf(sort.column());
+            if (index < 0) {
+                throw Malformed.invalid("ParquetOptions.sorting names \"" + sort.column()
+                        + "\", which is not a column of the file: one of " + leaves);
+            }
+            out.add(new SortingColumn(index, sort.descending(), sort.first()));
+        }
+        return List.copyOf(out);
+    }
+
+    /**
+     * Add the dotted paths of the leaves under the element at {@code at}, whose parent's path is {@code prefix}, to
+     * {@code out}, returning the index after its subtree.
+     */
+    private static int leaves(final List<SchemaElement> elements, final int at, final String prefix,
+            final List<String> out) {
+        final var element = elements.get(at);
+        final var path = prefix.isEmpty() ? element.name() : prefix + "." + element.name();
+        final var children = element.children();
+        if (children == null || children == 0) {
+            out.add(path);
+            return at + 1;
+        }
+        var next = at + 1;
+        for (var i = 0; i < children; i++) {
+            next = leaves(elements, next, path, out);
+        }
+        return next;
     }
 
     /**
@@ -281,7 +332,7 @@ public final class Writer {
 
     private void group(final List<List<Object>> values, final int count) {
         final var sink = new ArrayList<Indexes>();
-        groups.add(Group.write(output, schema.fields(), tops, values, count, options, sink));
+        groups.add(Group.write(output, schema.fields(), tops, values, count, options, sorting, sink));
         indexes.add(sink);
         rows += count;
     }

@@ -26,6 +26,7 @@ import com.libdbm.bigdata.format.parquet.internal.thrift.LogicalType.TimeType;
 import com.libdbm.bigdata.format.parquet.internal.thrift.LogicalType.TimestampType;
 import com.libdbm.bigdata.format.parquet.internal.thrift.ParquetType;
 import com.libdbm.bigdata.format.parquet.internal.thrift.SchemaElement;
+import com.libdbm.bigdata.format.parquet.internal.thrift.SortingColumn;
 import com.libdbm.bigdata.format.parquet.internal.thrift.TimeUnit;
 import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.storage.LocalStorage;
@@ -233,6 +234,70 @@ class WriterTests {
         final var location = at("codec.parquet");
         ok(write(location, Written.ids(2), ParquetOptions.builder().compression(ParquetCompression.ZSTD).build()));
         assertEquals(2, read(location).size());
+    }
+
+    @Test
+    void testTheSortOrderIsWrittenIntoEachRowGroupByLeaf() {
+        final var location = at("sorted.parquet");
+        final var options = ParquetOptions.builder().rows(200).sorting(List.of(new ParquetSort("name", true, false),
+                new ParquetSort("id", false, true))).build();
+        ok(write(location, sample(), options));
+        final var footer = footer(location);
+        assertEquals(3, footer.groups().size());
+        final var names = sample().schema().fields().stream().map(Field::name).toList();
+        for (final var group : footer.groups()) {
+            assertEquals(List.of(new SortingColumn(names.indexOf("name"), true, false),
+                    new SortingColumn(names.indexOf("id"), false, true)), group.sorting());
+        }
+        assertEquals(500, read(location).size());
+        // None asked for, none written.
+        ok(write(location, sample()));
+        assertNull(footer(location).groups().getFirst().sorting());
+    }
+
+    @Test
+    void testASortOnANestedLeafNamesItsIndex() {
+        final var point = Field.nested("p", DataType.STRUCT, List.of(Field.of("x", DataType.INT64),
+                Field.of("y", DataType.INT64)));
+        final var schema = new Schema(List.of(Field.of("id", DataType.INT64), point));
+        final var rows = List.<Map<String, Object>>of(Map.of("id", 1L, "p", Map.of("x", 1L, "y", 2L)));
+        final var location = at("nested.parquet");
+        ok(write(location, ok(Table.rows("t", rows, schema)), ParquetOptions.builder().sorting(List.of(
+                new ParquetSort("p.y", false, false))).build()));
+        assertEquals(List.of(new SortingColumn(2, false, false)), footer(location).groups().getFirst().sorting());
+    }
+
+    @Test
+    void testASortOnAColumnTheFileLacksIsInvalidAndWritesNothing() {
+        final var location = at("unsorted.parquet");
+        failsWith(write(location, sample(), ParquetOptions.builder().sorting(List.of(new ParquetSort("missing", false,
+                false))).build()), Kind.INVALID, "ParquetOptions.sorting names \"missing\", which is not a column");
+        assertFalse(Files.exists(Path.of(location.path())));
+        // A struct is not a leaf.
+        final var point = Field.nested("p", DataType.STRUCT, List.of(Field.of("x", DataType.INT64)));
+        final var nested = ok(Table.rows("t", List.<Map<String, Object>>of(Map.of("p", Map.of("x", 1L))),
+                new Schema(List.of(point))));
+        failsWith(write(location, nested, ParquetOptions.builder().sorting(List.of(new ParquetSort("p", false,
+                false))).build()), Kind.INVALID);
+    }
+
+    @Test
+    void testTheZSTDLevelIsTheOneAskedFor() throws IOException {
+        final var rows = new ArrayList<Map<String, Object>>();
+        for (var i = 0; i < 50_000; i++) {
+            rows.add(Map.of("s", "row " + (i % 977) + " of the table " + (i % 13)));
+        }
+        final var table = ok(Table.rows("t", rows));
+        final var low = at("low.parquet");
+        final var high = at("high.parquet");
+        final var options = ParquetOptions.builder().compression(ParquetCompression.ZSTD).indexes(false);
+        ok(write(low, table, options.level(1).build()));
+        ok(write(high, table, options.level(19).build()));
+        assertEquals(table.rows(), read(low).rows());
+        assertEquals(table.rows(), read(high).rows());
+        final var sizes = List.of(Files.size(Path.of(low.path())), Files.size(Path.of(high.path())));
+        assertTrue(sizes.get(1) < sizes.getFirst(), "level 19 against level 1: " + sizes);
+        failsWith(write(at("bad.parquet"), table, options.level(23).build()), Kind.INVALID);
     }
 
     @Nested

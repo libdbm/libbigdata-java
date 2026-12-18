@@ -38,6 +38,8 @@ class ParquetOptionsTests {
         assertEquals(Map.of(), options.metadata());
         assertEquals(64L << 10, options.gap());
         assertEquals(64L << 20, options.span());
+        assertEquals(3, options.level());
+        assertEquals(List.of(), options.sorting());
         ok(options.check());
     }
 
@@ -45,7 +47,8 @@ class ParquetOptionsTests {
     void testToBuilderKeepsEveryOption() {
         final var options = ParquetOptions.builder().verify(false).tolerate(true).page(8).concurrency(4).version(2)
                 .rows(10).compression(ParquetCompression.ZSTD).statistics(false).checksums(false).creator("me")
-                .metadata(Map.of("app.version", "1")).gap(-1).span(5).build();
+                .metadata(Map.of("app.version", "1")).gap(-1).span(5).level(19)
+                .sorting(List.of(new ParquetSort("id", true, false))).build();
         assertEquals(options, options.toBuilder().build());
         assertEquals(ParquetCompression.GZIP, options.toBuilder().compression(ParquetCompression.GZIP).build()
                 .compression());
@@ -88,6 +91,25 @@ class ParquetOptionsTests {
         failsWith(ParquetOptions.builder().span(-1).build().check(), Kind.INVALID,
                 "ParquetOptions.span must be at least 0 (got -1)");
         ok(ParquetOptions.builder().gap(-1).span(0).build().check());
+    }
+
+    @Test
+    void testALevelOutsideOneToTwentyTwoIsInvalid() {
+        for (final var level : List.of(0, 23, -1)) {
+            failsWith(ParquetOptions.builder().level(level).build().check(), Kind.INVALID,
+                    "ParquetOptions.level must be 1 to 22 (got " + level + ")");
+        }
+        ok(ParquetOptions.builder().level(1).build().check());
+        ok(ParquetOptions.builder().level(22).build().check());
+    }
+
+    @Test
+    void testTheOneZeroConstructorTakesTheDefaultLevelAndNoSorting() {
+        final var options = ParquetOptions.defaults();
+        assertEquals(options, new ParquetOptions(options.optional(), options.verify(), options.tolerate(),
+                options.page(), options.concurrency(), options.version(), options.rows(), options.compression(),
+                options.statistics(), options.checksums(), options.creator(), options.blooms(), options.indexes(),
+                options.metadata(), options.gap(), options.span(), options.split()));
     }
 
     @Nested

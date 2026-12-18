@@ -175,6 +175,9 @@ public final class IcebergReader {
      */
     public Result<Table, ErrorDetails> read(final Storage storage, final Location root, final ScanOptions scan) {
         Objects.requireNonNull(scan, "scan");
+        if (scan.limit() != null) {
+            return IcebergScan.builder(storage, root).options(options).catalog(catalog).cache(cache).build().read(scan);
+        }
         final var checked = options.check();
         if (!checked.ok()) {
             return checked.cast();

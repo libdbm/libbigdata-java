@@ -48,6 +48,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
 import static com.libdbm.bigdata.sql.Results.failsWith;
@@ -765,19 +766,29 @@ class SessionRecoveryTests {
         assertEquals(List.of(1L), read(engine, "SELECT n FROM 'i'"));
     }
 
-    // Recovery started when the engine opened, still listing the log when dispose returns, writes nothing to it after.
+    // Recovery started when the engine opened and still listing the log makes dispose time out; once it is released,
+    // another dispose finishes, and recovery writes nothing to the log after shutdown.
     @Test
-    void testDisposeWaitsForRecovery() throws Exception {
+    void testDisposeTimesOutWhileRecoveryIsBlocked() throws Exception {
         ok(log.intend("one", Map.of()));
         clock.move(Duration.ofMinutes(10));
         final var listed = new CountDownLatch(1);
+        final var entered = new CountDownLatch(1);
         log.listing(listed);
+        log.entered(entered);
         final var recovering = ok(SQLEngine.open(EngineOptions.builder().readOnly(false).transactions(log).clock(
                 clock).mounts(List.of(new Mount(new MemoryStorage(), Location.parse("mem://lake").value()))).build()));
-        ok(recovering.dispose(Duration.ofMillis(200)));
-        final var written = log.steps();
-        listed.countDown();
-        log.listing(null);
+        final List<String> written;
+        try {
+            assertTrue(entered.await(10, TimeUnit.SECONDS), "recovery never started listing");
+            failsWith(recovering.dispose(Duration.ofMillis(200)), Kind.TIMEOUT, "recovery");
+            written = log.steps();
+        } finally {
+            listed.countDown();
+            log.listing(null);
+            log.entered(null);
+        }
+        ok(recovering.dispose(Duration.ofSeconds(10)));
         recovering.opened();
         assertEquals(written, log.steps());
         assertEquals(1, pending().size());

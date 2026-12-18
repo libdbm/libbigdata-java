@@ -3,12 +3,14 @@ package com.libdbm.bigdata.sql;
 import com.libdbm.bigdata.core.DataType;
 import com.libdbm.bigdata.core.Field;
 import com.libdbm.bigdata.core.IntegerColumn;
+import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Schema;
 import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.core.internal.Limits;
 import com.libdbm.bigdata.sql.internal.Batch;
 import com.libdbm.bigdata.sql.internal.Catalog;
 import com.libdbm.bigdata.sql.internal.MemoryManager;
+import com.libdbm.bigdata.sql.internal.Runner;
 import com.libdbm.bigdata.sql.internal.planner.QueryPlanner;
 import com.libdbm.bigdata.sql.internal.spill.Session;
 import com.libdbm.bigdata.sql.internal.spill.SpillBudget;
@@ -27,6 +29,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.stream.LongStream;
 
+import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -63,6 +66,14 @@ class MemoryTests {
     }
 
     // The MemoryManager
+
+    @Test
+    void testStandaloneScopeUsesTheEffectiveDefaultBudget() {
+        final var options = EngineOptions.defaults();
+        try (var scope = Runner.scope(options)) {
+            assertEquals(options.budget(), scope.manager().budget());
+        }
+    }
 
     @BeforeEach
     void setup() {
@@ -225,6 +236,41 @@ class MemoryTests {
         assertEquals(1, runs, "one run for the one batch");
         assertEquals(0, SortSpillTests.files(directory));
         ok(session.remove());
+    }
+
+    @Test
+    void testATopNPastAStrictBudgetIsALimit() {
+        // 1,000 kept rows of 8 bytes cannot fit in 128: the top-n holds no more than the budget and refuses.
+        catalog.register("big", numbers("big", 50_000));
+        final var manager = new MemoryManager(128, true);
+        final var plan = ok(new QueryPlanner(catalog, EngineOptions.defaults()).plan(ok(new SQLParser()
+                .parse("SELECT v FROM big ORDER BY v DESC LIMIT 1000"))));
+        final var answer = manager.run(() -> {
+            try (var operator = plan.execute()) {
+                return Runner.report(operator::next);
+            }
+        });
+        failsWith(answer, Kind.LIMIT);
+        assertTrue(manager.peak() <= 128, "peak " + manager.peak());
+        assertEquals(0, manager.used());
+    }
+
+    @Test
+    void testATopNWithinAStrictBudgetAnswers() {
+        catalog.register("big", numbers("big", 50_000));
+        final var manager = new MemoryManager(1L << 20, true);
+        final var plan = ok(new QueryPlanner(catalog, EngineOptions.defaults()).plan(ok(new SQLParser()
+                .parse("SELECT v FROM big ORDER BY v DESC LIMIT 1000"))));
+        final var top = manager.run(() -> {
+            try (var operator = plan.execute()) {
+                return ok(operator.next()).orElseThrow();
+            }
+        });
+        assertEquals(1000, top.rows());
+        assertEquals(49_999L, top.columns().getFirst().value(0));
+        assertEquals(49_000L, top.columns().getFirst().value(999));
+        assertTrue(manager.peak() <= 1L << 20, "peak " + manager.peak());
+        assertEquals(0, manager.used());
     }
 
     @Test

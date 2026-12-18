@@ -177,6 +177,32 @@ class BloomFilterTests {
     }
 
     @Test
+    void testOnlyTheCandidatesAreJudged() throws IOException {
+        final var bytes = resource("/com/libdbm/bigdata/format/blooms/duckdb_blooms.parquet");
+        final var filter = eq("s", "v0007");
+        final var storage = new MemoryStorage();
+        final List<Integer> all;
+        try (var file = ok(ParquetFile.open(storage, file(storage, bytes), ParquetOptions.defaults()))) {
+            all = ok(file.groups(filter)).stream().map(ParquetFile.Group::index).toList();
+            // In any order, a repeat judged once, the kept ones in file order: those of every group judged.
+            final var chosen = ok(file.groups(filter, List.of(3, 1, 3, 2))).stream().map(ParquetFile.Group::index)
+                    .toList();
+            assertEquals(all.stream().filter(index -> index > 0).toList(), chosen);
+            assertEquals(List.of(), ok(file.groups(filter, List.of())));
+            failsWith(file.groups(filter, List.of(1, 4)), Kind.INVALID, "Row group 4 is out of range: the file has 4");
+            failsWith(file.groups(filter, List.of(-1)), Kind.INVALID);
+        }
+        // The first group's filter damaged, as testADamagedFilterIsCorrupt damages it: unread unless named.
+        bytes[193857 + 1] = (byte) 130;
+        final var damaged = new MemoryStorage();
+        try (var file = ok(ParquetFile.open(damaged, file(damaged, bytes), ParquetOptions.defaults()))) {
+            assertEquals(all.stream().filter(index -> index > 0).toList(), ok(file.groups(filter, List.of(1, 2, 3)))
+                    .stream().map(ParquetFile.Group::index).toList());
+            failsWith(file.groups(filter, List.of(0)), Kind.CORRUPT);
+        }
+    }
+
+    @Test
     void testTheColumnsNamedGetFiltersThatPruneAsTheyRead() {
         final var storage = new MemoryStorage();
         final var location = ok(Location.parse("mem://b/w.parquet"));

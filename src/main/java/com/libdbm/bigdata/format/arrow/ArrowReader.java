@@ -240,7 +240,7 @@ public final class ArrowReader {
      *
      * @param storage  where the file is
      * @param location the file
-     * @param options  the projection and caps; a filter prunes nothing
+     * @param options  the projection, row limit and caps; a filter prunes nothing
      * @return the table, or the failure
      */
     public Result<Table, ErrorDetails> read(final Storage storage, final Location location,
@@ -263,7 +263,7 @@ public final class ArrowReader {
 
     /**
      * The table {@code input} holds, under the caps of {@code options}, as
-     * {@link #read(Storage, Location, ScanOptions)}.
+     * {@link #read(Storage, Location, ScanOptions)}: with a limit, its first rows, no block after them read.
      */
     private static Result<Table, ErrorDetails> read(final Input input, final ScanOptions options) {
         return Malformed.capture(() -> {
@@ -272,11 +272,19 @@ public final class ArrowReader {
             known(source.fields(), options.filter());
             final var keep = keep(options.projection());
             final var parts = new ArrayList<List<Column>>();
+            final var limit = options.limit();
             var rows = 0L;
             var bytes = 0L;
-            for (var columns = source.next().apply(keep, options.maxBytes()); columns != null; columns = source.next()
-                    .apply(keep, options.maxBytes())) {
-                rows += columns.isEmpty() ? 0 : columns.getFirst().size();
+            while (limit == null || rows < limit) {
+                final var block = source.next().apply(keep, options.maxBytes());
+                if (block == null) {
+                    break;
+                }
+                final var size = block.isEmpty() ? 0 : block.getFirst().size();
+                final var count = limit == null ? size : (int) Math.min(size, limit - rows);
+                final var columns = count == size ? block : block.stream().map(column -> column.slice(0, count)
+                        .copy()).toList();
+                rows += count;
                 bytes += columns.stream().mapToLong(Column::memory).sum();
                 Malformed.unwrap(Limits.enforce(rows, bytes, options.maxRows(), options.maxBytes(),
                         source.label()));
@@ -353,7 +361,7 @@ public final class ArrowReader {
      * {@link #read(Storage, Location, ScanOptions)} reads a file: {@code maxBytes(null)} lifts the byte cap.
      *
      * @param bytes   the whole file or stream
-     * @param options the projection and caps; a filter prunes nothing
+     * @param options the projection, row limit and caps; a filter prunes nothing
      * @return the table, or the failure
      */
     public Result<Table, ErrorDetails> read(final byte[] bytes, final ScanOptions options) {

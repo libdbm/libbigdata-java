@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Spliterator;
 import java.util.Spliterators;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
@@ -124,12 +125,16 @@ public final class Session implements AutoCloseable {
         Objects.requireNonNull(sql, "sql");
         Objects.requireNonNull(parameters, "parameters");
         Objects.requireNonNull(caps, "caps");
-        lock.lock();
+        // The deadline counts from this call, including the wait for an earlier call of the session.
+        final var deadline = engine.deadline(timeout);
+        final var acquired = acquire(deadline);
+        if (!acquired.ok()) {
+            return acquired.cast();
+        }
         try {
             if (closed) {
                 return invalid(CLOSED);
             }
-            final var deadline = engine.deadline(timeout);
             final var parsed = engine.parse(sql, deadline);
             final var answer = answer(parsed, deadline);
             if (answer != null) {
@@ -181,12 +186,15 @@ public final class Session implements AutoCloseable {
             final Duration timeout, final Consumer<Schema> planned) {
         Objects.requireNonNull(sql, "sql");
         Objects.requireNonNull(parameters, "parameters");
-        lock.lock();
+        final var deadline = engine.deadline(timeout);
+        final var acquired = acquire(deadline);
+        if (!acquired.ok()) {
+            return Stream.of(acquired.cast());
+        }
         try {
             if (closed) {
                 return Stream.of(invalid(CLOSED));
             }
-            final var deadline = engine.deadline(timeout);
             final var parsed = engine.parse(sql, deadline);
             final var answer = answer(parsed, deadline);
             if (answer != null) {
@@ -205,14 +213,64 @@ public final class Session implements AutoCloseable {
     public void close() {
         lock.lock();
         try {
-            if (closed) {
-                return;
-            }
-            closed = true;
-            discard();
-            engine.closed(this);
+            shut();
         } finally {
             lock.unlock();
+        }
+    }
+
+    /**
+     * Close the session as {@link #close} does, waiting for a call in flight only until {@code end}
+     * ({@link System#nanoTime}).
+     *
+     * @return whether the session is closed: false when the call in flight outlasted {@code end}, or the wait was
+     * interrupted, which leaves the interrupt set
+     */
+    boolean close(final long end) {
+        try {
+            if (!lock.tryLock(Math.max(0, end - System.nanoTime()), TimeUnit.NANOSECONDS)) {
+                return false;
+            }
+        } catch (final InterruptedException error) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+        try {
+            shut();
+            return true;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private void shut() {
+        if (closed) {
+            return;
+        }
+        closed = true;
+        discard();
+        engine.closed(this);
+    }
+
+    /**
+     * Take the session's lock within {@code deadline}: TIMEOUT once it passes, CANCELLED when the wait is
+     * interrupted, which leaves the interrupt set.
+     */
+    private Result<Void, ErrorDetails> acquire(final Deadline deadline) {
+        try {
+            final var left = deadline.remaining();
+            if (left.isEmpty()) {
+                lock.lockInterruptibly();
+                return Result.ok(null);
+            }
+            if (lock.tryLock(Math.max(0, left.get().toNanos()), TimeUnit.NANOSECONDS)) {
+                return Result.ok(null);
+            }
+            return Result.fail(Kind.TIMEOUT, "Query exceeded its deadline waiting for an earlier call of the "
+                    + "session");
+        } catch (final InterruptedException error) {
+            Thread.currentThread().interrupt();
+            return Result.fail(Kind.CANCELLED, "Interrupted waiting for an earlier call of the session", error);
         }
     }
 

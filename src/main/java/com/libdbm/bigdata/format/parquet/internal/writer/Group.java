@@ -6,6 +6,7 @@ import com.libdbm.bigdata.format.parquet.internal.thrift.ColumnChunk;
 import com.libdbm.bigdata.format.parquet.internal.thrift.Encoding;
 import com.libdbm.bigdata.format.parquet.internal.thrift.RowGroup;
 import com.libdbm.bigdata.format.parquet.internal.thrift.SchemaElement;
+import com.libdbm.bigdata.format.parquet.internal.thrift.SortingColumn;
 import com.libdbm.bigdata.storage.Output;
 
 import java.util.ArrayList;
@@ -31,11 +32,13 @@ final class Group {
      * @param values  each field's values for the group: physical for a flat field, as they are for a nested one
      * @param rows    the group's row count
      * @param options the codec, checksums and statistics
+     * @param sorting the order the rows are written in, or null for none
      * @param sink    where each chunk's page indexes, or null, go, in chunk order
      * @return the row group's metadata
      */
     static RowGroup write(final Output output, final List<Field> fields, final List<SchemaElement> tops,
-            final List<List<Object>> values, final int rows, final ParquetOptions options, final List<Indexes> sink) {
+            final List<List<Object>> values, final int rows, final ParquetOptions options,
+            final List<SortingColumn> sorting, final List<Indexes> sink) {
         final var offset = output.position();
         final var chunks = new ArrayList<ColumnChunk>();
         for (var i = 0; i < fields.size(); i++) {
@@ -53,7 +56,7 @@ final class Group {
             total += chunk.metadata().uncompressed();
             compressed += chunk.metadata().compressed();
         }
-        return new RowGroup(List.copyOf(chunks), total, rows, null, offset, compressed, null);
+        return new RowGroup(List.copyOf(chunks), total, rows, sorting, offset, compressed, null);
     }
 
     /**

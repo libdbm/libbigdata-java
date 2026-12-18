@@ -6,7 +6,9 @@ import com.libdbm.bigdata.core.Schema;
 import com.libdbm.bigdata.core.Table;
 import com.libdbm.bigdata.format.parquet.internal.reader.Budget;
 import com.libdbm.bigdata.format.parquet.internal.reader.Reader;
+import com.libdbm.bigdata.scan.Scan;
 import com.libdbm.bigdata.scan.ScanOptions;
+import com.libdbm.bigdata.scan.internal.Prefix;
 import com.libdbm.bigdata.storage.Location;
 import com.libdbm.bigdata.storage.Storage;
 
@@ -78,6 +80,17 @@ public final class ParquetReader {
      */
     public Result<Table, ErrorDetails> read(final Storage storage, final Location location,
             final ScanOptions options) {
+        Objects.requireNonNull(storage, "storage");
+        Objects.requireNonNull(location, "location");
+        Objects.requireNonNull(options, "options");
+        if (options.limit() != null) {
+            // Batch by batch under this reader's budget, stopping at the limit; columns in file order either way.
+            final var size = (int) Math.max(1, Math.min(options.limit(), Scan.BATCH));
+            final var batches = options.limit() == 0 ? Stream.<Result<Table, ErrorDetails>>empty()
+                    : Reader.batches(storage, location, null, this.options, size, options, budget);
+            return Prefix.read(batches, options, "Parquet result", () -> Reader.schema(storage, location, null,
+                    this.options, options).map(schema -> Table.empty("parquet_data", schema)));
+        }
         return Reader.read(storage, location, null, this.options, options, budget);
     }
 

@@ -61,7 +61,7 @@ final class Pages {
     Pages(final Output output, final ParquetOptions options) {
         this.output = output;
         this.type = Codecs.codec(options.compression());
-        this.codec = Codecs.codec(type, Long.MAX_VALUE);
+        this.codec = Codecs.codec(type, Long.MAX_VALUE, options.level());
         this.options = options;
     }
 

@@ -7,6 +7,7 @@ import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.core.Schema;
 import com.libdbm.bigdata.core.Table;
+import com.libdbm.bigdata.scan.ScanOptions;
 import com.libdbm.bigdata.sql.EngineOptions;
 import com.libdbm.bigdata.sql.internal.spill.Session;
 import org.junit.jupiter.api.Nested;
@@ -18,7 +19,10 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -45,6 +49,35 @@ class StreamTests {
 
     @TempDir
     Path directory;
+
+    @Test
+    void testATerminalReadsTheStatementClock() {
+        final var options = EngineOptions.builder().clock(Clock.fixed(Instant.EPOCH, ZoneOffset.UTC)).build();
+        final var frame = descending(3).limit(1).withColumn("stamp", "current_timestamp");
+        assertEquals(Instant.EPOCH, ok(frame.execute(ScanOptions.defaults(), options)).rows().getFirst().get(
+                "stamp"));
+        try (var stream = frame.stream(options)) {
+            assertEquals(Instant.EPOCH, ok(stream.findFirst().orElseThrow()).rows().getFirst().get("stamp"));
+        }
+    }
+
+    @Test
+    void testATerminalPastItsDeadlineIsATimeout() {
+        final var brief = EngineOptions.builder().timeout(Duration.ofMillis(1)).build();
+        failsWith(descending(100_000).orderBy("id", true).execute(ScanOptions.defaults(), brief), Kind.TIMEOUT);
+    }
+
+    @Test
+    void testAStreamsDeadlineCountsFromTheCallAcrossPulls() throws InterruptedException {
+        final var options = EngineOptions.builder().timeout(Duration.ofMillis(500)).build();
+        try (var stream = descending(100_000).orderBy("id", true).stream(options)) {
+            final var batches = stream.iterator();
+            ok(batches.next());
+            // Past the deadline between pulls: the next pull is not given a deadline of its own.
+            Thread.sleep(600);
+            failsWith(batches.next(), Kind.TIMEOUT);
+        }
+    }
 
     /**
      * A frame of one {@code id} column, {@code count} down to 1.

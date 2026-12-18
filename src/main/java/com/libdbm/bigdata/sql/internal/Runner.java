@@ -3,6 +3,7 @@ package com.libdbm.bigdata.sql.internal;
 import com.libdbm.bigdata.core.ErrorDetails;
 import com.libdbm.bigdata.core.Kind;
 import com.libdbm.bigdata.core.Result;
+import com.libdbm.bigdata.core.internal.Durations;
 import com.libdbm.bigdata.core.internal.Ids;
 import com.libdbm.bigdata.core.internal.Malformed;
 import com.libdbm.bigdata.sql.EngineOptions;
@@ -11,7 +12,10 @@ import com.libdbm.bigdata.sql.internal.spill.SpillBudget;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.time.Duration;
+import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
@@ -101,9 +105,24 @@ public final class Runner {
      * @return what {@code body} returns, or the Err of what it throws
      */
     public static <T> Result<T, ErrorDetails> deep(final String name, final Supplier<Result<T, ErrorDetails>> body) {
+        return deep(name, null, body);
+    }
+
+    /**
+     * As {@link #deep(String, Supplier)}, waiting at most until {@code deadline}: past it the caller is answered
+     * TIMEOUT, and the body, which cannot be stopped, runs on and cleans up on its own thread.
+     *
+     * @param <T>      the result's value type
+     * @param name     the thread's name
+     * @param deadline the caller's deadline, or null for none
+     * @param body     the work
+     * @return what {@code body} returns, the Err of what it throws, or TIMEOUT
+     */
+    public static <T> Result<T, ErrorDetails> deep(final String name, final Deadline deadline,
+            final Supplier<Result<T, ErrorDetails>> body) {
         final var worker = new Worker(name);
         try {
-            return deep(worker, body);
+            return deep(worker, deadline, body);
         } finally {
             worker.end();
         }
@@ -121,6 +140,21 @@ public final class Runner {
      * @return what {@code body} returns, or the Err of what it throws
      */
     public static <T> Result<T, ErrorDetails> deep(final Worker worker, final Supplier<Result<T, ErrorDetails>> body) {
+        return deep(worker, null, body);
+    }
+
+    /**
+     * As {@link #deep(Worker, Supplier)}, waiting at most until {@code deadline}: past it the caller is answered
+     * TIMEOUT, and the body runs on; the worker's later tasks run after it.
+     *
+     * @param <T>      the result's value type
+     * @param worker   the thread to run on
+     * @param deadline the caller's deadline, or null for none
+     * @param body     the work
+     * @return what {@code body} returns, the Err of what it throws, or TIMEOUT
+     */
+    public static <T> Result<T, ErrorDetails> deep(final Worker worker, final Deadline deadline,
+            final Supplier<Result<T, ErrorDetails>> body) {
         final var result = new AtomicReference<Result<T, ErrorDetails>>();
         final var failure = new AtomicReference<Throwable>();
         final var finished = new CountDownLatch(1);
@@ -133,10 +167,21 @@ public final class Runner {
                 finished.countDown();
             }
         });
+        final var limit = deadline == null ? Optional.<Duration>empty() : deadline.remaining();
+        final var end = System.nanoTime() + limit.map(Durations::nanos).orElse(0L);
         var interrupted = false;
         while (true) {
             try {
-                finished.await();
+                if (limit.isEmpty()) {
+                    finished.await();
+                    break;
+                }
+                if (!finished.await(Math.max(0, end - System.nanoTime()), TimeUnit.NANOSECONDS)) {
+                    if (interrupted) {
+                        Thread.currentThread().interrupt();
+                    }
+                    return Result.fail(Kind.TIMEOUT, "Query exceeded its deadline " + deadline.phase());
+                }
                 break;
             } catch (final InterruptedException error) {
                 interrupted = true;
@@ -160,8 +205,9 @@ public final class Runner {
      * ({@link EngineOptions#spills}), a blocking operator spills under the options' {@link EngineOptions#directory}
      * when one is set, or else under a session directory of this execution's own in {@link Session#base}, created only
      * when something spills and removed when {@code body} ends, so a crash leaves it where a sweep reclaims it; the
-     * first such execution of the process sweeps the base in the background. The blocking operators share a memory
-     * budget only when the options set one ({@link EngineOptions#memory}).
+     * first such execution of the process sweeps the base in the background. While spilling is on, the blocking
+     * operators share the effective memory budget ({@link EngineOptions#budget}): the options' own, or the default
+     * unless the options are uncapped.
      *
      * @param <T>     the result's value type
      * @param options the execution's settings
@@ -183,8 +229,8 @@ public final class Runner {
      * @return the scope, its session directory not yet created
      */
     public static Scope scope(final EngineOptions options) {
-        final var manager = options.memory() != null && options.spills()
-                ? new MemoryManager(options.memory(), options.strict()) : null;
+        final var memory = options.budget();
+        final var manager = memory != null && options.spills() ? new MemoryManager(memory, options.strict()) : null;
         if (!options.spills()) {
             return new Scope(null, manager, false);
         }

@@ -8,6 +8,7 @@ import com.libdbm.bigdata.sql.EngineOptions;
 import com.libdbm.bigdata.sql.internal.Batch;
 import com.libdbm.bigdata.sql.internal.Cleanup;
 import com.libdbm.bigdata.sql.internal.Cursor;
+import com.libdbm.bigdata.sql.internal.Execution;
 import com.libdbm.bigdata.sql.internal.Kernels;
 import com.libdbm.bigdata.sql.internal.PhysicalPlan;
 import com.libdbm.bigdata.sql.internal.Runner;
@@ -18,6 +19,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Spliterator;
 import java.util.Spliterators;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
@@ -41,6 +43,8 @@ public final class Batches extends Spliterators.AbstractSpliterator<Result<Table
     private final String name;
     private final EngineOptions options;
     private final Supplier<Result<PhysicalPlan, ErrorDetails>> planner;
+    // The deadline, counted from the call that made the stream, and the start instant, of every step.
+    private final Execution execution;
     private Worker worker;
     private Runner.Scope scope;
     private Cleanup cleanup;
@@ -50,6 +54,8 @@ public final class Batches extends Spliterators.AbstractSpliterator<Result<Table
     private boolean started;
     private boolean any;
     private boolean done;
+    // Whether a step outlasted the deadline and still runs on the worker, which then closes what is open.
+    private boolean abandoned;
 
     /**
      * The batches of the plan {@code planner} builds.
@@ -64,6 +70,25 @@ public final class Batches extends Spliterators.AbstractSpliterator<Result<Table
         this.name = Objects.requireNonNull(name, "name");
         this.options = Objects.requireNonNull(options, "options");
         this.planner = Objects.requireNonNull(planner, "planner");
+        this.execution = Execution.of(options);
+    }
+
+    /**
+     * Run {@code body} on the worker under the execution, waiting at most until its deadline.
+     */
+    private <T> Result<T, ErrorDetails> step(final Supplier<Result<T, ErrorDetails>> body) {
+        final var finished = new AtomicBoolean();
+        final var result = Runner.deep(worker, execution.deadline(), () -> {
+            try {
+                return execution.run(body);
+            } finally {
+                finished.set(true);
+            }
+        });
+        if (!finished.get()) {
+            abandoned = true;
+        }
+        return result;
     }
 
     @Override
@@ -97,12 +122,12 @@ public final class Batches extends Spliterators.AbstractSpliterator<Result<Table
             cleanup = new Cleanup(worker);
             cleanup.hold(session::close);
             cleanable = CLEANER.register(this, cleanup);
-            final var planned = Runner.deep(worker, () -> scope.run(planner));
+            final var planned = step(() -> scope.run(() -> execution.plan(planner)));
             if (!(planned instanceof Ok<PhysicalPlan, ErrorDetails>(var value))) {
                 return Optional.of(planned.cast());
             }
             plan = value;
-            final var opened = Runner.deep(worker, () -> scope.run(() -> Result.ok(Cursor.open(value))));
+            final var opened = step(() -> scope.run(() -> Result.ok(Cursor.open(value))));
             if (!(opened instanceof Ok<Cursor, ErrorDetails>(var open))) {
                 return Optional.of(opened.cast());
             }
@@ -116,7 +141,7 @@ public final class Batches extends Spliterators.AbstractSpliterator<Result<Table
                 }
             });
         }
-        final var pulled = Runner.deep(worker, cursor::next);
+        final var pulled = step(cursor::next);
         if (!(pulled instanceof Ok<Optional<Batch>, ErrorDetails>(var next))) {
             return Optional.of(pulled.cast());
         }
@@ -142,6 +167,12 @@ public final class Batches extends Spliterators.AbstractSpliterator<Result<Table
         }
         done = true;
         if (!started) {
+            return;
+        }
+        if (abandoned) {
+            // The step past the deadline still runs: what is open is closed on the worker after it, then the worker
+            // ends.
+            cleanable.clean();
             return;
         }
         try {

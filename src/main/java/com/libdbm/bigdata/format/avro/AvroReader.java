@@ -224,6 +224,9 @@ public final class AvroReader {
         Objects.requireNonNull(storage, "storage");
         Objects.requireNonNull(location, "location");
         Objects.requireNonNull(options, "options");
+        if (options.limit() != null) {
+            return AvroScan.builder(storage, location).options(this.options).build().read(options);
+        }
         final var checked = this.options.check();
         if (!checked.ok()) {
             return checked.cast();

@@ -3,13 +3,11 @@ package com.libdbm.bigdata.scan;
 import com.libdbm.bigdata.core.ErrorDetails;
 import com.libdbm.bigdata.core.Field;
 import com.libdbm.bigdata.core.Kind;
-import com.libdbm.bigdata.core.Ok;
 import com.libdbm.bigdata.core.Result;
 import com.libdbm.bigdata.core.RowFilter;
 import com.libdbm.bigdata.core.Schema;
 import com.libdbm.bigdata.core.Table;
-import com.libdbm.bigdata.core.internal.Copies;
-import com.libdbm.bigdata.core.internal.Limits;
+import com.libdbm.bigdata.scan.internal.Prefix;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -87,7 +85,8 @@ public interface Scan {
     /**
      * The whole source in one table, under the caps and limit of {@code options}. The default drains
      * {@link #batches}, counting only the columns and rows kept toward the caps, and stops once it has the limit; a
-     * format that reads faster eagerly overrides it.
+     * format that reads faster eagerly overrides it. A limit of 0 reads one row for its columns, so they are those a
+     * read of rows gives, in the same order.
      *
      * @param options the caps, projection and filter
      * @return the table (an empty one of the projected schema, in projection order, when there are no batches), or
@@ -95,35 +94,26 @@ public interface Scan {
      * first failed batch's error
      */
     default Result<Table, ErrorDetails> read(final ScanOptions options) {
-        final var tables = new ArrayList<Table>();
-        var rows = 0L;
-        var bytes = 0L;
-        final var limit = options.limit();
-        try (var batches = batches(BATCH, options.projection(), options.filter())) {
-            for (final var iterator = batches.iterator(); (limit == null || rows < limit) && iterator.hasNext();) {
-                final var batch = iterator.next();
-                if (!(batch instanceof Ok<Table, ErrorDetails>(var whole))) {
-                    return batch;
-                }
-                final var table = limit != null && rows + whole.size() > limit
-                        ? Copies.first(whole, (int) (limit - rows)) : whole;
-                rows += table.size();
-                bytes += table.memory();
-                final var capped = Limits.enforce(rows, bytes, options.maxRows(), options.maxBytes(), label());
-                if (!capped.ok()) {
-                    return capped.cast();
-                }
-                tables.add(table);
-            }
+        if (Integer.valueOf(0).equals(options.limit())) {
+            // No rows, with the columns a read of rows gives, in its order: a scan's batches decide that order, so
+            // one row is read for them.
+            final var one = ScanOptions.builder().limit(1).maxRows(null).maxBytes(null).build();
+            return Prefix.read(batches(1, options.projection(), options.filter()), one, label(), () -> empty(options))
+                    .map(table -> table.slice(0, 0));
         }
-        if (!tables.isEmpty()) {
-            return Table.concat(tables);
-        }
+        return Prefix.read(batches(BATCH, options.projection(), options.filter()), options, label(), () -> empty(
+                options));
+    }
+
+    /**
+     * The result of a read that found no rows: the source's columns, or the projected ones in projection order.
+     */
+    private Result<Table, ErrorDetails> empty(final ScanOptions options) {
         return schema().then(found -> {
             if (found.isEmpty() || options.projection() == null) {
                 return Result.ok(Table.empty("table", new Schema(found.map(Schema::fields).orElse(List.of()))));
             }
-            // In projection order, as a read with rows gives it; a name the source lacks is refused.
+            // A name the source lacks is refused.
             final var fields = new ArrayList<Field>();
             final var missing = new ArrayList<String>();
             for (final var name : options.projection()) {

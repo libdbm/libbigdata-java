@@ -235,6 +235,17 @@ Iceberg tables, committed all or nothing by two-phase commit through a transacti
   pinned snapshot, the conflict rule run against what each statement read, and one commit per table that Delta
   readers and pyiceberg read as they read any other. Transactions commit through them.
 
+- **Parquet row-group choice by the caller**: `ParquetFile.groups(filter, candidates)` judges only the row groups
+  named, in any order, a repeat judged once, and gives the kept ones in file order. No other group's statistics or
+  bloom filter is read, so a damaged filter in a group not named is never seen. A candidate out of range is INVALID.
+- **Parquet sort order**: `ParquetOptions.sorting(List<ParquetSort>)` records the order the rows are written in as
+  each row group's `sorting_columns`, which pyarrow reads. A `ParquetSort` names a leaf by its dotted path, as
+  `blooms` does, with its direction and where NULLs go. The writer records the order as given and does not sort or
+  check the rows. A column that is not a leaf of the file is INVALID, before anything is written.
+- **Parquet ZSTD level**: `ParquetOptions.level(int)` sets the level ZSTD pages are written at, 1 to 22 (INVALID
+  otherwise), 3 by default as before. Other codecs ignore it. The 1.0 constructor of `ParquetOptions` still compiles
+  and takes the default level and no sort order.
+
 ### Changed behaviour
 
 - A name followed by `(` in `FROM` is a table function call, as DuckDB 1.5.5 reads it: `FROM read_parquet('x')`
@@ -400,6 +411,37 @@ Iceberg tables, committed all or nothing by two-phase commit through a transacti
   - A decimal VALUES column holds an integer cell at its type's digits (an INTEGER 10, a TINYINT 3), where every
     integer took 19: `VALUES (1), (2.5)` is a DECIMAL(11,1) where it was a DECIMAL(20,1).
 
+- A COMMIT whose decision is lost (the transaction log took no answer to COMMITTED nor to the fallback ABORTED) is
+  INDETERMINATE naming the transaction, where it was IO. The tables it changed are held: a statement that reads or
+  writes one, or registers its name, is INDETERMINATE naming the transaction until `SQLEngine.recover` (or the
+  recovery pass before the next commit) learns the decision, then installs the changes if it was COMMITTED or drops
+  them if not. A decision still unknown keeps them held.
+- A COMMIT past its deadline before its decision is TIMEOUT and decides nothing. Once its decision has started, the
+  caller waits for it up to five seconds past the deadline, then is answered INDETERMINATE, and recovery finishes the
+  transaction.
+- A COMMIT, and an autocommit write to a Delta or Iceberg table, take the engine lock before the tables' locks, as
+  autocommit writes already did, so the two no longer wait on each other. While a COMMIT waits for a table's lock,
+  other statements of the engine wait too.
+- A failed recovery listing stops a COMMIT, or an autocommit write to a lake table, before it writes its intent: the
+  write returns the listing's error, where it went on.
+- `SQLEngine.dispose(timeout)` holds one deadline across the sessions' calls in flight, the recovery thread and the
+  running statements, and is TIMEOUT when any of them outlasts it, leaving the spill directory in place; a later
+  `dispose` finishes the cleanup. A session opened while the engine is being disposed is refused or closed with it.
+- A session's call waiting for an earlier call of the same session counts that wait against its own deadline: past it
+  the call is TIMEOUT and never runs. An interrupt while waiting is CANCELLED.
+- A DataFrame's `execute` and `stream` run under one deadline, counted from the call, and one start instant, read
+  from `EngineOptions.clock`, for planning, opening and every pull of a stream: `current_timestamp` in a frame reads
+  the engine's clock, a stream's later pulls share the deadline of the call, and a pull that outlasts it is TIMEOUT
+  while the stream's thread finishes the step and closes the stream. A standalone frame spills under the default
+  memory budget, as an engine's statements do.
+- Under a strict memory budget a Top-N (`ORDER BY ... LIMIT`) whose kept rows do not fit is LIMIT, where it held them
+  uncounted; it reserves rows, their sort keys and its sort's scratch before it holds them. A sort reserves each
+  batch before it holds it, and writes a batch larger than the budget as a run of its own.
+- A read with a limit of 0 reads one row to learn the columns, so its columns are those of a read of rows, in the
+  same order, through a reader and through its scan alike. A limited read through the Arrow, Avro, Parquet, Delta or
+  Iceberg reader gives the first rows in file order, as its scan does, and stops reading once it has them; the
+  Arrow `byte[]` overload honours the limit, and a limited Parquet read shares the reader's read budget.
+
 ### Fixed
 
 - Nested TRIM, SUBSTRING, POSITION, CAST and the other keyword functions parse in time linear in their nesting, where
@@ -428,6 +470,9 @@ Iceberg tables, committed all or nothing by two-phase commit through a transacti
   levels of two links each took 37.6 s.
 - A local stream read after a failed one reads from the offset asked for: a failed read left a stale position that a
   later read at that position trusted.
+- `ParquetFile.read` of a selection of no rows gives each column the class a selection of rows gives it (an
+  `IntegerColumn`, a `FixedColumn` for a UUID), where it gave `ListColumn`s; it decodes the group's first row to
+  learn them.
 
 # libbigdata 1.0.6 (Java)
 

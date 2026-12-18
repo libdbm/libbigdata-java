@@ -136,6 +136,21 @@ class ReaderTests {
     }
 
     @Test
+    void testALimitGivesTheFirstRowsThroughEitherOverload() {
+        final var storage = stored(ids(1000), 100);
+        final byte[] bytes;
+        try (var input = ok(storage.open(AT))) {
+            bytes = ok(input.read(0, (int) input.length()));
+        }
+        for (final var limit : List.of(0, 1, 150, 1000, 2000)) {
+            final var options = ScanOptions.builder().limit(limit).build();
+            final var expected = LongStream.range(0, Math.min(limit, 1000)).boxed().<Object>map(id -> id).toList();
+            assertEquals(expected, values(List.of(ok(READER.read(storage, AT, options)))), "storage, " + limit);
+            assertEquals(expected, values(List.of(ok(READER.read(bytes, options)))), "bytes, " + limit);
+        }
+    }
+
+    @Test
     void testAFileOverTheRowCapIsALimit() {
         final var storage = stored(ids(1000), 100);
         failsWith(READER.read(storage, AT, ScanOptions.builder().maxRows(250L).build()), Kind.LIMIT,

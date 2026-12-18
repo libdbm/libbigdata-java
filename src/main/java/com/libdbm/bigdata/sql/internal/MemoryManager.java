@@ -231,6 +231,24 @@ public final class MemoryManager {
         }
 
         /**
+         * The bytes held.
+         *
+         * @return the bytes
+         */
+        public long held() {
+            return held;
+        }
+
+        /**
+         * Whether the manager's budget is a hard ceiling ({@link MemoryManager#strict}).
+         *
+         * @return whether it is; false without a manager
+         */
+        public boolean strict() {
+            return manager != null && manager.strict();
+        }
+
+        /**
          * Return {@code bytes} of those held (or all held, if fewer).
          *
          * @param bytes the bytes to return

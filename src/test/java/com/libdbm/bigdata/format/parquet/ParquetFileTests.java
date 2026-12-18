@@ -12,15 +12,19 @@ import com.libdbm.bigdata.storage.MemoryStorage;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
 
 import static com.libdbm.bigdata.sql.Results.failsWith;
 import static com.libdbm.bigdata.sql.Results.ok;
@@ -75,6 +79,37 @@ class ParquetFileTests {
 
     private ParquetFile open() {
         return ok(ParquetFile.open(storage, FILE, ParquetOptions.defaults()));
+    }
+
+    @Test
+    void testAnEmptySelectionHasTheColumnClassesOfARow() {
+        final var typed = Location.parse("mem://test/typed.parquet").value();
+        // Enough rows for several pages, so a selection of none skips every page by the offset index.
+        final var rows = new ArrayList<Map<String, Object>>();
+        for (var i = 0; i < 100_000; i++) {
+            final var row = new LinkedHashMap<String, Object>();
+            row.put("id", (long) i);
+            row.put("key", UUID.nameUUIDFromBytes(Long.toString(i).getBytes(StandardCharsets.UTF_8)));
+            row.put("name", "n" + i);
+            row.put("maybe", i % 2 == 0 ? null : i);
+            row.put("tags", List.of("a" + i, "b"));
+            row.put("at", Instant.ofEpochSecond(i));
+            rows.add(row);
+        }
+        ok(new ParquetWriter(ParquetOptions.defaults()).write(storage, typed, ok(Table.rows("t", rows))));
+        // Each column alone, and all together: a list column is read whole, which would hide the others.
+        final var columns = List.of("id", "key", "name", "maybe", "tags", "at");
+        try (var file = ok(ParquetFile.open(storage, typed, ParquetOptions.defaults()))) {
+            for (final var names : Stream.concat(columns.stream().map(List::of), Stream.of(columns)).toList()) {
+                final var one = ok(file.read(0, names, new int[]{0}));
+                final var none = ok(file.read(0, names, new int[0]));
+                assertEquals(0, none.size());
+                assertEquals(one.schema(), none.schema());
+                for (var i = 0; i < names.size(); i++) {
+                    assertEquals(one.columns().get(i).getClass(), none.columns().get(i).getClass(), names.get(i));
+                }
+            }
+        }
     }
 
     @Test

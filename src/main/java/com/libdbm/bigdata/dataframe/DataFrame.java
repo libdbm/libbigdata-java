@@ -24,6 +24,7 @@ import com.libdbm.bigdata.scan.Source;
 import com.libdbm.bigdata.sql.EngineOptions;
 import com.libdbm.bigdata.sql.SQLEngine;
 import com.libdbm.bigdata.sql.internal.Catalog;
+import com.libdbm.bigdata.sql.internal.Execution;
 import com.libdbm.bigdata.sql.internal.Kernels;
 import com.libdbm.bigdata.sql.internal.Materializer;
 import com.libdbm.bigdata.sql.internal.PhysicalPlan;
@@ -652,9 +653,11 @@ public final class DataFrame {
             bytes = Limits.tighter(bytes, root.maxBytes());
         }
         final var context = new Context(rows, bytes, options);
-        return Runner.deep("dataframe", () -> Runner.session(options, () -> plan(context)
-                .then(plan -> Materializer.collect(plan, table.name(), context.rows(), context.bytes(),
-                        "DataFrame result"))));
+        // One deadline, counted from this call, and one start instant, for planning and running alike.
+        final var execution = Execution.of(options);
+        return Runner.deep("dataframe", execution.deadline(), () -> execution.run(() -> Runner.session(options,
+                () -> execution.plan(() -> plan(context)).then(plan -> Materializer.collect(plan, table.name(),
+                        context.rows(), context.bytes(), "DataFrame result")))));
     }
 
     /**
